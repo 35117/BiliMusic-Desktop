@@ -28,6 +28,7 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run audit:deps
+      - run: npm run cpd
       - run: npm test
       - run: npm run build
       - run: npm run build:large-screen

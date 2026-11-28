@@ -25,6 +25,7 @@ npm run build
 npm run lint
 npm run format:check
 npm run audit:deps
+npm run cpd
 npm run test:rust
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
 npm run check:rust:lint
@@ -40,6 +41,13 @@ npm run check:rust:deps
 `src-tauri/deny.toml` 检查 RustSec 公告、许可证、来源与通配符依赖，等价于 `cargo audit`。
 `npm run check:rust:lint` 以 `-D warnings` 运行 clippy，CI 与本地使用同一门槛。
 本机 npm 镜像若不实现 audit 接口，需加 `--registry=https://registry.npmjs.org`。
+
+`npm run cpd` 用 jscpd 按 `.jscpd.json` 检查 TS/JS/CSS/Rust/Kotlin/Swift 的重复代码，
+只报告克隆位置，重复率超过 5% 才返回非零；加 `--min-lines 5` 可以看更细的片段。当前基线约
+1%（主要是 Rust 提供商样板），重构按模块单独进行，不要求为了通过检查而拆散可读代码。
+
+iOS 的 Swift 代码目前没有本地 lint 入口：仓库没有 Swift 工具链，SwiftLint/swift-format
+只能在 macOS 上运行，作为后续工作单独接入。
 
 Android 原生插件的 Kotlin 代码用 ktlint 官方规则检查，在生成工程后运行：
 
