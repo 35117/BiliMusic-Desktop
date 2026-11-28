@@ -1,0 +1,156 @@
+import js from '@eslint/js'
+import jsxA11y from 'eslint-plugin-jsx-a11y'
+import promise from 'eslint-plugin-promise'
+import react from 'eslint-plugin-react'
+import reactHooks from 'eslint-plugin-react-hooks'
+import reactRefresh from 'eslint-plugin-react-refresh'
+import sonarjs from 'eslint-plugin-sonarjs'
+import globals from 'globals'
+import tseslint from 'typescript-eslint'
+
+// Formatting is owned by oxfmt (`.oxfmtrc.json`), so no stylistic rules are
+// enabled here. Everything else follows the plugins' recommended presets;
+// type-aware rules run only on `src/**` because that is all `tsconfig.json`
+// includes, and the Node scripts/tests use the non-type-aware preset.
+
+const scoped = (configs, files) => configs.map(config => ({...config, files}))
+
+export default tseslint.config(
+  {
+    ignores: [
+      '.agents/**',
+      '.claude/**',
+      'artifacts/**',
+      'dist/**',
+      'dist-large-screen/**',
+      'native/**',
+      'node_modules/**',
+      'platforms/**',
+      'src-tauri/**',
+    ],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  ...scoped(tseslint.configs.recommendedTypeChecked, ['src/**/*.{ts,tsx}']),
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: {
+      globals: {...globals.browser, ...globals.es2024},
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    plugins: {
+      'jsx-a11y': jsxA11y,
+      promise,
+      react,
+      'react-hooks': reactHooks,
+      'react-refresh': reactRefresh,
+      sonarjs,
+    },
+    settings: {react: {version: 'detect'}},
+    rules: {
+      ...jsxA11y.flatConfigs.recommended.rules,
+      ...promise.configs['flat/recommended'].rules,
+      ...react.configs.flat.recommended.rules,
+      ...react.configs.flat['jsx-runtime'].rules,
+      ...reactHooks.configs.flat.recommended.rules,
+      ...reactRefresh.configs.vite.rules,
+      ...sonarjs.configs.recommended.rules,
+      // The React Compiler rules assume the code is compiled with React
+      // Compiler; this project is not, and several of the flagged patterns are
+      // deliberate (keep-alive refs, external stores driving state). Keep them
+      // visible as warnings until that migration is planned.
+      'react-hooks/immutability': 'warn',
+      'react-hooks/incompatible-library': 'warn',
+      'react-hooks/preserve-manual-memoization': 'warn',
+      'react-hooks/purity': 'warn',
+      'react-hooks/refs': 'warn',
+      'react-hooks/set-state-in-effect': 'warn',
+      'react-hooks/static-components': 'warn',
+      'react-hooks/use-memo': 'warn',
+      // Dialogs intentionally focus their first field when they open.
+      'jsx-a11y/no-autofocus': 'warn',
+      // Structural maintainability rules are reported, not enforced: rewriting
+      // these call sites has to preserve behavior and is tracked separately.
+      'sonarjs/cognitive-complexity': 'warn',
+      'sonarjs/no-nested-conditional': 'warn',
+    },
+  },
+  {
+    // Tests, scripts, the website build and the shared sync package all run
+    // under Node; the browser globals cover service workers in `public/`.
+    files: ['**/*.{js,mjs,cjs,ts}'],
+    ignores: ['src/**'],
+    languageOptions: {
+      globals: {...globals.browser, ...globals.node, ...globals.es2024},
+    },
+    plugins: {promise, sonarjs},
+    rules: {
+      ...promise.configs['flat/recommended'].rules,
+      ...sonarjs.configs.recommended.rules,
+    },
+  },
+  {
+    // The player tests inject these names on `globalThis` before evaluating
+    // the bundled store; the bare references resolve at runtime but ESLint
+    // cannot see the assignment.
+    files: ['tests/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        aiFixture: 'writable',
+        api: 'writable',
+        autoTest: 'writable',
+        epoch: 'writable',
+        f: 'writable',
+        fixture: 'writable',
+        iosTest: 'writable',
+        nativeTest: 'writable',
+        testApi: 'writable',
+        titleState: 'writable',
+        writes: 'writable',
+      },
+    },
+  },
+  {
+    // Integration tests evaluate the bundled store with `new Function` and run
+    // throwaway HTTP/SQLite fixtures on 127.0.0.1; those are the harness, not
+    // production code paths.
+    files: ['tests/**/*.mjs', 'website/test/**/*.mjs'],
+    rules: {
+      'sonarjs/code-eval': 'off',
+      'sonarjs/no-clear-text-protocols': 'off',
+      'sonarjs/sql-queries': 'off',
+    },
+  },
+  {
+    // Build and device scripts intentionally invoke `adb`, `gradle` and other
+    // tools by name from PATH.
+    files: ['scripts/**/*.mjs'],
+    rules: {
+      'sonarjs/no-os-command-from-path': 'off',
+    },
+  },
+  {
+    // Severity policy applied last so it also covers the non-src presets.
+    // `promise/always-return` fires on side-effect `.then()` chains whose
+    // value is unused; `@typescript-eslint/no-floating-promises` already
+    // covers the actual risk of dropping a promise.
+    files: ['**/*.{js,mjs,cjs,ts,tsx}'],
+    rules: {
+      'promise/always-return': 'warn',
+      'sonarjs/cognitive-complexity': 'warn',
+      'sonarjs/no-nested-conditional': 'warn',
+    },
+  },
+  {
+    // Fast refresh falls back to a full reload when a module exports both
+    // components and values. That is a development-time trade-off, not a
+    // runtime defect, so it stays visible without blocking.
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'react-refresh/only-export-components': ['warn', {allowConstantExport: true, allowCompoundComponents: true}],
+    },
+  },
+)

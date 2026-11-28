@@ -8,6 +8,11 @@
     "build": "tsc --noEmit && vite build",
     "test": "node --test tests/*.test.mjs",
     "test:rust": "node scripts/rust-test.mjs",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "oxfmt 'src/**/*.{ts,tsx}' 'tests/**/*.mjs' 'scripts/**/*.mjs' 'website/**/*.mjs' 'cloud-sync/**/*.mjs' '*.config.{js,mjs,ts}'",
+    "format:check": "oxfmt --check 'src/**/*.{ts,tsx}' 'tests/**/*.mjs' 'scripts/**/*.mjs' 'website/**/*.mjs' 'cloud-sync/**/*.mjs' '*.config.{js,mjs,ts}'",
+    "audit:deps": "npm audit --audit-level=high",
     "test:sync": "node scripts/test-sync.mjs",
     "test:sync:stress": "node scripts/test-sync.mjs --stress",
     "preview": "vite preview",
@@ -44,12 +49,23 @@
     "zustand": "^5.0.8"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@tauri-apps/cli": "^2.8.4",
     "@types/react": "^19.1.13",
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^5.0.4",
     "esbuild": "^0.28.2",
+    "eslint": "^9.39.4",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-promise": "^7.3.0",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "globals": "^17.14.0",
+    "oxfmt": "^0.80.0",
     "typescript": "~5.9.2",
+    "typescript-eslint": "^8.74.0",
     "vite": "^7.1.7"
   }
 }
