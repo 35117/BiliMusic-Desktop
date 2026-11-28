@@ -60,7 +60,7 @@ pub async fn global_shortcuts_apply(
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
-        let _ = (app, bindings, enabled);
+        let _ = (bindings, enabled);
         Err("当前系统仅支持窗口内快捷键".into())
     }
 }

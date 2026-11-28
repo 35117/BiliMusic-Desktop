@@ -24,8 +24,10 @@ use std::sync::Mutex;
 use std::time::Instant;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 #[cfg(desktop)]
+use tauri::Manager;
+use tauri::State;
+#[cfg(desktop)]
 use tauri::webview::NewWindowResponse;
-use tauri::{Manager, State};
 #[cfg(target_os = "android")]
 use tauri_plugin_android_player as native_login;
 #[cfg(target_os = "ios")]
