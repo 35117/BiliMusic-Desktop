@@ -15,7 +15,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.roundToInt
 
-internal class FloatingLyricsToolbar(context: Context, private val onAction: (Action) -> Unit) : LinearLayout(context) {
+internal class FloatingLyricsToolbar(
+    context: Context,
+    private val onAction: (Action) -> Unit,
+) : LinearLayout(context) {
     enum class Action { LANGUAGE, SMALLER, LARGER, LOCK, CLOSE }
 
     private val ink = 0xFFD8E5EF.toInt()
@@ -30,23 +33,25 @@ internal class FloatingLyricsToolbar(context: Context, private val onAction: (Ac
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(4), dp(2), dp(4), dp(2))
-        background = GradientDrawable().apply {
-            setColor(0xEB122434.toInt())
-            setStroke(dp(1), 0x3DC4D9E7)
-            cornerRadius = dp(16).toFloat()
-        }
+        background =
+            GradientDrawable().apply {
+                setColor(0xEB122434.toInt())
+                setStroke(dp(1), 0x3DC4D9E7)
+                cornerRadius = dp(16).toFloat()
+            }
         languageButton.apply {
             gravity = Gravity.CENTER
             isBaselineAligned = false
             background = InsetDrawable(feedback(0x244DE0D3), 0, dp(5), 0, dp(5))
             setOnClickListener { onAction(Action.LANGUAGE) }
             isFocusable = true
-            val icon = ImageView(context).apply {
-                setImageDrawable(FloatingControlIcon(FloatingControlIcon.Kind.LANGUAGE).apply { setTint(accent) })
-                // Align the icon's visible strokes with the adjacent text.
-                translationY = resources.displayMetrics.density
-                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
+            val icon =
+                ImageView(context).apply {
+                    setImageDrawable(FloatingControlIcon(FloatingControlIcon.Kind.LANGUAGE).apply { setTint(accent) })
+                    // Align the icon's visible strokes with the adjacent text.
+                    translationY = resources.displayMetrics.density
+                    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
             addView(icon, LayoutParams(dp(17), dp(17)))
             languageLabel.apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -89,19 +94,26 @@ internal class FloatingLyricsToolbar(context: Context, private val onAction: (Ac
         largerButton.imageAlpha = if (largerButton.isEnabled) 255 else 105
     }
 
-    private fun iconButton(icon: FloatingControlIcon.Kind, description: String, action: Action) =
-        ImageButton(context).apply {
-            val padding = dp(12)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setImageDrawable(FloatingControlIcon(icon).apply { setTint(ink) })
-            background = InsetDrawable(feedback(), dp(3))
-            setPadding(padding, padding, padding, padding)
-            contentDescription = description
-            setOnClickListener { onAction(action) }
-        }
+    private fun iconButton(
+        icon: FloatingControlIcon.Kind,
+        description: String,
+        action: Action,
+    ) = ImageButton(context).apply {
+        val padding = dp(12)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setImageDrawable(FloatingControlIcon(icon).apply { setTint(ink) })
+        background = InsetDrawable(feedback(), dp(3))
+        setPadding(padding, padding, padding, padding)
+        contentDescription = description
+        setOnClickListener { onAction(action) }
+    }
 
     private fun divider(): View {
-        val space = LayoutParams(dp(1), dp(18)).apply { marginStart = dp(2); marginEnd = dp(2) }
+        val space =
+            LayoutParams(dp(1), dp(18)).apply {
+                marginStart = dp(2)
+                marginEnd = dp(2)
+            }
         return View(context).apply {
             setBackgroundColor(0x32C4D9E7)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -111,16 +123,18 @@ internal class FloatingLyricsToolbar(context: Context, private val onAction: (Ac
 
     private fun buttonSize() = LayoutParams(dp(44), dp(44))
 
-    private fun feedback(fill: Int = 0) = RippleDrawable(
-        ColorStateList.valueOf(0x40D8E5EF),
-        if (fill == 0) null else rounded(fill),
-        rounded(0xFFFFFFFF.toInt())
-    )
+    private fun feedback(fill: Int = 0) =
+        RippleDrawable(
+            ColorStateList.valueOf(0x40D8E5EF),
+            if (fill == 0) null else rounded(fill),
+            rounded(0xFFFFFFFF.toInt()),
+        )
 
-    private fun rounded(color: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(10).toFloat()
-    }
+    private fun rounded(color: Int) =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(10).toFloat()
+        }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 }

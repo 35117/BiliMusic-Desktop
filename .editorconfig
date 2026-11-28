@@ -1,6 +1,11 @@
 # 与 .gitattributes 保持一致：文本文件默认使用 LF 和 UTF-8。
 root = true
 
+# Tauri 移动端插件的 @Command 函数名是插件 RPC 契约（Rust run_mobile_plugin、
+# @tauri-apps/api 的 addPluginListener 使用 snake_case），不按 Kotlin 命名规则检查。
+[*.{kt,kts}]
+ktlint_function_naming_ignore_when_annotated_with = Command
+
 [*]
 charset = utf-8
 end_of_line = lf

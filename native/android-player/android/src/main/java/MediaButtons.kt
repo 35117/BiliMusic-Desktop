@@ -11,9 +11,12 @@ internal fun Intent.mediaButtonKey(): KeyEvent? {
     return IntentCompat.getParcelableExtra(this, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
 }
 
-internal fun KeyEvent.startsPausedPlayback(): Boolean = action == KeyEvent.ACTION_DOWN && repeatCount == 0 &&
-    (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-        keyCode == KeyEvent.KEYCODE_HEADSETHOOK)
+internal fun KeyEvent.startsPausedPlayback(): Boolean =
+    action == KeyEvent.ACTION_DOWN && repeatCount == 0 &&
+        (
+            keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+                keyCode == KeyEvent.KEYCODE_HEADSETHOOK
+        )
 
 /** Raw headset keys use one gesture state for session and broadcast delivery. */
 internal class MediaButtons(
@@ -21,14 +24,20 @@ internal class MediaButtons(
     private val canSkipNext: () -> Boolean,
     private val dispatch: (String) -> Unit,
 ) {
-    private data class Press(val code: Int, val device: Int, val downTime: Long, val eventTime: Long)
+    private data class Press(
+        val code: Int,
+        val device: Int,
+        val downTime: Long,
+        val eventTime: Long,
+    )
 
     private val recentPresses = ArrayDeque<Press>()
     private var pendingDevice: Int? = null
-    private val singleTap = Runnable {
-        pendingDevice = null
-        dispatch("toggle")
-    }
+    private val singleTap =
+        Runnable {
+            pendingDevice = null
+            dispatch("toggle")
+        }
 
     fun handle(key: KeyEvent): Boolean {
         val action = actions[key.keyCode] ?: return false
@@ -64,11 +73,15 @@ internal class MediaButtons(
     }
 
     private companion object {
-        val actions = mapOf(
-            KeyEvent.KEYCODE_HEADSETHOOK to "toggle", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE to "toggle",
-            KeyEvent.KEYCODE_MEDIA_PLAY to "resume", KeyEvent.KEYCODE_MEDIA_PAUSE to "pause",
-            KeyEvent.KEYCODE_MEDIA_NEXT to "next", KeyEvent.KEYCODE_MEDIA_PREVIOUS to "previous",
-            KeyEvent.KEYCODE_MEDIA_STOP to "stop"
-        )
+        val actions =
+            mapOf(
+                KeyEvent.KEYCODE_HEADSETHOOK to "toggle",
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE to "toggle",
+                KeyEvent.KEYCODE_MEDIA_PLAY to "resume",
+                KeyEvent.KEYCODE_MEDIA_PAUSE to "pause",
+                KeyEvent.KEYCODE_MEDIA_NEXT to "next",
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS to "previous",
+                KeyEvent.KEYCODE_MEDIA_STOP to "stop",
+            )
     }
 }

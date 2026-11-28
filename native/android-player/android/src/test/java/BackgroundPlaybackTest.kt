@@ -17,13 +17,19 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.LinearLayout
 import androidx.media3.common.Player
-import androidx.media3.session.MediaSession as Media3Session
 import app.tauri.plugin.Invoke
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,17 +37,18 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.Implements
 import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
 import org.robolectric.shadow.api.Shadow
-import org.robolectric.util.ReflectionHelpers.ClassParameter
 import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.shadows.ShadowMediaSession
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowWindowManagerImpl
 import org.robolectric.shadows.util.DataSource
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 import java.io.File
+import androidx.media3.session.MediaSession as Media3Session
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 35], manifest = Config.NONE, shadows = [RecordingMediaSessionShadow::class])
@@ -51,30 +58,78 @@ class BackgroundPlaybackTest {
     private val requests = mutableListOf<Pair<Long, JSONObject>>()
     private val lyricRequests = mutableListOf<Pair<Long, JSONObject>>()
     private val url = "http://127.0.0.1:1234/token/test"
-    private fun track(id: String) = JSONObject().put("id", id).put("title", "song $id").put("album", "album $id").put("durationSeconds", 120)
-        .put("source", JSONObject().put("provider", "bilibili").put("bvid", "BV123").put("cid", id.toInt()).put("page", id.toInt()))
-    private fun field(name: String): Any? = PlaybackService::class.java.getDeclaredField(name).apply { isAccessible = true }.get(service)
+
+    private fun track(id: String) =
+        JSONObject()
+            .put("id", id)
+            .put("title", "song $id")
+            .put("album", "album $id")
+            .put("durationSeconds", 120)
+            .put(
+                "source",
+                JSONObject()
+                    .put("provider", "bilibili")
+                    .put("bvid", "BV123")
+                    .put("cid", id.toInt())
+                    .put("page", id.toInt()),
+            )
+
+    private fun field(name: String): Any? =
+        PlaybackService::class.java
+            .getDeclaredField(name)
+            .apply { isAccessible = true }
+            .get(service)
+
     private fun player() = field("player") as MediaPlayer
+
     private fun session() = field("session") as Media3Session
+
     private fun mediaSession() = checkNotNull(RecordingMediaSessionShadow.active)
-    private fun idle() { shadowOf(android.os.Looper.getMainLooper()).idle() }
+
+    private fun idle() {
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
     private fun load(artist: String = "") {
-        service.onStartCommand(Intent(service, PlaybackService::class.java).setAction("load").putExtra("id", "1")
-            .putExtra("url", url).putExtra("title", "song 1").putExtra("artist", artist), 0, 1)
+        service.onStartCommand(
+            Intent(service, PlaybackService::class.java)
+                .setAction("load")
+                .putExtra("id", "1")
+                .putExtra("url", url)
+                .putExtra("title", "song 1")
+                .putExtra("artist", artist),
+            0,
+            1,
+        )
         idle()
         assertEquals("playing", service.snapshot().getString("status"))
     }
-    private fun reply(request: Pair<Long, JSONObject>, source: String? = null) {
-        service.resolved(request.first, JSONObject().put("url", url).put("source", source)
-            .put("track", request.second.getJSONObject("track")).put("position", request.second.optDouble("position", 0.0)))
+
+    private fun reply(
+        request: Pair<Long, JSONObject>,
+        source: String? = null,
+    ) {
+        service.resolved(
+            request.first,
+            JSONObject()
+                .put("url", url)
+                .put("source", source)
+                .put("track", request.second.getJSONObject("track"))
+                .put("position", request.second.optDouble("position", 0.0)),
+        )
         idle()
     }
+
     @Before fun setup() {
         RecordingMediaSessionShadow.active = null
         profile = File.createTempFile("bilimusic-native-profile", ".txt").apply { writeText("account") }
-        PlaybackService.profilePath = profile.path; PlaybackService.listener = null
-        PlaybackService.queueData = JSONObject().put("tracks", JSONArray(listOf(track("1"), track("2"), track("3"))))
-            .put("repeatMode", "off").toString()
+        PlaybackService.profilePath = profile.path
+        PlaybackService.listener = null
+        PlaybackService.queueData =
+            JSONObject()
+                .put("tracks", JSONArray(listOf(track("1"), track("2"), track("3"))))
+                .put("repeatMode", "off")
+                .toString()
         PlaybackService.resolveListener = { request, payload ->
             val destination = if (payload.optString("kind") == "lyrics") lyricRequests else requests
             destination.add(request to payload)
@@ -82,11 +137,18 @@ class BackgroundPlaybackTest {
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(url), ShadowMediaPlayer.MediaInfo(120_000, 0))
         service = Robolectric.buildService(PlaybackService::class.java).create().get()
     }
+
     @After fun cleanup() {
-        service.onDestroy(); profile.delete()
-        PlaybackService.listener = null; PlaybackService.resolveListener = null; PlaybackService.listeningListener = null
-        PlaybackService.controllerListener = null; PlaybackService.queueData = null; PlaybackService.profilePath = null
+        service.onDestroy()
+        profile.delete()
+        PlaybackService.listener = null
+        PlaybackService.resolveListener = null
+        PlaybackService.listeningListener = null
+        PlaybackService.controllerListener = null
+        PlaybackService.queueData = null
+        PlaybackService.profilePath = null
     }
+
     @Test fun webViewResumeReportsDestroyedPlaybackService() {
         load()
         service.control("pause")
@@ -94,8 +156,19 @@ class BackgroundPlaybackTest {
         val plugin = PlayerPlugin(activity)
         val resume = """{"action":"resume"}"""
         val responses = mutableListOf<Pair<Long, String>>()
-        fun invoke(command: String, args: String) = Invoke(0, command, 1, 2,
-            { callback, json -> responses.add(callback to json) }, args, ObjectMapper())
+
+        fun invoke(
+            command: String,
+            args: String,
+        ) = Invoke(
+            0,
+            command,
+            1,
+            2,
+            { callback, json -> responses.add(callback to json) },
+            args,
+            ObjectMapper(),
+        )
 
         plugin.control(invoke("control", resume))
         idle()
@@ -123,16 +196,26 @@ class BackgroundPlaybackTest {
 
     @Test fun floatingLyricsReopenAtTheDraggedPositionAfterServiceRestart() {
         ShadowSettings.setCanDrawOverlays(true)
+
         fun enable(enabled: Boolean) {
-            val result = FloatingLyricsOverlay.command(service,
-                JSONObject().put("action", "enable").put("enabled", enabled).toString())
+            val result =
+                FloatingLyricsOverlay.command(
+                    service,
+                    JSONObject().put("action", "enable").put("enabled", enabled).toString(),
+                )
             assertEquals(enabled, result.getBoolean("enabled"))
             idle()
         }
+
         fun overlay(): LinearLayout {
             val manager = service.getSystemService(Context.WINDOW_SERVICE)
-            return Shadow.extract<ShadowWindowManagerImpl>(manager).views.filterIsInstance<LinearLayout>().single()
+            return Shadow
+                .extract<ShadowWindowManagerImpl>(manager)
+                .views
+                .filterIsInstance<LinearLayout>()
+                .single()
         }
+
         fun position(view: LinearLayout): Pair<Int, Int> {
             val params = view.layoutParams as WindowManager.LayoutParams
             return params.x to params.y
@@ -143,7 +226,11 @@ class BackgroundPlaybackTest {
         val firstLyric = row.getChildAt(0)
         for ((action, y) in listOf(MotionEvent.ACTION_DOWN to 160f, MotionEvent.ACTION_MOVE to 30f, MotionEvent.ACTION_UP to 30f)) {
             val event = MotionEvent.obtain(0, 10, action, 32f, y, 0)
-            try { assertTrue(firstLyric.dispatchTouchEvent(event)) } finally { event.recycle() }
+            try {
+                assertTrue(firstLyric.dispatchTouchEvent(event))
+            } finally {
+                event.recycle()
+            }
         }
         val moved = position(row)
         assertTrue(moved.second < initial.second)
@@ -156,6 +243,7 @@ class BackgroundPlaybackTest {
         assertEquals(moved, position(overlay()))
         enable(false)
     }
+
     @Test fun defaultOutputIsFullAndExplicitResumeClearsStaleDucking() {
         load()
         assertEquals(1f, shadowOf(player()).leftVolume, .000001f)
@@ -166,40 +254,66 @@ class BackgroundPlaybackTest {
         service.control("resume")
         assertEquals(1f, shadowOf(player()).leftVolume, .000001f)
     }
+
     @Test fun loudnessSurvivesFocusVolumeAndNativeQueueWithoutDoubleAttenuation() {
-        service.onStartCommand(Intent(service,PlaybackService::class.java).setAction("load").putExtra("id","1")
-            .putExtra("url",url).putExtra("volume",.8).putExtra("loudnessGainDb",-6.0)
-            .putExtra("loudnessEnabled",true).putExtra("loudnessRevision",2L),0,1)
+        service.onStartCommand(
+            Intent(service, PlaybackService::class.java)
+                .setAction("load")
+                .putExtra("id", "1")
+                .putExtra("url", url)
+                .putExtra("volume", .8)
+                .putExtra("loudnessGainDb", -6.0)
+                .putExtra("loudnessEnabled", true)
+                .putExtra("loudnessRevision", 2L),
+            0,
+            1,
+        )
         idle()
-        val expected=(.8*Math.pow(10.0,-6.0/20)).toFloat()
-        assertEquals(expected,shadowOf(player()).leftVolume,.000001f)
-        val focus=shadowOf(service.getSystemService(AudioManager::class.java)).lastAudioFocusRequest
+        val expected = (.8 * Math.pow(10.0, -6.0 / 20)).toFloat()
+        assertEquals(expected, shadowOf(player()).leftVolume, .000001f)
+        val focus = shadowOf(service.getSystemService(AudioManager::class.java)).lastAudioFocusRequest
         focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
-        assertEquals(expected*.2f,shadowOf(player()).leftVolume,.000001f)
+        assertEquals(expected * .2f, shadowOf(player()).leftVolume, .000001f)
         focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
-        assertEquals(expected,shadowOf(player()).leftVolume,.000001f)
-        service.control("volume",.6)
-        assertEquals((.6*Math.pow(10.0,-6.0/20)).toFloat(),shadowOf(player()).leftVolume,.000001f)
+        assertEquals(expected, shadowOf(player()).leftVolume, .000001f)
+        service.control("volume", .6)
+        assertEquals((.6 * Math.pow(10.0, -6.0 / 20)).toFloat(), shadowOf(player()).leftVolume, .000001f)
         service.control("next")
-        val request=requests.last()
-        service.resolved(request.first,JSONObject().put("url",url).put("track",request.second.getJSONObject("track")).put("loudnessGainDb",-9.0))
+        val request = requests.last()
+        service.resolved(
+            request.first,
+            JSONObject().put("url", url).put("track", request.second.getJSONObject("track")).put("loudnessGainDb", -9.0),
+        )
         idle()
-        assertEquals((.6*Math.pow(10.0,-9.0/20)).toFloat(),shadowOf(player()).leftVolume,.000001f)
-        service.configureLoudness(false,3L)
+        assertEquals((.6 * Math.pow(10.0, -9.0 / 20)).toFloat(), shadowOf(player()).leftVolume, .000001f)
+        service.configureLoudness(false, 3L)
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(340))
-        assertEquals(.6f,shadowOf(player()).leftVolume,.000001f)
-        service.configureLoudness(true,2L)
-        assertEquals(.6f,shadowOf(player()).leftVolume,.000001f)
+        assertEquals(.6f, shadowOf(player()).leftVolume, .000001f)
+        service.configureLoudness(true, 2L)
+        assertEquals(.6f, shadowOf(player()).leftVolume, .000001f)
     }
+
     @Test fun completedTracksAdvanceWithoutAnyWebViewListener() {
-        load(); shadowOf(player()).invokeCompletionListener()
-        assertEquals("2", requests.single().second.getJSONObject("track").getString("id"))
-        reply(requests.last()); assertEquals("2", service.snapshot().getString("id"))
-        assertEquals("playing", service.snapshot().getString("status"))
-        shadowOf(player()).invokeCompletionListener(); reply(requests.last())
+        load()
         shadowOf(player()).invokeCompletionListener()
-        assertEquals(2, requests.size); assertEquals("paused", service.snapshot().getString("status"))
+        assertEquals(
+            "2",
+            requests
+                .single()
+                .second
+                .getJSONObject("track")
+                .getString("id"),
+        )
+        reply(requests.last())
+        assertEquals("2", service.snapshot().getString("id"))
+        assertEquals("playing", service.snapshot().getString("status"))
+        shadowOf(player()).invokeCompletionListener()
+        reply(requests.last())
+        shadowOf(player()).invokeCompletionListener()
+        assertEquals(2, requests.size)
+        assertEquals("paused", service.snapshot().getString("status"))
     }
+
     @Test fun grantingNotificationsRepostsTheCurrentMediaSessionWithoutRestartingPlayback() {
         val manager = service.getSystemService(NotificationManager::class.java)
         service.refreshPlaybackNotification()
@@ -219,25 +333,41 @@ class BackgroundPlaybackTest {
         assertEquals(Notification.CATEGORY_TRANSPORT, notification.category)
         assertEquals("song 2", notification.extras.getCharSequence(Notification.EXTRA_TITLE))
         @Suppress("DEPRECATION")
-        assertEquals(session().platformToken,
-            notification.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION))
+        assertEquals(
+            session().platformToken,
+            notification.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION),
+        )
         assertSame(currentPlayer, player())
         assertEquals("playing", service.snapshot().getString("status"))
         assertEquals(21.0, service.snapshot().getDouble("position"), 0.1)
     }
+
     @Test fun pauseAndRapidSkipInvalidateLateResolverReplies() {
-        load(); service.control("next"); val old = requests.last()
-        service.control("next"); val latest = requests.last()
-        reply(old); assertEquals("3", service.snapshot().getString("id")); assertTrue(service.snapshot().getBoolean("stopped"))
-        service.control("pause"); reply(latest)
-        assertEquals("paused", service.snapshot().getString("status")); assertTrue(service.snapshot().getBoolean("stopped"))
+        load()
+        service.control("next")
+        val old = requests.last()
+        service.control("next")
+        val latest = requests.last()
+        reply(old)
+        assertEquals("3", service.snapshot().getString("id"))
+        assertTrue(service.snapshot().getBoolean("stopped"))
+        service.control("pause")
+        reply(latest)
+        assertEquals("paused", service.snapshot().getString("status"))
+        assertTrue(service.snapshot().getBoolean("stopped"))
         assertNull(field("transitionWakeLock"))
     }
+
     @Test fun accountChangeRejectsAnOldBackgroundReply() {
-        load(); service.control("next"); profile.writeText("different-account"); reply(requests.last())
-        assertEquals("error", service.snapshot().getString("status")); assertTrue(service.snapshot().getBoolean("stopped"))
+        load()
+        service.control("next")
+        profile.writeText("different-account")
+        reply(requests.last())
+        assertEquals("error", service.snapshot().getString("status"))
+        assertTrue(service.snapshot().getBoolean("stopped"))
         assertEquals("account_changed", service.snapshot().getString("errorCode"))
     }
+
     @Test fun aFreshGuestCanAdvanceAndRecoverBeforeTheAccountMarkerExists() {
         assertTrue(profile.delete())
         load()
@@ -254,6 +384,7 @@ class BackgroundPlaybackTest {
         assertEquals("playing", service.snapshot().getString("status"))
         assertFalse(service.snapshot().has("errorCode"))
     }
+
     @Test fun aDamagedProfileMarkerIsNotAnAccountChange() {
         load()
         profile.writeBytes(byteArrayOf(0xff.toByte()))
@@ -261,17 +392,27 @@ class BackgroundPlaybackTest {
         assertTrue(requests.isEmpty())
         assertEquals("profile_unavailable", service.snapshot().getString("errorCode"))
     }
+
     @Test fun networkFailureRefreshesNativelyOnceAndExplicitRetryWorks() {
-        load(); service.control("seek", 32.0); idle()
+        load()
+        service.control("seek", 32.0)
+        idle()
         shadowOf(player()).invokeErrorListener(MediaPlayer.MEDIA_ERROR_UNKNOWN, MediaPlayer.MEDIA_ERROR_IO)
-        assertTrue(requests.last().second.getBoolean("refresh")); assertEquals(32.0, requests.last().second.getDouble("position"), 0.1)
+        assertTrue(requests.last().second.getBoolean("refresh"))
+        assertEquals(32.0, requests.last().second.getDouble("position"), 0.1)
         assertFalse(requests.last().second.optBoolean("compatibleAudio"))
-        reply(requests.last()); shadowOf(player()).invokeErrorListener(MediaPlayer.MEDIA_ERROR_UNKNOWN, MediaPlayer.MEDIA_ERROR_IO)
-        assertEquals(1, requests.size); assertEquals("error", service.snapshot().getString("status"))
-        service.control("resume"); reply(requests.last())
+        reply(requests.last())
+        shadowOf(player()).invokeErrorListener(MediaPlayer.MEDIA_ERROR_UNKNOWN, MediaPlayer.MEDIA_ERROR_IO)
+        assertEquals(1, requests.size)
+        assertEquals("error", service.snapshot().getString("status"))
+        service.control("resume")
+        reply(requests.last())
         assertEquals("playing", service.snapshot().getString("status"))
-        service.control("seek", 45.0); idle(); assertEquals(45.0, service.snapshot().getDouble("position"), 0.1)
+        service.control("seek", 45.0)
+        idle()
+        assertEquals(45.0, service.snapshot().getDouble("position"), 0.1)
     }
+
     @Test fun mediaServerDeathRecreatesThePlayerOnceAtTheCurrentPosition() {
         load()
         service.control("seek", 32.0)
@@ -291,6 +432,7 @@ class BackgroundPlaybackTest {
         assertEquals(1, requests.size)
         assertEquals("android_media:100:1", service.snapshot().getString("errorCode"))
     }
+
     @Test fun failedMediaServerRecoveryReportsBothErrors() {
         load()
         shadowOf(player()).invokeErrorListener(MediaPlayer.MEDIA_ERROR_SERVER_DIED, 1)
@@ -301,6 +443,7 @@ class BackgroundPlaybackTest {
         assertEquals("invalid_input", failed.getString("errorCode"))
         assertEquals("android_media:100:1", failed.getString("initialErrorCode"))
     }
+
     @Test fun repeatedCachedMediaServerDeathTriesOnlineCompatibleAudioOnce() {
         load()
         service.control("seek", 32.0)
@@ -327,6 +470,7 @@ class BackgroundPlaybackTest {
         assertEquals(2, requests.size)
         assertEquals("android_media:100:1", service.snapshot().getString("errorCode"))
     }
+
     @Test fun repeatedCachedMediaServerDeathDoesNotGoOnlineInOfflineMode() {
         service.updateQueue(JSONObject(PlaybackService.queueData!!).put("offlineOnly", true).toString())
         load()
@@ -336,6 +480,7 @@ class BackgroundPlaybackTest {
         assertFalse(requests.single().second.optBoolean("compatibleAudio"))
         assertEquals("android_media:100:1", service.snapshot().getString("errorCode"))
     }
+
     @Test fun mediaButtonRetryKeepsTheCheckpointAfterCompatibleResolutionFails() {
         val fallback = startCachedFallbackAt32Seconds()
         service.resolved(fallback.first, JSONObject().put("error", "network offline").put("errorCode", "provider_error"))
@@ -343,6 +488,7 @@ class BackgroundPlaybackTest {
         assertEquals(32.0, service.snapshot().getDouble("position"), 0.1)
         assertCachedFallbackResumesFromCheckpoint()
     }
+
     @Test fun mediaButtonResumeKeepsTheCheckpointAfterPausingDuringCachedFallback() {
         val fallback = startCachedFallbackAt32Seconds()
         service.control("pause")
@@ -350,6 +496,7 @@ class BackgroundPlaybackTest {
         assertEquals("paused", service.snapshot().getString("status"))
         assertCachedFallbackResumesFromCheckpoint()
     }
+
     private fun startCachedFallbackAt32Seconds(): Pair<Long, JSONObject> {
         load()
         service.control("seek", 32.0)
@@ -362,6 +509,7 @@ class BackgroundPlaybackTest {
         assertEquals(32.0, fallback.second.getDouble("position"), 0.1)
         return fallback
     }
+
     private fun assertCachedFallbackResumesFromCheckpoint() {
         service.onStartCommand(Intent(service, PlaybackService::class.java).setAction("resume"), 0, 2)
         assertEquals(3, requests.size)
@@ -370,11 +518,20 @@ class BackgroundPlaybackTest {
         assertEquals("playing", service.snapshot().getString("status"))
         assertEquals(32.0, service.snapshot().getDouble("position"), 0.1)
     }
+
     @Test fun unrecognizedStreamRetriesWithCompatibleAudioWithoutLosingResumePosition() {
         val broken = "$url-broken"
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(broken), ShadowMediaPlayer.MediaInfo(120_000, 1000))
-        service.onStartCommand(Intent(service, PlaybackService::class.java).setAction("load")
-            .putExtra("id", "1").putExtra("title", "song 1").putExtra("url", broken).putExtra("position", 32.0), 0, 1)
+        service.onStartCommand(
+            Intent(service, PlaybackService::class.java)
+                .setAction("load")
+                .putExtra("id", "1")
+                .putExtra("title", "song 1")
+                .putExtra("url", broken)
+                .putExtra("position", 32.0),
+            0,
+            1,
+        )
         val sessionId = service.snapshot().getString("sessionId")
         // AOSP reports UNKNOWN / status_t::UNKNOWN_ERROR for an unrecognizable stream.
         shadowOf(player()).invokeErrorListener(MediaPlayer.MEDIA_ERROR_UNKNOWN, Int.MIN_VALUE)
@@ -392,6 +549,7 @@ class BackgroundPlaybackTest {
         assertEquals("当前音源无法解码，请尝试更换音质", service.snapshot().getString("error"))
         assertEquals("android_media:1:-1010", service.snapshot().getString("errorCode"))
     }
+
     @Test fun staleCompatibleAudioCannotReplaceANewerTrack() {
         load()
         shadowOf(player()).invokeErrorListener(MediaPlayer.MEDIA_ERROR_UNKNOWN, MediaPlayer.MEDIA_ERROR_MALFORMED)
@@ -405,6 +563,7 @@ class BackgroundPlaybackTest {
         assertEquals("playing", service.snapshot().getString("status"))
         assertEquals("2", service.snapshot().getString("id"))
     }
+
     @Test fun malformedOfflineAudioDoesNotRequestACompatibleNetworkSource() {
         service.updateQueue(JSONObject(PlaybackService.queueData!!).put("offlineOnly", true).toString())
         load()
@@ -412,6 +571,7 @@ class BackgroundPlaybackTest {
         assertTrue(requests.isEmpty())
         assertEquals("本地音频无法播放，请联网后重新下载", service.snapshot().getString("error"))
     }
+
     @Test fun aSlowQualitySeekRealignsBeforeSwitchingPlayers() {
         val alternate = "$url-slow-quality"
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(alternate), ShadowMediaPlayer.MediaInfo(120_000, 100))
@@ -435,6 +595,7 @@ class BackgroundPlaybackTest {
         assertEquals(listOf<String?>(null), replies)
         assertEquals(23.4, service.snapshot().getDouble("position"), 0.25)
     }
+
     @Test fun qualityChangePreservesPausedPositionAndPlaybackSession() {
         val alternate = "$url-quality"
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(alternate), ShadowMediaPlayer.MediaInfo(120_000, 0))
@@ -457,6 +618,7 @@ class BackgroundPlaybackTest {
         service.control("resume")
         assertEquals("playing", service.snapshot().getString("status"))
     }
+
     @Test fun qualityFailureKeepsOriginalAudioAndDoesNotResolveTheQueue() {
         val alternate = "$url-unavailable"
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(alternate), ShadowMediaPlayer.MediaInfo(120_000, 1000))
@@ -474,10 +636,18 @@ class BackgroundPlaybackTest {
         assertEquals(revision, service.snapshot().getLong("sourceRevision"))
         assertTrue(requests.isEmpty())
     }
+
     @Test fun backgroundQueueKeepsOfflinePolicyAndAppliesResolvedResumePosition() {
         load()
-        service.updateQueue(JSONObject().put("tracks", JSONArray(listOf(track("1"), track("2"))))
-            .put("version", 1).put("owner", "test").put("repeatMode", "off").put("offlineOnly", true).toString())
+        service.updateQueue(
+            JSONObject()
+                .put("tracks", JSONArray(listOf(track("1"), track("2"))))
+                .put("version", 1)
+                .put("owner", "test")
+                .put("repeatMode", "off")
+                .put("offlineOnly", true)
+                .toString(),
+        )
         service.control("next")
         val request = requests.single()
         assertTrue(request.second.getBoolean("offlineOnly"))
@@ -487,12 +657,22 @@ class BackgroundPlaybackTest {
         assertEquals("playing", service.snapshot().getString("status"))
         assertEquals(29.0, service.snapshot().getDouble("position"), 0.1)
     }
+
     @Test fun failureBeforePreparationStillAppliesTheAutomaticDurationThreshold() {
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(url), ShadowMediaPlayer.MediaInfo(120_000, 10_000))
-        service.onStartCommand(Intent(service, PlaybackService::class.java).setAction("load").putExtra("id", "1")
-            .putExtra("url", url).putExtra("position", 85.0).putExtra("automaticResume", true)
-            .putExtra("resumeEnabled", true).putExtra("resumeThreshold", 600.0), 0, 1)
-        assertEquals(0.0,service.snapshot().getDouble("position"),0.0)
+        service.onStartCommand(
+            Intent(service, PlaybackService::class.java)
+                .setAction("load")
+                .putExtra("id", "1")
+                .putExtra("url", url)
+                .putExtra("position", 85.0)
+                .putExtra("automaticResume", true)
+                .putExtra("resumeEnabled", true)
+                .putExtra("resumeThreshold", 600.0),
+            0,
+            1,
+        )
+        assertEquals(0.0, service.snapshot().getDouble("position"), 0.0)
         shadowOf(player()).invokeErrorListener(MediaPlayer.MEDIA_ERROR_UNKNOWN, MediaPlayer.MEDIA_ERROR_IO)
         assertEquals(85.0, requests.single().second.getDouble("position"), 0.0)
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(url), ShadowMediaPlayer.MediaInfo(120_000, 0))
@@ -500,8 +680,11 @@ class BackgroundPlaybackTest {
         assertEquals("playing", service.snapshot().getString("status"))
         assertEquals(0.0, service.snapshot().getDouble("position"), 0.0)
     }
+
     @Test fun anotherPlayerTakingFocusDoesNotDestroyThePlayableTimeline() {
-        load(); service.control("seek", 25.0); idle()
+        load()
+        service.control("seek", 25.0)
+        idle()
         val audio = shadowOf(service.getSystemService(AudioManager::class.java))
         val original = audio.lastAudioFocusRequest
         original.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
@@ -514,11 +697,17 @@ class BackgroundPlaybackTest {
         assertEquals("audio_focus_denied", service.snapshot().getString("errorCode"))
         assertEquals(25.0, service.snapshot().getDouble("position"), .1)
         audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-        service.control("resume"); service.control("seek", 40.0); idle()
-        assertEquals("playing", service.snapshot().getString("status")); assertEquals(40.0, service.snapshot().getDouble("position"), 0.1)
+        service.control("resume")
+        service.control("seek", 40.0)
+        idle()
+        assertEquals("playing", service.snapshot().getString("status"))
+        assertEquals(40.0, service.snapshot().getDouble("position"), 0.1)
     }
+
     @Test fun transientFocusReturnsToTheSameTimelineUnlessTheUserPausesOrStops() {
-        load(); service.control("seek", 25.0); idle()
+        load()
+        service.control("seek", 25.0)
+        idle()
         val audio = shadowOf(service.getSystemService(AudioManager::class.java))
         val focus = audio.lastAudioFocusRequest
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
@@ -535,7 +724,8 @@ class BackgroundPlaybackTest {
         assertEquals("paused", service.snapshot().getString("status"))
         assertEquals("audio_focus_denied", service.snapshot().getString("errorCode"))
         assertFalse(shadowOf(service).isForegroundStopped)
-        focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN); idle()
+        focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        idle()
         audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
         assertEquals("playing", service.snapshot().getString("status"))
         assertEquals(interruptedAt / 1000.0, service.snapshot().getDouble("position"), .1)
@@ -543,19 +733,24 @@ class BackgroundPlaybackTest {
         focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         service.control("pause")
         assertTrue(shadowOf(service).isForegroundStopped)
-        focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN); idle()
+        focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        idle()
         assertEquals("paused", service.snapshot().getString("status"))
         service.control("resume")
         val currentFocus = shadowOf(service.getSystemService(AudioManager::class.java)).lastAudioFocusRequest
         currentFocus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         service.control("stop")
-        currentFocus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN); idle()
+        currentFocus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        idle()
         assertEquals("paused", service.snapshot().getString("status"))
-        assertNull(field("player")); assertTrue(requests.isEmpty())
+        assertNull(field("player"))
+        assertTrue(requests.isEmpty())
     }
+
     @Test fun manualResumeWaitsForDelayedFocusWithoutReplayingOrRequestingItAgainOnGain() {
         load()
-        service.control("seek", 25.0); idle()
+        service.control("seek", 25.0)
+        idle()
         val media = player()
         val audio = shadowOf(service.getSystemService(AudioManager::class.java))
         val oldFocus = audio.lastAudioFocusRequest
@@ -569,16 +764,19 @@ class BackgroundPlaybackTest {
         oldFocus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
         assertEquals("paused", service.snapshot().getString("status"))
         audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
-        delayed.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN); idle()
+        delayed.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        idle()
         assertSame(media, player())
         assertTrue(media.isPlaying)
         assertEquals("playing", service.snapshot().getString("status"))
         assertEquals(25.0, service.snapshot().getDouble("position"), .1)
         assertTrue(requests.isEmpty())
     }
+
     @Test fun delayedLossFromTheInterruptedRequestCannotPauseAnExplicitResume() {
         load()
-        service.control("seek", 25.0); idle()
+        service.control("seek", 25.0)
+        idle()
         val media = player()
         val audio = shadowOf(service.getSystemService(AudioManager::class.java))
         val interrupted = audio.lastAudioFocusRequest
@@ -598,6 +796,7 @@ class BackgroundPlaybackTest {
         audio.lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
         assertEquals("paused", service.snapshot().getString("status"))
     }
+
     @Test fun interruptionDuringNativeQueueResolutionKeepsTheResolvedTrackAndPosition() {
         load()
         service.control("next")
@@ -611,11 +810,13 @@ class BackgroundPlaybackTest {
         assertEquals(29.0, service.snapshot().getDouble("position"), .1)
         assertFalse(player().isPlaying)
         assertFalse(shadowOf(service).isForegroundStopped)
-        focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN); idle()
+        focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        idle()
         assertEquals("playing", service.snapshot().getString("status"))
         assertEquals(29.0, service.snapshot().getDouble("position"), .1)
         assertEquals(1, requests.size)
     }
+
     @Test fun onlyFreshPlayAndHeadsetToggleEventsCanRestartPausedPlayback() {
         val resumeKeys = listOf(KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK)
         for (code in resumeKeys) {
@@ -623,8 +824,14 @@ class BackgroundPlaybackTest {
             assertFalse("up for key $code", KeyEvent(KeyEvent.ACTION_UP, code).startsPausedPlayback())
             assertFalse("held key $code", KeyEvent(0L, 50L, KeyEvent.ACTION_DOWN, code, 1).startsPausedPlayback())
         }
-        val otherKeys = listOf(KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.KEYCODE_MEDIA_NEXT,
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_VOLUME_UP)
+        val otherKeys =
+            listOf(
+                KeyEvent.KEYCODE_MEDIA_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_STOP,
+                KeyEvent.KEYCODE_MEDIA_NEXT,
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                KeyEvent.KEYCODE_VOLUME_UP,
+            )
         for (code in otherKeys) {
             assertFalse("initial down for key $code", KeyEvent(KeyEvent.ACTION_DOWN, code).startsPausedPlayback())
         }
@@ -638,8 +845,10 @@ class BackgroundPlaybackTest {
         service.control("next")
         val oldRequest = requests.single()
         reply(oldRequest)
-        service.control("seek", 25.0); idle()
-        service.control("pause"); idle()
+        service.control("seek", 25.0)
+        idle()
+        service.control("pause")
+        idle()
         service.onDestroy()
         try {
             val app = org.robolectric.RuntimeEnvironment.getApplication()
@@ -670,7 +879,14 @@ class BackgroundPlaybackTest {
             assertEquals("playing", service.snapshot().getString("status"))
             assertEquals(25.0, service.snapshot().getDouble("position"), .1)
             service.control("next")
-            assertEquals("3", requests.last().second.getJSONObject("track").getString("id"))
+            assertEquals(
+                "3",
+                requests
+                    .last()
+                    .second
+                    .getJSONObject("track")
+                    .getString("id"),
+            )
         } finally {
             if (PlaybackService.instance == null) service = Robolectric.buildService(PlaybackService::class.java).create().get()
         }
@@ -679,22 +895,41 @@ class BackgroundPlaybackTest {
     @Test fun headsetReceiverTargetsThisServiceAndConsumesKeyUpOnce() {
         load()
         val receiver = MediaButtonReceiver()
-        val keys = listOf(
-            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT),
-            KeyEvent(0, 50, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT, 1),
-            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT),
-        )
+        val keys =
+            listOf(
+                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT),
+                KeyEvent(0, 50, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT, 1),
+                KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT),
+            )
         for (key in keys) receiver.onReceive(service, mediaKeyIntent(key))
-        assertEquals(1, requests.size); assertEquals("2", requests.single().second.getJSONObject("track").getString("id"))
+        assertEquals(1, requests.size)
+        assertEquals(
+            "2",
+            requests
+                .single()
+                .second
+                .getJSONObject("track")
+                .getString("id"),
+        )
     }
+
     private fun mediaKeyIntent(key: KeyEvent) = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, key)
-    private fun waitForHeadsetTap() = shadowOf(android.os.Looper.getMainLooper())
-        .idleFor(java.time.Duration.ofMillis(android.view.ViewConfiguration.getDoubleTapTimeout().toLong() + 1))
+
+    private fun waitForHeadsetTap() =
+        shadowOf(android.os.Looper.getMainLooper())
+            .idleFor(
+                java.time.Duration.ofMillis(
+                    android.view.ViewConfiguration
+                        .getDoubleTapTimeout()
+                        .toLong() + 1,
+                ),
+            )
 
     @Test fun headsetSingleTapTogglesAndDoubleTapSkipsAcrossDeliveryPaths() {
         load()
         val callback = mediaSession().transportCallback!!
         val receiver = MediaButtonReceiver()
+
         fun hook(at: Long) = mediaKeyIntent(KeyEvent(at, at, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK, 0))
         assertTrue(callback.onMediaButtonEvent(hook(100)))
         assertEquals("playing", service.snapshot().getString("status"))
@@ -710,7 +945,14 @@ class BackgroundPlaybackTest {
         assertTrue(callback.onMediaButtonEvent(hook(700)))
         receiver.onReceive(service, hook(600))
         assertEquals("buffering", service.snapshot().getString("status"))
-        assertEquals("2", requests.single().second.getJSONObject("track").getString("id"))
+        assertEquals(
+            "2",
+            requests
+                .single()
+                .second
+                .getJSONObject("track")
+                .getString("id"),
+        )
         reply(requests.single())
         waitForHeadsetTap()
         assertEquals("playing", service.snapshot().getString("status"))
@@ -732,13 +974,19 @@ class BackgroundPlaybackTest {
         assertEquals("2", service.snapshot().getString("id"))
         assertEquals("playing", service.snapshot().getString("status"))
     }
+
     @Test fun mediaCardMovesOnlyTheLyricLineInBothTitleModes() {
         load("测试歌手")
         val session = mediaSession()
         val originalQueue = session.publishedQueue
         val notifications = service.getSystemService(NotificationManager::class.java)
+
         fun notification() = notifications.activeNotifications.single().notification
-        fun assertCard(top: String, bottom: String) {
+
+        fun assertCard(
+            top: String,
+            bottom: String,
+        ) {
             idle()
             val metadata = session.publishedMetadata!!
             assertEquals(top, metadata.getString(MediaMetadata.METADATA_KEY_TITLE))
@@ -758,8 +1006,11 @@ class BackgroundPlaybackTest {
         assertCard("song 1", "测试歌手")
         try {
             FloatingLyricsOverlay.command(service, """{"action":"subtitle-preference","enabled":true}""")
-            FloatingLyricsOverlay.command(service, """{"action":"update","id":"1","session":"$lyricSession","subtitles":true,"lines":[
-                {"timeMs":0,"endTimeMs":2000,"text":"第一行歌词"},{"timeMs":2000,"endTimeMs":4000,"text":"第二行歌词"}]}""")
+            FloatingLyricsOverlay.command(
+                service,
+                """{"action":"update","id":"1","session":"$lyricSession","subtitles":true,"lines":[
+                {"timeMs":0,"endTimeMs":2000,"text":"第一行歌词"},{"timeMs":2000,"endTimeMs":4000,"text":"第二行歌词"}]}""",
+            )
             assertCard("song 1", "第一行歌词")
             val before = notification()
             service.notifyLyricsChanged()
@@ -781,7 +1032,12 @@ class BackgroundPlaybackTest {
             service.control("seek", 1.0)
             FloatingLyricsOverlay.command(service, """{"action":"system-title","enabled":false}""")
             assertCard("song 1", "第一行歌词")
-            assertEquals("song 1", session.publishedQueue!!.first().description.title)
+            assertEquals(
+                "song 1",
+                session.publishedQueue!!
+                    .first()
+                    .description.title,
+            )
             assertEquals("song 1", service.snapshot().getJSONObject("track").getString("title"))
         } finally {
             FloatingLyricsOverlay.command(service, """{"action":"system-title","enabled":false}""")
@@ -794,15 +1050,30 @@ class BackgroundPlaybackTest {
             idle()
             return mediaSession().publishedMetadata!!.getString(field)
         }
+
         fun overlayLine(): String {
             val manager = service.getSystemService(Context.WINDOW_SERVICE)
-            val row = Shadow.extract<ShadowWindowManagerImpl>(manager).views.filterIsInstance<LinearLayout>().single()
+            val row =
+                Shadow
+                    .extract<ShadowWindowManagerImpl>(manager)
+                    .views
+                    .filterIsInstance<LinearLayout>()
+                    .single()
             return row.getChildAt(0).contentDescription.toString()
         }
-        fun lyricsReply(request: Pair<Long, JSONObject>, text: String, subtitles: Boolean = false) {
+
+        fun lyricsReply(
+            request: Pair<Long, JSONObject>,
+            text: String,
+            subtitles: Boolean = false,
+        ) {
             val line = JSONObject().put("timeMs", 0).put("endTimeMs", 2_000).put("text", text)
-            service.resolved(request.first, JSONObject().put("kind", "lyrics")
-                .put("timeline", JSONObject().put("lines", JSONArray(listOf(line))).put("subtitles", subtitles)))
+            service.resolved(
+                request.first,
+                JSONObject()
+                    .put("kind", "lyrics")
+                    .put("timeline", JSONObject().put("lines", JSONArray(listOf(line))).put("subtitles", subtitles)),
+            )
         }
         ShadowSettings.setCanDrawOverlays(true)
         FloatingLyricsOverlay.command(service, """{"action":"subtitle-preference","enabled":true,"language":"ai-en"}""")
@@ -855,6 +1126,7 @@ class BackgroundPlaybackTest {
             FloatingLyricsOverlay.command(service, """{"action":"enable","enabled":false}""")
         }
     }
+
     @Test fun freshGuestPlaybackUsesTheNativeTimelineBeforeTheAccountMarkerExists() {
         assertTrue(profile.delete())
         load()
@@ -862,9 +1134,12 @@ class BackgroundPlaybackTest {
         assertEquals("lyrics", request.getString("kind"))
         assertEquals("", request.getString("profile"))
     }
+
     @Test fun sessionPublishesMetadataAndControllerWithoutOpeningAnActivity() {
         var controller: android.media.session.MediaController? = null
-        PlaybackService.controllerListener = { controller = it }; service.attachController(); load()
+        PlaybackService.controllerListener = { controller = it }
+        service.attachController()
+        load()
         assertNotNull(controller)
         assertSame(field("controller"), controller)
         // Robolectric's controller shadow does not receive Binder metadata updates.
@@ -872,6 +1147,7 @@ class BackgroundPlaybackTest {
         assertEquals("1", metadata.getString(android.media.MediaMetadata.METADATA_KEY_MEDIA_ID))
         assertEquals(listOf(session()), service.sessions)
     }
+
     @Test fun systemCoverIsPublishedWithItsTrackAndClearedOnTheNextTrack() {
         load()
         val field = PlaybackService::class.java.getDeclaredField("artwork").apply { isAccessible = true }
@@ -886,6 +1162,7 @@ class BackgroundPlaybackTest {
         assertEquals("2", metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID))
         assertNull(metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART))
     }
+
     @Test fun removingActivityTaskWhileResolvingKeepsTheNativeSessionAvailable() {
         load()
         val token = session().platformToken
@@ -899,6 +1176,7 @@ class BackgroundPlaybackTest {
         assertFalse(session().player.isCommandAvailable(Player.COMMAND_SET_MEDIA_ITEM))
         assertFalse(session().player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS))
     }
+
     @Test fun bluetoothSeesCommandsAndMetadataAtTheFirstActivation() {
         assertNull(RecordingMediaSessionShadow.active)
         assertTrue(service.sessions.isEmpty())
@@ -907,8 +1185,12 @@ class BackgroundPlaybackTest {
         assertTrue(recording.readyAtActivation)
         val initial = recording.stateAtActivation!!
         assertEquals(PlaybackState.STATE_BUFFERING, initial.state)
-        for (action in listOf(PlaybackState.ACTION_PLAY_PAUSE, PlaybackState.ACTION_PAUSE,
-            PlaybackState.ACTION_SKIP_TO_NEXT, PlaybackState.ACTION_SKIP_TO_PREVIOUS)) {
+        for (action in listOf(
+            PlaybackState.ACTION_PLAY_PAUSE,
+            PlaybackState.ACTION_PAUSE,
+            PlaybackState.ACTION_SKIP_TO_NEXT,
+            PlaybackState.ACTION_SKIP_TO_PREVIOUS,
+        )) {
             assertEquals(action, initial.actions and action)
         }
         assertEquals("song 1", recording.publishedMetadata!!.getString(MediaMetadata.METADATA_KEY_TITLE))
@@ -919,28 +1201,48 @@ class BackgroundPlaybackTest {
         idle()
         assertEquals(PlaybackState.ACTION_PLAY, recording.publishedPlaybackState!!.actions and PlaybackState.ACTION_PLAY)
     }
+
     @Test fun remoteTransportCallbacksWorkWithoutAWebView() {
         load()
         val callback = mediaSession().transportCallback!!
-        callback.onPause(); idle(); assertEquals("paused",service.snapshot().getString("status"))
-        callback.onPlay(); idle(); assertEquals("playing",service.snapshot().getString("status"))
-        callback.onSkipToNext(); reply(requests.last()); assertEquals("2",service.snapshot().getString("id"))
-        service.control("seek", 20.0); idle()
-        service.control("previous"); idle()
+        callback.onPause()
+        idle()
+        assertEquals("paused", service.snapshot().getString("status"))
+        callback.onPlay()
+        idle()
+        assertEquals("playing", service.snapshot().getString("status"))
+        callback.onSkipToNext()
+        reply(requests.last())
+        assertEquals("2", service.snapshot().getString("id"))
+        service.control("seek", 20.0)
+        idle()
+        service.control("previous")
+        idle()
         assertEquals(0.0, service.snapshot().getDouble("position"), .1)
         assertEquals(1, requests.size)
-        service.control("seek", 20.0); idle()
-        callback.onSkipToPrevious(); reply(requests.last()); assertEquals("1",service.snapshot().getString("id"))
-        service.control("seek", 20.0); idle()
-        val previous = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
+        service.control("seek", 20.0)
+        idle()
+        callback.onSkipToPrevious()
+        reply(requests.last())
+        assertEquals("1", service.snapshot().getString("id"))
+        service.control("seek", 20.0)
+        idle()
+        val previous =
+            Intent(
+                Intent.ACTION_MEDIA_BUTTON,
+            ).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
         assertTrue(callback.onMediaButtonEvent(previous))
-        reply(requests.last()); assertEquals("3", service.snapshot().getString("id"))
+        reply(requests.last())
+        assertEquals("3", service.snapshot().getString("id"))
     }
+
     @Test fun nowPlayingKeepsTimelineIdentityAndRejectsAmbiguousLegacyQueueJumps() {
         load()
         val session = mediaSession()
         val player = session().player
-        val uid = androidx.media3.common.Timeline.Window()
+        val uid =
+            androidx.media3.common.Timeline
+                .Window()
         val third = player.currentTimeline.getWindow(2, uid).uid
         val staleLegacyId = session.publishedQueue!!.first { it.description.mediaId == "1" }.queueId
         service.updateQueue(JSONObject().put("tracks", JSONArray(listOf(track("3"), track("1")))).put("repeatMode", "off").toString())
@@ -956,15 +1258,24 @@ class BackgroundPlaybackTest {
         assertEquals("3", service.snapshot().getString("id"))
         assertEquals(session.publishedQueue!!.first().queueId, session.publishedPlaybackState!!.activeQueueItemId)
     }
+
     @Test fun singleTrackKeepsPlayingWithoutAdvertisingUnavailableSkips() {
         load()
         val manager = service.getSystemService(NotificationManager::class.java)
-        fun actions() = manager.activeNotifications.single().notification.actions.map { it.title.toString() }
+
+        fun actions() =
+            manager.activeNotifications
+                .single()
+                .notification.actions
+                .map { it.title.toString() }
         assertEquals(listOf("上一首", "暂停", "下一首"), actions())
         service.updateQueue(JSONObject().put("tracks", JSONArray(listOf(track("1")))).put("repeatMode", "off").toString())
         val session = mediaSession()
-        assertEquals(0L, session.publishedPlaybackState!!.actions and
-            (PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SKIP_TO_NEXT))
+        assertEquals(
+            0L,
+            session.publishedPlaybackState!!.actions and
+                (PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SKIP_TO_NEXT),
+        )
         assertEquals(listOf("暂停"), actions())
         session.transportCallback!!.onSkipToNext()
         session.transportCallback!!.onSkipToPrevious()
@@ -978,6 +1289,7 @@ class RecordingMediaSessionShadow : ShadowMediaSession() {
     companion object {
         var active: RecordingMediaSessionShadow? = null
     }
+
     @RealObject private lateinit var realSession: MediaSession
     var publishedMetadata: android.media.MediaMetadata? = null
         private set
@@ -991,11 +1303,26 @@ class RecordingMediaSessionShadow : ShadowMediaSession() {
         private set
     var transportCallback: MediaSession.Callback? = null
         private set
-    @Implementation protected fun setMetadata(value: android.media.MediaMetadata?) { publishedMetadata = value }
-    @Implementation protected fun setPlaybackState(value: android.media.session.PlaybackState?) { publishedPlaybackState = value }
-    @Implementation protected fun setQueue(value: List<MediaSession.QueueItem>?) { publishedQueue = value }
+
+    @Implementation protected fun setMetadata(value: android.media.MediaMetadata?) {
+        publishedMetadata = value
+    }
+
+    @Implementation protected fun setPlaybackState(value: android.media.session.PlaybackState?) {
+        publishedPlaybackState = value
+    }
+
+    @Implementation protected fun setQueue(value: List<MediaSession.QueueItem>?) {
+        publishedQueue = value
+    }
+
     @Implementation protected fun getCurrentControllerInfo() =
-        MediaSessionManager.RemoteUserInfo("android", 1, android.os.Process.SYSTEM_UID)
+        MediaSessionManager.RemoteUserInfo(
+            "android",
+            1,
+            android.os.Process.SYSTEM_UID,
+        )
+
     @Implementation protected fun setActive(value: Boolean) {
         if (value) {
             active = this
@@ -1004,11 +1331,25 @@ class RecordingMediaSessionShadow : ShadowMediaSession() {
             readyAtActivation = transportCallback != null && active?.description?.mediaId != null &&
                 active.description.mediaId == publishedMetadata?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)
         }
-        Shadow.directlyOn<Any?,MediaSession>(realSession, MediaSession::class.java, "setActive", ClassParameter.from(java.lang.Boolean.TYPE,value))
+        Shadow.directlyOn<Any?, MediaSession>(
+            realSession,
+            MediaSession::class.java,
+            "setActive",
+            ClassParameter.from(java.lang.Boolean.TYPE, value),
+        )
     }
-    @Implementation protected fun setCallback(value: MediaSession.Callback?, handler: android.os.Handler?) {
+
+    @Implementation protected fun setCallback(
+        value: MediaSession.Callback?,
+        handler: android.os.Handler?,
+    ) {
         transportCallback = value
-        Shadow.directlyOn<Any?,MediaSession>(realSession, MediaSession::class.java, "setCallback",
-            ClassParameter.from(MediaSession.Callback::class.java,value), ClassParameter.from(android.os.Handler::class.java,handler))
+        Shadow.directlyOn<Any?, MediaSession>(
+            realSession,
+            MediaSession::class.java,
+            "setCallback",
+            ClassParameter.from(MediaSession.Callback::class.java, value),
+            ClassParameter.from(android.os.Handler::class.java, handler),
+        )
     }
 }

@@ -3,7 +3,11 @@ package app.bilimusic.player
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
-import org.junit.Assert.*
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -31,7 +35,11 @@ class PlaybackNotificationPermissionTest {
             val prompt = shadowOf(activity).lastRequestedPermission
             assertArrayEquals(arrayOf(POST_NOTIFICATIONS), prompt.requestedPermissions)
             assertEquals(0, grants)
-            activity.onRequestPermissionsResult(prompt.requestCode, prompt.requestedPermissions, intArrayOf(PackageManager.PERMISSION_GRANTED))
+            activity.onRequestPermissionsResult(
+                prompt.requestCode,
+                prompt.requestedPermissions,
+                intArrayOf(PackageManager.PERMISSION_GRANTED),
+            )
             assertEquals(1, grants)
         }
     }
@@ -46,7 +54,11 @@ class PlaybackNotificationPermissionTest {
             controller.restart().start().resume()
             permission.requestForPlayback()
             val prompt = shadowOf(activity).lastRequestedPermission
-            activity.onRequestPermissionsResult(prompt.requestCode, prompt.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED))
+            activity.onRequestPermissionsResult(
+                prompt.requestCode,
+                prompt.requestedPermissions,
+                intArrayOf(PackageManager.PERMISSION_DENIED),
+            )
         }
         Robolectric.buildActivity(ComponentActivity::class.java).setup().use { controller ->
             val activity = controller.get()
@@ -64,7 +76,9 @@ class PlaybackNotificationPermissionTest {
         }
     }
 
-    @Test @Config(sdk = [28]) fun olderAndroidDoesNotAsk() {
+    @Test
+    @Config(sdk = [28])
+    fun olderAndroidDoesNotAsk() {
         Robolectric.buildActivity(ComponentActivity::class.java).setup().use { controller ->
             val activity = controller.get()
             PlaybackNotificationPermission(activity) { fail("No runtime permission on this Android version") }.requestForPlayback()
