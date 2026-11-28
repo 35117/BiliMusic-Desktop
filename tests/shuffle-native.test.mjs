@@ -82,8 +82,9 @@ test('autonomous native drivers route foreground next and previous into the same
   assert.match(swift, /case "next": advance\(1\)/)
   assert.match(swift, /case "previous": advance\(-1\)/)
   const android = await readFile('native/android-player/android/src/main/java/PlaybackService.kt', 'utf8')
-  assert.match(android, /"next" -> advance\(1\)/)
-  assert.match(android, /"previous" -> advance\(-1\)/)
+  // ktlint may wrap a single-statement `when` branch into a block body.
+  assert.match(android, /"next" ->\s*(?:\{\s*)?advance\(1\)/)
+  assert.match(android, /"previous" ->\s*(?:\{\s*)?advance\(-1\)/)
   const harmony = await readFile('native/ohos-player/ohos/PlayerPlugin.ets', 'utf8')
   assert.match(harmony, /case 'next': await this.advance\(1\)/)
   assert.match(harmony, /case 'previous': await this.advance\(-1\)/)
