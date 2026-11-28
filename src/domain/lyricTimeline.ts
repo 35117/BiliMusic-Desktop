@@ -17,7 +17,7 @@ export function lyricAt(lines: LyricLine[], timeMs: number, holdUntilNext = true
   let low = 0, high = lines.length
   while (low < high) { const mid = (low + high) >>> 1; if (lines[mid].timeMs <= timeMs) low = mid + 1; else high = mid }
   const index = low - 1
-  return index >= 0 && (holdUntilNext || lines[index].endTimeMs === undefined || timeMs < lines[index].endTimeMs!) ? index : -1
+  return index >= 0 && (holdUntilNext || lines[index].endTimeMs === undefined || timeMs < lines[index].endTimeMs) ? index : -1
 }
 export function floatingTimeline(lines: LyricLine[], biasMs: number, scope: string, captions: {scope:string;active:boolean;lines?:LyricLine[]}) {
   const subtitles = Boolean(scope && captions.active && captions.scope === scope && captions.lines !== undefined)

@@ -83,7 +83,7 @@ export function readShortcuts(raw: string | null, mac=false, desktop=false): Sho
     if(value.bindings.show===undefined && shortcutActions.some(({id})=>id!=='show'&&sameShortcut(next[id],next.show)))next.show=null
     if(value.bindings.refreshSync===undefined && shortcutActions.some(({id})=>id!=='refreshSync'&&sameShortcut(next[id],next.refreshSync)))next.refreshSync=null
     // Reject corrupt or conflicting saved maps as a whole, so no action is silently shadowed.
-    if(shortcutActions.some(({id})=>next[id] && shortcutProblem(next[id]!,next,id,desktop))) return defaults
+    if(shortcutActions.some(({id})=>next[id] && shortcutProblem(next[id],next,id,desktop))) return defaults
     return next
   } catch { return defaults }
 }

@@ -230,7 +230,7 @@ async function ensurePlaying() {
   } catch (error) {
     if (!valid()) return
     const snapshot = isMobile ? await snapshotMobileAudio().catch(() => null) : null
-    if (valid()) usePlayerStore.setState({ status: snapshot?.id === state.current.id ? snapshot.status as PlaybackStatus : 'paused', error: playbackIssue('audio-control', error, '恢复播放失败') })
+    if (valid()) usePlayerStore.setState({ status: snapshot?.id === state.current.id ? snapshot.status : 'paused', error: playbackIssue('audio-control', error, '恢复播放失败') })
   }
 }
 
@@ -588,11 +588,11 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
           if (!valid()) return
           const snapshot = await snapshotMobileAudio().catch(() => null)
           if (!valid()) return
-          set({ status: snapshot?.id === current.id ? snapshot.status as PlaybackStatus : status, error: playbackIssue('audio-control', error, '无法控制播放，请重试') })
+          set({ status: snapshot?.id === current.id ? snapshot.status : status, error: playbackIssue('audio-control', error, '无法控制播放，请重试') })
         }
         return
       }
-      const nativeState = await snapshotMobileAudio().catch(() => ({} as IOSAudioState))
+      const nativeState = await snapshotMobileAudio().catch((): IOSAudioState => ({}))
       if (!valid()) return
       if (!nativeState.id || nativeState.stopped) loadedTrackId = null
       if (nativeState.id === current.id && !nativeState.stopped && status !== 'error') {

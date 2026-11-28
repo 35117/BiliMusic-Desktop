@@ -137,7 +137,7 @@ export function installDirectionalFocus(options: { onEdit?: () => void } = {}) {
     }
     // The last rail item connects directly to the song card, regardless of how
     // many settings or list rows exist in the independently scrolling content.
-    if (!modal && region === nav && event.key === 'ArrowDown' && current === focusable(nav!).at(-1) && dock) {
+    if (!modal && region === nav && event.key === 'ArrowDown' && current === focusable(nav).at(-1) && dock) {
       focusable(dock)[0]?.focus(); return
     }
     if (!modal && region === nav && event.key === 'ArrowRight' && main) {
@@ -176,7 +176,7 @@ export function installDirectionalFocus(options: { onEdit?: () => void } = {}) {
       return Math.min(rect.top + rect.height, origin.top + origin.height) > Math.max(rect.top, origin.top)
     })
     const rects = candidates.map(el => ({ id: String(elements.indexOf(el)), ...pickRect(el) }))
-    let next = vertical ? nextRowFocus(origin, rects, event.key as 'ArrowUp' | 'ArrowDown') : nextFocus(origin, rects, event.key as Direction)
+    let next = vertical ? nextRowFocus(origin, rects, event.key) : nextFocus(origin, rects, event.key as Direction)
     if (next === undefined && vertical && !modal && region !== nav && region !== main && main?.contains(region)) {
       if (event.key === 'ArrowDown' && region.matches('.large-player-info,.large-lyrics')) {
         transfer(elements.filter(el => el.closest('.large-player-footer'))); return
@@ -186,7 +186,7 @@ export function installDirectionalFocus(options: { onEdit?: () => void } = {}) {
       }
       // Other nested regions return to their containing page's controls.
       const parent = elements.filter(el => main.contains(el) && !el.closest(regionSelector)).map(el => ({ id: String(elements.indexOf(el)), ...pickRect(el) }))
-      next = nextRowFocus(origin, parent, event.key as 'ArrowUp' | 'ArrowDown')
+      next = nextRowFocus(origin, parent, event.key)
     }
     if (next !== undefined) elements[Number(next)].focus()
     else if (!modal && region !== nav && event.key === 'ArrowLeft' && nav) transfer(elements.filter(el => nav.contains(el) && el.hasAttribute('data-focus')))

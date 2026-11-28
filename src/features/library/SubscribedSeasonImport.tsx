@@ -31,6 +31,8 @@ export function SubscribedSeasonImport({ busy, onBusyChange, onViewCollections, 
   const seasons = useInfiniteQuery({
     queryKey: accountKeyAt(epoch, 'bili-subscribed-seasons'),
     enabled: Boolean(account.data?.loggedIn),
+    // The assertion widens the page-param type so `session` exists on it.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
     initialPageParam: { page: 1 } as PageRequest,
     queryFn: async ({ pageParam }) => {
       const session = pageParam.session ?? await importAccountSession()

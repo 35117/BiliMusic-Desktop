@@ -68,7 +68,7 @@ export function RecommendationView({ active }: { active: boolean }) {
   const dailyKey = source ? recommendationQueryKey.daily(source.id, day) : undefined
   const daily = useQuery({
     queryKey: dailyKey ?? recommendationQueryKey.none,
-    queryFn: () => dailyRecommendation(source!.id, day),
+    queryFn: () => dailyRecommendation(source.id, day),
     enabled: active && Boolean(source),
     staleTime: 0,
   })

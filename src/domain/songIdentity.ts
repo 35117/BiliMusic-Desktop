@@ -145,7 +145,7 @@ export function songQueries(track: SongQueryInput): SongQuery[] {
     const match = quotes[0]
     const song = (match[1] || match[2] || match[3] || match[4] || match[5]).trim()
     const before = title.slice(0, match.index)
-    const after = title.slice(match.index! + match[0].length)
+    const after = title.slice(match.index + match[0].length)
     const afterArtist = after.match(/^\s*(?:[-—–:：]|原唱[:：]?|演唱[:：]?)\s*(.+)$/)
     const inferredArtist = artistNearSong(before) || (afterArtist ? artistNearSong(afterArtist[1]) : '')
     // Version information outside the quotes must not disappear during cleanup.

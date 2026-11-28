@@ -19,7 +19,7 @@ export function ListeningBars({bars,max,today,weekly}:{bars:ListeningBar[];max:n
         role="button" tabIndex={0} className="listening-bar" data-selected={selected===bar.key||undefined} data-today={bar.key===today||undefined} data-future={bar.future||undefined}
         aria-label={`${bar.key}，${bar.future?'尚未到来':listeningDuration(bar.seconds)}`} aria-describedby={selected===bar.key?tooltip:undefined}
         onPointerEnter={()=>setSelected(bar.key)} onPointerDown={()=>setSelected(bar.key)} onClick={()=>setSelected(bar.key)} onFocus={()=>setSelected(bar.key)}
-        onBlur={event=>{if(!root.current?.contains(event.relatedTarget as Node))setSelected(null)}}
+        onBlur={event=>{if(!root.current?.contains(event.relatedTarget))setSelected(null)}}
         onKeyDown={event=>{
           if(event.key==='Escape'){event.preventDefault();setSelected(null);return}
           const next=event.key==='ArrowLeft'?i-1:event.key==='ArrowRight'?i+1:event.key==='Home'?0:event.key==='End'?bars.length-1:undefined

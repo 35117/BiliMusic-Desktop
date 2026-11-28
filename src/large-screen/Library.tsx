@@ -103,7 +103,7 @@ function CollectionCard({ item, navigate, opener }: { item: Collection; navigate
   const metadata = useQuery({ queryKey: accountKeyAt(epoch, 'large-collection-metadata', item.bvid), queryFn: () => loadCollectionMetadata(item, epoch), enabled: visible && (!item.title || !item.coverUrl || item.coverUrl.includes("viedeo_material_default") || item.title === item.bvid), staleTime: 300000, retry: false })
   useEffect(() => {
     if (!metadata.data || epoch !== accountEpoch()) return
-    client.setQueryData<Collections>(accountQueryKey('collections'), old => old ? { ...old, items: old.items.map(i => i.bvid === item.bvid ? { ...i, title: metadata.data!.title, coverUrl: metadata.data!.coverUrl, uploaderName: metadata.data!.uploaderName } : i) } : old)
+    client.setQueryData<Collections>(accountQueryKey('collections'), old => old ? { ...old, items: old.items.map(i => i.bvid === item.bvid ? { ...i, title: metadata.data.title, coverUrl: metadata.data.coverUrl, uploaderName: metadata.data.uploaderName } : i) } : old)
   }, [metadata.data, client, epoch, item.bvid])
   const display = metadata.data ? { ...item, title: metadata.data.title, coverUrl: metadata.data.coverUrl, uploaderName: metadata.data.uploaderName } : item
   const creator = item.bvid.startsWith('up:')

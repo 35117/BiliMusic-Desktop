@@ -11,7 +11,7 @@ const emptySortValues: Record<string, number> = {}
 
 export function useListSort(entity: string) {
   const query = useListPreferences()
-  return { rule: query.data?.preferences.find(p => p.entity === entity)?.sortRule || 'source:asc' as SortRule, dates: query.data?.dates || emptySortValues, playCounts: query.data?.playCounts || emptySortValues }
+  return { rule: query.data?.preferences.find(p => p.entity === entity)?.sortRule || 'source:asc', dates: query.data?.dates || emptySortValues, playCounts: query.data?.playCounts || emptySortValues }
 }
 
 export function ListSort({ entity, customOrder = false, disabled }: { entity: string; customOrder?: boolean; disabled?: boolean }) {

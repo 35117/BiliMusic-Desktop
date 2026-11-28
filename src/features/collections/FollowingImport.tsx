@@ -35,6 +35,8 @@ export function FollowingImport({ busy, onBusyChange, onDone, onLogin, manualPag
   const query = useInfiniteQuery({
     queryKey: accountKeyAt(epoch, 'bili-following'),
     enabled,
+    // The assertion widens the page-param type so `session` exists on it.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
     initialPageParam: { page: 1 } as PageRequest,
     queryFn: async ({ pageParam }) => {
       const session = pageParam.session ?? await importAccountSession()

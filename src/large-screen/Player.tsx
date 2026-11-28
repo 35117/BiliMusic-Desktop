@@ -310,9 +310,9 @@ function LargeLyrics({ track, toolsHost, density }: { track: Track; toolsHost: H
   }, [timed, index, focusedIndex, lines, viewportHeight, rows, supplementMode, browseRevision, track.id])
   const tools = <div className="large-lyrics-tools">{!captions.lines && supplementModes.length > 1 && <button className="large-supplement-toggle" aria-label={supplementLabel} title={supplementLabel} aria-pressed={supplementMode !== 'off'} onClick={cycleSupplement}><span aria-hidden="true">{supplementMode === 'romanization' ? '音' : supplementMode === 'translation' ? '译' : '原'}</span></button>}<button aria-label="匹配歌词" onClick={() => setChooserOpen(true)}><Search/><span>匹配歌词</span></button>{canAdjustBias && <button aria-label="歌词偏移" onClick={() => setBiasOpen(true)}><SlidersHorizontal/><span>歌词偏移</span></button>}</div>
   return <section ref={viewport} className="large-lyrics" onFocusCapture={e => {
-    const target = (e.target as HTMLElement).closest<HTMLElement>('[data-lyric-index]')
+    const target = (e.target).closest<HTMLElement>('[data-lyric-index]')
     if (target && e.currentTarget.contains(target) && !browsing.current) setFocusedIndex(Number(target.dataset.lyricIndex))
-  }} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusedIndex(null) }} aria-label={captions.active ? '字幕' : '歌词'}>
+  }} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocusedIndex(null) }} aria-label={captions.active ? '字幕' : '歌词'}>
     {lines.length ? <div ref={scroll} className="large-lyric-window" data-supplement={supplementMode} style={{ '--large-lyric-row-height': `${rowHeight}px`, '--large-lyric-inset': `${timed ? Math.max(0, (viewportHeight - rowHeight) / 2) : 0}px` } as CSSProperties}
       onPointerDown={e => { gesture.current = { y: e.clientY, moved: false }; if (e.pointerType !== 'mouse') pauseFollowing() }}
       onPointerMove={e => { if (Math.abs(e.clientY - gesture.current.y) > 8 && e.buttons) gesture.current.moved = true }}

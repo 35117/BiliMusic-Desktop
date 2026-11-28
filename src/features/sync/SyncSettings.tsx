@@ -165,7 +165,7 @@ export function SyncSettings({embedded=false}:{embedded?:boolean}={}) {
       {!embedded&&<><div className="settings-icon"><Cloud /></div>
       <div className="sync-heading-copy"><h3>云同步</h3><p>{connected ? `${saved?.provider === 'cloud' ? 'BiliMusic 云' : '坚果云'} · ${saved?.enabled ? saved.initialized ? '已开启' : '待首次同步' : '已暂停'}` : '在不同设备间同步你的音乐资料，默认关闭'}</p></div></>}
       {inDesktopShell && <div className="sync-toolbar">
-        {connected ? <><button className="sync-primary" disabled={busy || !saved?.enabled} onClick={() => void merge()}>{busy ? <LoaderCircle className="spin" /> : <RefreshCw />}{saved?.initialized ? '立即同步' : '首次同步'}</button><button disabled={busy || !saved?.initialized} onClick={() => void action(async () => { await invoke('sync_pause', { paused: saved!.enabled }); notify() })}>{saved?.enabled ? '暂停' : '继续'}</button></> : <button className="sync-primary" disabled={busy || status.isPending} aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? '收起' : '设置同步'}</button>}
+        {connected ? <><button className="sync-primary" disabled={busy || !saved?.enabled} onClick={() => void merge()}>{busy ? <LoaderCircle className="spin" /> : <RefreshCw />}{saved?.initialized ? '立即同步' : '首次同步'}</button><button disabled={busy || !saved?.initialized} onClick={() => void action(async () => { await invoke('sync_pause', { paused: saved.enabled }); notify() })}>{saved?.enabled ? '暂停' : '继续'}</button></> : <button className="sync-primary" disabled={busy || status.isPending} aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? '收起' : '设置同步'}</button>}
       </div>}
     </div>}
     {!inDesktopShell ? <p className="sync-note">请在 BiliMusic 客户端中配置同步。</p> : <>

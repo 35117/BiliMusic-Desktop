@@ -12,7 +12,7 @@ export function parseLrc(source: string): LyricLine[] {
     const marks = [...body.matchAll(wordTimestamp)]
     const words: LyricWord[] = []
     for (let i = 0; i + 1 < marks.length; i++) {
-      const word = body.slice(marks[i].index! + marks[i][0].length, marks[i + 1].index)
+      const word = body.slice(marks[i].index + marks[i][0].length, marks[i + 1].index)
       const startTimeMs = stampMs(marks[i]), endTimeMs = stampMs(marks[i + 1])
       if (word && endTimeMs > startTimeMs && endTimeMs - startTimeMs <= 60_000) words.push({text:word,startTimeMs,endTimeMs})
       else if (word && endTimeMs === startTimeMs && /^[\s\p{P}\p{S}]+$/u.test(word) && words.length) words[words.length-1].text += word
