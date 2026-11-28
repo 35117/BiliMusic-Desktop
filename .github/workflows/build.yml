@@ -25,6 +25,9 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run audit:deps
       - run: npm test
       - run: npm run build
       - run: npm run build:large-screen
@@ -38,7 +41,12 @@ jobs:
             dist-large-screen/frontend-build.json
           if-no-files-found: error
       - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
+      - run: npm run check:rust:lint
       - run: npm run test:rust
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: npm run check:rust:deps
   desktop:
     needs: checks
     strategy:

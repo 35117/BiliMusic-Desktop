@@ -22,8 +22,31 @@ npm run tauri dev
 ```bash
 npm test
 npm run build
+npm run lint
+npm run format:check
+npm run audit:deps
 npm run test:rust
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
+npm run check:rust:lint
+npm run check:rust:deps
+```
+
+`npm run lint` 运行 ESLint 的各插件推荐预设（含类型感知规则、SonarJS 和无障碍规则）；
+`npm run format:check` 用 oxfmt 校验格式，`npm run format` 就地重写。两者都不做“只挑几条规则”
+的裁剪，新增告警应先修代码；结构性规则（认知复杂度、嵌套三元表达式、React Compiler 规则）
+目前保持在 warning，后续单独收敛。
+
+`npm run audit:deps` 要求 npm 依赖没有 high 及以上的漏洞；`npm run check:rust:deps` 用
+`src-tauri/deny.toml` 检查 RustSec 公告、许可证、来源与通配符依赖，等价于 `cargo audit`。
+`npm run check:rust:lint` 以 `-D warnings` 运行 clippy，CI 与本地使用同一门槛。
+本机 npm 镜像若不实现 audit 接口，需加 `--registry=https://registry.npmjs.org`。
+
+Android 原生插件的 Kotlin 代码用 ktlint 官方规则检查，在生成工程后运行：
+
+```bash
+npm run android:init
+cd src-tauri/gen/android
+./gradlew :tauri-plugin-android-player:ktlintCheck
 ```
 
 联网提供商测试默认跳过，可用 `npm run test:rust -- -- --ignored` 单独执行。它们受平台风控与服务可用性影响，不作为普通 CI 的通过条件。

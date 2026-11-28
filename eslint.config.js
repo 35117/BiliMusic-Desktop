@@ -20,11 +20,13 @@ export default tseslint.config(
     ignores: [
       '.agents/**',
       '.claude/**',
-      'artifacts/**',
-      'dist/**',
-      'dist-large-screen/**',
+      // Local worktrees hold full checkouts of their own.
+      '.worktree/**',
+      '**/artifacts/**',
+      '**/dist/**',
+      '**/dist-large-screen/**',
+      '**/node_modules/**',
       'native/**',
-      'node_modules/**',
       'platforms/**',
       'src-tauri/**',
     ],
@@ -138,10 +140,19 @@ export default tseslint.config(
     // value is unused; `@typescript-eslint/no-floating-promises` already
     // covers the actual risk of dropping a promise.
     files: ['**/*.{js,mjs,cjs,ts,tsx}'],
+    plugins: {promise, sonarjs},
     rules: {
       'promise/always-return': 'warn',
       'sonarjs/cognitive-complexity': 'warn',
       'sonarjs/no-nested-conditional': 'warn',
+      // The codebase marks intentionally unused parameters and destructured
+      // bindings with a leading underscore.
+      '@typescript-eslint/no-unused-vars': ['error', {
+        argsIgnorePattern: '^_',
+        caughtErrorsIgnorePattern: '^_',
+        ignoreRestSiblings: true,
+        varsIgnorePattern: '^_',
+      }],
     },
   },
   {
