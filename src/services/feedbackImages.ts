@@ -78,9 +78,9 @@ export async function readFeedbackImages(
     }
 
     const file = files[index]
-    // eslint-disable-next-line no-control-regex -- stripping control characters from uploaded filenames is intentional
     const name =
       file.name
+        // eslint-disable-next-line no-control-regex -- stripping control characters from uploaded filenames is intentional
         .replace(/[\\/\x00-\x1f\x7f]/g, '')
         .trim()
         .slice(0, 120) || '图片'
