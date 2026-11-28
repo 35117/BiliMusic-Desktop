@@ -8,8 +8,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+// The default target SDK (36) needs Java 21 for its sandbox; CI runs Java 17.
+@Config(sdk = [35])
 class SystemTitleLyricsTest {
     @Test fun lyricFollowsClockBiasGapsAndTrackIdentityInEitherMode() {
         val context = RuntimeEnvironment.getApplication()
