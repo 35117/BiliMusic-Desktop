@@ -447,7 +447,7 @@ test('player header stays in toolbar order and the video window has an exit to b
   }
   // Verify the real JSX declares the same exit, rather than testing a fixture-only link.
   const player = await readFile('src/large-screen/Player.tsx', 'utf8')
-  assert.match(player, /data-focus="video-fullscreen" data-focus-left="player-back" data-focus-up="player-back"/)
+  assert.match(player, /data-focus="video-fullscreen"\s+data-focus-left="player-back"\s+data-focus-up="player-back"/)
 })
 test('large-screen extensions keep the Search entry and gate recommendation routes', async () => {
   const app = await readFile('src/large-screen/LargeScreenApp.tsx', 'utf8')
@@ -455,11 +455,11 @@ test('large-screen extensions keep the Search entry and gate recommendation rout
   assert.doesNotMatch(app, /kind: 'recommendations', title:/)
   assert.match(app, /exploreDetail = route\.kind === 'recommendations' \|\| route\.kind === 'bili-feed'/)
   assert.match(app, /exploreDetail \? 'search'/)
-  assert.match(app, /exploreDetail && routeAvailable\(route\) && <>[\s\S]*?aria-label="返回搜索"[\s\S]*?<RecommendationView active\/>[\s\S]*?<LargeBilibiliFeed navigate/)
+  assert.match(app, /exploreDetail && routeAvailable\(route\) && \(?\s*<>[\s\S]*?aria-label="返回搜索"[\s\S]*?<RecommendationView active\s*\/>[\s\S]*?<LargeBilibiliFeed navigate/)
   assert.match(app, /while \(previous && !routeAvailable\(previous\.route\)\)/)
-  assert.match(app, /onOpenExtensions=\{\(\) => navigate\(\{ kind: 'extensions' \}\)\}[\s\S]*?<ExtensionsSettings\/>/)
+  assert.match(app, /onOpenExtensions=\{\(\) => navigate\(\{\s*kind: 'extensions'\s*\}\)\}[\s\S]*?<ExtensionsSettings\s*\/>/)
   const library = await readFile('src/large-screen/Library.tsx', 'utf8')
-  assert.match(library, /hasSearchExtensions && !query && <ExploreLanding[\s\S]*?onOpenRecommendation=\{\(\) => navigate\(\{ kind: 'recommendations' \}\)\}/)
-  assert.match(library, /onOpenBiliFeed=\{\(\) => navigate\(\{ kind: 'bili-feed' \}\)\}/)
+  assert.match(library, /hasSearchExtensions && !query && <ExploreLanding[\s\S]*?onOpenRecommendation=\{\(\) => navigate\(\{\s*kind: 'recommendations'\s*\}\)\}/)
+  assert.match(library, /onOpenBiliFeed=\{\(\) => navigate\(\{\s*kind: 'bili-feed'\s*\}\)\}/)
   assert.match(await readFile('src/large-screen/main.tsx', 'utf8'), /styles\/recommendations\.css/)
 })
