@@ -77,5 +77,7 @@ if (task === 'doctor') {
   else if (task === 'build' || task === 'dev') run('node', ['scripts/android-prepare.mjs'])
   if (task === 'build') run(npm, ['run', 'tauri', '--', 'android', 'build', '--apk', '--target', ...selected.targets, ...selected.args])
   if (task === 'dev') run(npm, ['run', 'tauri', '--', 'android', 'dev', ...extras])
-  if (task === 'test') run(join(generated, `gradlew${bat}`), [':tauri-plugin-android-player:testReleaseUnitTest', '--no-daemon', ...extras], generated)
+  // The Tauri 2.12 template uses AGP 9, which only registers unit tests for the
+  // debug build type; `test` covers every variant that exists.
+  if (task === 'test') run(join(generated, `gradlew${bat}`), [':tauri-plugin-android-player:test', '--no-daemon', ...extras], generated)
 }

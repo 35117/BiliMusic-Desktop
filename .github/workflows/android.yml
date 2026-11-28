@@ -64,7 +64,10 @@ jobs:
           key: robolectric-instrumented-${{ runner.os }}-${{ hashFiles('native/android-player/android/build.gradle.kts') }}
       - name: Test media controls and native lyric rendering
         working-directory: src-tauri/gen/android
-        run: ./gradlew :tauri-plugin-android-player:testReleaseUnitTest --no-daemon
+        # AGP 9 (the template of the Tauri 2.12 CLI) only registers unit tests
+        # for the debug build type, so ask for every variant instead of the
+        # former `testReleaseUnitTest`, which no longer exists.
+        run: ./gradlew :tauri-plugin-android-player:test --no-daemon
       - run: node scripts/android-verify-acl.mjs
       - name: Sign preview with persistent repository key
         if: github.event_name != 'pull_request'
@@ -114,7 +117,7 @@ jobs:
             src-tauri/gen/android/app/build/outputs/apk/**/*.apk
             android-bridge-acl.json
             dist/frontend-build.json
-            native/android-player/android/build/test-results/testReleaseUnitTest/*.xml
+            native/android-player/android/build/test-results/test*UnitTest/*.xml
             native/android-player/android/build/reports/lyric-previews/*.png
           if-no-files-found: error
       - name: Upload failed native test diagnostics
@@ -123,7 +126,7 @@ jobs:
         with:
           name: Android-native-test-diagnostics
           path: |
-            native/android-player/android/build/test-results/testReleaseUnitTest/*.xml
-            native/android-player/android/build/reports/tests/testReleaseUnitTest/**
+            native/android-player/android/build/test-results/test*UnitTest/*.xml
+            native/android-player/android/build/reports/tests/test*UnitTest/**
             native/android-player/android/build/reports/lyric-previews/*.png
           if-no-files-found: ignore
