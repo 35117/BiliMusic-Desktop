@@ -49,11 +49,14 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run android:init
+      # Optimized native code and stripped symbols; sign the release APK with the existing preview key.
+      - run: npm run android:build
+      # `settings.gradle` applies `tauri.settings.gradle`, which only
+      # `tauri android build` writes (it needs the resolved plugin paths), so
+      # the Kotlin style check has to run after the build.
       - name: Kotlin style
         working-directory: src-tauri/gen/android
         run: ./gradlew :tauri-plugin-android-player:ktlintCheck --no-daemon
-      # Optimized native code and stripped symbols; sign the release APK with the existing preview key.
-      - run: npm run android:build
       - run: node scripts/verify-frontend-build.mjs dist standard chrome91 android
       - uses: actions/cache@v4
         with:
