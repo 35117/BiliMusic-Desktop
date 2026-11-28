@@ -28,8 +28,8 @@ export default tseslint.config(
       '**/node_modules/**',
       'native/**',
       'platforms/**',
-      'src-tauri/**',
-    ],
+      'src-tauri/**'
+    ]
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -40,8 +40,8 @@ export default tseslint.config(
       globals: {...globals.browser, ...globals.es2024},
       parserOptions: {
         projectService: true,
-        tsconfigRootDir: import.meta.dirname,
-      },
+        tsconfigRootDir: import.meta.dirname
+      }
     },
     plugins: {
       'jsx-a11y': jsxA11y,
@@ -49,7 +49,7 @@ export default tseslint.config(
       react,
       'react-hooks': reactHooks,
       'react-refresh': reactRefresh,
-      sonarjs,
+      sonarjs
     },
     settings: {react: {version: 'detect'}},
     rules: {
@@ -77,8 +77,8 @@ export default tseslint.config(
       // Structural maintainability rules are reported, not enforced: rewriting
       // these call sites has to preserve behavior and is tracked separately.
       'sonarjs/cognitive-complexity': 'warn',
-      'sonarjs/no-nested-conditional': 'warn',
-    },
+      'sonarjs/no-nested-conditional': 'warn'
+    }
   },
   {
     // Tests, scripts, the website build and the shared sync package all run
@@ -86,13 +86,13 @@ export default tseslint.config(
     files: ['**/*.{js,mjs,cjs,ts}'],
     ignores: ['src/**'],
     languageOptions: {
-      globals: {...globals.browser, ...globals.node, ...globals.es2024},
+      globals: {...globals.browser, ...globals.node, ...globals.es2024}
     },
     plugins: {promise, sonarjs},
     rules: {
       ...promise.configs['flat/recommended'].rules,
-      ...sonarjs.configs.recommended.rules,
-    },
+      ...sonarjs.configs.recommended.rules
+    }
   },
   {
     // The player tests inject these names on `globalThis` before evaluating
@@ -111,9 +111,9 @@ export default tseslint.config(
         nativeTest: 'writable',
         testApi: 'writable',
         titleState: 'writable',
-        writes: 'writable',
-      },
-    },
+        writes: 'writable'
+      }
+    }
   },
   {
     // Integration tests evaluate the bundled store with `new Function` and run
@@ -123,16 +123,16 @@ export default tseslint.config(
     rules: {
       'sonarjs/code-eval': 'off',
       'sonarjs/no-clear-text-protocols': 'off',
-      'sonarjs/sql-queries': 'off',
-    },
+      'sonarjs/sql-queries': 'off'
+    }
   },
   {
     // Build and device scripts intentionally invoke `adb`, `gradle` and other
     // tools by name from PATH.
     files: ['scripts/**/*.mjs'],
     rules: {
-      'sonarjs/no-os-command-from-path': 'off',
-    },
+      'sonarjs/no-os-command-from-path': 'off'
+    }
   },
   {
     // Severity policy applied last so it also covers the non-src presets.
@@ -147,13 +147,16 @@ export default tseslint.config(
       'sonarjs/no-nested-conditional': 'warn',
       // The codebase marks intentionally unused parameters and destructured
       // bindings with a leading underscore.
-      '@typescript-eslint/no-unused-vars': ['error', {
-        argsIgnorePattern: '^_',
-        caughtErrorsIgnorePattern: '^_',
-        ignoreRestSiblings: true,
-        varsIgnorePattern: '^_',
-      }],
-    },
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        {
+          argsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
+          ignoreRestSiblings: true,
+          varsIgnorePattern: '^_'
+        }
+      ]
+    }
   },
   {
     // Fast refresh falls back to a full reload when a module exports both
@@ -161,7 +164,7 @@ export default tseslint.config(
     // runtime defect, so it stays visible without blocking.
     files: ['src/**/*.{ts,tsx}'],
     rules: {
-      'react-refresh/only-export-components': ['warn', {allowConstantExport: true, allowCompoundComponents: true}],
-    },
-  },
+      'react-refresh/only-export-components': ['warn', {allowConstantExport: true, allowCompoundComponents: true}]
+    }
+  }
 )

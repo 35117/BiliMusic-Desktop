@@ -1,4 +1,4 @@
-import { createOperationScope } from '../player/operationScope'
+import {createOperationScope} from '../player/operationScope'
 
 export function createVideoRefreshScope() {
   const operations = createOperationScope()
@@ -6,7 +6,10 @@ export function createVideoRefreshScope() {
   return {
     activate() {
       active = true
-      return () => { active = false; operations.invalidate() }
+      return () => {
+        active = false
+        operations.invalidate()
+      }
     },
     async refresh<T>(isCurrent: () => boolean, load: () => Promise<T>, commit: (value: T) => void) {
       if (!active || !isCurrent()) return false
@@ -21,19 +24,15 @@ export function createVideoRefreshScope() {
         if (!valid()) return false
         throw error
       }
-    },
+    }
   }
 }
 
 // Keep a bounded recovery budget across source URL changes. Re-loading an
 // expired CDN URL alone cannot recover a decoder/network error.
-export function createVideoRecovery(options: {
-  refresh: () => Promise<boolean | void>
-  restart: () => void
-  busy: (value: boolean) => void
-  failed: (cause: unknown) => void
-}) {
-  let disposed = false, automaticAttempts = 0
+export function createVideoRecovery(options: {refresh: () => Promise<boolean | void>; restart: () => void; busy: (value: boolean) => void; failed: (cause: unknown) => void}) {
+  let disposed = false,
+    automaticAttempts = 0
   let pending: Promise<boolean> | undefined
   return {
     recover(manual = false): Promise<boolean> {
@@ -43,20 +42,28 @@ export function createVideoRecovery(options: {
       else if (automaticAttempts >= 2) return Promise.resolve(false)
       else automaticAttempts++
       options.busy(true)
-      pending = Promise.resolve().then(() => disposed ? false : options.refresh()).then(refreshed => {
-        if (disposed || refreshed === false) return false
-        options.restart()
-        return true
-      }).catch(cause => {
-        if (!disposed) options.failed(cause)
-        return false
-      }).finally(() => {
-        pending = undefined
-        if (!disposed) options.busy(false)
-      })
+      pending = Promise.resolve()
+        .then(() => (disposed ? false : options.refresh()))
+        .then(refreshed => {
+          if (disposed || refreshed === false) return false
+          options.restart()
+          return true
+        })
+        .catch(cause => {
+          if (!disposed) options.failed(cause)
+          return false
+        })
+        .finally(() => {
+          pending = undefined
+          if (!disposed) options.busy(false)
+        })
       return pending
     },
-    healthy() { automaticAttempts = 0 },
-    dispose() { disposed = true },
+    healthy() {
+      automaticAttempts = 0
+    },
+    dispose() {
+      disposed = true
+    }
   }
 }

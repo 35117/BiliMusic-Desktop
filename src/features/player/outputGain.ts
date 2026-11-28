@@ -7,11 +7,17 @@ export function outputVolume(volume: number, gainDb: number, duck = 1): number {
   return Math.min(1, normalized) * Math.max(0, Math.min(1, duck))
 }
 export function createOutputGain(now = () => performance.now()) {
-  let from = 0, target = 0, began = 0
+  let from = 0,
+    target = 0,
+    began = 0
   const current = () => from + (target - from) * Math.min(1, Math.max(0, (now() - began) / 300))
   return {
     current,
-    set(gainDb: number, smooth = false) { from = smooth ? current() : safeGainDb(gainDb); target = safeGainDb(gainDb); began = now() },
-    active: () => now() < began + 300 && from !== target,
+    set(gainDb: number, smooth = false) {
+      from = smooth ? current() : safeGainDb(gainDb)
+      target = safeGainDb(gainDb)
+      began = now()
+    },
+    active: () => now() < began + 300 && from !== target
   }
 }

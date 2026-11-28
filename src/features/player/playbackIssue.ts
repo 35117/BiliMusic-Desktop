@@ -1,6 +1,6 @@
-import type { DiagnosticDetails, DiagnosticStep } from '../../services/diagnostics'
-import { commandErrorMessage } from '../../services/userErrors'
-import { formatDiagnosticEnvironment, type DiagnosticEnvironment } from '../../services/diagnosticEnvironment'
+import type {DiagnosticDetails, DiagnosticStep} from '../../services/diagnostics'
+import {commandErrorMessage} from '../../services/userErrors'
+import {formatDiagnosticEnvironment, type DiagnosticEnvironment} from '../../services/diagnosticEnvironment'
 
 const stageLabels = {
   account: '播放账号检查',
@@ -13,17 +13,34 @@ const stageLabels = {
   'video-source': '获取视频线路',
   'video-start': '启动视频',
   'video-buffer': '视频缓冲',
-  'video-decode': '视频解码',
+  'video-decode': '视频解码'
 }
 
 type PlaybackStage = keyof typeof stageLabels
-export type PlaybackIssue = { stage: PlaybackStage; message: string; code?: string; initialCode?: string; occurredAt: string; diagnostic?: DiagnosticDetails & { operation?: string } }
+export type PlaybackIssue = {stage: PlaybackStage; message: string; code?: string; initialCode?: string; occurredAt: string; diagnostic?: DiagnosticDetails & {operation?: string}}
 
 const codes = new Set([
-  'account_changed', 'profile_unavailable', 'native_not_ready', 'native_request_failed',
-  'source_timeout', 'source_unavailable', 'invalid_source', 'audio_stalled', 'video_stalled',
-  'audio_focus_denied', 'audio_prepare_failed', 'duration_unavailable', 'autoplay_blocked',
-  'provider_error', 'database_error', 'invalid_input', 'offline_unavailable', 'source_expired', 'track_missing', 'cid_mismatch', 'proxy_unavailable',
+  'account_changed',
+  'profile_unavailable',
+  'native_not_ready',
+  'native_request_failed',
+  'source_timeout',
+  'source_unavailable',
+  'invalid_source',
+  'audio_stalled',
+  'video_stalled',
+  'audio_focus_denied',
+  'audio_prepare_failed',
+  'duration_unavailable',
+  'autoplay_blocked',
+  'provider_error',
+  'database_error',
+  'invalid_input',
+  'offline_unavailable',
+  'source_expired',
+  'track_missing',
+  'cid_mismatch',
+  'proxy_unavailable'
 ])
 const iosSystemDomains = new Set(['NSURLErrorDomain', 'NSOSStatusErrorDomain', 'NSPOSIXErrorDomain', 'AVFoundationErrorDomain', 'CoreMediaErrorDomain', 'other'])
 const androidSystemCode = /^android_media:-?\d{1,10}:-?\d{1,10}$/
@@ -38,8 +55,7 @@ function isSystemCode(value: string) {
 export function playbackIssue(stage: PlaybackStage, cause: unknown, fallback: string, nativeCode?: string, initialCode?: string): PlaybackIssue {
   const reported = nativeCode ?? (cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined)
   const knownCode = typeof reported === 'string' && (codes.has(reported) || isSystemCode(reported)) ? reported : undefined
-  const raw = typeof cause === 'string' ? cause : cause && typeof cause === 'object' && 'message' in cause &&
-    typeof cause.message === 'string' ? cause.message : ''
+  const raw = typeof cause === 'string' ? cause : cause && typeof cause === 'object' && 'message' in cause && typeof cause.message === 'string' ? cause.message : ''
   const biliStatus = /^Bilibili 接口返回错误 (-?\d{1,8}):/.exec(raw)?.[1]
   const httpStatus = /\bHTTP\s+([345]\d{2})\b/i.exec(raw)?.[1]
   const code = biliStatus ? `bili_api:${biliStatus}` : httpStatus ? `http:${httpStatus}` : knownCode
@@ -48,21 +64,30 @@ export function playbackIssue(stage: PlaybackStage, cause: unknown, fallback: st
   else if (knownCode === 'audio_stalled') stage = 'audio-buffer'
   else if (knownCode === 'source_unavailable' || knownCode === 'source_timeout' || knownCode === 'invalid_source' || knownCode === 'track_missing' || knownCode === 'cid_mismatch' || knownCode === 'proxy_unavailable') stage = 'audio-source'
   else if (stage === 'audio-playback' && (knownCode === 'provider_error' || knownCode === 'database_error' || knownCode === 'invalid_input')) stage = 'audio-source'
-  else if (knownCode === 'native_not_ready' || knownCode === 'audio_focus_denied' ||
-      knownCode === 'audio_prepare_failed' || knownCode === 'duration_unavailable') stage = 'audio-start'
+  else if (knownCode === 'native_not_ready' || knownCode === 'audio_focus_denied' || knownCode === 'audio_prepare_failed' || knownCode === 'duration_unavailable') stage = 'audio-start'
   else if (knownCode?.startsWith('android_media:') && /解码|本地音频无法播放/.test(message)) stage = 'audio-decode'
   else if (knownCode?.startsWith('android_media:') && /:(?:-1004|-110)(?::|$)/.test(knownCode)) stage = 'audio-buffer'
   else if (knownCode?.startsWith('ios_media:NSURLErrorDomain:')) stage = 'audio-buffer'
-  return { stage, message, code, ...(initialCode && initialCode !== code && isSystemCode(initialCode) ? { initialCode } : {}), occurredAt: new Date().toISOString() }
+  return {stage, message, code, ...(initialCode && initialCode !== code && isSystemCode(initialCode) ? {initialCode} : {}), occurredAt: new Date().toISOString()}
 }
 
 export function playbackDiagnosticStep(issue: PlaybackIssue): DiagnosticStep {
   switch (issue.stage) {
-    case 'account': case 'audio-source': case 'video-source': return 'source'
-    case 'audio-start': case 'video-start': return 'start'
-    case 'audio-buffer': case 'video-buffer': return 'buffer'
-    case 'audio-decode': case 'video-decode': return 'decode'
-    default: return 'control'
+    case 'account':
+    case 'audio-source':
+    case 'video-source':
+      return 'source'
+    case 'audio-start':
+    case 'video-start':
+      return 'start'
+    case 'audio-buffer':
+    case 'video-buffer':
+      return 'buffer'
+    case 'audio-decode':
+    case 'video-decode':
+      return 'decode'
+    default:
+      return 'control'
   }
 }
 
@@ -70,10 +95,18 @@ export function playbackIssueSummary(issue: PlaybackIssue) {
   return [stageLabels[issue.stage], issue.code].filter(Boolean).join(' · ')
 }
 
-export function playbackDiagnosticText(issue: PlaybackIssue, context: {
-  version: string; environment: DiagnosticEnvironment; bvid?: string; cid?: number; codecs?: string; playbackSource?: string
-}) {
-  const { environment } = context
+export function playbackDiagnosticText(
+  issue: PlaybackIssue,
+  context: {
+    version: string
+    environment: DiagnosticEnvironment
+    bvid?: string
+    cid?: number
+    codecs?: string
+    playbackSource?: string
+  }
+) {
+  const {environment} = context
   const bvid = issue.diagnostic ? issue.diagnostic.bvid : context.bvid
   const cid = issue.diagnostic ? issue.diagnostic.cid : context.cid
   const codecs = issue.diagnostic?.codec ?? context.codecs
@@ -90,6 +123,8 @@ export function playbackDiagnosticText(issue: PlaybackIssue, context: {
     /^BV[0-9a-zA-Z]{10}$/.test(bvid ?? '') && `BV ${bvid}`,
     typeof cid === 'number' && Number.isSafeInteger(cid) && cid > 0 && `CID ${cid}`,
     /^(?:avc[13]|hev1|hvc1|av01|vp09|mp4a|flac|fLaC|opus|ac-3|ec-3)[.0-9a-zA-Z]{0,32}$/.test(codecs ?? '') && `编码 ${codecs}`,
-    formatDiagnosticEnvironment(context.version, environment).split('\n').slice(1).join('\n'),
-  ].filter(Boolean).join('\n')
+    formatDiagnosticEnvironment(context.version, environment).split('\n').slice(1).join('\n')
+  ]
+    .filter(Boolean)
+    .join('\n')
 }

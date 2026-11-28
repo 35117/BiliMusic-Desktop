@@ -1,18 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { Check, ListChecks, Trash2 } from 'lucide-react'
-import type { DownloadRecord } from '../../domain/downloads'
-import { accountEpoch } from '../../services/accountScope'
-import { commandErrorMessage, removeDownloads } from '../../services/desktopApi'
-import { accountKeyAt } from '../../services/queryKeys'
+import {useEffect, useRef, useState} from 'react'
+import {useQueryClient} from '@tanstack/react-query'
+import {Check, ListChecks, Trash2} from 'lucide-react'
+import type {DownloadRecord} from '../../domain/downloads'
+import {accountEpoch} from '../../services/accountScope'
+import {commandErrorMessage, removeDownloads} from '../../services/desktopApi'
+import {accountKeyAt} from '../../services/queryKeys'
 import './download-removal.css'
 
 export const canRetryDownload = (record: DownloadRecord) => record.status === 'failed' || record.status === 'missing'
 export const canRemoveDownload = (record: DownloadRecord) => record.status === 'completed' || canRetryDownload(record)
-export const downloadTitle = (record: DownloadRecord) => record.track?.displayTitle || record.track?.title
-  || record.targetPath.split(/[\\/]/).pop() || '音乐文件'
+export const downloadTitle = (record: DownloadRecord) => record.track?.displayTitle || record.track?.title || record.targetPath.split(/[\\/]/).pop() || '音乐文件'
 
-type PendingRemoval = { records: DownloadRecord[]; epoch: number; batch: boolean }
+type PendingRemoval = {records: DownloadRecord[]; epoch: number; batch: boolean}
 
 export function useDownloadRemoval(records: DownloadRecord[]) {
   const client = useQueryClient()
@@ -21,7 +20,7 @@ export function useDownloadRemoval(records: DownloadRecord[]) {
   const [pending, setPending] = useState<PendingRemoval>()
   const [removing, setRemoving] = useState(false)
   const [error, setError] = useState('')
-  const [failures, setFailures] = useState<{ id: string; message: string }[]>([])
+  const [failures, setFailures] = useState<{id: string; message: string}[]>([])
   const inFlight = useRef<PendingRemoval | undefined>(undefined)
   const eligible = records.filter(canRemoveDownload)
   const selected = eligible.filter(record => ids.has(record.id))
@@ -47,7 +46,7 @@ export function useDownloadRemoval(records: DownloadRecord[]) {
     if (inFlight.current || !items.length) return
     setError('')
     setFailures([])
-    setPending({ records: items, epoch: accountEpoch(), batch })
+    setPending({records: items, epoch: accountEpoch(), batch})
   }
   const cancel = () => {
     if (!inFlight.current) setPending(undefined)
@@ -61,11 +60,11 @@ export function useDownloadRemoval(records: DownloadRecord[]) {
     const current = () => inFlight.current === pending && accountEpoch() === pending.epoch
     try {
       const result = await removeDownloads(pending.records.map(record => record.id))
-      await client.invalidateQueries({ queryKey: accountKeyAt(pending.epoch, 'downloads') })
+      await client.invalidateQueries({queryKey: accountKeyAt(pending.epoch, 'downloads')})
       if (!current()) return
       if (result.failed.length) {
         const remaining = new Set(result.failed.map(failure => failure.id))
-        setPending({ ...pending, records: pending.records.filter(record => remaining.has(record.id)) })
+        setPending({...pending, records: pending.records.filter(record => remaining.has(record.id))})
         if (pending.batch) setIds(remaining)
         setFailures(result.failed)
       } else {
@@ -85,7 +84,14 @@ export function useDownloadRemoval(records: DownloadRecord[]) {
     }
   }
   return {
-    selecting, selectedCount: selected.length, eligibleCount: eligible.length, ids, pending, removing, error, failures,
+    selecting,
+    selectedCount: selected.length,
+    eligibleCount: eligible.length,
+    ids,
+    pending,
+    removing,
+    error,
+    failures,
     toggle(id: string) {
       if (inFlight.current) return
       setIds(previous => {
@@ -97,65 +103,97 @@ export function useDownloadRemoval(records: DownloadRecord[]) {
     },
     toggleAll: () => setIds(new Set(selected.length === eligible.length ? [] : eligible.map(record => record.id))),
     enter: () => setSelecting(true),
-    finish: () => { setSelecting(false); setIds(new Set()) },
+    finish: () => {
+      setSelecting(false)
+      setIds(new Set())
+    },
     request,
     requestSelected: () => request(selected, true),
     cancel,
-    confirm,
+    confirm
   }
 }
 
 type Removal = ReturnType<typeof useDownloadRemoval>
 
-export function DownloadSelectionControls({ removal }: { readonly removal: Removal }) {
+export function DownloadSelectionControls({removal}: {readonly removal: Removal}) {
   const modeButton = useRef<HTMLButtonElement>(null)
   const previous = useRef(removal.selecting)
-  const { selecting, eligibleCount, selectedCount, removing } = removal
+  const {selecting, eligibleCount, selectedCount, removing} = removal
   useEffect(() => {
-    if (previous.current !== selecting) modeButton.current?.focus({ preventScroll: true })
+    if (previous.current !== selecting) modeButton.current?.focus({preventScroll: true})
     previous.current = selecting
   }, [selecting])
   if (!eligibleCount && !selecting) return null
-  return <div className="download-selection-controls">
-    {selecting && <>
-      <button type="button" className="collection-flat-button" onClick={removal.toggleAll} disabled={!eligibleCount || removing}>
-        {eligibleCount > 0 && selectedCount === eligibleCount ? '取消全选' : '全选'}
+  return (
+    <div className="download-selection-controls">
+      {selecting && (
+        <>
+          <button type="button" className="collection-flat-button" onClick={removal.toggleAll} disabled={!eligibleCount || removing}>
+            {eligibleCount > 0 && selectedCount === eligibleCount ? '取消全选' : '全选'}
+          </button>
+          <span role="status">已选 {selectedCount} 项</span>
+          <button type="button" className="collection-flat-button action-danger" disabled={!selectedCount || removing} onClick={removal.requestSelected}>
+            <Trash2 size={15} aria-hidden="true" />
+            删除所选
+          </button>
+        </>
+      )}
+      <button ref={modeButton} type="button" className="collection-flat-button" data-focus="download-selection" disabled={removing} onClick={selecting ? removal.finish : removal.enter}>
+        {!selecting && <ListChecks size={16} aria-hidden="true" />}
+        {selecting ? '完成' : '多选'}
       </button>
-      <span role="status">已选 {selectedCount} 项</span>
-      <button type="button" className="collection-flat-button action-danger" disabled={!selectedCount || removing} onClick={removal.requestSelected}>
-        <Trash2 size={15} aria-hidden="true"/>删除所选
-      </button>
-    </>}
-    <button ref={modeButton} type="button" className="collection-flat-button" data-focus="download-selection"
-      disabled={removing} onClick={selecting ? removal.finish : removal.enter}>
-      {!selecting && <ListChecks size={16} aria-hidden="true"/>}{selecting ? '完成' : '多选'}
-    </button>
-  </div>
+    </div>
+  )
 }
 
-export function DownloadSelectButton({ record, removal }: { readonly record: DownloadRecord; readonly removal: Removal }) {
+export function DownloadSelectButton({record, removal}: {readonly record: DownloadRecord; readonly removal: Removal}) {
   const checked = removal.ids.has(record.id)
-  return <button type="button" className="download-select-button" role="checkbox" data-focus={`select-download-${record.id}`}
-    aria-label={`选择 ${downloadTitle(record)}`} aria-checked={checked} disabled={removal.removing}
-    onClick={event => { event.stopPropagation(); removal.toggle(record.id) }}>
-    <span className="download-check" aria-hidden="true">{checked && <Check size={13} strokeWidth={3}/>}</span>
-  </button>
+  return (
+    <button
+      type="button"
+      className="download-select-button"
+      role="checkbox"
+      data-focus={`select-download-${record.id}`}
+      aria-label={`选择 ${downloadTitle(record)}`}
+      aria-checked={checked}
+      disabled={removal.removing}
+      onClick={event => {
+        event.stopPropagation()
+        removal.toggle(record.id)
+      }}
+    >
+      <span className="download-check" aria-hidden="true">
+        {checked && <Check size={13} strokeWidth={3} />}
+      </span>
+    </button>
+  )
 }
 
-export function DownloadRemovalDetails({ removal, keepsExportedFiles }: { readonly removal: Removal; readonly keepsExportedFiles: boolean }) {
-  const { pending, error, failures } = removal
+export function DownloadRemovalDetails({removal, keepsExportedFiles}: {readonly removal: Removal; readonly keepsExportedFiles: boolean}) {
+  const {pending, error, failures} = removal
   if (!pending) return null
   const single = !pending.batch ? pending.records[0] : undefined
   const completed = pending.records.some(record => record.status === 'completed')
-  return <>
-    {single ? <p className="download-removal-name">{downloadTitle(single)}</p> : <p>删除选中的 {pending.records.length} 项下载？</p>}
-    <p>{completed
-      ? keepsExportedFiles ? '删除应用内的离线副本。系统下载目录中已导出的文件会保留。' : '删除本机的离线副本，歌曲仍保留在原歌单和收藏中。'
-      : '仅移除下载记录。'}</p>
-    {error && <p role="alert" className="inline-error">{error}</p>}
-    {failures.length > 0 && <div className="download-removal-failures" role="alert">
-      <p>{failures.length} 项未能删除，可重试。</p>
-      <ul>{[...new Set(failures.map(failure => commandErrorMessage(failure.message, '删除下载失败，请重试')))].map(message => <li key={message}>{message}</li>)}</ul>
-    </div>}
-  </>
+  return (
+    <>
+      {single ? <p className="download-removal-name">{downloadTitle(single)}</p> : <p>删除选中的 {pending.records.length} 项下载？</p>}
+      <p>{completed ? (keepsExportedFiles ? '删除应用内的离线副本。系统下载目录中已导出的文件会保留。' : '删除本机的离线副本，歌曲仍保留在原歌单和收藏中。') : '仅移除下载记录。'}</p>
+      {error && (
+        <p role="alert" className="inline-error">
+          {error}
+        </p>
+      )}
+      {failures.length > 0 && (
+        <div className="download-removal-failures" role="alert">
+          <p>{failures.length} 项未能删除，可重试。</p>
+          <ul>
+            {[...new Set(failures.map(failure => commandErrorMessage(failure.message, '删除下载失败，请重试')))].map(message => (
+              <li key={message}>{message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  )
 }

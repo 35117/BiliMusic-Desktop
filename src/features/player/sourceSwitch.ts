@@ -1,4 +1,4 @@
-const handoffTolerance = .25
+const handoffTolerance = 0.25
 const preparationError = () => new Error('新音源暂时无法播放，已保留原音质')
 
 function waitForSource(candidate: HTMLAudioElement, event: string, ready: () => boolean, valid: () => boolean, deadline: number) {
@@ -8,7 +8,11 @@ function waitForSource(candidate: HTMLAudioElement, event: string, ready: () => 
       clearInterval(check)
       candidate.removeEventListener(event, update)
       candidate.removeEventListener('error', failed)
-      if (error) { reject(error) } else { resolve() }
+      if (error) {
+        reject(error)
+      } else {
+        resolve()
+      }
     }
     const update = () => {
       if (!valid()) finish(new Error('音质切换已取消'))
@@ -30,9 +34,7 @@ export async function alignAudioSource(candidate: HTMLAudioElement, position: ()
     if (performance.now() >= deadline || target >= candidate.duration) throw preparationError()
     const requested = target
     candidate.currentTime = requested
-    await waitForSource(candidate, 'canplay', () =>
-      !candidate.seeking && candidate.readyState >= 3
-      && Math.abs(candidate.currentTime - requested) <= handoffTolerance, valid, deadline)
+    await waitForSource(candidate, 'canplay', () => !candidate.seeking && candidate.readyState >= 3 && Math.abs(candidate.currentTime - requested) <= handoffTolerance, valid, deadline)
     target = Math.max(0, position())
   }
 }

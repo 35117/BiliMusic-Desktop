@@ -3,7 +3,8 @@
 // modern WebViews keep their native implementation.
 if (typeof Array.prototype.at !== 'function') {
   Object.defineProperty(Array.prototype, 'at', {
-    configurable: true, writable: true,
+    configurable: true,
+    writable: true,
     value: function at(this: unknown, index = 0) {
       if (this == null) throw new TypeError('Array.at requires an object')
       const object = Object(this) as ArrayLike<unknown>
@@ -11,13 +12,14 @@ if (typeof Array.prototype.at !== 'function') {
       const relative = Math.trunc(+index) || 0
       const offset = relative < 0 ? length + relative : relative
       return offset < 0 || offset >= length ? undefined : object[offset]
-    },
+    }
   })
 }
 if (typeof Object.hasOwn !== 'function') {
   Object.defineProperty(Object, 'hasOwn', {
-    configurable: true, writable: true,
-    value: (object: object, property: PropertyKey) => Object.prototype.hasOwnProperty.call(object, property),
+    configurable: true,
+    writable: true,
+    value: (object: object, property: PropertyKey) => Object.prototype.hasOwnProperty.call(object, property)
   })
 }
 export {}

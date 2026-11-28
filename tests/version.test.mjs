@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { build } from 'esbuild'
-import { mobileVersion } from '../scripts/mobile-version.mjs'
-const result = await build({ entryPoints: ['src/shared/version.ts'], bundle: true, write: false, format: 'esm' })
-const { compareVersions, formatReleaseVersion } = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
+import {build} from 'esbuild'
+import {mobileVersion} from '../scripts/mobile-version.mjs'
+const result = await build({entryPoints: ['src/shared/version.ts'], bundle: true, write: false, format: 'esm'})
+const {compareVersions, formatReleaseVersion} = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
 test('release labels include each platform build and keep legacy versions readable', () => {
   assert.equal(formatReleaseVersion('0.4.0', 1), '0.4.0.1')
   assert.equal(formatReleaseVersion('0.4.0', 12), '0.4.0.12')
@@ -11,30 +11,37 @@ test('release labels include each platform build and keep legacy versions readab
   assert.equal(formatReleaseVersion('0.3.7', 0), '0.3.7')
 })
 test('updates compare preview numbers numerically and do not suggest downgrades', () => {
-  for (const [a,b] of [['0.1.6-preview.10','0.1.6-preview.9'],['0.1.6','0.1.6-preview.10'],['0.1.7-preview.1','0.1.6'],['1.0.0-beta','1.0.0-2'],['0.4.99999999999999999999','0.4.99999999999999999998'],['0.4.2-preview.100000000000000000000','0.4.2-preview.99999999999999999999']]) {
-    assert.equal(compareVersions(a,b),1)
-    assert.equal(compareVersions(b,a),-1)
+  for (const [a, b] of [
+    ['0.1.6-preview.10', '0.1.6-preview.9'],
+    ['0.1.6', '0.1.6-preview.10'],
+    ['0.1.7-preview.1', '0.1.6'],
+    ['1.0.0-beta', '1.0.0-2'],
+    ['0.4.99999999999999999999', '0.4.99999999999999999998'],
+    ['0.4.2-preview.100000000000000000000', '0.4.2-preview.99999999999999999999']
+  ]) {
+    assert.equal(compareVersions(a, b), 1)
+    assert.equal(compareVersions(b, a), -1)
   }
-  assert.equal(compareVersions('v0.1.6-preview.8+build.20','0.1.6-preview.8'),0)
+  assert.equal(compareVersions('v0.1.6-preview.8+build.20', '0.1.6-preview.8'), 0)
 })
 test('invalid server versions fail instead of reporting that the app is current', () => {
-  for (const invalid of ['latest','0.1','01.2.3','0.1.6-preview.01','<html>503</html>','0.1.6-']) assert.throws(()=>compareVersions(invalid,'0.1.6'))
+  for (const invalid of ['latest', '0.1', '01.2.3', '0.1.6-preview.01', '<html>503</html>', '0.1.6-']) assert.throws(() => compareVersions(invalid, '0.1.6'))
 })
 test('the displayed release identifier belongs to the native bundle version', async () => {
-  const {readFile}=await import('node:fs/promises')
-  const pkg=JSON.parse(await readFile('package.json','utf8'))
-  const native=JSON.parse(await readFile('src-tauri/tauri.conf.json','utf8'))
-  assert.equal(native.version,pkg.version)
-  assert.equal(compareVersions(pkg.version,native.version),0)
+  const {readFile} = await import('node:fs/promises')
+  const pkg = JSON.parse(await readFile('package.json', 'utf8'))
+  const native = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'))
+  assert.equal(native.version, pkg.version)
+  assert.equal(compareVersions(pkg.version, native.version), 0)
   assert.equal(mobileVersion(pkg.version).version, pkg.version)
 })
 test('Android upgrade code matches the release version', async () => {
-  const {readFile}=await import('node:fs/promises')
-  const pkg=JSON.parse(await readFile('package.json','utf8'))
-  const android=JSON.parse(await readFile('src-tauri/tauri.android.conf.json','utf8'))
+  const {readFile} = await import('node:fs/promises')
+  const pkg = JSON.parse(await readFile('package.json', 'utf8'))
+  const android = JSON.parse(await readFile('src-tauri/tauri.android.conf.json', 'utf8'))
   const first = mobileVersion(pkg.version, 1)
   const number = android.bundle.android.versionCode - first.androidVersionCode + 1
   assert.equal(android.bundle.android.versionCode, mobileVersion(pkg.version, number).androidVersionCode)
-  const ios=JSON.parse(await readFile('src-tauri/tauri.ios.conf.json','utf8'))
+  const ios = JSON.parse(await readFile('src-tauri/tauri.ios.conf.json', 'utf8'))
   assert.equal(ios.bundle.iOS.bundleVersion, mobileVersion(pkg.version, 1).iosBundleVersion)
 })

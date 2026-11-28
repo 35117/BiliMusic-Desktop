@@ -1,4 +1,4 @@
-export type PlaybackChapter = { startMs: number; title: string; endMs?: number }
+export type PlaybackChapter = {startMs: number; title: string; endMs?: number}
 
 export function chapterIndexAt(chapters: readonly PlaybackChapter[], timeMs: number) {
   let low = 0

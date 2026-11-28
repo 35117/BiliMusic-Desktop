@@ -1,5 +1,5 @@
-export type CommentEmote = { text: string; url?: string }
-export type CommentEmotePackage = { id: string; name: string; emotes: CommentEmote[] }
+export type CommentEmote = {text: string; url?: string}
+export type CommentEmotePackage = {id: string; name: string; emotes: CommentEmote[]}
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object'
 const lockedFrom = (value: unknown) => {
   if (!isRecord(value)) return false
@@ -15,13 +15,13 @@ export function parseEmotePackages(data: unknown): CommentEmotePackage[] {
       if (!isRecord(item)) return []
       if (typeof item.text !== 'string' || !item.text.trim() || item.text.length > 80 || (!standard && lockedFrom(item.flags))) return []
       const url = typeof item.url === 'string' ? item.url.replace(/^http:\/\//, 'https://').replace(/^\/\//, 'https://') : ''
-      return [{ text: item.text, url: url.startsWith('https://') ? url : undefined }]
+      return [{text: item.text, url: url.startsWith('https://') ? url : undefined}]
     })
     const id = typeof pack.id === 'string' || typeof pack.id === 'number' ? String(pack.id) : String(index)
-    return emotes.length ? [{ id, name: typeof pack.text === 'string' ? pack.text : '表情', emotes }] : []
+    return emotes.length ? [{id, name: typeof pack.text === 'string' ? pack.text : '表情', emotes}] : []
   })
 }
 export function insertCommentEmote(message: string, token: string, start: number, end: number, limit = 1000) {
   const next = message.slice(0, start) + token + message.slice(end)
-  return Array.from(next).length <= limit ? { message: next, cursor: start + token.length } : undefined
+  return Array.from(next).length <= limit ? {message: next, cursor: start + token.length} : undefined
 }

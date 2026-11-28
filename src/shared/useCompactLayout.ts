@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { isLargeScreen } from '../services/platform'
-import { subscribeMediaQuery } from './subscribeMediaQuery'
+import {useEffect, useState} from 'react'
+import {isLargeScreen} from '../services/platform'
+import {subscribeMediaQuery} from './subscribeMediaQuery'
 
 export function useCompactLayout() {
   return useLayoutWidth('(max-width: 960px)', !isLargeScreen)

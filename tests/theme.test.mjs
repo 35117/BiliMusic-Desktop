@@ -1,33 +1,43 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { build } from 'esbuild'
-import { createRequire } from 'node:module'
-import { readFile } from 'node:fs/promises'
+import {build} from 'esbuild'
+import {createRequire} from 'node:module'
+import {readFile} from 'node:fs/promises'
 import vm from 'node:vm'
 
 const require = createRequire(import.meta.url)
 
 async function bundle(entry, platform = {}) {
-  const flags = { isOHOS: false, isAndroid: false, isIOS: false, isMobile: false, ...platform }
+  const flags = {isOHOS: false, isAndroid: false, isIOS: false, isMobile: false, ...platform}
   const output = await build({
-    entryPoints: [entry], bundle: true, write: false, format: 'cjs', platform: 'node', packages: 'external',
-    plugins: [{ name: 'platform', setup(b) {
-      b.onResolve({ filter: /^\.\/platform$/ }, () => ({ path: 'platform', namespace: 'test' }))
-      b.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: `export const isOHOS = ${flags.isOHOS}; export const isAndroid = ${flags.isAndroid}; export const isIOS = ${flags.isIOS}; export const isMobile = ${flags.isMobile}` }))
-    } }],
+    entryPoints: [entry],
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'node',
+    packages: 'external',
+    plugins: [
+      {
+        name: 'platform',
+        setup(b) {
+          b.onResolve({filter: /^\.\/platform$/}, () => ({path: 'platform', namespace: 'test'}))
+          b.onLoad({filter: /.*/, namespace: 'test'}, () => ({contents: `export const isOHOS = ${flags.isOHOS}; export const isAndroid = ${flags.isAndroid}; export const isIOS = ${flags.isIOS}; export const isMobile = ${flags.isMobile}`}))
+        }
+      }
+    ]
   })
   return output.outputFiles[0].text
 }
 
 function evaluate(text, imports = require) {
-  const module = { exports: {} }
+  const module = {exports: {}}
   new Function('require', 'module', 'exports', text)(imports, module, module.exports)
   return module.exports
 }
 
 const domain = evaluate(await bundle('src/domain/theme.ts'))
 const serviceText = await bundle('src/services/theme.ts')
-const iosServiceText = await bundle('src/services/theme.ts', { isIOS: true, isMobile: true })
+const iosServiceText = await bundle('src/services/theme.ts', {isIOS: true, isMobile: true})
 
 test('an unknown or missing stored value keeps the dark default', () => {
   assert.equal(domain.parseThemePreference('light'), 'light')
@@ -66,52 +76,75 @@ test('the toggle labels the state a click moves to', () => {
 })
 
 /** Minimal WebView surface: media query, storage and the two theme side effects. */
-function environment({ stored, dark = false, supported = true, matchMedia = true } = {}) {
+function environment({stored, dark = false, supported = true, matchMedia = true} = {}) {
   const changes = new Set()
   const storage = new Map(stored === undefined ? [] : [['bilimusic-theme', stored]])
   const dataset = {}
-  const meta = { content: undefined, setAttribute(name, value) { if (name === 'content') this.content = value } }
+  const meta = {
+    content: undefined,
+    setAttribute(name, value) {
+      if (name === 'content') this.content = value
+    }
+  }
   const scheme = {
     media: supported ? '(prefers-color-scheme: dark)' : 'not all',
     matches: dark,
-    addEventListener(type, listener) { if (type === 'change') changes.add(listener) },
-    removeEventListener(type, listener) { if (type === 'change') changes.delete(listener) },
+    addEventListener(type, listener) {
+      if (type === 'change') changes.add(listener)
+    },
+    removeEventListener(type, listener) {
+      if (type === 'change') changes.delete(listener)
+    }
   }
   globalThis.window = {
     // Reduced motion short-circuits the view-transition path, so tests stay synchronous.
-    ...(matchMedia ? { matchMedia: query => query === '(prefers-color-scheme: dark)' ? scheme : { matches: query === '(prefers-reduced-motion: reduce)', media: query, addEventListener() {}, removeEventListener() {} } } : {}),
+    ...(matchMedia ? {matchMedia: query => (query === '(prefers-color-scheme: dark)' ? scheme : {matches: query === '(prefers-reduced-motion: reduce)', media: query, addEventListener() {}, removeEventListener() {}})} : {})
   }
   globalThis.localStorage = {
     getItem: key => (storage.has(key) ? storage.get(key) : null),
-    setItem(key, value) { storage.set(key, String(value)) },
-    removeItem(key) { storage.delete(key) },
+    setItem(key, value) {
+      storage.set(key, String(value))
+    },
+    removeItem(key) {
+      storage.delete(key)
+    }
   }
   globalThis.document = {
-    documentElement: { dataset }, visibilityState: 'visible',
-    querySelector: selector => selector === 'meta[name="theme-color"]' ? meta : null,
-    getElementById: () => null, createElement: () => ({}), body: { appendChild() {} },
+    documentElement: {dataset},
+    visibilityState: 'visible',
+    querySelector: selector => (selector === 'meta[name="theme-color"]' ? meta : null),
+    getElementById: () => null,
+    createElement: () => ({}),
+    body: {appendChild() {}}
   }
   return {
-    dataset, meta, storage,
-    setSystem(next) { scheme.matches = next; for (const listener of [...changes]) listener({ matches: next, media: scheme.media }) },
+    dataset,
+    meta,
+    storage,
+    setSystem(next) {
+      scheme.matches = next
+      for (const listener of [...changes]) listener({matches: next, media: scheme.media})
+    }
   }
 }
 
 test('a stored system preference resolves through the media query before the first render', () => {
   try {
-    const env = environment({ stored: 'system', dark: true })
-    const { useThemeStore } = evaluate(serviceText)
+    const env = environment({stored: 'system', dark: true})
+    const {useThemeStore} = evaluate(serviceText)
     assert.equal(useThemeStore.getState().preference, 'system')
     assert.equal(useThemeStore.getState().theme, 'dark')
     assert.equal(env.dataset.theme, 'dark')
     assert.equal(env.meta.content, '#071019')
-  } finally { restore() }
+  } finally {
+    restore()
+  }
 })
 
 test('following the system applies live OS changes in both directions', () => {
   try {
-    const env = environment({ stored: 'light', dark: false })
-    const { useThemeStore } = evaluate(serviceText)
+    const env = environment({stored: 'light', dark: false})
+    const {useThemeStore} = evaluate(serviceText)
     useThemeStore.getState().setTheme('system')
     assert.equal(useThemeStore.getState().theme, 'light')
     env.setSystem(true)
@@ -122,13 +155,15 @@ test('following the system applies live OS changes in both directions', () => {
     assert.equal(useThemeStore.getState().theme, 'light')
     assert.equal(env.dataset.theme, 'light')
     assert.equal(env.meta.content, '#f4f6fa')
-  } finally { restore() }
+  } finally {
+    restore()
+  }
 })
 
 test('an explicit preference ignores the OS scheme and is persisted', () => {
   try {
-    const env = environment({ stored: 'dark', dark: true })
-    const { useThemeStore } = evaluate(serviceText)
+    const env = environment({stored: 'dark', dark: true})
+    const {useThemeStore} = evaluate(serviceText)
     useThemeStore.getState().setTheme('light')
     env.setSystem(false)
     env.setSystem(true)
@@ -136,13 +171,15 @@ test('an explicit preference ignores the OS scheme and is persisted', () => {
     assert.equal(useThemeStore.getState().theme, 'light')
     assert.equal(env.dataset.theme, 'light')
     assert.equal(env.storage.get('bilimusic-theme'), 'light')
-  } finally { restore() }
+  } finally {
+    restore()
+  }
 })
 
 test('cycling reaches the system state and stores it', () => {
   try {
-    const env = environment({ stored: 'dark', dark: false })
-    const { useThemeStore } = evaluate(serviceText)
+    const env = environment({stored: 'dark', dark: false})
+    const {useThemeStore} = evaluate(serviceText)
     useThemeStore.getState().cycleTheme()
     assert.equal(useThemeStore.getState().preference, 'light')
     assert.equal(env.storage.get('bilimusic-theme'), 'light')
@@ -157,13 +194,15 @@ test('cycling reaches the system state and stores it', () => {
     useThemeStore.getState().cycleTheme()
     assert.equal(useThemeStore.getState().preference, 'dark')
     assert.equal(env.storage.get('bilimusic-theme'), 'dark')
-  } finally { restore() }
+  } finally {
+    restore()
+  }
 })
 
 test('a platform without a system scheme never enters the system state', () => {
   try {
-    const env = environment({ stored: 'system', dark: false, supported: false })
-    const { useThemeStore, systemThemeSupported } = evaluate(serviceText)
+    const env = environment({stored: 'system', dark: false, supported: false})
+    const {useThemeStore, systemThemeSupported} = evaluate(serviceText)
     assert.equal(systemThemeSupported(), false)
     assert.equal(useThemeStore.getState().preference, 'dark')
     assert.equal(useThemeStore.getState().theme, 'dark')
@@ -174,17 +213,24 @@ test('a platform without a system scheme never enters the system state', () => {
     assert.equal(useThemeStore.getState().preference, 'light')
     useThemeStore.getState().cycleTheme()
     assert.equal(useThemeStore.getState().preference, 'dark')
-  } finally { restore() }
+  } finally {
+    restore()
+  }
 })
 
 /** iOS bridge: the player plugin is a Tauri command, so record what the service sends. */
 function iosImports(calls) {
   return spec => {
     if (spec === '@tauri-apps/api/core') {
-      return { invoke: async (command, args) => { calls.push({ command, args }) }, isTauri: () => true }
+      return {
+        invoke: async (command, args) => {
+          calls.push({command, args})
+        },
+        isTauri: () => true
+      }
     }
     if (spec === '@tauri-apps/api/window') {
-      return { getCurrentWindow: () => ({ setTheme: async () => undefined }) }
+      return {getCurrentWindow: () => ({setTheme: async () => undefined})}
     }
     return require(spec)
   }
@@ -192,20 +238,22 @@ function iosImports(calls) {
 
 test('iOS follows the system by handing the window back to the OS', () => {
   try {
-    const env = environment({ stored: 'dark', dark: true })
+    const env = environment({stored: 'dark', dark: true})
     const calls = []
-    const { useThemeStore, systemThemeSupported } = evaluate(iosServiceText, iosImports(calls))
+    const {useThemeStore, systemThemeSupported} = evaluate(iosServiceText, iosImports(calls))
     assert.equal(systemThemeSupported(), true)
     useThemeStore.getState().setTheme('system')
     // The preference, not the resolved colour, lets the plugin unset its override.
-    assert.deepEqual(calls.at(-1), { command: 'plugin:ios-player|control', args: { action: 'theme', value: 0, theme: 'system' } })
+    assert.deepEqual(calls.at(-1), {command: 'plugin:ios-player|control', args: {action: 'theme', value: 0, theme: 'system'}})
     env.setSystem(false)
     assert.equal(useThemeStore.getState().preference, 'system')
     assert.equal(useThemeStore.getState().theme, 'light')
     assert.equal(env.dataset.theme, 'light')
     useThemeStore.getState().setTheme('light')
-    assert.deepEqual(calls.at(-1), { command: 'plugin:ios-player|control', args: { action: 'theme', value: 1, theme: 'light' } })
-  } finally { restore() }
+    assert.deepEqual(calls.at(-1), {command: 'plugin:ios-player|control', args: {action: 'theme', value: 1, theme: 'light'}})
+  } finally {
+    restore()
+  }
 })
 
 test('the iOS plugin can unset the window override and survives a cold launch', async () => {
@@ -219,21 +267,30 @@ test('the iOS plugin can unset the window override and survives a cold launch', 
 
 test('a WebView without matchMedia keeps working on an explicit theme', () => {
   try {
-    const env = environment({ stored: 'system', matchMedia: false })
-    const { useThemeStore, systemThemeSupported } = evaluate(serviceText)
+    const env = environment({stored: 'system', matchMedia: false})
+    const {useThemeStore, systemThemeSupported} = evaluate(serviceText)
     assert.equal(systemThemeSupported(), false)
     assert.equal(useThemeStore.getState().preference, 'dark')
     assert.equal(useThemeStore.getState().theme, 'dark')
     assert.equal(env.dataset.theme, 'dark')
-  } finally { restore() }
+  } finally {
+    restore()
+  }
 })
 
 /** Desktop bridge: `@tauri-apps/api` is external, so swap it for a call log. */
 function desktopImports(calls) {
   return spec => {
-    if (spec === '@tauri-apps/api/core') return { invoke: async () => undefined, isTauri: () => true }
+    if (spec === '@tauri-apps/api/core') return {invoke: async () => undefined, isTauri: () => true}
     if (spec === '@tauri-apps/api/window') {
-      return { getCurrentWindow: () => ({ setTheme(theme) { calls.push(theme); return Promise.resolve() } }) }
+      return {
+        getCurrentWindow: () => ({
+          setTheme(theme) {
+            calls.push(theme)
+            return Promise.resolve()
+          }
+        })
+      }
     }
     return require(spec)
   }
@@ -241,9 +298,9 @@ function desktopImports(calls) {
 
 test('desktop follows the OS by handing the native window theme back instead of pinning a colour', async () => {
   try {
-    environment({ stored: 'light', dark: false })
+    environment({stored: 'light', dark: false})
     const calls = []
-    const { useThemeStore } = evaluate(serviceText, desktopImports(calls))
+    const {useThemeStore} = evaluate(serviceText, desktopImports(calls))
     await Promise.resolve()
     assert.deepEqual(calls, ['light'])
     useThemeStore.getState().setTheme('system')
@@ -253,37 +310,42 @@ test('desktop follows the OS by handing the native window theme back instead of 
     useThemeStore.getState().setTheme('dark')
     await Promise.resolve()
     assert.equal(calls.at(-1), 'dark')
-  } finally { restore() }
+  } finally {
+    restore()
+  }
 })
 
 const bootSource = await readFile('public/boot.js', 'utf8')
 
-function bootDataset({ stored, dark = false, supported = true, matchMedia = true } = {}) {
+function bootDataset({stored, dark = false, supported = true, matchMedia = true} = {}) {
   const dataset = {}
   const storage = new Map(stored === undefined ? [] : [['bilimusic-theme', stored]])
   const window = {}
-  if (matchMedia) window.matchMedia = query => ({
-    media: supported ? query : 'not all', matches: dark,
-    addEventListener() {}, removeEventListener() {},
-  })
+  if (matchMedia)
+    window.matchMedia = query => ({
+      media: supported ? query : 'not all',
+      matches: dark,
+      addEventListener() {},
+      removeEventListener() {}
+    })
   const context = vm.createContext({
-    localStorage: { getItem: key => (storage.has(key) ? storage.get(key) : null) },
-    document: { documentElement: { dataset }, addEventListener() {}, querySelector: () => null },
-    window,
+    localStorage: {getItem: key => (storage.has(key) ? storage.get(key) : null)},
+    document: {documentElement: {dataset}, addEventListener() {}, querySelector: () => null},
+    window
   })
   vm.runInContext(bootSource, context)
   return dataset.theme
 }
 
 test('the first paint resolves the stored preference before the app loads', () => {
-  assert.equal(bootDataset({ stored: 'light' }), 'light')
-  assert.equal(bootDataset({ stored: 'dark' }), 'dark')
+  assert.equal(bootDataset({stored: 'light'}), 'light')
+  assert.equal(bootDataset({stored: 'dark'}), 'dark')
   assert.equal(bootDataset({}), 'dark')
-  assert.equal(bootDataset({ stored: 'sepia' }), 'dark')
-  assert.equal(bootDataset({ stored: 'system', dark: true }), 'dark')
-  assert.equal(bootDataset({ stored: 'system', dark: false }), 'light')
-  assert.equal(bootDataset({ stored: 'system', dark: true, supported: false }), 'dark')
-  assert.equal(bootDataset({ stored: 'system', dark: false, matchMedia: false }), 'dark')
+  assert.equal(bootDataset({stored: 'sepia'}), 'dark')
+  assert.equal(bootDataset({stored: 'system', dark: true}), 'dark')
+  assert.equal(bootDataset({stored: 'system', dark: false}), 'light')
+  assert.equal(bootDataset({stored: 'system', dark: true, supported: false}), 'dark')
+  assert.equal(bootDataset({stored: 'system', dark: false, matchMedia: false}), 'dark')
 })
 
 function restore() {

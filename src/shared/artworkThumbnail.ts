@@ -8,7 +8,7 @@ export function artworkThumbnail(src?: string): string | undefined {
   }
   if (url.protocol !== 'https:' || url.search || url.hash) return
 
-  const { hostname, pathname } = url
+  const {hostname, pathname} = url
   if (/^i\d+\.hdslb\.com$/.test(hostname) && /^\/bfs\/[^@]+\.(?:jpe?g|png|webp)$/i.test(pathname)) {
     return `${url.href}@160w.jpg`
   }

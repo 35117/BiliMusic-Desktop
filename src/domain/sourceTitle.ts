@@ -1,29 +1,32 @@
-import type { SeasonSummary } from './bilibili'
-import type { Track } from './track'
-import { firstSongQuery } from './songIdentity'
-import { importedPresentation, sourceTrack } from './importedPresentation'
+import type {SeasonSummary} from './bilibili'
+import type {Track} from './track'
+import {firstSongQuery} from './songIdentity'
+import {importedPresentation, sourceTrack} from './importedPresentation'
 
-export type SourceTitleContext = { videoTitle: string; partTitle: string; partCount: number; chapterContext?: boolean; season?: SeasonSummary }
+export type SourceTitleContext = {videoTitle: string; partTitle: string; partCount: number; chapterContext?: boolean; season?: SeasonSummary}
 export function withoutLegacyCatalog(context: SourceTitleContext) {
   const season = context.season
   // Older queues used synthetic seasons for linked folders and creator uploads.
-  if (season && (
-    (season.uploaderId === 0 && !season.uploaderName && !season.coverUrl)
-    || (season.id === season.uploaderId && season.title === season.uploaderName)
-  )) {
-    return { ...context, season: undefined, chapterContext: false }
+  if (season && ((season.uploaderId === 0 && !season.uploaderName && !season.coverUrl) || (season.id === season.uploaderId && season.title === season.uploaderName))) {
+    return {...context, season: undefined, chapterContext: false}
   }
   return context
 }
 const genericPart = (value: string) => /^(?:p\s*\d+|part\s*\d+|正片|视频|默认|默认标题)$/i.test(value.normalize('NFKC'))
-const identity = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+const identity = (value: string) =>
+  value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '')
 const trimSeparator = (value: string) => value.replace(/^[\s:：|丨/·,，—–\-\]】)）]+/, '').trim()
 
 /** Only remove a verified series prefix, at a word / chapter boundary. */
 export function withoutSeriesPrefix(title: string, series = '') {
-  const prefix = identity(series), normalized = title.normalize('NFKC')
+  const prefix = identity(series),
+    normalized = title.normalize('NFKC')
   if (!prefix || prefix.length < 3) return title.trim()
-  let matched = '', end = 0
+  let matched = '',
+    end = 0
   for (const letter of normalized) {
     end += letter.length
     matched += identity(letter)
@@ -51,7 +54,7 @@ export function contentTitle(context: SourceTitleContext) {
   // quotes must not become a song name or silently select one song in a medley.
   if (!context.season && context.partCount === 1 && /录音棚|录音室|戴上耳机听|【(?:私藏馆|音乐分享|音乐推荐)】/.test(title)) {
     const quotes = title.match(/《[^《》]+》|「[^「」]+」|“[^“”]+”/g)
-    if (quotes?.length === 1) return firstSongQuery({ title }).title
+    if (quotes?.length === 1) return firstSongQuery({title}).title
   }
   return title
 }
@@ -60,19 +63,18 @@ export function withTrackTitle(track: Track): Track {
   track = sourceTrack(track)
   if (track.sourceTitleContext) {
     const context = withoutLegacyCatalog(track.sourceTitleContext)
-    if (context !== track.sourceTitleContext) track = { ...track, sourceTitleContext: context, chapterContext: false }
+    if (context !== track.sourceTitleContext) track = {...track, sourceTitleContext: context, chapterContext: false}
   }
-  if (track.titleOverridden) return track.displayTitle === track.title ? track : { ...track, displayTitle: track.title }
+  if (track.titleOverridden) return track.displayTitle === track.title ? track : {...track, displayTitle: track.title}
   const title = track.sourceTitleContext ? contentTitle(track.sourceTitleContext) : track.displayTitle || track.title
-  return importedPresentation(title === track.title && title === track.displayTitle ? track : { ...track, title, displayTitle: title })
+  return importedPresentation(title === track.title && title === track.displayTitle ? track : {...track, title, displayTitle: title})
 }
 
-type SeriesHeading = { kind?: string; title?: string; collectionRef?: string }
-type SubtitleTrack = Pick<Track, 'artist' | 'sourceTitleContext' | 'titleOverridden' | 'importedEntry'> & { id?: string; source: Pick<Track['source'], 'uploaderName'> }
+type SeriesHeading = {kind?: string; title?: string; collectionRef?: string}
+type SubtitleTrack = Pick<Track, 'artist' | 'sourceTitleContext' | 'titleOverridden' | 'importedEntry'> & {id?: string; source: Pick<Track['source'], 'uploaderName'>}
 export function hasSeriesHeading(track: Pick<Track, 'sourceTitleContext'>, heading?: SeriesHeading) {
   const season = track.sourceTitleContext?.season
-  return Boolean(season && (heading?.collectionRef === `season:${season.uploaderId}:${season.id}`
-    || heading?.kind === 'season' && identity(heading.title || '') === identity(season.title)))
+  return Boolean(season && (heading?.collectionRef === `season:${season.uploaderId}:${season.id}` || (heading?.kind === 'season' && identity(heading.title || '') === identity(season.title))))
 }
 export function trackSubtitle(track: SubtitleTrack, heading?: SeriesHeading) {
   const artist = knownArtist(track)
@@ -82,5 +84,5 @@ export function trackSubtitle(track: SubtitleTrack, heading?: SeriesHeading) {
 export function knownArtist(track: SubtitleTrack) {
   const artist = track.artist?.trim() || ''
   const explicitArtist = track.titleOverridden || Boolean(track.importedEntry && track.importedEntry.trackId === track.id)
-  return /^(?:歌手未知|未知歌手|未知|unknown(?: artist)?)$/i.test(artist) || !explicitArtist && identity(artist) === identity(track.source.uploaderName || '') ? '' : artist
+  return /^(?:歌手未知|未知歌手|未知|unknown(?: artist)?)$/i.test(artist) || (!explicitArtist && identity(artist) === identity(track.source.uploaderName || '')) ? '' : artist
 }

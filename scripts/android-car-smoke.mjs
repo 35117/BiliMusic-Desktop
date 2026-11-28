@@ -1,25 +1,29 @@
 // Run on a disposable AVD created specifically for the car edition.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { once } from 'node:events'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { setTimeout as wait } from 'node:timers/promises'
+import {execFileSync} from 'node:child_process'
+import {once} from 'node:events'
+import {mkdirSync, writeFileSync} from 'node:fs'
+import {homedir} from 'node:os'
+import {join} from 'node:path'
+import {setTimeout as wait} from 'node:timers/promises'
 
 const [serial, apk, abi, output, bvid] = process.argv.slice(2)
-if (!/^emulator-\d+$/.test(serial || '') || !apk || !output ||
-    !['arm64-v8a', 'armeabi-v7a'].includes(abi) || (bvid && !/^BV[A-Za-z0-9]{10}$/.test(bvid))) {
+if (!/^emulator-\d+$/.test(serial || '') || !apk || !output || !['arm64-v8a', 'armeabi-v7a'].includes(abi) || (bvid && !/^BV[A-Za-z0-9]{10}$/.test(bvid))) {
   throw new Error('Usage: node scripts/android-car-smoke.mjs EMULATOR SIGNED_APK ABI OUTPUT_DIR [BVID]')
 }
 
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || join(homedir(), 'Library/Android/sdk')
 const adb = join(sdk, 'platform-tools/adb')
 const app = 'app.bilimusic.large'
-const onDevice = (...args) => execFileSync(adb, ['-s', serial, ...args], {
-  timeout: 45_000, maxBuffer: 16 * 1024 * 1024,
-})
-const shell = (...args) => onDevice('shell', ...args).toString().trim()
+const onDevice = (...args) =>
+  execFileSync(adb, ['-s', serial, ...args], {
+    timeout: 45_000,
+    maxBuffer: 16 * 1024 * 1024
+  })
+const shell = (...args) =>
+  onDevice('shell', ...args)
+    .toString()
+    .trim()
 const avd = onDevice('emu', 'avd', 'name').toString().split(/\r?\n/)[0]
 assert.match(avd, /^BiliMusicCar[\w-]+$/, 'Use a dedicated BiliMusicCar AVD')
 assert.equal(shell('getprop', 'sys.boot_completed'), '1')
@@ -29,9 +33,9 @@ const report = {
   api: shell('getprop', 'ro.build.version.sdk'),
   webview: shell('dumpsys', 'webviewupdate').match(/Current WebView package.*$/m)?.[0],
   supportedABIs: shell('getprop', 'ro.product.cpu.abilist').split(','),
-  abi,
+  abi
 }
-mkdirSync(output, { recursive: true })
+mkdirSync(output, {recursive: true})
 let port, socket, evaluate
 try {
   const buildTools = process.env.ANDROID_BUILD_TOOLS || join(sdk, 'build-tools/36.0.0')
@@ -45,37 +49,40 @@ try {
   assert.match(shell('am', 'start', '-W', '-n', app + '/.MainActivity'), /Status: ok/)
   const pid = shell('pidof', app).split(' ')[0]
   assert.match(pid, /^\d+$/)
-  port = onDevice('forward', 'tcp:0', 'localabstract:webview_devtools_remote_' + pid).toString().trim()
+  port = onDevice('forward', 'tcp:0', 'localabstract:webview_devtools_remote_' + pid)
+    .toString()
+    .trim()
 
   let page
   for (let attempt = 0; attempt < 30 && !page; attempt++) {
     try {
-      [page] = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1000) })).json()
+      ;[page] = await (await fetch(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(1000)})).json()
     } catch {
       await wait(300)
     }
   }
   assert.ok(page?.webSocketDebuggerUrl, 'The test APK must permit WebView inspection')
   socket = new WebSocket(page.webSocketDebuggerUrl)
-  await once(socket, 'open', { signal: AbortSignal.timeout(5000) })
-  evaluate = expression => new Promise((resolve, reject) => {
-    const id = evaluate.id = (evaluate.id || 0) + 1
-    function receive(event) {
-      const message = JSON.parse(event.data)
-      if (message.id !== id) return
-      socket.removeEventListener('message', receive)
-      clearTimeout(timeout)
-      const failure = message.result?.exceptionDetails
-      if (message.error || failure) reject(new Error(failure?.exception?.description || failure?.text || message.error?.message))
-      else resolve(message.result?.result?.value)
-    }
-    const timeout = setTimeout(() => {
-      socket.removeEventListener('message', receive)
-      reject(new Error('WebView evaluation timed out'))
-    }, 35_000)
-    socket.addEventListener('message', receive)
-    socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }))
-  })
+  await once(socket, 'open', {signal: AbortSignal.timeout(5000)})
+  evaluate = expression =>
+    new Promise((resolve, reject) => {
+      const id = (evaluate.id = (evaluate.id || 0) + 1)
+      function receive(event) {
+        const message = JSON.parse(event.data)
+        if (message.id !== id) return
+        socket.removeEventListener('message', receive)
+        clearTimeout(timeout)
+        const failure = message.result?.exceptionDetails
+        if (message.error || failure) reject(new Error(failure?.exception?.description || failure?.text || message.error?.message))
+        else resolve(message.result?.result?.value)
+      }
+      const timeout = setTimeout(() => {
+        socket.removeEventListener('message', receive)
+        reject(new Error('WebView evaluation timed out'))
+      }, 35_000)
+      socket.addEventListener('message', receive)
+      socket.send(JSON.stringify({id, method: 'Runtime.evaluate', params: {expression, awaitPromise: true, returnByValue: true}}))
+    })
 
   async function visible(selector, attempts = 30) {
     const query = `document.querySelector(${JSON.stringify(selector)})`
@@ -98,14 +105,12 @@ try {
   report.frontend = await evaluate(`fetch('/frontend-build.json').then(response => response.json())
     .then(({edition, platform, target}) => ({edition, platform, target}), () => null)`)
   if (report.frontend) {
-    assert.deepEqual(report.frontend, { edition: 'large-screen', platform: 'android', target: 'chrome66' })
+    assert.deepEqual(report.frontend, {edition: 'large-screen', platform: 'android', target: 'chrome66'})
   }
   writeFileSync(join(output, 'home.png'), onDevice('exec-out', 'screencap', '-p'))
   await click('[data-focus="nav-library"]')
   await visible('[data-focus="nav-library"][aria-current="page"]')
-  report.nativeDatabase = await evaluate(
-    'window.__TAURI_INTERNALS__.invoke("library_tracks", { favoritesOnly: false, savedOnly: false }).then(Array.isArray)',
-  )
+  report.nativeDatabase = await evaluate('window.__TAURI_INTERNALS__.invoke("library_tracks", { favoritesOnly: false, savedOnly: false }).then(Array.isArray)')
   assert.equal(report.nativeDatabase, true)
   await click('[data-focus="nav-search"]')
   await visible('form.large-search input')
@@ -191,8 +196,7 @@ try {
     await click('[data-focus="player-back"]')
     await visible('.large-dock')
     report.backToBrowsing = true
-    assert.ok(report.video?.ready && report.video.width > 0 && report.video.height > 0,
-      'The video must display a frame in fullscreen')
+    assert.ok(report.video?.ready && report.video.width > 0 && report.video.height > 0, 'The video must display a frame in fullscreen')
   }
   console.log(JSON.stringify(report, null, 2))
 } catch (error) {
@@ -201,10 +205,18 @@ try {
 } finally {
   writeFileSync(join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   if (evaluate && socket?.readyState === WebSocket.OPEN && bvid) {
-    try { await evaluate('window.__TAURI_INTERNALS__.invoke("plugin:android-player|control", {action:"pause"})') } catch { /* Best effort: the app may have already exited. */ }
+    try {
+      await evaluate('window.__TAURI_INTERNALS__.invoke("plugin:android-player|control", {action:"pause"})')
+    } catch {
+      /* Best effort: the app may have already exited. */
+    }
   }
   socket?.close()
   if (port) {
-    try { onDevice('forward', '--remove', 'tcp:' + port) } catch { /* Best effort: the forward may already be gone. */ }
+    try {
+      onDevice('forward', '--remove', 'tcp:' + port)
+    } catch {
+      /* Best effort: the forward may already be gone. */
+    }
   }
 }

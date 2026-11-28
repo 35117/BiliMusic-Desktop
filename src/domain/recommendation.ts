@@ -1,4 +1,4 @@
-import type { Track } from './track'
+import type {Track} from './track'
 
 /** The recommendation day changes at 06:00 Asia/Shanghai, observed upstream. */
 export const RECOMMENDATION_REFRESH_HOUR = 6
@@ -74,9 +74,7 @@ export function recommendationDay(now: Date): string {
 /** The banner uses `DD / MM`, matching the reference layout. */
 export function recommendationDayLabel(day: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
-  return match
-    ? { day: match[3], month: match[2], display: `${match[3]} / ${match[2]}` }
-    : { day: '--', month: '--', display: '-- / --' }
+  return match ? {day: match[3], month: match[2], display: `${match[3]} / ${match[2]}`} : {day: '--', month: '--', display: '-- / --'}
 }
 
 export function defaultRecommendationSourceName(nickname: string, index = 1) {
@@ -115,13 +113,7 @@ export function canApplyAutomaticMatch(song: Pick<RecommendationSong, 'matchMode
   return song.matchMode !== 'manual' && song.entryRevision === expectedEntryRevision
 }
 
-export function bindRecommendationSong(
-  song: RecommendationSong,
-  track: Track,
-  mode: RecommendationMatchMode,
-  expectedEntryRevision: number,
-  matchedAt: number,
-): RecommendationSong | undefined {
+export function bindRecommendationSong(song: RecommendationSong, track: Track, mode: RecommendationMatchMode, expectedEntryRevision: number, matchedAt: number): RecommendationSong | undefined {
   if (song.entryRevision !== expectedEntryRevision) return undefined
   if (mode === 'automatic' && song.matchMode === 'manual') return undefined
   return {
@@ -135,7 +127,7 @@ export function bindRecommendationSong(
     matchAttempts: song.matchAttempts + 1,
     matchErrorCode: undefined,
     matchRetryAt: undefined,
-    matchedAt,
+    matchedAt
   }
 }
 
@@ -148,9 +140,17 @@ export function playableRecommendationTracks(songs: RecommendationSong[]): Track
       const track = song.matchState === 'matched' ? song.track : undefined
       if (!track || seen.has(track.id)) return []
       seen.add(track.id)
-      return [{ ...track, recommendationBinding: {
-        sourceId: song.sourceId, day: song.day, neteaseSongId: song.neteaseSongId, entryRevision: song.entryRevision,
-      } }]
+      return [
+        {
+          ...track,
+          recommendationBinding: {
+            sourceId: song.sourceId,
+            day: song.day,
+            neteaseSongId: song.neteaseSongId,
+            entryRevision: song.entryRevision
+          }
+        }
+      ]
     })
 }
 
@@ -174,14 +174,14 @@ export function recommendationPlaylistName(day: string): string {
  * cannot be represented there: adding the video would play a different part.
  * Those matches, and a video already queued by another entry, are skipped.
  */
-export function folderPlayableTracks(tracks: Track[]): { included: Track[]; skipped: number } {
+export function folderPlayableTracks(tracks: Track[]): {included: Track[]; skipped: number} {
   const seen = new Set<string>()
   const included = tracks.filter(track => {
     if ((track.partCount ?? 1) !== 1 || seen.has(track.source.bvid)) return false
     seen.add(track.source.bvid)
     return true
   })
-  return { included, skipped: tracks.length - included.length }
+  return {included, skipped: tracks.length - included.length}
 }
 
 export type RecommendationMatchSummary = {
@@ -193,7 +193,7 @@ export type RecommendationMatchSummary = {
 }
 
 export function recommendationMatchSummary(songs: RecommendationSong[]): RecommendationMatchSummary {
-  const summary: RecommendationMatchSummary = { total: songs.length, matched: 0, pending: 0, missing: 0, failed: 0 }
+  const summary: RecommendationMatchSummary = {total: songs.length, matched: 0, pending: 0, missing: 0, failed: 0}
   for (const song of songs) {
     if (song.matchState === 'matched') summary.matched++
     else if (song.matchState === 'missing') summary.missing++
@@ -210,9 +210,8 @@ export function recommendationPendingSongs(songs: RecommendationSong[], now: num
 
 /** Merges one row returned by a guarded write without trusting a stale list. */
 export function replaceRecommendationSong(snapshot: RecommendationSnapshot, song: RecommendationSong): RecommendationSnapshot {
-  const songs = snapshot.songs.map(item =>
-    item.neteaseSongId === song.neteaseSongId && item.sourceId === song.sourceId && item.day === song.day ? song : item)
-  return { ...snapshot, songs }
+  const songs = snapshot.songs.map(item => (item.neteaseSongId === song.neteaseSongId && item.sourceId === song.sourceId && item.day === song.day ? song : item))
+  return {...snapshot, songs}
 }
 
 /** Retry delay after Bilibili asks the client to back off; undefined when it gave no time. */

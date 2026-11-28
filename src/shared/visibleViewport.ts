@@ -7,5 +7,5 @@ export function visibleViewport(layoutHeight: number, viewportHeight: number, of
   // WKWebView can report innerHeight == visualViewport.height while panning
   // offsetTop above zero. This offset moves the origin; it is not lost height.
   const height = Math.max(0, Math.min(viewportHeight, layoutHeight - nativeOverlap))
-  return { top, height, overlap: Math.max(0, layoutHeight - height), keyboardOpen: nativeKeyboard > 80 || (editing && baselineHeight - viewportHeight > 80) }
+  return {top, height, overlap: Math.max(0, layoutHeight - height), keyboardOpen: nativeKeyboard > 80 || (editing && baselineHeight - viewportHeight > 80)}
 }

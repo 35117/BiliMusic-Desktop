@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
-import { subscribeMediaQuery } from './subscribeMediaQuery'
+import {useLayoutEffect, useRef, type RefObject} from 'react'
+import {subscribeMediaQuery} from './subscribeMediaQuery'
 
 type PageMotion = 'forward' | 'back' | 'switch' | 'player'
 
@@ -15,14 +15,17 @@ export function animatePage(element: HTMLElement, motion: PageMotion, touch: boo
   stopPageMotion(element)
   const distance = touch ? 34 : 16
   const direction = motion === 'back' ? -1 : 1
-  const startingPosition = motion === 'switch' || motion === 'player'
-    ? `translate3d(0, ${motion === 'player' ? 22 : 6}px, 0)`
-    : `translate3d(${direction * distance}px, 0, 0)`
-  const frames = [{ opacity: motion === 'back' ? 1 : motion === 'switch' ? .5 : .62, transform: startingPosition }, { opacity: 1, transform: 'none' }]
+  const startingPosition = motion === 'switch' || motion === 'player' ? `translate3d(0, ${motion === 'player' ? 22 : 6}px, 0)` : `translate3d(${direction * distance}px, 0, 0)`
+  const frames = [
+    {opacity: motion === 'back' ? 1 : motion === 'switch' ? 0.5 : 0.62, transform: startingPosition},
+    {opacity: 1, transform: 'none'}
+  ]
   const duration = motion === 'switch' ? 175 : touch ? 245 : 215
-  const animation = element.animate(frames, { duration, easing: 'cubic-bezier(.2,.75,.25,1)' })
+  const animation = element.animate(frames, {duration, easing: 'cubic-bezier(.2,.75,.25,1)'})
   running.set(element, animation)
-  const update = () => { if (preference.matches) animation.finish() }
+  const update = () => {
+    if (preference.matches) animation.finish()
+  }
   const unsubscribe = subscribeMediaQuery(preference, update)
   const clean = () => {
     unsubscribe()
@@ -37,10 +40,10 @@ export function animatePage(element: HTMLElement, motion: PageMotion, touch: boo
 }
 
 export function usePageMotion(target: RefObject<HTMLElement | null>, route: string, depth: number, touch: boolean, intent?: RefObject<PageMotion | undefined>, enabled = true) {
-  const previous = useRef({ route, depth })
+  const previous = useRef({route, depth})
   useLayoutEffect(() => {
     const old = previous.current
-    previous.current = { route, depth }
+    previous.current = {route, depth}
     const requested = intent?.current
     if (intent) intent.current = undefined
     if (!enabled || old.route === route || !target.current || target.current.closest('[data-swipe-settling]')) return

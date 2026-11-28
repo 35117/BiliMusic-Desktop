@@ -1,18 +1,20 @@
-import { defineConfig, type Plugin } from 'vite'
+import {defineConfig, type Plugin} from 'vite'
 import react from '@vitejs/plugin-react'
-import { createHash } from 'node:crypto'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import {createHash} from 'node:crypto'
+import {readdir, readFile, writeFile} from 'node:fs/promises'
+import {join} from 'node:path'
 
 function frontendProvenance(edition: string): Plugin {
   let target: string | string[] | false
   let publicDir = ''
   async function publicFiles(directory: string, prefix = ''): Promise<string[]> {
-    const entries = await readdir(directory, { withFileTypes: true })
-    const files = await Promise.all(entries.map(entry => {
-      const name = prefix + entry.name
-      return entry.isDirectory() ? publicFiles(join(directory, entry.name), name + '/') : [name]
-    }))
+    const entries = await readdir(directory, {withFileTypes: true})
+    const files = await Promise.all(
+      entries.map(entry => {
+        const name = prefix + entry.name
+        return entry.isDirectory() ? publicFiles(join(directory, entry.name), name + '/') : [name]
+      })
+    )
     return files.flat()
   }
   return {
@@ -27,17 +29,30 @@ function frontendProvenance(edition: string): Plugin {
       const folder = options.dir
       const copiedFiles = publicDir ? await publicFiles(publicDir) : []
       const filenames = [...new Set([...Object.keys(bundle), ...copiedFiles])].sort()
-      const files = Object.fromEntries(await Promise.all(filenames.map(async name => [
-        name,
-        createHash('sha256').update(await readFile(join(folder, name))).digest('hex'),
-      ])))
-      await writeFile(join(folder, 'frontend-build.json'), JSON.stringify({
-        edition,
-        platform: process.env.TAURI_ENV_PLATFORM || process.env.VITE_BILIMUSIC_PLATFORM || 'shared',
-        target,
-        files,
-      }, null, 2))
-    },
+      const files = Object.fromEntries(
+        await Promise.all(
+          filenames.map(async name => [
+            name,
+            createHash('sha256')
+              .update(await readFile(join(folder, name)))
+              .digest('hex')
+          ])
+        )
+      )
+      await writeFile(
+        join(folder, 'frontend-build.json'),
+        JSON.stringify(
+          {
+            edition,
+            platform: process.env.TAURI_ENV_PLATFORM || process.env.VITE_BILIMUSIC_PLATFORM || 'shared',
+            target,
+            files
+          },
+          null,
+          2
+        )
+      )
+    }
   }
 }
 
@@ -49,21 +64,29 @@ const androidWebViewPreflight: Plugin = {
     handler(html) {
       const entry = /<script type="module" crossorigin src="([^"]+)"><\/script>/
       if (!entry.test(html)) throw new Error('Missing module entry for Android WebView preflight')
-      return html
-        .replace(entry, '<meta name="bilimusic-android-entry" content="$1">')
-        .replace(/<link rel="modulepreload"[^>]*>/g, '')
-    },
-  },
+      return html.replace(entry, '<meta name="bilimusic-android-entry" content="$1">').replace(/<link rel="modulepreload"[^>]*>/g, '')
+    }
+  }
 }
 
-export default defineConfig(({ mode }) => ({
-  plugins: [react(), frontendProvenance(mode === 'large-screen' ? 'large-screen' : 'standard'), ...(mode === 'large-screen' ? [{
-    name: 'bilimusic-large-screen-entry',
-    transformIndexHtml: { order: 'pre' as const, handler: (html: string) => html.replace('/src/main.tsx', '/src/large-screen/main.tsx') },
-  }] : process.env.TAURI_ENV_PLATFORM === 'android' ? [androidWebViewPreflight] : [])],
+export default defineConfig(({mode}) => ({
+  plugins: [
+    react(),
+    frontendProvenance(mode === 'large-screen' ? 'large-screen' : 'standard'),
+    ...(mode === 'large-screen'
+      ? [
+          {
+            name: 'bilimusic-large-screen-entry',
+            transformIndexHtml: {order: 'pre' as const, handler: (html: string) => html.replace('/src/main.tsx', '/src/large-screen/main.tsx')}
+          }
+        ]
+      : process.env.TAURI_ENV_PLATFORM === 'android'
+        ? [androidWebViewPreflight]
+        : [])
+  ],
   define: {
     'import.meta.env.VITE_BILIMUSIC_EDITION': JSON.stringify(mode === 'large-screen' ? 'large-screen' : 'standard'),
-    __BILIMUSIC_BUILD_NUMBER__: Number(process.env.BILIMUSIC_BUILD_NUMBER ?? '1'),
+    __BILIMUSIC_BUILD_NUMBER__: Number(process.env.BILIMUSIC_BUILD_NUMBER ?? '1')
   },
   clearScreen: false,
   server: {
@@ -72,16 +95,14 @@ export default defineConfig(({ mode }) => ({
     strictPort: true,
     // The Tauri build owns src-tauri. Watching target/ crashes Vite on Windows
     // when Cargo replaces a locked .exe (EBUSY) and is wasted work everywhere else.
-    watch: { ignored: ['**/artifacts/**', '**/dist-large-screen/**', '**/src-tauri/**'] },
+    watch: {ignored: ['**/artifacts/**', '**/dist-large-screen/**', '**/src-tauri/**']}
   },
   envPrefix: ['VITE_', 'TAURI_'],
   build: {
     outDir: mode === 'large-screen' ? 'dist-large-screen' : 'dist',
     // Many car head units have a vendor-pinned Android WebView.
-    target: mode === 'large-screen' ? 'chrome66'
-      : process.env.TAURI_ENV_PLATFORM === 'android' ? 'chrome91'
-        : process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
+    target: mode === 'large-screen' ? 'chrome66' : process.env.TAURI_ENV_PLATFORM === 'android' ? 'chrome91' : process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
     minify: process.env.TAURI_ENV_DEBUG ? false : 'esbuild',
-    sourcemap: Boolean(process.env.TAURI_ENV_DEBUG),
-  },
+    sourcemap: Boolean(process.env.TAURI_ENV_DEBUG)
+  }
 }))

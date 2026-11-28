@@ -1,25 +1,32 @@
-import type { FavoriteFolder, FavoritePage, BiliVideoParts } from '../domain/bilibili'
-import type { Playlist } from '../domain/library'
-import { toTrack } from './collectionTrack'
-import type { Track } from '../domain/track'
-import { biliRequestPause } from './biliRequestStatus'
-import { commandErrorMessage, isConnectionError } from './userErrors'
-import { requireRandomUuid } from '../shared/randomUuid'
+import type {FavoriteFolder, FavoritePage, BiliVideoParts} from '../domain/bilibili'
+import type {Playlist} from '../domain/library'
+import {toTrack} from './collectionTrack'
+import type {Track} from '../domain/track'
+import {biliRequestPause} from './biliRequestStatus'
+import {commandErrorMessage, isConnectionError} from './userErrors'
+import {requireRandomUuid} from '../shared/randomUuid'
 
-export type FolderImportResult = { folderId: number; name: string; id?: string; count: number; error?: string }
+export type FolderImportResult = {folderId: number; name: string; id?: string; count: number; error?: string}
 type ImportOptions = {
-  folders: FavoriteFolder[]; mode: 'copy' | 'link'; scope: string; copyIds: Map<number, string>
-  stopped: () => boolean; progress: (text: string) => void; result: (value: FolderImportResult) => void
+  folders: FavoriteFolder[]
+  mode: 'copy' | 'link'
+  scope: string
+  copyIds: Map<number, string>
+  stopped: () => boolean
+  progress: (text: string) => void
+  result: (value: FolderImportResult) => void
   link: (id: number) => Promise<unknown>
   videos: (id: number, page: number) => Promise<FavoritePage>
   detail: (bvid: string) => Promise<BiliVideoParts>
-  save: (scope: string, id: string, name: string, entries: { track: Track }[]) => Promise<Playlist>
+  save: (scope: string, id: string, name: string, entries: {track: Track}[]) => Promise<Playlist>
 }
 const transient = (error: unknown) => isConnectionError(error) || /超时|timeout/i.test(String(error))
 
 export async function importFavoriteFolders(options: ImportOptions) {
-  const { stopped, progress } = options
-  const cancelled = () => { if (stopped()) throw new Error('导入已停止') }
+  const {stopped, progress} = options
+  const cancelled = () => {
+    if (stopped()) throw new Error('导入已停止')
+  }
   async function read<T>(request: () => Promise<T>): Promise<T> {
     cancelled()
     const data = await request()
@@ -29,7 +36,9 @@ export async function importFavoriteFolders(options: ImportOptions) {
   const results: FolderImportResult[] = []
   for (const [index, folder] of options.folders.entries()) {
     if (stopped()) break
-    let count = 0, id: string | undefined, failures = 0
+    let count = 0,
+      id: string | undefined,
+      failures = 0
     progress(`正在${options.mode === 'link' ? '关联' : '导入'}「${folder.title}」 · ${index + 1}/${options.folders.length}`)
     try {
       if (options.mode === 'link') {
@@ -50,12 +59,27 @@ export async function importFavoriteFolders(options: ImportOptions) {
             seen.add(video.bvid)
             progress(`「${folder.title}」 · 正在读取「${video.title}」 · 已保存 ${count} 首`)
             let detail: BiliVideoParts
-            try { detail = await read(() => options.detail(video.bvid)) }
-            catch (error) { cancelled(); if (biliRequestPause(error) || transient(error) || /401|-101|登录/.test(String(typeof error === 'object' && error && 'message' in error ? error.message : error))) { throw error } failures++; continue }
+            try {
+              detail = await read(() => options.detail(video.bvid))
+            } catch (error) {
+              cancelled()
+              if (biliRequestPause(error) || transient(error) || /401|-101|登录/.test(String(typeof error === 'object' && error && 'message' in error ? error.message : error))) {
+                throw error
+              }
+              failures++
+              continue
+            }
             for (let offset = 0; offset < detail.parts.length; offset += 100) {
               cancelled()
-              const saved = await options.save(options.scope, target, folder.title.slice(0, 80), detail.parts.slice(offset, offset + 100).map(part => ({ track: toTrack(detail, part) })))
-              cancelled(); id = target; count = saved.trackCount
+              const saved = await options.save(
+                options.scope,
+                target,
+                folder.title.slice(0, 80),
+                detail.parts.slice(offset, offset + 100).map(part => ({track: toTrack(detail, part)}))
+              )
+              cancelled()
+              id = target
+              count = saved.trackCount
             }
           }
           if (!data.has_more) break
@@ -64,12 +88,14 @@ export async function importFavoriteFolders(options: ImportOptions) {
         if (failures) throw new Error(`${failures} 个视频暂不可读取，已保留导入的 ${count} 首歌曲`)
       }
       cancelled()
-      const result = { folderId: folder.id, name: folder.title, id, count }
-      results.push(result); options.result(result)
+      const result = {folderId: folder.id, name: folder.title, id, count}
+      results.push(result)
+      options.result(result)
     } catch (error) {
       if (stopped()) break
-      const result = { folderId: folder.id, name: folder.title, id, count, error: commandErrorMessage(error, '读取收藏夹失败，请稍后重试') }
-      results.push(result); options.result(result)
+      const result = {folderId: folder.id, name: folder.title, id, count, error: commandErrorMessage(error, '读取收藏夹失败，请稍后重试')}
+      results.push(result)
+      options.result(result)
       if (biliRequestPause(error)) break
     }
   }

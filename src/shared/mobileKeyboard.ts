@@ -1,7 +1,7 @@
-import { isIOS, isMobile } from '../services/platform'
-import { visibleViewport } from './visibleViewport'
+import {isIOS, isMobile} from '../services/platform'
+import {visibleViewport} from './visibleViewport'
 
-export function installMobileKeyboard(options: { scrollContainers?: string; topInset?: number; onDismiss?: () => void } = {}) {
+export function installMobileKeyboard(options: {scrollContainers?: string; topInset?: number; onDismiss?: () => void} = {}) {
   if (!isMobile) return
   const viewport = window.visualViewport
   const root = document.documentElement
@@ -15,7 +15,7 @@ export function installMobileKeyboard(options: { scrollContainers?: string; topI
     const nativeLayout = Number.parseFloat(root.style.getPropertyValue('--native-layout-height')) || 0
     if (!input && native < 80) baselineHeight = window.innerHeight
     else baselineHeight = Math.max(baselineHeight, window.innerHeight)
-    if (nativeLayout > 0) baselineHeight = Math.max(window.innerHeight,nativeLayout)
+    if (nativeLayout > 0) baselineHeight = Math.max(window.innerHeight, nativeLayout)
     const visible = visibleViewport(window.innerHeight, viewport?.height ?? window.innerHeight, viewport?.offsetTop ?? 0, baselineHeight, native, Boolean(input))
     root.style.setProperty('--visible-top', `${visible.top}px`)
     root.style.setProperty('--visible-height', `${visible.height}px`)
@@ -26,7 +26,7 @@ export function installMobileKeyboard(options: { scrollContainers?: string; topI
     // reveal the old input location before our keyboard layout has settled.
     // Keep modal scrolling local, and let the next viewport event recompute top.
     if (isIOS && window.scrollY !== 0 && document.querySelector('.comments-sheet-overlay,.mobile-page,.dialog-backdrop,.lyric-chooser-backdrop')) {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+      window.scrollTo({top: 0, left: 0, behavior: 'instant'})
       schedule()
     }
     if (!input || !visible.keyboardOpen) return
@@ -46,16 +46,27 @@ export function installMobileKeyboard(options: { scrollContainers?: string; topI
   viewport?.addEventListener('resize', schedule)
   viewport?.addEventListener('scroll', schedule)
   window.addEventListener('resize', schedule)
-  window.addEventListener('orientationchange', () => { baselineHeight=window.innerHeight; schedule() })
+  window.addEventListener('orientationchange', () => {
+    baselineHeight = window.innerHeight
+    schedule()
+  })
   window.addEventListener('bilimusic-keyboard', schedule)
   document.addEventListener('focusin', schedule)
   document.addEventListener('focusout', schedule)
   // Keyboard dismissal is a navigation step, before dismissing a dialog/page.
-  window.addEventListener('bilimusic-back', event => {
-    if (!root.dataset.keyboardOpen) return
-    if (options.onDismiss) options.onDismiss()
-    else { const focused = document.activeElement; if (focused instanceof HTMLElement) focused.blur() }
-    event.preventDefault(); event.stopImmediatePropagation()
-  }, true)
+  window.addEventListener(
+    'bilimusic-back',
+    event => {
+      if (!root.dataset.keyboardOpen) return
+      if (options.onDismiss) options.onDismiss()
+      else {
+        const focused = document.activeElement
+        if (focused instanceof HTMLElement) focused.blur()
+      }
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    },
+    true
+  )
   update()
 }

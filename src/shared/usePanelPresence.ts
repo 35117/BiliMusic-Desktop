@@ -1,5 +1,5 @@
-import { useLayoutEffect, useState } from 'react'
-import { subscribeMediaQuery } from './subscribeMediaQuery'
+import {useLayoutEffect, useState} from 'react'
+import {subscribeMediaQuery} from './subscribeMediaQuery'
 
 export function usePanelPresence(open: boolean, exitMs: number) {
   const [retained, setRetained] = useState(open)
@@ -15,7 +15,9 @@ export function usePanelPresence(open: boolean, exitMs: number) {
     }
     const finish = () => setRetained(false)
     const timer = window.setTimeout(finish, exitMs)
-    const change = () => { if (motion.matches) finish() }
+    const change = () => {
+      if (motion.matches) finish()
+    }
     const unsubscribe = subscribeMediaQuery(motion, change)
     return () => {
       window.clearTimeout(timer)

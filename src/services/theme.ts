@@ -1,22 +1,15 @@
-import { invoke, isTauri } from '@tauri-apps/api/core'
-import { getCurrentWindow } from '@tauri-apps/api/window'
-import { flushSync } from 'react-dom'
-import { create } from 'zustand'
-import {
-  nextThemePreference,
-  parseThemePreference,
-  resolveTheme,
-  THEME_STORAGE_KEY,
-  type Theme,
-  type ThemePreference,
-} from '../domain/theme'
-import { subscribeMediaQuery } from '../shared/subscribeMediaQuery'
-import { isAndroid, isIOS, isOHOS } from './platform'
+import {invoke, isTauri} from '@tauri-apps/api/core'
+import {getCurrentWindow} from '@tauri-apps/api/window'
+import {flushSync} from 'react-dom'
+import {create} from 'zustand'
+import {nextThemePreference, parseThemePreference, resolveTheme, THEME_STORAGE_KEY, type Theme, type ThemePreference} from '../domain/theme'
+import {subscribeMediaQuery} from '../shared/subscribeMediaQuery'
+import {isAndroid, isIOS, isOHOS} from './platform'
 
-export type { Theme, ThemePreference } from '../domain/theme'
+export type {Theme, ThemePreference} from '../domain/theme'
 
 type ViewTransitionDocument = Document & {
-  startViewTransition?: (update: () => void) => { ready: Promise<void>; finished: Promise<void> }
+  startViewTransition?: (update: () => void) => {ready: Promise<void>; finished: Promise<void>}
 }
 
 /** WebViews that cannot resolve the OS colour scheme answer `not all`. */
@@ -90,17 +83,19 @@ function applyTheme(theme: Theme, preference: ThemePreference) {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f4f6fa' : '#071019')
   }
   const light = theme === 'light' ? 1 : 0
-  if (isOHOS) void invoke('plugin:ohos-player|control', { action: 'theme', value: light }).catch(() => undefined)
-  else if (isAndroid) void invoke('plugin:android-player|control', { action: 'theme', value: light }).catch(() => undefined)
+  if (isOHOS) void invoke('plugin:ohos-player|control', {action: 'theme', value: light}).catch(() => undefined)
+  else if (isAndroid) void invoke('plugin:android-player|control', {action: 'theme', value: light}).catch(() => undefined)
   else if (isIOS) {
     // The preference lets the plugin hand the window back to the OS for
     // `system`; `value` stays for compatibility with older plugin builds.
-    void invoke('plugin:ios-player|control', { action: 'theme', value: light, theme: preference }).catch(() => undefined)
-  }
-  else if (isTauri()) {
+    void invoke('plugin:ios-player|control', {action: 'theme', value: light, theme: preference}).catch(() => undefined)
+  } else if (isTauri()) {
     // Desktop windows take their frame colour from here; null hands it back to the OS.
-    void getCurrentWindow().setTheme(preference === 'system' ? null : theme)
-      .then(() => { if (preference === 'system') resyncWithSystem() })
+    void getCurrentWindow()
+      .setTheme(preference === 'system' ? null : theme)
+      .then(() => {
+        if (preference === 'system') resyncWithSystem()
+      })
       .catch(() => undefined)
   }
 }
@@ -118,7 +113,7 @@ function commitTheme(next: Theme, preference: ThemePreference, animate: boolean)
   if (!animate || previous === next || !canAnimateTheme()) {
     clearTransitionArtifacts()
     applyTheme(next, preference)
-    useThemeStore.setState({ theme: next, preference })
+    useThemeStore.setState({theme: next, preference})
     return
   }
   const seq = ++activeTransitionSeq
@@ -139,9 +134,14 @@ function commitTheme(next: Theme, preference: ThemePreference, animate: boolean)
         beam.setAttribute('aria-hidden', 'true')
         document.body?.appendChild(beam)
         applyTheme(next, preference)
-        flushSync(() => useThemeStore.setState({ theme: next, preference }))
+        flushSync(() => useThemeStore.setState({theme: next, preference}))
       })
-      void transition.ready?.then(() => { if (beam) beam.style.opacity = '0' }, () => undefined)
+      void transition.ready?.then(
+        () => {
+          if (beam) beam.style.opacity = '0'
+        },
+        () => undefined
+      )
       void transition.finished.then(finish, finish)
       cleanupTimer = setTimeout(finish, 900)
       return
@@ -151,20 +151,24 @@ function commitTheme(next: Theme, preference: ThemePreference, animate: boolean)
   }
   document.documentElement.dataset.themeTransition = 'fallback'
   applyTheme(next, preference)
-  useThemeStore.setState({ theme: next, preference })
+  useThemeStore.setState({theme: next, preference})
   cleanupTimer = setTimeout(finish, 320)
 }
 
-export const useThemeStore = create<{ theme: Theme; preference: ThemePreference; setTheme: (preference: ThemePreference) => void; cycleTheme: () => void }>((set, get) => ({
+export const useThemeStore = create<{theme: Theme; preference: ThemePreference; setTheme: (preference: ThemePreference) => void; cycleTheme: () => void}>((set, get) => ({
   theme: initialTheme,
   preference: initialPreference,
-  setTheme: (requested) => {
+  setTheme: requested => {
     const preference = usablePreference(requested)
-    try { localStorage.setItem(THEME_STORAGE_KEY, preference) } catch { /* Theme can still change when storage is unavailable. */ }
-    set({ preference })
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, preference)
+    } catch {
+      /* Theme can still change when storage is unavailable. */
+    }
+    set({preference})
     commitTheme(resolveTheme(preference, systemTheme()), preference, true)
   },
-  cycleTheme: () => get().setTheme(nextThemePreference(get().preference, systemThemeSupported())),
+  cycleTheme: () => get().setTheme(nextThemePreference(get().preference, systemThemeSupported()))
 }))
 
 applyTheme(initialTheme, initialPreference)

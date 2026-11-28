@@ -1,6 +1,6 @@
-import type { SourceTitleContext } from './sourceTitle'
-import type { ImportedEntry } from './importedEntry'
-import type { RecommendationBindingRef } from './recommendation'
+import type {SourceTitleContext} from './sourceTitle'
+import type {ImportedEntry} from './importedEntry'
+import type {RecommendationBindingRef} from './recommendation'
 export type TrackSource = {
   provider: 'bilibili'
   bvid: string
@@ -36,5 +36,4 @@ export type Track = {
   recommendationBinding?: RecommendationBindingRef
 }
 
-export const sourceIdentity = (source: TrackSource) =>
-  `${source.provider}:${source.bvid}:${source.cid}`
+export const sourceIdentity = (source: TrackSource) => `${source.provider}:${source.bvid}:${source.cid}`

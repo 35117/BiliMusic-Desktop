@@ -1,12 +1,12 @@
-import { isTopOverlay, lockAppForPortal } from './overlayStack'
-import { useOverlayDismiss } from './useOverlayDismiss'
-import { useVerticalDismiss } from './useVerticalDismiss'
-import { createPortal } from 'react-dom'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useCompactLayout } from './useCompactLayout'
-import { X } from 'lucide-react'
+import {isTopOverlay, lockAppForPortal} from './overlayStack'
+import {useOverlayDismiss} from './useOverlayDismiss'
+import {useVerticalDismiss} from './useVerticalDismiss'
+import {createPortal} from 'react-dom'
+import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react'
+import {useCompactLayout} from './useCompactLayout'
+import {X} from 'lucide-react'
 
-export function CollectionDialog({ title, onClose, children, className = '', mobileSheet = false, stacked = false, canClose }: {mobileSheet?:boolean;stacked?:boolean;title:string;className?:string;canClose?:()=>boolean;onClose:()=>void;children:ReactNode}) {
+export function CollectionDialog({title, onClose, children, className = '', mobileSheet = false, stacked = false, canClose}: {mobileSheet?: boolean; stacked?: boolean; title: string; className?: string; canClose?: () => boolean; onClose: () => void; children: ReactNode}) {
   const compact = useCompactLayout()
   const sheet = mobileSheet && compact
   const layer = useRef<HTMLDivElement>(null)
@@ -37,9 +37,12 @@ export function CollectionDialog({ title, onClose, children, className = '', mob
       onCloseRef.current()
     }, 155)
   }, [])
-  useEffect(() => () => {
-    if (closeTimer.current !== undefined) clearTimeout(closeTimer.current)
-  }, [])
+  useEffect(
+    () => () => {
+      if (closeTimer.current !== undefined) clearTimeout(closeTimer.current)
+    },
+    []
+  )
   const drag = useVerticalDismiss(panel, sheet && !closing, onClose)
   useOverlayDismiss(layer, !closing, requestClose, true)
   useEffect(() => {
@@ -57,14 +60,40 @@ export function CollectionDialog({ title, onClose, children, className = '', mob
     document.addEventListener('keydown', keyboard, true)
     const initialFocus = layer.current?.querySelector<HTMLElement>('[data-dialog-autofocus]')
     const focusTarget = initialFocus ?? layer.current?.querySelector<HTMLElement>('header button,.collection-sheet-handle,input,button')
-    focusTarget?.focus({ preventScroll: true })
+    focusTarget?.focus({preventScroll: true})
     return () => {
       document.removeEventListener('keydown', keyboard, true)
       unlock()
-      if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({ preventScroll: true })
+      if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({preventScroll: true})
     }
   }, [])
-  return createPortal(<div ref={layer} data-closing={closing || undefined} className={`dialog-backdrop collection-dialog-layer${sheet?' collection-dialog-sheet-layer':''}${stacked?' collection-dialog-stacked-layer':''}`} role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)requestClose()}}><section ref={panel} data-closing={closing || undefined} className={'collection-dialog ' + className+(sheet?' collection-dialog-mobile-sheet':'')} role="dialog" aria-modal="true" aria-label={title}>
-    {sheet && <button type="button" className="collection-sheet-handle" aria-label={`收起${title}`} {...drag}><span/></button>}
-    <header><h3>{title}</h3>{!sheet&&<button className="collection-icon" aria-label="关闭" onClick={requestClose}><X size={19}/></button>}</header>{children}</section></div>,document.body)
+  return createPortal(
+    <div
+      ref={layer}
+      data-closing={closing || undefined}
+      className={`dialog-backdrop collection-dialog-layer${sheet ? ' collection-dialog-sheet-layer' : ''}${stacked ? ' collection-dialog-stacked-layer' : ''}`}
+      role="presentation"
+      onMouseDown={e => {
+        if (e.target === e.currentTarget) requestClose()
+      }}
+    >
+      <section ref={panel} data-closing={closing || undefined} className={'collection-dialog ' + className + (sheet ? ' collection-dialog-mobile-sheet' : '')} role="dialog" aria-modal="true" aria-label={title}>
+        {sheet && (
+          <button type="button" className="collection-sheet-handle" aria-label={`收起${title}`} {...drag}>
+            <span />
+          </button>
+        )}
+        <header>
+          <h3>{title}</h3>
+          {!sheet && (
+            <button className="collection-icon" aria-label="关闭" onClick={requestClose}>
+              <X size={19} />
+            </button>
+          )}
+        </header>
+        {children}
+      </section>
+    </div>,
+    document.body
+  )
 }

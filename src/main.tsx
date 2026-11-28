@@ -1,22 +1,22 @@
 import './shared/runtimeCompatibility'
-import { retryOnceUnlessBiliPaused } from './services/biliRequestStatus'
+import {retryOnceUnlessBiliPaused} from './services/biliRequestStatus'
 import './styles/components/content-visibility.css'
-import { installAccountQueryScope } from './services/queryKeys'
-import { FloatingLyricsUnlockWindow } from './features/lyrics/FloatingLyricsUnlockWindow'
-import { SubtitleController } from './features/lyrics/useBiliSubtitles'
-import { FloatingLyricsWindow } from './features/lyrics/FloatingLyricsWindow'
-import { installMainWindowRuntime } from './app/mainWindowRuntime'
-import { StrictMode, useEffect } from 'react'
-import { installStartupDiagnostics } from './services/diagnostics'
-import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { App } from './app/App'
-import { isAndroid, isIOS, isOHOS, isMobile } from './services/platform'
-import { installOHOSWindowInsets } from './services/immersiveWindow'
-import { installOverlayBack } from './shared/overlayStack'
-import { installMobileKeyboard } from './shared/mobileKeyboard'
-import { installMobileGestures } from './shared/mobileGestures'
-import { TrayPlayer } from './features/player/TrayPlayer'
+import {installAccountQueryScope} from './services/queryKeys'
+import {FloatingLyricsUnlockWindow} from './features/lyrics/FloatingLyricsUnlockWindow'
+import {SubtitleController} from './features/lyrics/useBiliSubtitles'
+import {FloatingLyricsWindow} from './features/lyrics/FloatingLyricsWindow'
+import {installMainWindowRuntime} from './app/mainWindowRuntime'
+import {StrictMode, useEffect} from 'react'
+import {installStartupDiagnostics} from './services/diagnostics'
+import {createRoot} from 'react-dom/client'
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query'
+import {App} from './app/App'
+import {isAndroid, isIOS, isOHOS, isMobile} from './services/platform'
+import {installOHOSWindowInsets} from './services/immersiveWindow'
+import {installOverlayBack} from './shared/overlayStack'
+import {installMobileKeyboard} from './shared/mobileKeyboard'
+import {installMobileGestures} from './shared/mobileGestures'
+import {TrayPlayer} from './features/player/TrayPlayer'
 import './styles/global.css'
 import './styles/theme.css'
 import './styles/mobile.css'
@@ -35,9 +35,9 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 30_000,
       retry: retryOnceUnlessBiliPaused,
-      refetchOnWindowFocus: false,
-    },
-  },
+      refetchOnWindowFocus: false
+    }
+  }
 })
 
 const floatingMode = new URLSearchParams(location.search).get('window')
@@ -48,12 +48,35 @@ if (tray) {
   document.getElementById('app-bootstrap')?.remove()
 }
 const diagnoseReady = !floating && !tray ? installStartupDiagnostics() : undefined
-function DiagnosticBoot() { useEffect(() => { diagnoseReady?.() }, []); return null }
+function DiagnosticBoot() {
+  useEffect(() => {
+    diagnoseReady?.()
+  }, [])
+  return null
+}
 const stopRuntime = floating || tray ? installAccountQueryScope(queryClient) : installMainWindowRuntime(queryClient)
 import.meta.hot?.dispose(stopRuntime)
 function mount() {
   createRoot(document.getElementById('root')!).render(
-    <StrictMode><QueryClientProvider client={queryClient}>{tray ? <TrayPlayer/> : floating ? floatingMode === 'lyrics-unlock' ? <FloatingLyricsUnlockWindow/> : <FloatingLyricsWindow/> : <><SubtitleController/><App/><DiagnosticBoot/></>}</QueryClientProvider></StrictMode>,
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        {tray ? (
+          <TrayPlayer />
+        ) : floating ? (
+          floatingMode === 'lyrics-unlock' ? (
+            <FloatingLyricsUnlockWindow />
+          ) : (
+            <FloatingLyricsWindow />
+          )
+        ) : (
+          <>
+            <SubtitleController />
+            <App />
+            <DiagnosticBoot />
+          </>
+        )}
+      </QueryClientProvider>
+    </StrictMode>
   )
 }
 

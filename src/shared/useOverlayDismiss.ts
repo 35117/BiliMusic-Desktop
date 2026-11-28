@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
-import { registerOverlay } from './overlayStack'
-import type { SlideTiming } from './slideNavigation'
+import {useLayoutEffect, useRef, type RefObject} from 'react'
+import {registerOverlay} from './overlayStack'
+import type {SlideTiming} from './slideNavigation'
 
 export function useOverlayDismiss(element: RefObject<HTMLElement | null>, open: boolean, dismiss: (timing?: SlideTiming) => void, raise = false) {
   const action = useRef(dismiss)

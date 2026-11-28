@@ -1,4 +1,4 @@
-import type { ImportPlaylist, ImportSong } from './playlistImportModel'
+import type {ImportPlaylist, ImportSong} from './playlistImportModel'
 
 const maxFileSize = 16 * 1024 * 1024
 const trackUriPattern = /^spotify:track:[a-zA-Z0-9]{22}$/
@@ -7,7 +7,7 @@ const csvColumns = {
   title: ['track name', '曲目名称', '曲目名稱', 'トラック名'],
   artists: ['artist name(s)', '艺人名称', '藝人名稱', 'アーティスト名'],
   album: ['album name', '专辑名称', '專輯名稱', 'アルバム名'],
-  duration: ['track duration (ms)', 'duration (ms)', '曲目时长(毫秒)', '曲目長度(毫秒)', 'トラックの長さ(ミリ秒)'],
+  duration: ['track duration (ms)', 'duration (ms)', '曲目时长(毫秒)', '曲目長度(毫秒)', 'トラックの長さ(ミリ秒)']
 }
 
 function cleanText(value: unknown) {
@@ -16,30 +16,27 @@ function cleanText(value: unknown) {
 
 function limitCharacters(text: string, max: number) {
   if (text.length <= max) return text
-  return Array.from(text.slice(0, max * 2)).slice(0, max).join('')
+  return Array.from(text.slice(0, max * 2))
+    .slice(0, max)
+    .join('')
 }
 
-function song(
-  titleValue: unknown,
-  artists: string[],
-  albumValue: unknown,
-  uriValue: unknown,
-  duration: number | undefined,
-  index: number,
-): ImportSong | undefined {
+function song(titleValue: unknown, artists: string[], albumValue: unknown, uriValue: unknown, duration: number | undefined, index: number): ImportSong | undefined {
   const title = cleanText(titleValue)
   const uri = cleanText(uriValue)
   if (!title || (uri && !trackUriPattern.test(uri))) return
   const album = cleanText(albumValue)
-  const durationSeconds = duration !== undefined && duration > 0 && duration <= 604_800_000
-    ? duration / 1000
-    : undefined
+  const durationSeconds = duration !== undefined && duration > 0 && duration <= 604_800_000 ? duration / 1000 : undefined
   return {
     sourceId: uri || `spotify:row:${index}`,
     title: limitCharacters(title, 1000),
-    artists: artists.map(cleanText).filter(Boolean).slice(0, 50).map(artist => limitCharacters(artist, 250)),
-    ...(album ? { album: limitCharacters(album, 500) } : {}),
-    ...(durationSeconds ? { durationSeconds } : {}),
+    artists: artists
+      .map(cleanText)
+      .filter(Boolean)
+      .slice(0, 50)
+      .map(artist => limitCharacters(artist, 250)),
+    ...(album ? {album: limitCharacters(album, 500)} : {}),
+    ...(durationSeconds ? {durationSeconds} : {})
   }
 }
 
@@ -57,7 +54,7 @@ function playlist<T>(name: string, rows: Iterable<T>, convert: (row: T, index: n
       songs.push(candidate)
     }
   }
-  return { name: name || 'Spotify 歌单', source: 'spotify', songs, reportedCount, unavailableCount }
+  return {name: name || 'Spotify 歌单', source: 'spotify', songs, reportedCount, unavailableCount}
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -149,8 +146,11 @@ function parseExportifyCsv(text: string, filename: string): ImportPlaylist {
   const first = rows.next()
   const headers = (first.done ? [] : first.value).map((value: string) => value.normalize('NFKC').trim().toLowerCase())
   const column = (key: keyof typeof csvColumns) => headers.findIndex((value: string) => csvColumns[key].includes(value))
-  const uri = column('uri'), title = column('title'), artists = column('artists')
-  const album = column('album'), duration = column('duration')
+  const uri = column('uri'),
+    title = column('title'),
+    artists = column('artists')
+  const album = column('album'),
+    duration = column('duration')
   const legacy = headers[duration] === 'duration (ms)'
   if (uri < 0 || title < 0 || artists < 0) throw new Error('请选择 Exportify 导出的 Spotify 歌单 CSV 文件')
   return playlist(filename.replace(/\.csv$/i, '').trim(), rows, (row, index) => {
@@ -163,16 +163,14 @@ export function parseSpotifyPlaylistFile(text: string, filename: string): Import
   if (text.length > maxFileSize) throw new Error('歌单文件超过 16 MB，请分批导出')
   const content = text.trim()
   if (!content) throw new Error('歌单文件为空')
-  return /\.json$/i.test(filename) || content.startsWith('{')
-    ? parseSpotifyJson(content)
-    : [parseExportifyCsv(content, filename)]
+  return /\.json$/i.test(filename) || content.startsWith('{') ? parseSpotifyJson(content) : [parseExportifyCsv(content, filename)]
 }
 
 export async function readSpotifyPlaylistFile(file: File): Promise<ImportPlaylist[]> {
   if (file.size > maxFileSize) throw new Error('歌单文件超过 16 MB，请分批导出')
   const text = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('无法读取歌单文件'))
+    reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('无法读取歌单文件')))
     reader.onerror = reader.onabort = () => reject(new Error('无法读取歌单文件'))
     reader.readAsText(file, 'UTF-8')
   })

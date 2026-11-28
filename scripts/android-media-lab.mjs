@@ -1,11 +1,11 @@
-import { spawnSync } from 'node:child_process'
-import { once } from 'node:events'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
-import { fileURLToPath } from 'node:url'
+import {spawnSync} from 'node:child_process'
+import {once} from 'node:events'
+import {mkdirSync, writeFileSync} from 'node:fs'
+import {createServer} from 'node:http'
+import {homedir} from 'node:os'
+import {join} from 'node:path'
+import {setTimeout as delay} from 'node:timers/promises'
+import {fileURLToPath} from 'node:url'
 
 const root = fileURLToPath(new URL('../artifacts/android-media-lab/', import.meta.url))
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || join(homedir(), 'Library/Android/sdk')
@@ -15,15 +15,17 @@ const app = 'app.bilimusic.mobile'
 const service = app + '/app.bilimusic.player.PlaybackService'
 const [action, serial, key] = process.argv.slice(2)
 const keys = ['pause', 'play', 'play-pause', 'headsethook', 'previous', 'next']
-const props = ['ro.product.manufacturer', 'ro.product.model', 'ro.build.version.sdk', 'ro.build.display.id',
-  'ro.mi.os.version.incremental', 'ro.build.version.opporom', 'ro.vivo.os.version']
+const props = ['ro.product.manufacturer', 'ro.product.model', 'ro.build.version.sdk', 'ro.build.display.id', 'ro.mi.os.version.incremental', 'ro.build.version.opporom', 'ro.vivo.os.version']
 
 function run(command, args, options = {}) {
-  const { input, env, interactive } = options
+  const {input, env, interactive} = options
   const result = spawnSync(command, args, {
-    input, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+    input,
+    env,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
     stdio: interactive ? 'inherit' : ['pipe', 'pipe', 'pipe'],
-    timeout: interactive ? undefined : 30_000,
+    timeout: interactive ? undefined : 30_000
   })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(result.stderr?.trim() || `${command} exited with ${result.status}`)
@@ -39,7 +41,11 @@ const routedToApp = sessions => sessions.split('\n').some(line => line.includes(
 
 function audioPlayers() {
   const uid = shell('cmd', 'package', 'list', 'packages', '-U', app).match(/uid:(\d+)/)?.[1]
-  return uid ? dump('audio').split('\n').filter(line => line.includes(`u/pid:${uid}/`)) : []
+  return uid
+    ? dump('audio')
+        .split('\n')
+        .filter(line => line.includes(`u/pid:${uid}/`))
+    : []
 }
 
 function bluetoothMedia() {
@@ -47,11 +53,20 @@ function bluetoothMedia() {
   const target = bluetooth.split(/^Profile: AvrcpTargetService:\s*$/m)[1]?.split(/^Profile:/m)[0]
   const controllers = target?.split('List of Browsers:')[0] ?? ''
   const players = controllers.split(/\n(?= *(?:<Active> *)?Media Player \d+:)/)
-  const controller = players.find(player => player.split('\n')[0].trim().endsWith(': ' + app))
+  const controller = players.find(player =>
+    player
+      .split('\n')[0]
+      .trim()
+      .endsWith(': ' + app)
+  )
   return {
     avrcpTarget: target !== undefined,
     activePlayerIsBiliMusic: Boolean(controller?.trimStart().startsWith('<Active>')),
-    controller: controller?.trim().split('\n').map(line => line.trim()) ?? [],
+    controller:
+      controller
+        ?.trim()
+        .split('\n')
+        .map(line => line.trim()) ?? []
   }
 }
 
@@ -60,37 +75,35 @@ function snapshot() {
   const sessionLines = sessions.split('\n')
   const routing = sessionLines.find(line => line.includes('Media button session is'))?.trim()
   const entries = sessions.split(/\n(?=\s{4}\S.*\(userId=)/).filter(entry => hasApp(entry.split('\n')[0]))
-  const notifications = shell('dumpsys', 'notification', '--noredact').split(/\n(?= +NotificationRecord\()/)
+  const notifications = shell('dumpsys', 'notification', '--noredact')
+    .split(/\n(?= +NotificationRecord\()/)
     .filter(entry => /^ +NotificationRecord\(.*\bpkg=app\.bilimusic\.mobile\s/m.test(entry.split('\n')[0]))
-    .flatMap(entry => entry.split('\n').filter(line =>
-      /NotificationRecord\(|android\.(title|text|mediaSession)=/.test(line)))
-  const info = Object.fromEntries(props.flatMap(name => {
-    const value = shell('getprop', name)
-    return value ? [[name, value]] : []
-  }))
+    .flatMap(entry => entry.split('\n').filter(line => /NotificationRecord\(|android\.(title|text|mediaSession)=/.test(line)))
+  const info = Object.fromEntries(
+    props.flatMap(name => {
+      const value = shell('getprop', name)
+      return value ? [[name, value]] : []
+    })
+  )
   return {
     device: info,
     mediaKeyTarget: !routing ? 'unknown' : hasApp(routing) ? 'BiliMusic' : routing.endsWith('null') ? 'none' : 'other',
-    sessions: entries.map(entry => entry.split('\n').filter(line =>
-      /\(userId=|active=|state=PlaybackState|audioAttrs=|metadata:|queueTitle=/.test(line))),
+    sessions: entries.map(entry => entry.split('\n').filter(line => /\(userId=|active=|state=PlaybackState|audioAttrs=|metadata:|queueTitle=/.test(line))),
     audio: audioPlayers(),
     bluetooth: bluetoothMedia(),
     notifications,
-    log: onDevice('logcat', '-d', '-t', '3000', '-s', 'BiliMusicPlayback:I'),
+    log: onDevice('logcat', '-d', '-t', '3000', '-s', 'BiliMusicPlayback:I')
   }
 }
 
 function startEmulator(headless) {
-  const env = { ...process.env, ANDROID_HOME: sdk, ANDROID_AVD_HOME: join(root, 'avd'),
-    JAVA_HOME: process.env.JAVA_HOME || join(homedir(), 'Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home') }
-  mkdirSync(env.ANDROID_AVD_HOME, { recursive: true })
+  const env = {...process.env, ANDROID_HOME: sdk, ANDROID_AVD_HOME: join(root, 'avd'), JAVA_HOME: process.env.JAVA_HOME || join(homedir(), 'Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home')}
+  mkdirSync(env.ANDROID_AVD_HOME, {recursive: true})
   const emulator = join(sdk, 'emulator/emulator')
-  if (!run(emulator, ['-list-avds'], { env }).split('\n').includes(avd)) {
-    run(join(sdk, 'cmdline-tools/latest/bin/avdmanager'), ['create', 'avd', '--name', avd,
-      '--package', 'system-images;android-34;aosp_atd;arm64-v8a', '--device', 'pixel_6'], { env, input: 'no\n' })
+  if (!run(emulator, ['-list-avds'], {env}).split('\n').includes(avd)) {
+    run(join(sdk, 'cmdline-tools/latest/bin/avdmanager'), ['create', 'avd', '--name', avd, '--package', 'system-images;android-34;aosp_atd;arm64-v8a', '--device', 'pixel_6'], {env, input: 'no\n'})
   }
-  run(emulator, ['-avd', avd, '-port', '5580', '-no-snapshot', '-gpu', 'swiftshader_indirect',
-    ...(headless ? ['-no-window', '-no-audio'] : [])], { env, interactive: true })
+  run(emulator, ['-avd', avd, '-port', '5580', '-no-snapshot', '-gpu', 'swiftshader_indirect', ...(headless ? ['-no-window', '-no-audio'] : [])], {env, interactive: true})
 }
 
 function testAudio() {
@@ -126,7 +139,7 @@ async function verify() {
   const rootWasEnabled = shell('id', '-u') === '0'
   const audio = testAudio()
   const server = createServer((request, response) => {
-    response.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': audio.length })
+    response.writeHead(200, {'Content-Type': 'audio/wav', 'Content-Length': audio.length})
     response.end(audio)
   })
   server.listen(0, '127.0.0.1')
@@ -141,11 +154,7 @@ async function verify() {
     if (shell('id', '-u') !== '0') throw new Error('Use an AOSP userdebug emulator image')
     onDevice('reverse', '--no-rebind', port, port)
     forwarded = true
-    shell('am', 'start-foreground-service', '-n', service, '-a', 'load',
-      '--es', 'id', 'media-lab', '--es', 'title', 'BiliMusic-media-lab',
-      '--es', 'artist', 'Media-lab-artist', '--es', 'album', 'Media-lab-album',
-      '--es', 'url', `http://127.0.0.1:${server.address().port}/fixture.wav`,
-      '--ez', 'playing', 'true')
+    shell('am', 'start-foreground-service', '-n', service, '-a', 'load', '--es', 'id', 'media-lab', '--es', 'title', 'BiliMusic-media-lab', '--es', 'artist', 'Media-lab-artist', '--es', 'album', 'Media-lab-album', '--es', 'url', `http://127.0.0.1:${server.address().port}/fixture.wav`, '--ez', 'playing', 'true')
     const currentState = () => {
       const media = dump('media_session')
       const index = media.indexOf(`package=${app}\n`)
@@ -155,9 +164,14 @@ async function verify() {
     await waitForDeviceState(() => routedToApp(dump('media_session')), 'Android did not select BiliMusic for media keys while playing')
     await waitForDeviceState(() => audioPlayers().some(line => line.includes('state:started')), 'AudioService did not register playback as started')
     console.log('PLAYING and selected for global media keys')
-    for (const [button, expected] of [['pause', 'PAUSED'], ['play', 'PLAYING'],
-      ['play-pause', 'PAUSED'], ['play-pause', 'PLAYING'],
-      ['headsethook', 'PAUSED'], ['headsethook', 'PLAYING']]) {
+    for (const [button, expected] of [
+      ['pause', 'PAUSED'],
+      ['play', 'PLAYING'],
+      ['play-pause', 'PAUSED'],
+      ['play-pause', 'PLAYING'],
+      ['headsethook', 'PAUSED'],
+      ['headsethook', 'PLAYING']
+    ]) {
       dispatch(button)
       await waitForDeviceState(() => currentState() === expected, `${button} did not produce ${expected}`)
       console.log(`${button} → ${expected}`)

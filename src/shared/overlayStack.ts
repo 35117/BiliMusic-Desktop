@@ -1,7 +1,7 @@
-import type { SlideTiming } from './slideNavigation'
+import type {SlideTiming} from './slideNavigation'
 
-type BackSlide = { element: HTMLElement; timing: SlideTiming }
-type Overlay = { element: HTMLElement; dismiss: (timing?: SlideTiming) => void }
+type BackSlide = {element: HTMLElement; timing: SlideTiming}
+type Overlay = {element: HTMLElement; dismiss: (timing?: SlideTiming) => void}
 const layers: Overlay[] = []
 
 export function registerOverlay(element: HTMLElement, dismiss: Overlay['dismiss'], raise = false) {
@@ -13,7 +13,7 @@ export function registerOverlay(element: HTMLElement, dismiss: Overlay['dismiss'
     }
     element.style.zIndex = String(z)
   }
-  const layer = { element, dismiss }
+  const layer = {element, dismiss}
   layers.push(layer)
   return () => {
     const index = layers.indexOf(layer)
@@ -26,9 +26,7 @@ export function isTopOverlay(element: HTMLElement | null) {
 }
 
 export function dispatchBack(slide?: BackSlide) {
-  return !window.dispatchEvent(slide
-    ? new CustomEvent<BackSlide>('bilimusic-back', { cancelable: true, detail: slide })
-    : new Event('bilimusic-back', { cancelable: true }))
+  return !window.dispatchEvent(slide ? new CustomEvent<BackSlide>('bilimusic-back', {cancelable: true, detail: slide}) : new Event('bilimusic-back', {cancelable: true}))
 }
 
 export function installOverlayBack() {
@@ -43,9 +41,9 @@ export function installOverlayBack() {
   })
 }
 
-const locks = new WeakMap<HTMLElement, { count: number; original: boolean }>()
+const locks = new WeakMap<HTMLElement, {count: number; original: boolean}>()
 export function lockDialogBackground(root: HTMLElement) {
-  const state = locks.get(root) || { count: 0, original: Boolean(root.hasAttribute?.('inert') || root.inert) }
+  const state = locks.get(root) || {count: 0, original: Boolean(root.hasAttribute?.('inert') || root.inert)}
   state.count++
   locks.set(root, state)
   root.toggleAttribute?.('inert', true)

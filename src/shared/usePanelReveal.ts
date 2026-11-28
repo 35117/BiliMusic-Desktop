@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from 'react'
+import {useLayoutEffect, type RefObject} from 'react'
 
 export function usePanelReveal(panel: RefObject<HTMLElement | null>, open: boolean | undefined) {
   useLayoutEffect(() => {

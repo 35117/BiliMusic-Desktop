@@ -1,8 +1,8 @@
-import { accountEpoch } from '../../services/accountScope'
-import { getVideoParts } from '../../services/desktopApi'
-import { toTrack } from '../../services/collectionTrack'
-import { biliRequestPause } from '../../services/biliRequestStatus'
-import type { Track } from '../../domain/track'
+import {accountEpoch} from '../../services/accountScope'
+import {getVideoParts} from '../../services/desktopApi'
+import {toTrack} from '../../services/collectionTrack'
+import {biliRequestPause} from '../../services/biliRequestStatus'
+import type {Track} from '../../domain/track'
 
 export async function resolveLinkedSelection(selected: Track[], current: () => boolean) {
   const tracks: Track[] = []
@@ -10,7 +10,10 @@ export async function resolveLinkedSelection(selected: Track[], current: () => b
   const account = accountEpoch()
   for (const video of selected) {
     if (account !== accountEpoch() || !current()) return
-    if (video.sourceExpired) { failed++; continue }
+    if (video.sourceExpired) {
+      failed++
+      continue
+    }
     if (!video.resolveParts && video.source.cid > 0) {
       tracks.push(video)
       continue
@@ -25,5 +28,5 @@ export async function resolveLinkedSelection(selected: Track[], current: () => b
       failed++
     }
   }
-  if (account === accountEpoch() && current()) return { tracks, failed }
+  if (account === accountEpoch() && current()) return {tracks, failed}
 }

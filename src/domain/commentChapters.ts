@@ -1,7 +1,7 @@
-import type { BiliComment } from './comments'
+import type {BiliComment} from './comments'
 
-export type CommentChapter = { startMs: number; title: string }
-export type CommentChapterCandidate = CommentChapter & { author?: string }
+export type CommentChapter = {startMs: number; title: string}
+export type CommentChapterCandidate = CommentChapter & {author?: string}
 export const MAX_COMMENT_CHAPTERS = 200
 export const MAX_COMMENT_CHAPTER_TITLE = 160
 
@@ -12,8 +12,8 @@ const personalBookmark = /^(?:自留\s*(?:看到|听到|进度)?|[记留存]个�
 const timeFields = '[0-9]{1,5}:[0-5][0-9](?::[0-5][0-9])?'
 const exactTime = new RegExp(`^${timeFields}(?:\\.([0-9]{1,3}))?$`)
 const timeToken = new RegExp(`${timeFields}(?:\\.[0-9]{1,3})?(?![0-9]|[.:][0-9:.])`, 'gu')
-const timeBrackets: Readonly<Record<string, string>> = { '[': ']', '［': '］', '【': '】', '〖': '〗', '(': ')', '（': '）' }
-type TimeMark = { start: number; end: number; startMs: number }
+const timeBrackets: Readonly<Record<string, string>> = {'[': ']', '［': '］', '【': '】', '〖': '〗', '(': ')', '（': '）'}
+type TimeMark = {start: number; end: number; startMs: number}
 
 function normalizeTime(text: string) {
   return text.replace(/[０-９：．]/gu, char => char.normalize('NFKC'))
@@ -48,7 +48,7 @@ function timeMarks(line: string): TimeMark[] {
     const previous = marks[marks.length - 1]
     if (previous && startMs > previous.startMs && /^\s*[-–—~～至到]\s*$/u.test(line.slice(previous.end, start))) {
       previous.end = end
-    } else marks.push({ start, end, startMs })
+    } else marks.push({start, end, startMs})
   }
   return marks
 }
@@ -66,7 +66,9 @@ function cleanChapterTitle(raw: string, timeAtEnd: boolean) {
   const text = trimmed.replace(listPrefix, '')
   return trimChapterEdges(timeAtEnd && text === trimmed ? text.replace(spacedNumberPrefix, '') : text)
     .replace(/^《([^《》]+)》$/u, '$1')
-    .replace(/&#(?:0*39|x0*27);|&apos;/giu, "'").replace(/&quot;/gu, '"').replace(/&amp;/gu, '&')
+    .replace(/&#(?:0*39|x0*27);|&apos;/giu, "'")
+    .replace(/&quot;/gu, '"')
+    .replace(/&amp;/gu, '&')
     .trim()
 }
 
@@ -102,13 +104,11 @@ export function parseCommentChapters(message: string, durationSeconds: number): 
     const numbered = titlesBeforeNumberedTimes(line, marks)
     const timeAtEnd = Boolean(numbered || (!cleanChapterTitle(tail, false) && cleanChapterTitle(before, true)))
     if (!timeAtEnd && cleanChapterTitle(before, false)) continue
-    marks.forEach(({ startMs, start, end }, index) => {
+    marks.forEach(({startMs, start, end}, index) => {
       if (startMs >= durationSeconds * 1000) return
-      const raw = numbered?.[index] ?? (timeAtEnd
-        ? line.slice(index ? marks[index - 1].end : 0, start)
-        : line.slice(end, marks[index + 1]?.start))
+      const raw = numbered?.[index] ?? (timeAtEnd ? line.slice(index ? marks[index - 1].end : 0, start) : line.slice(end, marks[index + 1]?.start))
       const title = cleanChapterTitle(raw, timeAtEnd && !numbered)
-      if (title) rows.push({ startMs, title: Array.from(title).slice(0, MAX_COMMENT_CHAPTER_TITLE).join('') })
+      if (title) rows.push({startMs, title: Array.from(title).slice(0, MAX_COMMENT_CHAPTER_TITLE).join('')})
     })
   }
   return rows.length === 1 && personalBookmark.test(rows[0].title) ? [] : rows
@@ -162,7 +162,7 @@ export function commentChapterCandidates(root: BiliComment, replies: readonly Bi
   for (const comment of flattenCommentThread(root, replies)) {
     for (const row of parseCommentChapters(comment.message, durationSeconds)) {
       const key = `${row.startMs}:${row.title.normalize('NFC')}`
-      if (!unique.has(key)) unique.set(key, { ...row, author: comment.userName })
+      if (!unique.has(key)) unique.set(key, {...row, author: comment.userName})
     }
   }
   return [...unique.values()].sort((a, b) => a.startMs - b.startMs)
