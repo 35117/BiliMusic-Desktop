@@ -13,11 +13,11 @@ import { formatDuration } from '../../shared/time'
 import { useImportedPlaylist } from './useImportedPlaylist'
 import { ImportMatchDialogFrame, ReplacementDialog, type ReplacementProps } from './ReplacementDialog'
 
-export function ImportedPlaylistCompletion({ playlist, onClose }: { playlist: Playlist; onClose: () => void }) {
+export function ImportedPlaylistCompletion({ playlist, onClose }: { readonly playlist: Playlist; readonly onClose: () => void }) {
   return <ImportMatchDialogFrame title="补全未匹配" onClose={onClose}><ImportedPlaylistCompletionContent playlist={playlist} onClose={onClose}/></ImportMatchDialogFrame>
 }
 
-export function ImportedPlaylistCompletionContent({ playlist, onClose, renderReplacement }: { playlist: Playlist; onClose: () => void; renderReplacement?: (props: ReplacementProps) => ReactNode }) {
+export function ImportedPlaylistCompletionContent({ playlist, onClose, renderReplacement }: { readonly playlist: Playlist; readonly onClose: () => void; readonly renderReplacement?: (props: ReplacementProps) => ReactNode }) {
   const query = useImportedPlaylist(playlist), client = useQueryClient()
   const job = usePlaylistImport(state => state.job?.playlistId === playlist.id ? state.job : null)
   const running = Boolean(job && ['matching', 'waiting', 'saving'].includes(job.state))

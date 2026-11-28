@@ -27,7 +27,7 @@ const sources: {id:Source;title:string;description:string;Icon:LucideIcon}[] = [
   ...(inDesktopShell&&!isMobile ? [{id:'local' as const,title:'本地音乐文件夹',description:'读取歌曲信息，匹配 B 站音源',Icon:FolderOpen}] : []),
 ]
 
-export function ImportPlaylistButton({onClick,sidebar=false,disabled}:{onClick:()=>void;sidebar?:boolean;disabled?:boolean}) {
+export function ImportPlaylistButton({onClick,sidebar=false,disabled}:{readonly onClick:()=>void;readonly sidebar?:boolean;readonly disabled?:boolean}) {
   const state=usePlaylistImport(value=>value.job?.state)
   const running=state==='matching'||state==='waiting'||state==='saving'
   return <button type="button" className={`playlist-import-trigger library-import-action${sidebar?' sidebar-import-trigger':''}`} aria-label="导入歌单" title="导入歌单" disabled={disabled} onClick={onClick}>
@@ -35,7 +35,7 @@ export function ImportPlaylistButton({onClick,sidebar=false,disabled}:{onClick:(
   </button>
 }
 
-type ImportFavoritesProps = {onClose:()=>void;onImported:(id:string,mode:'copy'|'link')=>void;onViewCollections:()=>void;reviewPlaylist?:Playlist}
+type ImportFavoritesProps = {readonly onClose:()=>void;readonly onImported:(id:string,mode:'copy'|'link')=>void;readonly onViewCollections:()=>void;readonly reviewPlaylist?:Playlist}
 export function ImportFavorites(props:ImportFavoritesProps) {
   return props.reviewPlaylist ? <ImportedPlaylistCompletion playlist={props.reviewPlaylist} onClose={props.onClose}/> : <ImportFavoritesFlow {...props}/>
 }
@@ -71,7 +71,7 @@ function ImportFavoritesFlow({onClose,onImported,onViewCollections}:Omit<ImportF
   useEffect(()=>{const previous=document.activeElement as HTMLElement|null;dialog.current?.focus();return ()=>previous?.focus()},[])
   useEffect(()=>{if(page==='seasons'||page==='sources'||page==='local'||page==='spotify')dialog.current?.focus()},[page])
   useEffect(()=>{window.addEventListener('bilimusic-account-changing',onClose);return ()=>window.removeEventListener('bilimusic-account-changing',onClose)},[onClose])
-  const dismiss=()=>{if((page==='seasons'||page==='local')&&busy)return;cancelled.current=true;onClose()}
+  const dismiss=()=>{if((page==='seasons'||page==='local')&&busy){return}cancelled.current=true;onClose()}
   const back = () => {
     if (page === 'sources' || page === 'progress') dismiss()
     else if (!busy) { setPage('sources'); setError('') }
@@ -154,11 +154,11 @@ function ImportFavoritesFlow({onClose,onImported,onViewCollections}:Omit<ImportF
   const title=page==='sources'?'导入歌单':page==='progress'?'导入进度':page==='spotify'?'导入 Spotify 歌单':sources.find(source=>source.id===page)?.title||'导入歌单'
   const saved=new Set(job?.rows.filter(row=>row.status==='saved').map(row=>row.entry?.trackId||row.chosen?.track.id).filter(Boolean)).size,missing=job?.rows.filter(row=>row.status==='missing').length||0,processed=job?.rows.filter(row=>row.status!=='pending').length||0
   const results=job?.rows.map((row,index)=>({row,index})).filter(({row})=>`${row.song.title} ${row.song.artists.join(' ')}`.toLocaleLowerCase().includes(resultQuery.toLocaleLowerCase())&&(filter==='all'||row.status==='missing'))||[]
-  return <div className={`playlist-import-backdrop${page==='sources'?' source-picker':''}`} onClick={event=>{if(event.target===event.currentTarget)dismiss()}}>
-    <div ref={dialog} className="playlist-import-dialog" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onKeyDown={event=>{
-      if(event.key==='Escape'){event.stopPropagation();back()}
-      if(event.key==='Tab') {const items=[...dialog.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input,textarea,select:not(:disabled),[tabindex="0"]')].filter(el=>el.getClientRects().length);const first=items[0],last=items.at(-1);if(document.activeElement===dialog.current){event.preventDefault();(event.shiftKey?last:first)?.focus()}else if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}}
-    }}>
+  return <div className={`playlist-import-backdrop${page==='sources'?' source-picker':''}`} role="presentation" onClick={event=>{if(event.target===event.currentTarget)dismiss()}} onKeyDown={event=>{
+    if(event.key==='Escape'){event.stopPropagation();back()}
+    if(event.key==='Tab') {const items=[...dialog.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input,textarea,select:not(:disabled),[tabindex="0"]')].filter(el=>el.getClientRects().length);const first=items[0],last=items.at(-1);if(document.activeElement===dialog.current){event.preventDefault();(event.shiftKey?last:first)?.focus()}else if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}else if(!event.shiftKey&&last&&document.activeElement===last){event.preventDefault();first?.focus()}}
+  }}>
+    <div ref={dialog} className="playlist-import-dialog" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
       <header className="import-header"><div>{page!=='sources'&&page!=='progress'&&<button className="import-icon" disabled={busy} aria-label="返回导入来源" onClick={back}><ArrowLeft size={20}/></button>}<h2>{title}</h2></div><button className="import-icon" disabled={(page==='seasons'||page==='local')&&busy} aria-label={running?'收起导入进度':'关闭导入'} title={running?'收起后继续导入':undefined} onClick={dismiss}>{running?<Minus size={20}/>:<X size={20}/>}</button></header>
       <div className="favorite-import-slot" hidden={page!=='bili'}><FavoriteFolderImport active={page==='bili'} busy={busy} onBusyChange={setBusy} onStop={dismiss} onImported={onImported}/></div>
       {page==='seasons'?<SubscribedSeasonImport busy={busy} onBusyChange={setBusy} onViewCollections={onViewCollections}/>:page!=='bili'&&<>
@@ -218,7 +218,7 @@ function ImportFavoritesFlow({onClose,onImported,onViewCollections}:Omit<ImportF
           {localPlaylist&&<label className="import-name-field">歌单名称 <span>选填</span><input maxLength={80} value={name} disabled={busy} onChange={event=>setName(event.target.value)} placeholder={localPlaylist.name}/></label>}
         </form>}
         {page==='progress'&&job&&<>
-          <div className="import-progress-card"><div className="import-progress-heading"><span className={`import-source-mark source-${job.source}`}><ListPlus size={21}/></span><div><h3>{job.name}</h3><p>{`共 ${job.rows.length} 首 · 已保存 ${saved} 首${missing?` · 未匹配 ${missing} 首`:''}`}</p></div>{running?<LoaderCircle size={20} className="spin"/>:job.state==='done'?<Check size={22}/>:<Pause size={20}/>}</div><progress max={job.rows.length} value={processed}/><p role="status">{job.message}</p>{job.state!=='done'&&<small>收起后可继续导入；结束导入会保留已经保存的歌曲。</small>}</div>
+          <div className="import-progress-card"><div className="import-progress-heading"><span className={`import-source-mark source-${job.source}`}><ListPlus size={21}/></span><div><h3>{job.name}</h3><p>{`共 ${job.rows.length} 首 · 已保存 ${saved} 首${missing?' · 未匹配 '+missing+' 首':''}`}</p></div>{running?<LoaderCircle size={20} className="spin"/>:job.state==='done'?<Check size={22}/>:<Pause size={20}/>}</div><progress max={job.rows.length} value={processed}/><p role="status">{job.message}</p>{job.state!=='done'&&<small>收起后可继续导入；结束导入会保留已经保存的歌曲。</small>}</div>
           <div className="import-result-tools">{<div role="group" aria-label="筛选导入结果"><button aria-pressed={filter==='all'} onClick={()=>{setFilter('all');setVisible(40)}}>全部</button><button aria-pressed={filter==='missing'} onClick={()=>{setFilter('missing');setVisible(40)}}>未匹配{missing?` ${missing}`:''}</button></div>}<label className="import-review-search"><span className="import-search-icon"><Search size={16}/></span><input aria-label="搜索歌单中的歌曲" placeholder="搜索歌单中的歌曲" value={resultQuery} onChange={event=>{setResultQuery(event.target.value);setVisible(40)}}/>{resultQuery&&<button type="button" className="import-search-clear" aria-label="清空歌单搜索" onClick={()=>{setResultQuery('');setVisible(40)}}><X size={14}/></button>}</label></div>
           <div className="import-results">{results.slice(0,visible).map(({row,index})=><div className="import-result" key={row.song.sourceId}>
             <div className="import-result-line"><span className="import-result-index">{index+1}</span><Artwork src={row.song.coverUrl||row.chosen?.track.coverUrl} fallback={<Music2 size={18}/>} className="import-result-art"/><div className="import-result-copy"><strong>{row.song.title}</strong><small>{row.song.artists.join(' / ')||'歌手未知'}{row.song.durationSeconds?` · ${formatDuration(row.song.durationSeconds)}`:''}</small></div>{<span className={`import-result-status status-${row.status}`}>{row.status==='saved'?'已导入':row.status==='matched'?'已匹配':row.status==='missing'?'未匹配':'等待'}</span>}<button className="import-edit-choice" disabled={running||!row.entry||!job.session} onClick={()=>setReplacement(row.entry)}><Search size={13}/><span>{row.status==='missing'?'查找':'更换'}</span></button></div>

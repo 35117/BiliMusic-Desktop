@@ -12,14 +12,14 @@ const mock = {
  media:'export const videoDetailFromTrack=()=>({parts:[]});',pages:'export const getVideoPages=async()=>[];',demo:'export const demoTracks=[];',
 }
 const patterns=[[/services\/platform$/,'platform'],[/\/mobileAudio$/,'mobile'],[/\/iosAudio$/,'ios'],[/\/androidAudio$/,'android'],[/services\/desktopApi$/,'api'],[/\/playbackPosition$/,'positions'],[/services\/mediaSources$/,'media'],[/services\/videoPages$/,'pages'],[/library\/demoTracks$/,'demo']]
-const output=await build({entryPoints:['src/features/player/playerStore.ts'],bundle:true,write:false,platform:'node',format:'cjs',plugins:[{name:'audit-boundaries',setup(b){for(const[filter,path]of patterns)b.onResolve({filter},()=>({path,namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},({path})=>({contents:mock[path]}))}}]})
+const output=await build({entryPoints:['src/features/player/playerStore.ts'],bundle:true,write:false,platform:'node',format:'cjs',plugins:[{name:'audit-boundaries',setup(b){for(const[filter,path]of patterns){b.onResolve({filter},()=>({path,namespace:'mock'}))}b.onLoad({filter:/.*/,namespace:'mock'},({path})=>({contents:mock[path]}))}}]})
 globalThis.window=Object.assign(new EventTarget(),{setInterval:()=>0,setTimeout,clearTimeout});globalThis.document=Object.assign(new EventTarget(),{hidden:false});globalThis.localStorage={getItem:()=>null,setItem(){},removeItem(){}};globalThis.sessionStorage={removeItem(){}};globalThis.fixture={control:async()=>{}};
 const m={exports:{}};new Function('require','module','exports',output.outputFiles[0].text)(createRequire(import.meta.url),m,m.exports)
 const store=m.exports.usePlayerStore;await new Promise(setImmediate)
 const a={id:'a',title:'A',durationSeconds:100,source:{provider:'bilibili',bvid:'BV1',cid:1,page:1},liked:false};const b={...a,id:'b',title:'B',source:{...a.source,cid:2}}
 test('old playback failure cannot roll back a newer play; clicking a paused current row resumes', async () => {
 await store.getState().play(a);store.setState({status:'paused'});
-let rejectResume;fixture.control=action=>action==='resume'?new Promise((_,reject)=>{rejectResume=reject}):Promise.resolve();
+let rejectResume;fixture.control=action=>action==='resume'?new Promise((_resolve,reject)=>{rejectResume=reject}):Promise.resolve();
 const resume=store.getState().toggle();
 await store.getState().play(b);
 assert.equal(store.getState().current.id,'b');assert.equal(store.getState().status,'playing');
@@ -39,7 +39,7 @@ test('A to B to A rejects a failed transport from the first A', async () => {
  await store.getState().play(a)
  store.setState({status:'paused'})
  let reject
- fixture.control=action=>action==='resume'?new Promise((_,r)=>{reject=r}):Promise.resolve()
+ fixture.control=action=>action==='resume'?new Promise((_resolve,_reject)=>{reject=_reject}):Promise.resolve()
  const pending=store.getState().toggle()
  await store.getState().play(b)
  await store.getState().play(a)
@@ -72,7 +72,7 @@ test('new pause supersedes pending resume without progress or queue updates canc
  await store.getState().play(b)
  store.setState({status:'paused'})
  let reject
- fixture.control=action=>action==='resume'?new Promise((_,r)=>{reject=r}):Promise.resolve()
+ fixture.control=action=>action==='resume'?new Promise((_resolve,_reject)=>{reject=_reject}):Promise.resolve()
  const pending=store.getState().toggle()
  store.setState({progressSeconds:5})
  store.getState().reverseQueue()
@@ -104,8 +104,8 @@ test('disabling resume during URL resolution uses the latest setting at native h
  fixture.checkpoint=85
  store.getState().setResumeThreshold(0)
  let resolvePlan,entered
- const waiting=new Promise(r=>{entered=r})
- fixture.plan=()=>{entered();return new Promise(r=>{resolvePlan=r})}
+ const waiting=new Promise(_resolve=>{entered=_resolve})
+ fixture.plan=()=>{entered();return new Promise(_resolve=>{resolvePlan=_resolve})}
  const pending=store.getState().play({...a,id:'resolving-policy'})
  await waiting
  store.getState().setResumeThreshold(null)

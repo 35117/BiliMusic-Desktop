@@ -36,17 +36,18 @@ const engines: Record<Platform, { name: string; marker?: RegExp }> = {
 
 function systemFromUserAgent(platform: Platform, ua: string): [string, string | undefined] {
   switch (platform) {
-    case 'Android': return [platform, ua.match(/\bAndroid (\d+(?:\.\d+){0,3})\b/)?.[1]]
-    case 'iOS': return [platform, ua.match(/\b(?:CPU (?:iPhone )?|iPhone )OS ([\d_]+)\b/)?.[1]?.replace(/_/g, '.')]
-    case 'macOS': return [platform, ua.match(/\bMac OS X ([\d_.]+)\b/)?.[1]?.replace(/_/g, '.')]
-    case 'Windows': return ['Windows NT', ua.match(/\bWindows NT ([\d.]+)\b/)?.[1]]
-    case 'HarmonyOS': return [platform, ua.match(/\b(?:OpenHarmony|HarmonyOS) (\d+(?:\.\d+){0,3})\b/)?.[1]]
+    case 'Android': return [platform, /\bAndroid (\d+(?:\.\d+){0,3})\b/.exec(ua)?.[1]]
+    case 'iOS': return [platform, /\b(?:CPU (?:iPhone )?|iPhone )OS ([\d_]+)\b/.exec(ua)?.[1]?.replace(/_/g, '.')]
+    case 'macOS': return [platform, /\bMac OS X ([\d_.]+)\b/.exec(ua)?.[1]?.replace(/_/g, '.')]
+    case 'Windows': return ['Windows NT', /\bWindows NT ([\d.]+)\b/.exec(ua)?.[1]]
+    case 'HarmonyOS': return [platform, /\b(?:OpenHarmony|HarmonyOS) (\d+(?:\.\d+){0,3})\b/.exec(ua)?.[1]]
     default: return [platform, undefined]
   }
 }
 
 function safeValue(value?: string) {
   const trimmed = typeof value === 'string' ? value.trim() : ''
+  // eslint-disable-next-line no-control-regex -- rejecting control and line-separator characters is the purpose of this check
   return trimmed && trimmed.length <= 96 && !/[:\\=\u0000-\u001f\u007f\u2028\u2029]/.test(trimmed) ? trimmed : undefined
 }
 
@@ -62,7 +63,7 @@ export function describeDiagnosticEnvironment(platform: Platform, ua: string, na
     : [uaSystem, uaVersion && `${uaVersion}（UA）`].filter(Boolean).join(' ')
   const engine = engines[platform]
   const reportedVersion = native?.webviewVersion?.trim() || ''
-  const uaEngineVersion = (engine.marker && ua.match(engine.marker)?.[1]) || ''
+  const uaEngineVersion = (engine.marker && engine.marker.exec(ua)?.[1]) || ''
   const version = engineVersion.test(reportedVersion) ? reportedVersion
     : engineVersion.test(uaEngineVersion) ? `${uaEngineVersion}（UA）` : undefined
   return {

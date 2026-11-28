@@ -15,7 +15,7 @@ import { formatDuration, formatTrackDuration } from '../../shared/time'
 import { useBiliSubtitles } from '../lyrics/useBiliSubtitles'
 import { usePlayerStore } from './playerStore'
 
-type Props = { busy: boolean; onRestore: (lyrics?: boolean, queue?: boolean) => void; onFavorite: () => void; favoritePending: boolean; onError: (cause: unknown) => void }
+type Props = { readonly busy: boolean; readonly onRestore: (lyrics?: boolean, queue?: boolean) => void; readonly onFavorite: () => void; readonly favoritePending: boolean; readonly onError: (cause: unknown) => void }
 export function MiniPlayer({busy,onRestore,onFavorite,favoritePending,onError}: Props) {
   const current=usePlayerStore(state=>state.current)
   const status=usePlayerStore(state=>state.status)
@@ -27,6 +27,19 @@ export function MiniPlayer({busy,onRestore,onFavorite,favoritePending,onError}: 
   const active=status==='playing'||status==='resolving'||status==='buffering'
   useEffect(()=>{root.current?.focus({preventScroll:true})},[])
   useEffect(()=>{
+    const element = root.current
+    if (!element) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault(); event.stopPropagation()
+      if (volumeOpen) setVolumeOpen(false)
+      else if (queueOpen) setQueueOpen(false)
+      else onRestore()
+    }
+    element.addEventListener('keydown', onKeyDown)
+    return () => element.removeEventListener('keydown', onKeyDown)
+  },[volumeOpen,queueOpen,onRestore])
+  useEffect(()=>{
     void setMiniPlayerPanel(queueOpen).catch(cause=>{setQueueOpen(false);onError(cause)})
   },[queueOpen])
   useEffect(()=>()=>{void setMiniPlayerPanel(false).catch(()=>undefined)},[])
@@ -36,9 +49,7 @@ export function MiniPlayer({busy,onRestore,onFavorite,favoritePending,onError}: 
     window.addEventListener('pointerdown',close)
     return()=>window.removeEventListener('pointerdown',close)
   },[volumeOpen])
-  return <section ref={root} className="mini-player" data-queue-open={queueOpen||undefined} data-tauri-drag-region aria-label="迷你播放器" tabIndex={-1} onKeyDown={event=>{
-    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(volumeOpen)setVolumeOpen(false);else if(queueOpen)setQueueOpen(false);else onRestore()}
-  }}>
+  return <section ref={root} className="mini-player" data-queue-open={queueOpen||undefined} data-tauri-drag-region aria-label="迷你播放器" tabIndex={-1}>
     <div className="mini-player-drag" data-tauri-drag-region aria-hidden="true"/>
     <div className="mini-window-actions">
       <button type="button" title="隐藏播放器" aria-label="隐藏播放器" onClick={()=>{if(inDesktopShell)void getCurrentWindow().hide().catch(onError);else onRestore()}}><X size={13}/></button>
@@ -69,7 +80,7 @@ function MiniQueue(){
   useEffect(()=>{panel.current?.querySelector('[aria-current="true"]')?.scrollIntoView({block:'nearest'})},[current?.id,queue.length])
   return <div ref={panel} className="mini-queue" aria-label="迷你播放队列"><header><span>播放队列</span><small>{queue.length} 首</small></header>{queue.map((track,index)=><button key={track.id} type="button" aria-current={track.id===current?.id||undefined} onClick={()=>void usePlayerStore.getState().playFromList(queue,track.id,usePlayerStore.getState().queueSource)}><span>{index+1}</span><strong>{track.title}</strong><small>{formatTrackDuration(track.durationSeconds)}</small></button>)}{!queue.length&&<p>暂无歌曲</p>}</div>
 }
-function MiniLyric({visible}:{visible:boolean}){
+function MiniLyric({visible}:{readonly visible:boolean}){
   const track=usePlayerStore(state=>state.current)
   const position=usePlayerStore(state=>state.progressSeconds)
   const subtitles=useBiliSubtitles()
@@ -87,7 +98,7 @@ function MiniLyric({visible}:{visible:boolean}){
   const line=visible?lines[lyricAt(lines,position*1000-bias)]?.text:undefined
   return <MarqueeText text={line||(track?track.artist||'歌手未知':'选择歌曲，开始聆听')}/>
 }
-function MarqueeText({text,title=false}:{text:string;title?:boolean}){
+function MarqueeText({text,title=false}:{readonly text:string;readonly title?:boolean}){
   const element=useRef<HTMLDivElement>(null),track=useRef<HTMLDivElement>(null),copy=useRef<HTMLSpanElement>(null)
   const overflow=useMarquee(element,track,copy,text,true,30,true)
   return <div ref={element} className={`mini-marquee${title?' mini-track-title':''}${overflow?' scrolling':''}`} title={text} data-tauri-drag-region><div ref={track} className="mini-marquee-track" data-tauri-drag-region><span ref={copy} data-tauri-drag-region>{text}</span><span className="mini-marquee-repeat" aria-hidden="true" data-tauri-drag-region>{text}</span></div></div>

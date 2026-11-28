@@ -135,7 +135,7 @@ test('an A → B → A account switch discards an in-flight detail rejection', a
   const h = setup(), service = h.reopen()
   let rejectDetail, requested
   const started = new Promise(resolve => { requested = resolve })
-  h.fixture.detail = () => new Promise((_, reject) => { rejectDetail = reject; requested() })
+  h.fixture.detail = () => new Promise((_resolve, reject) => { rejectDetail = reject; requested() })
   const task = service.runLinkedMatch(folderId, callbacks(), { tracks: selected.slice(0, 2) })
   await started
   h.fixture.epoch += 2

@@ -149,7 +149,7 @@ function showWorkspace() {
   logout.hidden = false;
   workspace.hidden = false;
   message('#admin-session-message');
-  try { signature = sessionStorage.getItem('bilimusic-feedback-note-author') || ''; } catch {}
+  try { signature = sessionStorage.getItem('bilimusic-feedback-note-author') || ''; } catch { /* Storage may be unavailable; fall back to an empty signature. */ }
   loadFeedbackPage(wasHidden ? 1 : currentPage);
   const id = new URL(location.href).searchParams.get('id');
   if (wasHidden && id && uuid.test(id)) loadDetail(id);
@@ -555,7 +555,7 @@ detailForm.addEventListener('submit', async event => {
 noteForm.addEventListener('input', event => {
   if (event.target === noteForm.elements.author) {
     signature = event.target.value;
-    try { sessionStorage.setItem('bilimusic-feedback-note-author', signature); } catch {}
+    try { sessionStorage.setItem('bilimusic-feedback-note-author', signature); } catch { /* Storage may be unavailable; the note still works. */ }
   }
   if (selectedId) noteDrafts.set(selectedId, noteForm.elements.body.value);
   message('#admin-note-message');

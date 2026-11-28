@@ -1,11 +1,17 @@
 import type { LyricLine, StoredLyrics } from './lyrics'
 import { parseLrc } from './lrc'
+const isStoredLine = (line: unknown): line is LyricLine => {
+  if (!line || typeof line !== 'object') return false
+  const value = line as { timeMs?: unknown; text?: unknown }
+  return Number.isFinite(value.timeMs) && typeof value.text === 'string'
+}
 export function storedLyricLines(stored: StoredLyrics): LyricLine[] {
   try {
     const parsed: unknown = JSON.parse(stored.parsedJson)
     if (!Array.isArray(parsed)) return []
+    const rows: unknown[] = parsed
     const source = parseLrc(stored.rawText)
-    return parsed.filter(line => Number.isFinite(line?.timeMs) && typeof line?.text === 'string').map((line: LyricLine) => {
+    return rows.filter(isStoredLine).map(line => {
       const original = source.find(item => item.timeMs === line.timeMs && item.text === line.text)
       const words = original?.words ?? line.words
       const valid = words?.length && words.map(word => word.text).join('') === line.text && words.every((word,index) => Number.isFinite(word.startTimeMs) && Number.isFinite(word.endTimeMs) && word.endTimeMs > word.startTimeMs && word.startTimeMs >= line.timeMs && (!index || word.startTimeMs >= words[index-1].endTimeMs))

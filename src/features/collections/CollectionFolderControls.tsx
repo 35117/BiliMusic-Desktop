@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type SyntheticEvent } from 'react'
 import { Folder, FolderPlus, Palette, Plus } from 'lucide-react'
 import { changeCollection } from '../../services/collections'
 import { commandErrorMessage } from '../../services/desktopApi'
@@ -7,25 +7,26 @@ import { ActionMenu } from '../../shared/ActionMenu'
 import type { MenuPosition } from '../../shared/useRowContextMenu'
 import { CreatorFolderStyleEditor, creatorFolderStyleTitle } from './CreatorFolderStyleEditor'
 
-export function FolderEditor({action,id='',initial='',onDone,controlledOpen,onClose,creator=false,iconOnly=false,plusIcon=false,disabled}:{disabled?:boolean;iconOnly?:boolean;plusIcon?:boolean;creator?:boolean;action:'create'|'rename'|'delete';id?:string;initial?:string;onDone:()=>void;controlledOpen?:boolean;onClose?:()=>void}){
+export function FolderEditor({action,id='',initial='',onDone,controlledOpen,onClose,creator=false,iconOnly=false,plusIcon=false,disabled}:{readonly disabled?:boolean;readonly iconOnly?:boolean;readonly plusIcon?:boolean;readonly creator?:boolean;readonly action:'create'|'rename'|'delete';readonly id?:string;readonly initial?:string;readonly onDone:()=>void;readonly controlledOpen?:boolean;readonly onClose?:()=>void}){
   const [open,setOpen]=useState(false),[name,setName]=useState(initial),[error,setError]=useState(''),[busy,setBusy]=useState(false)
   const visible=controlledOpen??open
   useEffect(()=>{if(visible){setName(initial);setError('')}},[visible,initial])
   const close=()=>{setOpen(false);onClose?.()}
   const kind=creator?'关注文件夹':'收藏夹'
   const title=action==='create'?`新建${kind}`:action==='rename'?`重命名${kind}`:`删除${kind}`
-  return <>{controlledOpen===undefined&&<button type="button" className={iconOnly?"collection-icon library-create-action":"collection-flat-button"} title={title} aria-label={title} disabled={disabled} onClick={()=>{setName(initial);setError('');setOpen(true)}}>{action==='create'?iconOnly?(plusIcon?<Plus size={16}/>:<FolderPlus size={18}/>):<><Plus size={16}/><span>{title}</span></>:action==='rename'?'重命名':title}</button>}{visible&&<CollectionDialog className="folder-editor-dialog" title={title} onClose={close}><form className="folder-editor-form" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await changeCollection(action==='create'&&creator?'createCreator':action,id,name);close();onDone()}catch(e){setError(commandErrorMessage(e))}finally{setBusy(false)}}}>{action==='delete'?<p>{creator?'里面的 UP 主会移回未分组，不会取消关注。':'里面的合集会移回默认收藏夹，不会取消收藏。'}</p>:<label className="folder-name-field"><span>{kind}名称</span><input autoFocus data-dialog-autofocus aria-label={`${kind}名称`} value={name} maxLength={80} onChange={e=>setName(e.target.value)} placeholder={`为${kind}起个名字`}/></label>}{error&&<p role="alert" className="inline-error">{error}</p>}<footer><button type="button" className="collection-flat-button" onClick={close}>取消</button><button className="collection-primary" type="submit" disabled={busy||(action!=='delete'&&!name.trim())}>{busy?'处理中…':'确认'}</button></footer></form></CollectionDialog>}</>
+  const submit=async(event:SyntheticEvent)=>{event.preventDefault();setBusy(true);try{await changeCollection(action==='create'&&creator?'createCreator':action,id,name);close();onDone()}catch(e){setError(commandErrorMessage(e))}finally{setBusy(false)}}
+  return <>{controlledOpen===undefined&&<button type="button" className={iconOnly?"collection-icon library-create-action":"collection-flat-button"} title={title} aria-label={title} disabled={disabled} onClick={()=>{setName(initial);setError('');setOpen(true)}}>{action==='create'?iconOnly?(plusIcon?<Plus size={16}/>:<FolderPlus size={18}/>):<><Plus size={16}/><span>{title}</span></>:action==='rename'?'重命名':title}</button>}{visible&&<CollectionDialog className="folder-editor-dialog" title={title} onClose={close}><form className="folder-editor-form" onSubmit={event=>void submit(event)}>{action==='delete'?<p>{creator?'里面的 UP 主会移回未分组，不会取消关注。':'里面的合集会移回默认收藏夹，不会取消收藏。'}</p>:<label className="folder-name-field"><span>{kind}名称</span><input autoFocus data-dialog-autofocus aria-label={`${kind}名称`} value={name} maxLength={80} onChange={e=>setName(e.target.value)} placeholder={`为${kind}起个名字`}/></label>}{error&&<p role="alert" className="inline-error">{error}</p>}<footer><button type="button" className="collection-flat-button" onClick={close}>取消</button><button className="collection-primary" type="submit" disabled={busy||(action!=='delete'&&!name.trim())}>{busy?'处理中…':'确认'}</button></footer></form></CollectionDialog>}</>
 }
 
 type FolderInfo = { id: string; name: string }
 
 export function FolderMenu({ folder, contextPosition, onOpen, onChanged, onRemoved, creator=false }: {
-  creator?: boolean
-  folder: FolderInfo
-  contextPosition?: MenuPosition
-  onOpen?: () => void
-  onChanged: () => void
-  onRemoved: () => void
+  readonly creator?: boolean
+  readonly folder: FolderInfo
+  readonly contextPosition?: MenuPosition
+  readonly onOpen?: () => void
+  readonly onChanged: () => void
+  readonly onRemoved: () => void
 }) {
   const [action, setAction] = useState<'rename' | 'delete' | 'icon'>()
   return <>
@@ -38,7 +39,7 @@ export function FolderMenu({ folder, contextPosition, onOpen, onChanged, onRemov
     {action === 'icon' ? <CollectionDialog title={creatorFolderStyleTitle} className="creator-folder-style-dialog" mobileSheet onClose={() => setAction(undefined)}>
       <CreatorFolderStyleEditor id={folder.id} name={folder.name} onClose={() => setAction(undefined)}/>
     </CollectionDialog> : action && <FolderEditor creator={creator} action={action} id={folder.id} initial={folder.name} controlledOpen
-      onClose={() => setAction(undefined)} onDone={() => { if (action === 'delete') onRemoved(); onChanged() }} />}
+      onClose={() => setAction(undefined)} onDone={() => { if (action === 'delete') { onRemoved() } onChanged() }} />}
   </>
 }
 

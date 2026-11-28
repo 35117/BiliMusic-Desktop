@@ -39,7 +39,7 @@ export function createPlayerSnapshotStorage<Draft extends SnapshotQueue>() {
   const storage: PersistStorage<Draft> = {
     getItem(key) {
       const value = localStorage.getItem(key)
-      return value === null ? null : JSON.parse(value)
+      return value === null ? null : JSON.parse(value) as StorageValue<Draft>
     },
     setItem(key, value) {
       const { queue, current } = value.state

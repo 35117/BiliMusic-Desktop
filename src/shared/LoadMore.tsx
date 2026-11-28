@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
 
 export function LoadMore({ onLoad, busy, label, automatic = true, presentation = 'button' }: {
-  onLoad: () => void
-  busy: boolean
-  label: string
-  automatic?: boolean
-  presentation?: 'button' | 'status'
+  readonly onLoad: () => void
+  readonly busy: boolean
+  readonly label: string
+  readonly automatic?: boolean
+  readonly presentation?: 'button' | 'status'
 }) {
   const ref = useRef<HTMLElement | null>(null)
   const state = useRef({ onLoad, busy, automatic })

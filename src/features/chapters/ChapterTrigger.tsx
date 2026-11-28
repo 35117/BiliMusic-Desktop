@@ -4,7 +4,7 @@ import { formatDuration } from '../../shared/time'
 import { usePlayerStore } from '../player/playerStore'
 import type { PlaybackChapters } from './usePlaybackChapters'
 
-export function ChapterTrigger({ model, variant = 'icon' }: { model: PlaybackChapters; variant?: 'icon' | 'time' | 'text' }) {
+export function ChapterTrigger({ model, variant = 'icon' }: { readonly model: PlaybackChapters; readonly variant?: 'icon' | 'time' | 'text' }) {
   const index = usePlayerStore(state => chapterIndexAt(model.items, state.progressSeconds * 1000))
   if (!model.items.length) return null
   const title = model.items[index]?.title

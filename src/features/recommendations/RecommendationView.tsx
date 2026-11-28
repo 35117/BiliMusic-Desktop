@@ -35,7 +35,6 @@ import {
   replaceRecommendationSong,
   type RecommendationSnapshot,
   type RecommendationSong,
-  type RecommendationSource,
 } from '../../domain/recommendation'
 import { ActionMenu } from '../../shared/ActionMenu'
 import { Artwork } from '../../shared/Artwork'
@@ -49,7 +48,7 @@ import { RecommendationReplaceDialog } from './RecommendationReplaceDialog'
 import { RecommendationPlaylistDialog } from './RecommendationPlaylistDialog'
 import { RecommendationSourceDialog } from './RecommendationSourceDialog'
 
-export function RecommendationView({ active }: { active: boolean }) {
+export function RecommendationView({ active }: { readonly active: boolean }) {
   const client = useQueryClient()
   const day = useRecommendationDay(active)
   const sources = useQuery({ queryKey: recommendationQueryKey.sources, queryFn: listRecommendationSources, enabled: active })
@@ -251,7 +250,7 @@ export function RecommendationView({ active }: { active: boolean }) {
           </div>
         </div>
         <div className="recommendation-banner-actions">
-          <button type="button" className="primary-action" disabled={!playable.length} onClick={() => play(playable[0]?.id)}>
+          <button type="button" className="primary-action" disabled={!playable.length} onClick={() => void play(playable[0]?.id)}>
             <Play size={17} fill="currentColor" />播放全部
           </button>
           <ActionMenu label="更多推荐操作" icon={<MoreHorizontal size={19} />} panelClassName="recommendation-menu">
@@ -300,7 +299,7 @@ export function RecommendationView({ active }: { active: boolean }) {
       {!source ? (sources.isLoading ? <ListSkeleton label="正在读取推荐源"/> : <NoSource onAdd={() => setSourceDialog('add')} />) : daily.isLoading && !snapshot ? <ListSkeleton label="正在读取今日推荐" /> : snapshot
         ? <RecommendationTracks songs={snapshot.songs} playable={playable} currentId={current?.id}
           queueActive={queueSource?.kind === 'recommendation' && queueSource.title === source.name}
-          notice={notice} onPlay={play} onEnqueue={enqueue} onReplace={setReplacing} />
+          notice={notice} onPlay={trackId => void play(trackId)} onEnqueue={track => void enqueue(track)} onReplace={setReplacing} />
         : !refreshing && !actionError && <div className="recommendation-empty">
           <CalendarHeart size={26} />
           <strong>今天还没有可显示的推荐</strong>
@@ -333,7 +332,7 @@ function useRecommendationDay(active: boolean) {
   return day
 }
 
-function NoSource({ onAdd }: { onAdd: () => void }) {
+function NoSource({ onAdd }: { readonly onAdd: () => void }) {
   return <div className="recommendation-empty recommendation-connect">
     <CalendarHeart size={28} aria-hidden="true"/>
     <strong>连接网易云音乐</strong>
@@ -343,19 +342,19 @@ function NoSource({ onAdd }: { onAdd: () => void }) {
 }
 
 function RecommendationTracks({ songs, playable, currentId, queueActive, notice, onPlay, onEnqueue, onReplace }: {
-  songs: RecommendationSong[]
-  playable: ReturnType<typeof playableRecommendationTracks>
-  currentId?: string
-  queueActive: boolean
-  notice?: string
-  onPlay: (trackId: string) => void
-  onEnqueue: (track: Track) => void
-  onReplace: (song: RecommendationSong) => void
+  readonly songs: RecommendationSong[]
+  readonly playable: ReturnType<typeof playableRecommendationTracks>
+  readonly currentId?: string
+  readonly queueActive: boolean
+  readonly notice?: string
+  readonly onPlay: (trackId: string) => void
+  readonly onEnqueue: (track: Track) => void
+  readonly onReplace: (song: RecommendationSong) => void
 }) {
   const byTrack = new Map(playable.map(track => [track.id, track]))
   return <section className="recommendation-tracks" aria-label="今日推荐歌曲">
     <header>
-      <div><span className="eyebrow">TODAY'S PICKS</span><h3>{queueActive ? '正在播放今日推荐' : '今日歌曲'}</h3></div>
+      <div><span className="eyebrow">TODAY&apos;S PICKS</span><h3>{queueActive ? '正在播放今日推荐' : '今日歌曲'}</h3></div>
       <span className="recommendation-count">{songs.length} 首</span>
     </header>
     {notice && <p className="recommendation-notice">{notice}</p>}

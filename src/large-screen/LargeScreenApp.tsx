@@ -104,24 +104,24 @@ export function LargeScreenApp() {
     window.addEventListener('bilimusic-account-changing', changed); window.addEventListener('bilimusic-sync-status', status); window.addEventListener('bilimusic-recent-changed', recent)
     return () => { window.removeEventListener('bilimusic-account-changing', changed); window.removeEventListener('bilimusic-sync-status', status); window.removeEventListener('bilimusic-recent-changed', recent) }
   }, [client])
-  useEffect(() => { if (!message) return; const timer = setTimeout(() => setMessage(''), 5000); return () => clearTimeout(timer) }, [message])
+  useEffect(() => { if (!message) { return }; const timer = setTimeout(() => setMessage(''), 5000); return () => clearTimeout(timer) }, [message])
   useEffect(() => {
-    const handle = (event: Event) => { if (event.defaultPrevented || document.querySelector('[data-overflow-panel],[aria-modal="true"],.sleep-timer-settings,.sleep-timer-notice')) return; if (back()) event.preventDefault() }
-    const keyboard = (event: KeyboardEvent) => { if (event.defaultPrevented || !['Escape', 'BrowserBack'].includes(event.key)) return; if (dispatchBack()) event.preventDefault() }
+    const handle = (event: Event) => { if (event.defaultPrevented || document.querySelector('[data-overflow-panel],[aria-modal="true"],.sleep-timer-settings,.sleep-timer-notice')) { return }; if (back()) event.preventDefault() }
+    const keyboard = (event: KeyboardEvent) => { if (event.defaultPrevented || !['Escape', 'BrowserBack'].includes(event.key)) { return }; if (dispatchBack()) event.preventDefault() }
     window.addEventListener('bilimusic-back', handle); window.addEventListener('keydown', keyboard)
     return () => { window.removeEventListener('bilimusic-back', handle); window.removeEventListener('keydown', keyboard) }
   }, [back])
   useEffect(() => {
     if (!isAndroid) return
     let alive = true, requested = false
-    const apply = () => { if (!alive) return; const keep = route.kind === 'player' && localStorage.getItem('large-keep-awake') === 'true'; requested = keep; void controlMobileAudio('keepAwake', keep ? 1 : 0).catch(() => undefined) }
+    const apply = () => { if (!alive) { return }; const keep = route.kind === 'player' && localStorage.getItem('large-keep-awake') === 'true'; requested = keep; void controlMobileAudio('keepAwake', keep ? 1 : 0).catch(() => undefined) }
     apply(); window.addEventListener('bilimusic-display-changed', apply)
     return () => { alive = false; window.removeEventListener('bilimusic-display-changed', apply); if (requested) void controlMobileAudio('keepAwake', 0).catch(() => undefined) }
   }, [route.kind])
   const favorite = async (track: Track) => {
     if (toggling.current) return
     toggling.current = true; const epoch = accountEpoch()
-    try { const saved = await saveLibraryTrack(track); if (epoch !== accountEpoch()) return; const liked = await toggleStoredFavorite(saved.id); if (epoch !== accountEpoch()) return; usePlayerStore.getState().updateTrack({ ...track, liked }); await Promise.all([client.invalidateQueries({ queryKey: accountQueryKey('library') }), client.invalidateQueries({ queryKey: accountQueryKey('playlists') })]) }
+    try { const saved = await saveLibraryTrack(track); if (epoch !== accountEpoch()) { return }; const liked = await toggleStoredFavorite(saved.id); if (epoch !== accountEpoch()) { return }; usePlayerStore.getState().updateTrack({ ...track, liked }); await Promise.all([client.invalidateQueries({ queryKey: accountQueryKey('library') }), client.invalidateQueries({ queryKey: accountQueryKey('playlists') })]) }
     finally { toggling.current = false }
   }
   const favoriteCurrent = () => { if (current) void favorite(current).catch(e => setActionError(commandErrorMessage(e))) }
@@ -190,19 +190,19 @@ export function LargeScreenApp() {
         <CopyPlaybackDiagnostics issue={playbackError} track={current}/>
         <button type="button" onClick={() => usePlayerStore.setState({ error: null })}>关闭</button>
       </div>
-    </div> : (actionError || message) && <button className="large-toast" role="status" onClick={() => { setActionError(''); setMessage('') }}>{actionError || message}</button>}
+    </div> : (actionError || message) && <button className="large-toast" aria-live="polite" onClick={() => { setActionError(''); setMessage('') }}>{actionError || message}</button>}
   </div>
 }
-function LargeHome({ navigate, onMore }: { navigate: (r: Route) => void; onMore: (t: Track) => void }) {
+function LargeHome({ navigate, onMore }: { readonly navigate: (r: Route) => void; readonly onMore: (t: Track) => void }) {
   const recent = useQuery({ queryKey: accountQueryKey('home-recent'), queryFn: listRecentTracks }), playlists = useQuery({ queryKey: accountQueryKey('playlists'), queryFn: listPlaylists }), client = useQueryClient()
   useEffect(() => { void hydrateVisibleTracks(recent.data, client).catch(() => undefined) }, [recent.data, client])
   return <div className="large-home"><div className="large-home-top"><ResumeCard navigate={navigate}/><div className="large-home-shortcuts"><button onClick={() => { const liked = playlists.data?.find(p => p.isSystem); if (liked) navigate({ kind: 'playlist', playlist: liked }); else navigate({ kind: 'library' }) }}><Heart/><span><strong>我喜欢</strong></span></button><button onClick={() => navigate({ kind: 'offline' })}><Download/><span><strong>离线音乐</strong></span></button></div></div>{Boolean(playlists.data?.length) && <><div className="large-section-heading"><h2>歌单</h2><button onClick={() => navigate({ kind: 'library' })}>查看全部</button></div><div className="large-grid large-home-playlists">{playlists.data?.slice(0, 4).map(p => <Card playlist key={p.id} id={`home-playlist-${p.id}`} title={p.name} subtitle={`${p.trackCount} 首`} linked={Boolean(p.biliFolderId)} cover={p.coverUrl} onClick={() => navigate({ kind: 'playlist', playlist: p })}/>)}</div></>}{Boolean(recent.data?.length) && <><div className="large-section-heading"><h2>最近播放</h2></div><TrackRows tracks={recent.data!.slice(0, 12)} onMore={onMore}/></>}<Failure error={recent.error || playlists.error} retry={() => { void recent.refetch(); void playlists.refetch() }}/></div>
 }
-function ResumeCard({ navigate }: { navigate: (r: Route) => void }) {
+function ResumeCard({ navigate }: { readonly navigate: (r: Route) => void }) {
   const current = usePlayerStore(s => s.current), progress = usePlayerStore(s => s.progressSeconds), status = usePlayerStore(s => s.status)
   return <section className="large-resume large-surface"><Artwork adaptAspect src={current?.coverUrl}/><div><small>{current ? `上次听到 ${formatDuration(progress)}` : '你的音乐世界'}</small><h2>{current?.displayTitle || current?.title || '从喜欢的歌开始'}</h2><p>{current?.artist || current?.source.uploaderName || '搜索、收藏，或同步已有音乐库'}</p></div><button className="large-primary" data-focus="resume" data-primary-focus onClick={() => { if (current) { navigate({ kind: 'player' }); if (status !== 'playing' && status !== 'buffering' && status !== 'resolving') void usePlayerStore.getState().toggle() } else navigate({ kind: 'search' }) }}><Play fill="currentColor"/>{current ? status === 'playing' ? '正在播放' : '继续播放' : '寻找音乐'}</button></section>
 }
-function LargeQueue({ onClose, onMore }: { onClose: () => void; onMore: (t: Track) => void }) {
+function LargeQueue({ onClose, onMore }: { readonly onClose: () => void; readonly onMore: (t: Track) => void }) {
   const queue = usePlayerStore(s => s.queue), source = usePlayerStore(s => s.queueSource), [confirm, setConfirm] = useState(false)
   return <LargeDialog title={`播放队列 · ${queue.length}`} onClose={onClose} drawer><div className="large-queue-tools"><span>{source?.title || '当前队列'}</span><button disabled={!queue.length} onClick={() => setConfirm(true)}><Trash2/>清空</button></div><TrackRows tracks={queue} source={source} onMore={onMore}/>{!queue.length && <p className="large-empty">还没有歌曲</p>}{confirm && <LargeDialog title="清空播放队列？" onClose={() => setConfirm(false)}><div className="large-options"><button onClick={() => setConfirm(false)}>取消</button><button onClick={() => { usePlayerStore.getState().clearQueue(); setConfirm(false) }}>清空队列</button></div></LargeDialog>}</LargeDialog>
 }

@@ -38,7 +38,7 @@ test('incremental rows observe a remounted tail with the same scope and batch si
         effects[index] = { dependencies, cleanup: callback() }
       })
     },
-    useRef(value) { return refs[refIndex++] ??= { current: value } },
+    useRef(value) { const index = refIndex++; refs[index] ??= { current: value }; return refs[index] },
   }
   const module = { exports: {} }
   new Function('module', 'exports', 'require', built.outputFiles[0].text)(module, module.exports, () => react)

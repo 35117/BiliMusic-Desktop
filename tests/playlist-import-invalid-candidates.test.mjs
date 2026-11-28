@@ -28,7 +28,7 @@ function setup(search, read = async bvid => detail(bvid)) {
     return undefined
   } }
   let now = Date.now()
-  class Clock extends Date { static now() { return now += 20_000 } }
+  class Clock extends Date { static now() { now += 20_000; return now } }
   const module = { exports: {} }
   new Function('require', 'module', 'exports', 'window', 'Date', outputFiles[0].text)(createRequire(import.meta.url), module, module.exports, window, Clock)
   return { ...module.exports, requests, commits }

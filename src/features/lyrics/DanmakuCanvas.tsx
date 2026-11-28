@@ -51,7 +51,7 @@ export const DanmakuCanvas = memo(function DanmakuCanvas({ items, scale, opacity
         context.drawImage(sprite.canvas, danmakuX(placement, time, width), placement.y, sprite.width, sprite.height)
       }
     }
-    const tick = () => { frame = 0; if (document.hidden) return; draw(); if (usePlayerStore.getState().status === 'playing') frame = requestAnimationFrame(tick) }
+    const tick = () => { frame = 0; if (document.hidden) { return } draw(); if (usePlayerStore.getState().status === 'playing') frame = requestAnimationFrame(tick) }
     const schedule = () => { if (!frame && !document.hidden) frame = requestAnimationFrame(tick) }
     const resize = () => {
       // Use the CSS layout box, not the transformed viewport bounding rectangle.

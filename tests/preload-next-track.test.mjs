@@ -27,7 +27,7 @@ test('pause, shuffle and repeat-one cancel scheduled prefetch',async()=>{
 })
 test('late season resolution cannot warm the wrong queue or account',async()=>{
  for(const change of [f=>f.update({current:f.state.queue[2]}),f=>f.epoch++]){
-  const f=setup({progressSeconds:3});f.state.queue[1].resolveParts=true;let release;f.resolve=()=>new Promise(r=>release=r)
+  const f=setup({progressSeconds:3});f.state.queue[1].resolveParts=true;let release;f.resolve=()=>new Promise(_resolve=>release=_resolve)
   await f.fire();change(f);release({source:{provider:'bilibili',bvid:'BVlate',cid:9}});await new Promise(setImmediate);assert.equal(f.calls.length,0)
  }
 })

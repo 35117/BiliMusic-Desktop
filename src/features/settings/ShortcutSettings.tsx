@@ -37,7 +37,7 @@ export function ShortcutSettings() {
             event.preventDefault()
             if(event.repeat || event.nativeEvent.isComposing)return
             const key=shortcutFromEvent(event.nativeEvent)
-            if(!key){if(!['Control','Meta','Alt','Shift'].includes(event.key))setMessage('请使用字母、数字、方向键或功能键');return}
+            if(!key){if(!['Control','Meta','Alt','Shift'].includes(event.key)){setMessage('请使用字母、数字、方向键或功能键')}return}
             const error=setBinding(id,key)
             setMessage(error||`已设置${label}：${shortcutLabel(key,shortcutMac)}`)
             if(!error)setRecording(null)

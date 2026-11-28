@@ -39,7 +39,8 @@ export function rankChanges(ids:string[],preferences:ListPreference[]):ListPrefe
   if(values[i]===undefined)continue
   let lo=0,hi=tails.length
   while(lo<hi){const mid=(lo+hi)>>1;if(values[tails[mid]]!<values[i]!)lo=mid+1;else hi=mid}
-  if(lo)previous[i]=tails[lo-1];tails[lo]=i
+  if(lo)previous[i]=tails[lo-1]
+  tails[lo]=i
  }
  const anchors=new Set<number>();let cursor=tails.at(-1)??-1
  while(cursor>=0){anchors.add(cursor);cursor=previous[cursor]}

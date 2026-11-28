@@ -10,23 +10,23 @@ import { formatPlayCount } from './count'
 import { formatDuration } from './time'
 
 export function VideoResultRow({ title, ariaLabel, focusId, coverUrl, coverRef, count, countUnit, durationSeconds, uploaderName, playCount, publishedAt, access, currentId, disabled, onClick, onContextMenu, actions }: {
-  title: string
-  ariaLabel?: string
-  focusId?: string
-  coverUrl?: string
-  coverRef?: Ref<HTMLSpanElement>
-  count?: number
-  countUnit?: '个视频'
-  durationSeconds?: number
-  uploaderName?: string
-  playCount?: number
-  publishedAt?: number
-  access?: BiliVideoAccess
-  currentId?: string
-  disabled?: boolean
-  onClick: () => void
-  onContextMenu?: MouseEventHandler<HTMLButtonElement>
-  actions?: ReactNode
+  readonly title: string
+  readonly ariaLabel?: string
+  readonly focusId?: string
+  readonly coverUrl?: string
+  readonly coverRef?: Ref<HTMLSpanElement>
+  readonly count?: number
+  readonly countUnit?: '个视频'
+  readonly durationSeconds?: number
+  readonly uploaderName?: string
+  readonly playCount?: number
+  readonly publishedAt?: number
+  readonly access?: BiliVideoAccess
+  readonly currentId?: string
+  readonly disabled?: boolean
+  readonly onClick: () => void
+  readonly onContextMenu?: MouseEventHandler<HTMLButtonElement>
+  readonly actions?: ReactNode
 }) {
   const showStats = playCount !== undefined || Boolean(publishedAt)
   return <div className="video-result-row playing-row" data-current-row={currentId}>

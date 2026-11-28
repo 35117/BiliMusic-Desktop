@@ -12,11 +12,11 @@ import { LoadMore } from '../../shared/LoadMore'
 type PageRequest = { page: number; session?: string }
 
 export function SubscribedSeasonImport({ busy, onBusyChange, onViewCollections, onLogin, manualPagination = false }: {
-  busy: boolean
-  onBusyChange: (busy: boolean) => void
-  onViewCollections: () => void
-  onLogin?: () => void
-  manualPagination?: boolean
+  readonly busy: boolean
+  readonly onBusyChange: (busy: boolean) => void
+  readonly onViewCollections: () => void
+  readonly onLogin?: () => void
+  readonly manualPagination?: boolean
 }) {
   const client = useQueryClient()
   const epoch = accountEpoch()

@@ -26,6 +26,7 @@ for item in cases {
  precondition(result == item["result"] as? String)
 }
 print("matched")`)
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- test helper intentionally uses PATH
   execFileSync('xcrun',['swiftc','native/ios-player/ios/Sources/QueueOrder.swift',join(dir,'main.swift'),'-o',join(dir,'order')],{stdio:'pipe'})
   assert.match(execFileSync(join(dir,'order'),[resolve('tests/fixtures/queue-visibility-order.json')],{encoding:'utf8'}),/matched/)
  }finally{await rm(dir,{recursive:true,force:true})}

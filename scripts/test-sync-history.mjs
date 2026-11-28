@@ -72,9 +72,9 @@ async function replay(previous, current, root) {
   writeFileSync(join(root, 'history-test-marker'), '')
   const testArgs = ['--exact', test, '--nocapture']
   const server = spawn(current.binary, testArgs, { stdio: 'inherit', env: roleEnv(root, 'serve') })
-  const exit = new Promise((yes, no) => {
-    server.once('error', no)
-    server.once('close', yes)
+  const exit = new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.once('close', resolve)
   })
   // Install the rejection handler before waiting for a readiness marker.
   exit.catch(() => {})

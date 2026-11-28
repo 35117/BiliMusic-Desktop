@@ -16,7 +16,7 @@ test('notification and headset action-only events survive newer state revisions 
  for(const action of ['next','previous','ended','resume'])h.receive({action})
  assert.deepEqual(h.events.slice(1).map(s=>s.action),['next','previous','ended','resume'])
  globalThis.mediaIPC=async()=>({id:'old',revision:49,status:'paused',position:0})
- const snapshot=await h.audio.snapshot(); for(const [key,value] of Object.entries(sample))assert.equal(snapshot[key],value); assert.equal(snapshot.engineInstanceId,'legacy')
+ const snapshot=await h.audio.snapshot(); for(const [key,value] of Object.entries(sample)){assert.equal(snapshot[key],value)}; assert.equal(snapshot.engineInstanceId,'legacy')
  assert.equal(h.audio.playbackClock(),12)
 })
 test('stamped commands from an older native session are ignored, and commands do not advance the state sequence',async()=>{

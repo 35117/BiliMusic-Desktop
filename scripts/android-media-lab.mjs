@@ -149,7 +149,7 @@ async function verify() {
     const currentState = () => {
       const media = dump('media_session')
       const index = media.indexOf(`package=${app}\n`)
-      return index >= 0 ? media.slice(index).match(/ {3} +state=PlaybackState \{state=(\w+)/)?.[1] : undefined
+      return index >= 0 ? media.slice(index).match(/\n {4,}state=PlaybackState \{state=(\w+)/)?.[1] : undefined
     }
     await waitForDeviceState(() => currentState() === 'PLAYING', 'Media3 did not publish PLAYING')
     await waitForDeviceState(() => routedToApp(dump('media_session')), 'Android did not select BiliMusic for media keys while playing')

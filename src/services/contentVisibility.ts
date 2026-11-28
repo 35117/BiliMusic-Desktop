@@ -21,7 +21,8 @@ export function useVisibilityRules() {
 let loading: Promise<void> | undefined
 export function ensureVisibility() {
   if (useContentVisibility.getState().session) return Promise.resolve()
-  return loading ??= refreshVisibility().finally(() => { loading = undefined })
+  if (loading === undefined) loading = refreshVisibility().finally(() => { loading = undefined })
+  return loading
 }
 let writing = Promise.resolve()
 export function saveVisibility(changes: VisibilityRule[]) {

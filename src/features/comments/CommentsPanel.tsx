@@ -3,7 +3,7 @@ import { CommentEmotes, useCommentEmotes } from './CommentEmotes'
 import { CommentEditor, type CommentEditorHandle } from './CommentEditor'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ChevronDown, Heart, ListTree, LoaderCircle, MessageCircle, Send, Smile, Keyboard, X } from 'lucide-react'
-import { createContext, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent, type ReactNode } from 'react'
 import { LoadMore } from '../../shared/LoadMore'
 import { usePanelPresence } from '../../shared/usePanelPresence'
 import { usePanelReveal } from '../../shared/usePanelReveal'
@@ -38,7 +38,7 @@ const ChapterActions = createContext<{
   open: (root: BiliComment, selected: BiliComment, trigger: HTMLButtonElement) => void
 } | undefined>(undefined)
 
-function CommentsPages({ threadOpen, children }: { threadOpen: boolean; children: ReactNode }) {
+function CommentsPages({ threadOpen, children }: { readonly threadOpen: boolean; readonly children: ReactNode }) {
   const pages = useRef<HTMLDivElement>(null)
   usePanelReveal(pages, threadOpen)
   return <div className="comments-pages" ref={pages}>{children}</div>
@@ -151,7 +151,7 @@ export const CommentsPanel = memo(function CommentsPanel({ aid, trackId, open, o
   draft.current = { replying, message }
   useEffect(() => () => {
     if (scope !== accountEpoch()) return
-    if (draft.current.message) { if (drafts.size >= 30) drafts.delete(drafts.keys().next().value!); drafts.set(draftKey, draft.current) }
+    if (draft.current.message) { if (drafts.size >= 30) { drafts.delete(drafts.keys().next().value!) } drafts.set(draftKey, draft.current) }
     else drafts.delete(draftKey)
   }, [draftKey, scope])
   const [error, setError] = useState('')
@@ -164,7 +164,7 @@ export const CommentsPanel = memo(function CommentsPanel({ aid, trackId, open, o
     setFailedReplies(null)
     setLoadingReplies(comment.id)
     try {
-      const result = await client.fetchQuery(commentReplyPageQuery(aid, commentRootId(comment), page))
+      const result = await client.query(commentReplyPageQuery(aid, commentRootId(comment), page))
       if (scope !== accountEpoch()) return
       setExpanded(value => ({ ...value, [comment.id]: [...new Map([...(page === 1 ? [] : value[comment.id] || []), ...result.items].map(reply => [commentId(reply), reply])).values()] }))
       setReplyPages(value => ({ ...value, [comment.id]: result.isEnd ? -1 : result.next - 1 }))
@@ -203,7 +203,7 @@ export const CommentsPanel = memo(function CommentsPanel({ aid, trackId, open, o
       setLikePending(value => { const copy = new Set(value); copy.delete(comment.id); return copy })
     }
   }
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: SyntheticEvent) => {
     event.preventDefault(); if (!message.trim() || sending || scope !== accountEpoch()) return
     setSending(true); setError('')
     try {
@@ -216,7 +216,7 @@ export const CommentsPanel = memo(function CommentsPanel({ aid, trackId, open, o
       if (target) {
         const query = commentReplyPageQuery(aid, commentRootId(target), 1)
         await client.invalidateQueries({ queryKey: accountQueryKey('comment-replies-page', aid, commentRootId(target)), refetchType: 'none' })
-        const fresh = await client.fetchQuery(query).then(page => page.items, () => [])
+        const fresh = await client.query(query).then(page => page.items, () => [])
         if (scope !== accountEpoch()) return
         setExpanded(value => value[target.rootId] ? { ...value, [target.rootId]: [...new Map([...value[target.rootId], ...fresh].map(item => [commentId(item),item])).values()] } : value)
       }
@@ -268,7 +268,7 @@ export const CommentsPanel = memo(function CommentsPanel({ aid, trackId, open, o
     </div>
     {chapterImport && <CommentChapterImport seed={chapterImport} onCancel={closeChapterImport} onApplied={() => { closeChapterImport(); setNotice('章节已保存') }} />}
     </CommentsPages>
-    {!chapterImport && <form className="comment-compose" onSubmit={submit}>
+    {!chapterImport && <form className="comment-compose" onSubmit={event => void submit(event)}>
       {replying && <div className="comment-reply-context"><div><strong>回复 @{replying.userName}</strong><span><CommentBody body={replying.message} emotes={replying.emotes}/></span></div><button type="button" aria-label="取消回复" disabled={sending} onClick={() => changeTarget(null)}><X size={17}/></button></div>}
       <CommentEditor key={replying?.id??0} ref={editor} disabled={sending} value={message} emotes={emoteImages} label={replying ? `回复 ${replying.userName}` : '评论内容'} onFocus={() => setEmotesOpen(false)} onChange={value=>{setMessage(value);setNotice('')}} placeholder={replying ? `回复 @${replying.userName}` : '友善地说点什么…'}/>
       <button type="button" className="comment-emote-toggle" aria-label={emotesOpen ? '打开键盘' : '选择表情'} aria-expanded={emotesOpen} disabled={sending} onPointerDown={event => event.preventDefault()} onClick={() => { if (emotesOpen) { setEmotesOpen(false); editor.current?.focus() } else { editor.current?.blur(); setEmotesOpen(true) } }}>{emotesOpen ? <Keyboard size={21}/> : <Smile size={21}/>}</button>
@@ -279,7 +279,7 @@ export const CommentsPanel = memo(function CommentsPanel({ aid, trackId, open, o
   </CommentsSurface></ChapterActions.Provider></Timeline.Provider>
 })
 
-function InlineReply({ aid, root, children }: { aid: number; root: BiliComment; children: (reply: BiliComment) => ReactNode }) {
+function InlineReply({ aid, root, children }: { readonly aid: number; readonly root: BiliComment; readonly children: (reply: BiliComment) => ReactNode }) {
   const embedded = root.replies[0]
   const holder = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
@@ -302,11 +302,11 @@ function InlineReply({ aid, root, children }: { aid: number; root: BiliComment; 
 }
 
 function splitReply(message: string) {
-  const match = message.match(/^(?:回复\s*)?@([^\s:：]+)\s*[:：]\s*([\s\S]*)$/)
-  return match ? { target: match[1], body: match[2] } : { body: message }
+  const match = /^@([^\s:：]+)\s*[:：]([\s\S]*)$/.exec(message.replace(/^回复\s*/, ''))
+  return match ? { target: match[1], body: match[2].replace(/^\s+/, '') } : { body: message }
 }
 
-function CommentRow({ comment, replies, chapterRoot, chapterReplies, inlineReply, onExpand, onReply, onLike, nested = false, hideExpand = false, pending = false }: { comment: BiliComment; replies?: BiliComment[]; chapterRoot?: BiliComment; chapterReplies?: BiliComment[]; inlineReply?: ReactNode; onExpand: (trigger: HTMLButtonElement) => void; onReply: (comment: BiliComment) => void; onLike: (comment: BiliComment) => void; nested?: boolean; hideExpand?: boolean; pending?: boolean }) {
+function CommentRow({ comment, replies, chapterRoot, chapterReplies, inlineReply, onExpand, onReply, onLike, nested = false, hideExpand = false, pending = false }: { readonly comment: BiliComment; readonly replies?: BiliComment[]; readonly chapterRoot?: BiliComment; readonly chapterReplies?: BiliComment[]; readonly inlineReply?: ReactNode; readonly onExpand: (trigger: HTMLButtonElement) => void; readonly onReply: (comment: BiliComment) => void; readonly onLike: (comment: BiliComment) => void; readonly nested?: boolean; readonly hideExpand?: boolean; readonly pending?: boolean }) {
   const content = splitReply(comment.message)
   const timeline = useContext(Timeline)
   const chapters = useContext(ChapterActions)
@@ -362,7 +362,7 @@ function CommentRow({ comment, replies, chapterRoot, chapterReplies, inlineReply
           <ListTree size={16} aria-hidden="true" />{chapters.label}
         </button>}
       </header>
-      <p ref={body} id={bodyId} className="comment-body-reply" data-full={full || undefined} onFocusCapture={event => {
+      <p ref={body} id={bodyId} role="presentation" className="comment-body-reply" data-full={full || undefined} onFocusCapture={event => {
         const target = event.target.getBoundingClientRect()
         if (overflow && target.bottom > event.currentTarget.getBoundingClientRect().bottom) setFull(true)
       }} onPointerDown={event => { press.current = {x:event.clientX,y:event.clientY,at:performance.now(),moved:false} }} onPointerMove={event => { if (press.current && Math.hypot(event.clientX-press.current.x,event.clientY-press.current.y)>8) press.current.moved=true }} onClick={replyFromBody}>

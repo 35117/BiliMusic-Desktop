@@ -9,16 +9,16 @@ import { SyncConflicts } from './SyncConflicts'
 export type IssueArea = '音乐库' | '本机资料' | '导入歌单' | '隐藏偏好' | '章节' | '听歌统计' | '歌单排序'
 
 export function SyncRecovery({ issues, outcome, config, busy, message, onClose, onMerge, onRetry, onReconnect, onBackup }: {
-  issues: { area: IssueArea; issue: SyncIssue }[]
-  outcome: SyncOutcome | null
-  config?: SyncConfig
-  busy: boolean
-  message: string
-  onClose: () => void
-  onMerge: (resolution: string) => void
-  onRetry: (statisticsOnly: boolean) => void
-  onReconnect: () => void
-  onBackup?: () => void
+  readonly issues: { area: IssueArea; issue: SyncIssue }[]
+  readonly outcome: SyncOutcome | null
+  readonly config?: SyncConfig
+  readonly busy: boolean
+  readonly message: string
+  readonly onClose: () => void
+  readonly onMerge: (resolution: string) => void
+  readonly onRetry: (statisticsOnly: boolean) => void
+  readonly onReconnect: () => void
+  readonly onBackup?: () => void
 }) {
   const [copyStatus, setCopyStatus] = useState('')
   const conflicts = outcome?.conflicts ?? []
@@ -26,8 +26,10 @@ export function SyncRecovery({ issues, outcome, config, busy, message, onClose, 
   const backup = onBackup && issues.some(({ issue }) => issue.kind === 'data' || issue.kind === 'limit')
   const copy = async () => {
     const session = accountEpoch()
-    const details = issues.map(({ area, issue }) =>
-      `${area} · ${issue.kind}${issue.status ? ` · HTTP ${issue.status}` : ''}`)
+    const details = issues.map(({ area, issue }) => {
+      const status = issue.status ? ` · HTTP ${issue.status}` : ''
+      return `${area} · ${issue.kind}${status}`
+    })
     if (conflicts.length) details.push(`待确认修改 ${conflicts.length} 处`)
     try {
       await copyText(['BiliMusic 云同步', ...details].join('\n'))

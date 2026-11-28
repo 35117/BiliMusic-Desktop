@@ -7,7 +7,7 @@ const labels: Record<BiliVideoAccess, string> = {
   chargeEarlyAccess: '抢先看',
 }
 
-export function VideoAccessBadge({ access, onCover }: { access?: BiliVideoAccess; onCover?: boolean }) {
+export function VideoAccessBadge({ access, onCover }: { readonly access?: BiliVideoAccess; readonly onCover?: boolean }) {
   if (!access) return null
   const Icon = access === 'paid' ? LockKeyhole : Zap
   return <span className="video-access-badge" data-cover={onCover || undefined}>

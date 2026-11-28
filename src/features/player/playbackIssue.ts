@@ -25,15 +25,23 @@ const codes = new Set([
   'audio_focus_denied', 'audio_prepare_failed', 'duration_unavailable', 'autoplay_blocked',
   'provider_error', 'database_error', 'invalid_input', 'offline_unavailable', 'source_expired', 'track_missing', 'cid_mismatch', 'proxy_unavailable',
 ])
-const systemCode = /^(?:android_media:-?\d{1,10}:-?\d{1,10}|ios_media:(?:NSURLErrorDomain|NSOSStatusErrorDomain|NSPOSIXErrorDomain|AVFoundationErrorDomain|CoreMediaErrorDomain|other):-?\d{1,16}|ohos_media:-?\d{1,16}|html_media:[1-4])$/
+const iosSystemDomains = new Set(['NSURLErrorDomain', 'NSOSStatusErrorDomain', 'NSPOSIXErrorDomain', 'AVFoundationErrorDomain', 'CoreMediaErrorDomain', 'other'])
+const androidSystemCode = /^android_media:-?\d{1,10}:-?\d{1,10}$/
+const iosSystemCode = /^ios_media:([^:]+):-?\d{1,16}$/
+const ohosSystemCode = /^ohos_media:-?\d{1,16}$/
+const htmlSystemCode = /^html_media:[1-4]$/
+function isSystemCode(value: string) {
+  const iosDomain = iosSystemCode.exec(value)?.[1]
+  return androidSystemCode.test(value) || Boolean(iosDomain && iosSystemDomains.has(iosDomain)) || ohosSystemCode.test(value) || htmlSystemCode.test(value)
+}
 
 export function playbackIssue(stage: PlaybackStage, cause: unknown, fallback: string, nativeCode?: string, initialCode?: string): PlaybackIssue {
   const reported = nativeCode ?? (cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined)
-  const knownCode = typeof reported === 'string' && (codes.has(reported) || systemCode.test(reported)) ? reported : undefined
+  const knownCode = typeof reported === 'string' && (codes.has(reported) || isSystemCode(reported)) ? reported : undefined
   const raw = typeof cause === 'string' ? cause : cause && typeof cause === 'object' && 'message' in cause &&
     typeof cause.message === 'string' ? cause.message : ''
-  const biliStatus = raw.match(/^Bilibili 接口返回错误 (-?\d{1,8}):/)?.[1]
-  const httpStatus = raw.match(/\bHTTP\s+([345]\d{2})\b/i)?.[1]
+  const biliStatus = /^Bilibili 接口返回错误 (-?\d{1,8}):/.exec(raw)?.[1]
+  const httpStatus = /\bHTTP\s+([345]\d{2})\b/i.exec(raw)?.[1]
   const code = biliStatus ? `bili_api:${biliStatus}` : httpStatus ? `http:${httpStatus}` : knownCode
   const message = commandErrorMessage(cause, fallback)
   if (knownCode === 'account_changed' || knownCode === 'profile_unavailable' || /播放账号已变更/.test(message)) stage = 'account'
@@ -45,7 +53,7 @@ export function playbackIssue(stage: PlaybackStage, cause: unknown, fallback: st
   else if (knownCode?.startsWith('android_media:') && /解码|本地音频无法播放/.test(message)) stage = 'audio-decode'
   else if (knownCode?.startsWith('android_media:') && /:(?:-1004|-110)(?::|$)/.test(knownCode)) stage = 'audio-buffer'
   else if (knownCode?.startsWith('ios_media:NSURLErrorDomain:')) stage = 'audio-buffer'
-  return { stage, message, code, ...(initialCode && initialCode !== code && systemCode.test(initialCode) ? { initialCode } : {}), occurredAt: new Date().toISOString() }
+  return { stage, message, code, ...(initialCode && initialCode !== code && isSystemCode(initialCode) ? { initialCode } : {}), occurredAt: new Date().toISOString() }
 }
 
 export function playbackDiagnosticStep(issue: PlaybackIssue): DiagnosticStep {

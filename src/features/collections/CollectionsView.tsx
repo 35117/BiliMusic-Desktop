@@ -24,19 +24,18 @@ import { FolderEditor,FolderMenu } from './CollectionFolderControls'
 import { CollectionMenu } from './CollectionMenu'
 
 const useCollections = () => useQuery({ queryKey: accountQueryKey('collections'), queryFn: listCollections })
-type CollectionInfo = Omit<Collection, 'folderId'>
 
 export function CollectionsView({ hideHeading = false, sidebar = false, actionsHost, folderId, linkedFolders = [], onOpenFolder, onOpenLinked, onLinkedRemoved, onSelect, onFolderRemoved }: {
-  sidebar?: boolean
-  hideHeading?: boolean
-  actionsHost?: HTMLElement | null
-  folderId?: string
-  linkedFolders?: Playlist[]
-  onOpenFolder: (id: string) => void
-  onOpenLinked: (id: string) => void
-  onLinkedRemoved: (id: string) => void
-  onSelect: (item: Collection) => void
-  onFolderRemoved?: (id: string) => void
+  readonly sidebar?: boolean
+  readonly hideHeading?: boolean
+  readonly actionsHost?: HTMLElement | null
+  readonly folderId?: string
+  readonly linkedFolders?: Playlist[]
+  readonly onOpenFolder: (id: string) => void
+  readonly onOpenLinked: (id: string) => void
+  readonly onLinkedRemoved: (id: string) => void
+  readonly onSelect: (item: Collection) => void
+  readonly onFolderRemoved?: (id: string) => void
 }) {
   const query = useCollections()
   const visibleCollections = useListDataDuringNavigation(query.data, folderId, !sidebar)
@@ -60,9 +59,9 @@ export function CollectionsView({ hideHeading = false, sidebar = false, actionsH
       if (epoch === accountEpoch()) await client.invalidateQueries({ queryKey: accountQueryKey('collections') })
     },
   })
-  const moveError = move.error && <button type="button" className="library-toast" role="alert" onClick={move.reset}>
+  const moveError = move.error && <span role="alert"><button type="button" className="library-toast" onClick={move.reset}>
     移动失败：{commandErrorMessage(move.error)}
-  </button>
+  </button></span>
   const rawItems = visibleCollections?.items.filter(item => !item.bvid.startsWith('up:')) || []
   const items=root?rankList(rawItems,preferences.data?.preferences||[],i=>`collection:${i.bvid}`):sortList(rawItems,listSort.rule,i=>({id:i.bvid,name:i.title,date:listSort.dates[i.bvid],playCount:listSort.playCounts[i.bvid]}))
   const needle = filter.trim().toLowerCase()

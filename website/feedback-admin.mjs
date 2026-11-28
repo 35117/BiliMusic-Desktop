@@ -98,6 +98,7 @@ function validateEdit(body) {
 
 function validateReply(value) {
   const body = typeof value === 'string' ? value.trim() : '';
+  // eslint-disable-next-line no-control-regex -- reject control characters in admin replies
   if (!body || body.length > 2000 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(body)) {
     throw new HttpError(400, '请填写 2000 字以内的回复。');
   }
@@ -109,8 +110,10 @@ async function listFeedback(pool, params) {
   const category = params.get('category') || null;
   const platform = params.get('platform') || null;
   const query = params.get('q')?.trim() || null;
-  const uid = /^uid:\s*(.*)$/i.exec(query ?? '')?.[1] ?? null;
-  const email = /^email:\s*(.*)$/i.exec(query ?? '')?.[1] ?? (isFeedbackEmail(query) ? query : null);
+  const uidMatch = /^uid:(.*)$/i.exec(query ?? '');
+  const uid = uidMatch ? uidMatch[1].trimStart() : null;
+  const emailMatch = /^email:(.*)$/i.exec(query ?? '');
+  const email = emailMatch ? emailMatch[1].trimStart() : (isFeedbackEmail(query) ? query : null);
   const search = uid === null && email === null ? query : null;
   const page = Number(params.get('page') ?? '1');
   const order = listOrders.get(params.get('sort') ?? 'newest');
@@ -332,7 +335,8 @@ export function createFeedbackAdmin({ pool, origin, env = process.env, clientAdd
       res.end();
       return true;
     }
-    if (!(sessions.get(key) > Date.now())) {
+    const expiresAt = sessions.get(key);
+    if (expiresAt === undefined || expiresAt <= Date.now()) {
       sessions.delete(key);
       throw new HttpError(401, '请先登录。');
     }

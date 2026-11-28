@@ -10,7 +10,7 @@ export function matchesListSearch(query: string, ...values: (string | undefined)
 export function matchesTrackSearch(track: Track, query: string) {
   return matchesListSearch(query, track.title, track.videoTitle, track.sourceTitleContext?.season?.title, track.artist, track.album, track.source.uploaderName, track.source.bvid)
 }
-export function ListSearch({ query, onChange, count, label = '搜索列表中的音乐', disabled }: { disabled?: boolean; query: string; onChange: (value: string) => void; count: number; label?: string }) {
+export function ListSearch({ query, onChange, count, label = '搜索列表中的音乐', disabled }: { readonly disabled?: boolean; readonly query: string; readonly onChange: (value: string) => void; readonly count: number; readonly label?: string }) {
   const [open, setOpen] = useState(false)
   const holder = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)

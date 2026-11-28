@@ -27,7 +27,7 @@ const scriptGroups = [
 export function lyricSubtitleLanguages(lines: readonly LyricLine[]) {
   // Credits are usually a small part of the text, but can dominate short songs.
   const text = lines.map(line => line.text.normalize('NFKC')).filter(line => !isLyricCredit(line)).join(' ')
-  const counts = scriptGroups.map(({ script }) => text.match(script)?.length ?? 0)
+  const counts = scriptGroups.map(({ script }) => [...text.matchAll(script)].length)
   // Kanji and hanja belong to the Japanese or Korean lyrics when accompanied
   // by that language's phonetic script.
   const phonetic = counts[0] >= counts[1] ? 0 : 1

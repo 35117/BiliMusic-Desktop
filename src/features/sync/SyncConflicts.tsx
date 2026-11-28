@@ -17,9 +17,11 @@ export function conflictText(cell: Cell, field: string): string {
     const record = cell.value as { fields?: { name?: string; title?: string } }
     return record?.fields?.name || record?.fields?.title || JSON.stringify(cell.value)
   }
-  return String(cell.value) || '空白'
+  if (typeof cell.value === 'string') return cell.value || '空白'
+  if (typeof cell.value === 'number' || typeof cell.value === 'boolean') return String(cell.value)
+  return '空白'
 }
-export function SyncConflicts({ conflicts, busy, onMerge }: { conflicts: SyncConflict[]; busy: boolean; onMerge: (resolution: string) => void }) {
+export function SyncConflicts({ conflicts, busy, onMerge }: { readonly conflicts: SyncConflict[]; readonly busy: boolean; readonly onMerge: (resolution: string) => void }) {
   const [menu, setMenu] = useState<Menu | null>(null)
   const [choices, setChoices] = useState<Record<string, Cell>>({})
   const [error, setError] = useState('')

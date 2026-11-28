@@ -5,7 +5,7 @@ import { FolderPattern, FolderStyleTile, folderColors, folderPatterns, saveCreat
 
 export const creatorFolderStyleTitle = '修改文件夹图标'
 
-export function CreatorFolderStyleEditor({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
+export function CreatorFolderStyleEditor({ id, name, onClose }: { readonly id: string; readonly name: string; readonly onClose: () => void }) {
   const current = useCreatorFolderStyle(id), epoch = useRef(accountEpoch()).current
   const [color, setColor] = useState(current.color)
   const [pattern, setPattern] = useState(current.pattern)

@@ -8,14 +8,20 @@ export function formatReleaseVersion(release: string, build?: number): string {
 
 export const currentDisplayVersion = formatReleaseVersion(version, typeof __BILIMUSIC_BUILD_NUMBER__ === 'number' ? __BILIMUSIC_BUILD_NUMBER__ : undefined)
 
-const versionPattern = /^(?:v)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+const versionPattern = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/
+const identifierPattern = /^[0-9A-Za-z-]+$/
 
 function parseVersion(value: string) {
   const match = value.length <= 128 && versionPattern.exec(value)
   if (!match) throw new Error('版本信息格式异常，请稍后重试')
+  const core = match.slice(1, 4)
   const pre = match[4]?.split('.') || []
-  if (pre.some(part => /^\d+$/.test(part) && part.length > 1 && part.startsWith('0'))) throw new Error('版本信息格式异常，请稍后重试')
-  return { core: match.slice(1, 4), pre }
+  const build = match[5]?.split('.') || []
+  const invalid = core.some(part => part.length > 1 && part.startsWith('0')) ||
+    pre.some(part => !identifierPattern.test(part) || (/^\d+$/.test(part) && part.length > 1 && part.startsWith('0'))) ||
+    build.some(part => !identifierPattern.test(part))
+  if (invalid) throw new Error('版本信息格式异常，请稍后重试')
+  return { core, pre }
 }
 
 // SemVer numeric identifiers are decimal strings without leading zeros.

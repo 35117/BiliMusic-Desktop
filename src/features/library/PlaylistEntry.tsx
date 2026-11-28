@@ -12,16 +12,16 @@ import { usePlayerStore } from '../player/playerStore'
 import { LibraryArtworkEntry } from './LibraryArtworkEntry'
 
 export function PlaylistMenu({ playlist, onOpen, onRemoved, onRefresh, onRematch, onFindDuplicates, missingCount, contextPosition, listActions, disabled }: {
-  playlist: Playlist
-  listActions?: { select: () => void; play: () => void; enqueue: () => void; disabled: boolean }
-  onOpen?: () => void
-  onRemoved?: () => void
-  onRefresh?: () => Promise<unknown>
-  onRematch?: () => void
-  onFindDuplicates?: () => void
-  missingCount?: number
-  contextPosition?: MenuPosition
-  disabled?: boolean
+  readonly playlist: Playlist
+  readonly listActions?: { select: () => void; play: () => void; enqueue: () => void; disabled: boolean }
+  readonly onOpen?: () => void
+  readonly onRemoved?: () => void
+  readonly onRefresh?: () => Promise<unknown>
+  readonly onRematch?: () => void
+  readonly onFindDuplicates?: () => void
+  readonly missingCount?: number
+  readonly contextPosition?: MenuPosition
+  readonly disabled?: boolean
 }) {
   const client = useQueryClient()
   const [action, setAction] = useState<'rename' | 'delete' | 'unlink'>()
@@ -69,7 +69,7 @@ export function PlaylistMenu({ playlist, onOpen, onRemoved, onRefresh, onRematch
         </>}
       </>}
     </>}</ActionMenu>
-    {error && !action && <button type="button" className="library-toast" role="alert" onClick={() => setError('')}>{error}</button>}
+    {error && !action && <button type="button" className="library-toast" aria-live="assertive" onClick={() => setError('')}>{error}</button>}
     {action && <CollectionDialog title={title} onClose={() => { if (!busy) setAction(undefined) }}>
       <form onSubmit={event => {
         event.preventDefault()
@@ -99,13 +99,13 @@ export function PlaylistMenu({ playlist, onOpen, onRemoved, onRefresh, onRematch
 }
 
 export function PlaylistEntry({ playlist, sidebar = false, gallery = false, active = false, order, onOpen, onRemoved }: {
-  playlist: Playlist
-  sidebar?: boolean
-  gallery?: boolean
-  active?: boolean
-  order?: ComponentProps<typeof LibraryArtworkEntry>['order']
-  onOpen: () => void
-  onRemoved?: () => void
+  readonly playlist: Playlist
+  readonly sidebar?: boolean
+  readonly gallery?: boolean
+  readonly active?: boolean
+  readonly order?: NonNullable<ComponentProps<typeof LibraryArtworkEntry>['order']>
+  readonly onOpen: () => void
+  readonly onRemoved?: () => void
 }) {
   const subtitle = `${playlist.trackCount}${playlist.biliFolderId ? ' 个视频' : ' 首'}`
   return <LibraryArtworkEntry gallery={gallery} coverUrl={playlist.coverUrl} artwork={{

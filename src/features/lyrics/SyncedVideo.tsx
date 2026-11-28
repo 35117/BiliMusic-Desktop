@@ -89,7 +89,7 @@ export const SyncedVideo = memo(function SyncedVideo({ src, poster, track, codec
       if (document.hidden || !activeRef.current || stoppedForStall) {
         video.pause(); stableSince = performance.now(); bufferedFrames?.reset(); return
       }
-      if (video.error) { if (force) void recovery.current?.recover(); return }
+      if (video.error) { if (force) { void recovery.current?.recover() } return }
       const time = playbackClock()
       const now = performance.now()
       const player = usePlayerStore.getState()
@@ -97,8 +97,8 @@ export const SyncedVideo = memo(function SyncedVideo({ src, poster, track, codec
       // waiting for decoded data, once per playback intent rather than each tick.
       if (player.status === 'playing' && !startupRequested) {
         startupRequested = true
-        void video.play().catch(cause => {
-          if (!disposed && cause?.name === 'NotAllowedError') {
+        void video.play().catch((cause: unknown) => {
+          if (!disposed && cause instanceof Error && cause.name === 'NotAllowedError') {
             setError(playbackIssue('video-start', null, '请再次点击播放视频', 'autoplay_blocked'))
           }
         })

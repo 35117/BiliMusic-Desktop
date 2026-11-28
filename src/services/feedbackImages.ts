@@ -77,6 +77,7 @@ export async function readFeedbackImages(files: ArrayLike<File>, existingCount =
     }
 
     const file = files[index]
+    // eslint-disable-next-line no-control-regex -- stripping control characters from uploaded filenames is intentional
     const name = file.name.replace(/[\\/\x00-\x1f\x7f]/g, '').trim().slice(0, 120) || '图片'
     if (file.size > FEEDBACK_IMAGE_MAX_BYTES) {
       errors.push(`${name} 超过 2 MB`)

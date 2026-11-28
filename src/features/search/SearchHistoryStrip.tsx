@@ -4,10 +4,10 @@ import { CollectionDialog } from '../../shared/CollectionDialog'
 import './search-history.css'
 
 export function SearchHistoryStrip({ history, onSearch, onClear, clearing }: {
-  history: string[]
-  onSearch: (keyword: string) => void
-  onClear: () => void
-  clearing: boolean
+  readonly history: string[]
+  readonly onSearch: (keyword: string) => void
+  readonly onClear: () => void
+  readonly clearing: boolean
 }) {
   const [open, setOpen] = useState(false)
   const pendingSearch = useRef<string | undefined>(undefined)

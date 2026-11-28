@@ -2,7 +2,7 @@ export type FocusRect = { id: string; left: number; top: number; width: number; 
 export type Direction = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown'
 
 // Prefer a neighbour in the same row/column before moving to another region.
-export function nextFocus(current: FocusRect, candidates: FocusRect[], direction: Direction) {
+export function nextFocus(current: FocusRect, candidates: FocusRect[], direction: Direction): string | undefined {
   const horizontal = direction === 'ArrowLeft' || direction === 'ArrowRight'
   const sign = direction === 'ArrowLeft' || direction === 'ArrowUp' ? -1 : 1
   const center = (r: FocusRect) => [r.left + r.width / 2, r.top + r.height / 2]
@@ -27,7 +27,7 @@ export function nextRowFocus(current: FocusRect, candidates: FocusRect[], direct
 
 // Transfer between the rail/content/dock by the nearest visible screen position,
 // not DOM order or the currently selected page in the rail.
-export function nearestRegionFocus(current: FocusRect, candidates: FocusRect[]) {
+export function nearestRegionFocus(current: FocusRect, candidates: FocusRect[]): string | undefined {
   const cy = current.top + current.height / 2, cx = current.left + current.width / 2
   return candidates.filter(r => r.width > 0 && r.height > 0).sort((a, b) =>
     Math.abs(a.top + a.height / 2 - cy) - Math.abs(b.top + b.height / 2 - cy) ||
@@ -54,7 +54,7 @@ export function installDirectionalFocus(options: { onEdit?: () => void } = {}) {
   let lastPlayer: HTMLElement | undefined
   let lastHeader: HTMLElement | undefined
   const playerControlRow = '.large-player-info>.large-progress,.large-player-info>.large-controls,.large-player-footer'
-  const remember = (event: FocusEvent) => { const el = event.target as HTMLElement; if (el.closest('.large-main') && !el.closest('[aria-modal="true"]')) lastMain = el; if (el.closest('.large-player-info,.large-lyrics') && !el.closest('[aria-modal="true"]')) lastPlayer = el; if (el.closest('.large-player-header') && !el.closest('[aria-modal="true"]')) lastHeader = el }
+  const remember = (event: FocusEvent) => { const el = event.target as HTMLElement; if (el.closest('.large-main') && !el.closest('[aria-modal="true"]')) { lastMain = el }; if (el.closest('.large-player-info,.large-lyrics') && !el.closest('[aria-modal="true"]')) { lastPlayer = el }; if (el.closest('.large-player-header') && !el.closest('[aria-modal="true"]')) { lastHeader = el } }
   const regionSelector = '.large-nav,.large-dock,.large-player-header,.large-player-info,.large-lyrics,.large-player-footer,.large-resume,.large-home-shortcuts'
   const editable = (target: HTMLElement) => target.matches('input:not([type="range"]):not([type="checkbox"]),textarea,[contenteditable="true"]')
   const pointer = (event: PointerEvent) => { const target = event.target as HTMLElement; if (editable(target)) target.dataset.largeEditing = 'true' }

@@ -46,7 +46,7 @@ test('100 deterministic noisy subtitles keep the recovered offset within subtitl
  let seed=941723;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
  for(let scenario=0;scenario<100;scenario++){
   const offset=Math.round(random()*14000-7000)
-  const captions=lyrics.filter((_,i)=>i===0||i===7||random()>.3).map(l=>{const chars=Array.from(l.text);if(random()<.55)chars[Math.floor(random()*chars.length)]='呀';return {text:chars.join(''),timeMs:l.timeMs+offset+Math.round((random()-.5)*600)}})
+  const captions=lyrics.filter((_,i)=>i===0||i===7||random()>.3).map(l=>{const chars=Array.from(l.text);if(random()<.55){chars[Math.floor(random()*chars.length)]='呀'};return {text:chars.join(''),timeMs:l.timeMs+offset+Math.round((random()-.5)*600)}})
   captions.push({timeMs:500,text:'我们要走了你准备好了吗'},{timeMs:41000,text:'这里是什么地方为什么会来到这里'})
   const r=alignLyricTiming(lyrics,captions);assert.equal(r.ok,true,`${scenario}: ${JSON.stringify(r)}`);assert.ok(Math.abs(r.biasMs-offset)<=400)
  }

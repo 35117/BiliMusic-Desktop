@@ -42,11 +42,11 @@ function readColumnPreference() {
 }
 
 type VideoResultsProps = {
-  query?: string
-  active?: boolean
-  onCollectionOpen?: (item: Collection) => void
-  onVideoOpen?: (item: BiliSearchItem) => void
-  onLogin?: () => void
+  readonly query?: string
+  readonly active?: boolean
+  readonly onCollectionOpen?: (item: Collection) => void
+  readonly onVideoOpen?: (item: BiliSearchItem) => void
+  readonly onLogin?: () => void
 }
 
 function VideoResultsView({ query, active = true, onCollectionOpen, onVideoOpen, onLogin }: VideoResultsProps) {
@@ -143,7 +143,7 @@ function VideoResultsView({ query, active = true, onCollectionOpen, onVideoOpen,
       await client.invalidateQueries({ queryKey: accountQueryKey('library') })
       if (favorite) { await client.invalidateQueries({ queryKey: accountQueryKey('playlists') }); await client.invalidateQueries({ queryKey: accountQueryKey('home-recent') }) }
       setActionNotice({ kind: 'info', text: favorite ? '已更新喜欢状态' : '已加入播放队列' })
-    } catch (error) { if (favorite) setFavoriteState(value => ({ ...value, [track.id]: previous })); setActionNotice({ kind: 'error', text: favorite ? `收藏失败，已恢复原状态：${commandErrorMessage(error)}` : commandErrorMessage(error) }) }
+    } catch (error) { if (favorite) { setFavoriteState(value => ({ ...value, [track.id]: previous })) } setActionNotice({ kind: 'error', text: favorite ? `收藏失败，已恢复原状态：${commandErrorMessage(error)}` : commandErrorMessage(error) }) }
   }
 
   const selectResult = async (item: BiliSearchItem, partCount?: number) => {
@@ -306,15 +306,15 @@ function VideoResultsView({ query, active = true, onCollectionOpen, onVideoOpen,
 
 
 function SearchResultCard({ bvid, active, detail, open, onContextMenu, children }: {
-  bvid: string; active: boolean; detail?: BiliVideoParts; open: boolean; onContextMenu: (event: MouseEvent) => void
-  children: (partCount: number | undefined, current: boolean, access?: BiliVideoAccess) => ReactNode
+  readonly bvid: string; readonly active: boolean; readonly detail?: BiliVideoParts; readonly open: boolean; readonly onContextMenu: (event: MouseEvent) => void
+  readonly children: (partCount: number | undefined, current: boolean, access?: BiliVideoAccess) => ReactNode
 }) {
   const current = usePlayerStore(state => !open && state.current?.source.bvid === bvid)
   const { ref, pages, access } = useVisibleVideoPages<HTMLElement>(bvid, active && !detail, true)
   return <article ref={ref} className="video-result-card" data-expanded={open || undefined} onContextMenu={onContextMenu}>{children(detail?.parts.length ?? pages?.length, current, detail ? detail.access : access)}</article>
 }
 
-function EmptyState({ icon: Icon, title, detail, spinning, action }: { icon: typeof Waves; title: string; detail?: string; spinning?: boolean; action?: ReactNode }) {
+function EmptyState({ icon: Icon, title, detail, spinning, action }: { readonly icon: typeof Waves; readonly title: string; readonly detail?: string; readonly spinning?: boolean; readonly action?: ReactNode }) {
   return <div className="search-empty"><span><Icon className={spinning ? 'spin' : ''} /></span><h2>{title}</h2>{detail && <p>{detail}</p>}{action}</div>
 }
 
@@ -324,7 +324,7 @@ export function BilibiliFeedView(props: Omit<VideoResultsProps, 'query'>) {
 
 const searchTabs = [{ id: 'video', label: '视频' }, { id: 'creator', label: 'UP 主' }] as const
 
-export function SearchView(props: { query: string; active?: boolean; onCollectionOpen?: (item: Collection) => void }) {
+export function SearchView(props: { readonly query: string; readonly active?: boolean; readonly onCollectionOpen?: (item: Collection) => void }) {
   const [tab, setTab] = useState<'video' | 'creator'>('video')
   return <div className="search-view-tabs"><SwipeTabPages className="listening-tabs" tabs={searchTabs} value={tab} onChange={setTab}
     idPrefix="search-kind" panelId="search-kind-panel" label="搜索类型"

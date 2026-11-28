@@ -1,4 +1,4 @@
-import type { SeasonSummary, SeasonVideo, Season } from '../domain/bilibili'
+import type { SeasonSummary, Season } from '../domain/bilibili'
 export type { SeasonSummary, SeasonVideo, Season } from '../domain/bilibili'
 import { invoke } from '@tauri-apps/api/core'
 import type { Track } from '../domain/track'

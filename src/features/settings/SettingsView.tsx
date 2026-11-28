@@ -26,10 +26,10 @@ import { chooseDownloadDirectory, getDownloadDirectory } from '../../services/se
 import { syncStatus } from '../../services/sync'
 
 export function SettingsView({ embedded = false, onOpenDownloads, onOpenExtensions, onFeedbackLogin }: {
-  embedded?: boolean
-  onOpenDownloads?: () => void
-  onOpenExtensions: () => void
-  onFeedbackLogin?: () => void
+  readonly embedded?: boolean
+  readonly onOpenDownloads?: () => void
+  readonly onOpenExtensions: () => void
+  readonly onFeedbackLogin?: () => void
 }) {
   const runtimeAttention = useSyncAttention(state => state.library || state.statistics)
   const reveal = useSyncAttention(state => state.reveal)

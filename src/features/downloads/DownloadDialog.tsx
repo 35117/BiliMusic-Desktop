@@ -13,12 +13,12 @@ import { androidDownloadDestination, androidDownloadDestinationKey } from '../..
 import { AndroidDownloadDestinationField } from './AndroidDownloadDestination'
 import { downloadOptionsStorageKey as storageKey, rememberedDownloadOptions as remembered, batchDownloadChoices as batchChoices } from './downloadOptions'
 export function DownloadDialogHost(){const request=useDownloadRequest(state=>state.request);return request?<DownloadDialog key={`${accountEpoch()}:${request.tracks.map(t=>t.id).join(',')}`} request={request}/>:null}
-function DownloadDialog({request}:{request:NonNullable<ReturnType<typeof useDownloadRequest.getState>['request']>}){
+function DownloadDialog({request}:{readonly request:NonNullable<ReturnType<typeof useDownloadRequest.getState>['request']>}){
  const client=useQueryClient(),batchBusy=useDownloadBatch(state=>state.busy)
  const [options,setOptions]=useState(remembered),[starting,setStarting]=useState(false),[error,setError]=useState('')
  const destination=useQuery({queryKey:androidDownloadDestinationKey,queryFn:()=>androidDownloadDestination(),enabled:isAndroid,retry:false})
  const single=request.tracks.length===1,track=request.tracks[0]
- const quality=useQuery({queryKey:accountQueryKey('download-options', track.id),queryFn:async()=>{const cid=track.source.cid>0?track.source.cid:(await getVideoParts(track.source.bvid)).parts[0]?.cid;if(!cid)throw new Error('暂无可下载的音频');return getMediaOptions(track.source.bvid,cid)},enabled:single,retry:false,staleTime:60000})
+ const quality=useQuery({queryKey:accountQueryKey('download-options', track.id),queryFn:async()=>{const cid=track.source.cid>0?track.source.cid:(await getVideoParts(track.source.bvid)).parts[0]?.cid;if(!cid){throw new Error('暂无可下载的音频')};return getMediaOptions(track.source.bvid,cid)},enabled:single,retry:false,staleTime:60000})
  const choices=single?quality.data?.audio||[]:batchChoices
  const missing=options.audioId!==0 && !choices.some(choice=>choice.id===options.audioId)
  const formatMissing=options.exportFormat==='flac'&&single&&!!quality.data&&!choices.some(choice=>choice.id===30251)
@@ -27,7 +27,7 @@ function DownloadDialog({request}:{request:NonNullable<ReturnType<typeof useDown
  const submit=async()=>{const scope=accountEpoch();setStarting(true);setError('');try{
   if(await startDownloadBatch(request.tracks,client,{...options,directory:request.directory,skipExisting:request.tracks.length>1})){
    if(scope!==accountEpoch())return
-   try{localStorage.setItem(storageKey,JSON.stringify(options))}catch{}
+   try{localStorage.setItem(storageKey,JSON.stringify(options))}catch{/* storage may be unavailable */}
    useDownloadRequest.setState({request:null})
   }else if(useDownloadBatch.getState().busy)setError('已有下载任务正在进行，请完成后重试')
  }catch(cause){setError(commandErrorMessage(cause))}finally{setStarting(false)}}

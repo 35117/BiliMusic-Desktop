@@ -10,10 +10,10 @@ import type { DownloadRecord } from '../domain/downloads'
 export type { DownloadRecord } from '../domain/downloads'
 import type { StoredTrack, MetadataPatch, Playlist, CatalogSource, CatalogCandidate } from '../domain/library'
 export type { StoredTrack, MetadataPatch, Playlist, CatalogSource, CatalogCandidate } from '../domain/library'
-import type { LyricWord, LyricLine, LyricCandidate, LyricSearchResult, StoredLyrics } from '../domain/lyrics'
+import type { LyricLine, LyricCandidate, LyricSearchResult, StoredLyrics } from '../domain/lyrics'
 import { LyricBiasConflict } from '../domain/lyrics'
 export type { LyricWord, LyricLine, LyricCandidate, LyricSearchResult, StoredLyrics } from '../domain/lyrics'
-import type { BiliSearchItem, BiliSearchPage, BiliVideoPart, BiliVideoParts, PlaybackSource, VideoSource, DanmakuItem, FavoriteFolder, FavoriteVideo, FavoritePage, LinkedFolder } from '../domain/bilibili'
+import type { BiliSearchPage, PlaybackSource, VideoSource, DanmakuItem, FavoriteFolder, FavoritePage, LinkedFolder } from '../domain/bilibili'
 export type { BiliSearchItem, BiliSearchPage, BiliVideoPart, BiliVideoParts, PlaybackSource, VideoSource, DanmakuItem, FavoriteFolder, FavoriteVideo, FavoritePage, LinkedFolder } from '../domain/bilibili'
 import { accountEpoch } from './accountScope'
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
@@ -91,7 +91,8 @@ export async function prepareRecommendationTracks(tracks: Track[]): Promise<Trac
   return tracks.map(track => {
     const result = byId.get(track.id)
     if (!result) return track
-    const { recommendationBinding: _, ...original } = track
+    const original = { ...track }
+    delete original.recommendationBinding
     return { ...original, ...fromStoredTrack(result.track), partCount: result.track.sourceTitleContext?.partCount ?? original.partCount }
   })
 }
@@ -165,6 +166,11 @@ function restoreSelectedLyrics(stored: StoredLyrics, epoch: number) {
   }
   return request
 }
+const isStoredLyricLine = (line: unknown): line is LyricLine => {
+  if (!line || typeof line !== 'object') return false
+  const value = line as { timeMs?: unknown; text?: unknown }
+  return Number.isFinite(value.timeMs) && typeof value.text === 'string'
+}
 export async function enrichStoredLyricLines(stored: StoredLyrics): Promise<LyricLine[] | null> {
   if (!inDesktopShell || !['netease', 'qq'].includes(stored.provider)) return null
   const epoch = accountEpoch(), key = `${epoch}:${stored.provider}:${stored.providerLyricId}`
@@ -177,11 +183,14 @@ export async function enrichStoredLyricLines(stored: StoredLyrics): Promise<Lyri
   }
   const candidate = await request
   if (epoch !== accountEpoch() || !candidate) return null
-  const parsed = JSON.parse(stored.parsedJson)
-  if (!Array.isArray(parsed) || !parsed.every(line => Number.isFinite(line?.timeMs) && typeof line?.text === 'string')) return null
+  const parsed: unknown = JSON.parse(stored.parsedJson)
+  if (!Array.isArray(parsed)) return null
+  const rows: unknown[] = parsed
+  const lines = rows.filter(isStoredLyricLine)
+  if (lines.length !== rows.length) return null
   // Enrich the saved timeline, preserving its original text and the user's bias.
   const timed = candidateLines(candidate)
-  const enriched = parsed.map(line => {
+  const enriched = lines.map(line => {
     const match = timed.find(item => item.words?.length && item.text === line.text && Math.abs(item.timeMs-line.timeMs) <= 120)
     return match ? { ...line, words:match.words, endTimeMs:match.endTimeMs ?? line.endTimeMs } : line
   })

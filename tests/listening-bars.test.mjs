@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
 const out=await build({entryPoints:['src/features/settings/ListeningBars.tsx'],bundle:true,write:false,format:'cjs',platform:'node',jsx:'automatic',external:['react/jsx-runtime'],plugins:[{name:'hooks',setup(b){b.onResolve({filter:/^react$/},()=>({path:'hooks',namespace:'test'}));b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:'export const useState=()=>globalThis.barsTest.state();export const useRef=()=>globalThis.barsTest.ref;export const useId=()=>"tip";export const useEffect=fn=>globalThis.barsTest.effect(fn)'}))}}]})
-function find(node,predicate){if(!node||typeof node!=='object')return [];if(Array.isArray(node))return node.flatMap(n=>find(n,predicate));return [...(predicate(node)?[node]:[]),...find(node.props?.children,predicate)]}
+function find(node,predicate){if(!node||typeof node!=='object'){return []}if(Array.isArray(node)){return node.flatMap(n=>find(n,predicate))}return [...(predicate(node)?[node]:[]),...find(node.props?.children,predicate)]}
 test('hover, touch, keyboard navigation and outside dismissal share the selected day',()=>{
  let selected=null,cleanup,focused=-1
  globalThis.document=new EventTarget()

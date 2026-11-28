@@ -30,6 +30,7 @@ state.error = "音频加载失败"
 state.errorCode = "ios_media:NSURLErrorDomain:-1009"
 FileHandle.standardOutput.write(try JSONEncoder().encode(state))
 `)
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- test helper intentionally uses PATH
   execFileSync('xcrun',['swiftc','native/ios-player/ios/Sources/PlaybackContract.swift',join(dir,'main.swift'),'-o',join(dir,'contract')],{stdio:'pipe'})
   const actual=JSON.parse(execFileSync(join(dir,'contract'),[resolve('tests/fixtures/native-playback.json')],{encoding:'utf8'}))
   assert.deepEqual(actual.track,fixture.track)

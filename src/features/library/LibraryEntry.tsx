@@ -5,21 +5,21 @@ import { useRowContextMenu, type MenuPosition } from '../../shared/useRowContext
 import type { Organizer } from '../../shared/useOrganizer'
 
 export function LibraryEntry({ title, titleAdornment, subtitle, cover, coverBadge, coverClassName = '', className = '', style, sidebar = false, active = false, dropFolderId, drag, order, onOpen, menu }: {
-  style?: CSSProperties
-  className?: string
-  title: string
-  titleAdornment?: ReactNode
-  subtitle: string
-  coverBadge?: 'folder' | 'linked'
-  cover: ReactNode
-  coverClassName?: string
-  sidebar?: boolean
-  active?: boolean
-  dropFolderId?: string
-  drag?: { folderId: string; onMove: (folderId: string) => void }
-  order?: { organizer: Organizer; id: string }
-  onOpen: () => void
-  menu: (position: MenuPosition | undefined) => ReactNode
+  readonly style?: CSSProperties
+  readonly className?: string
+  readonly title: string
+  readonly titleAdornment?: ReactNode
+  readonly subtitle: string
+  readonly coverBadge?: 'folder' | 'linked'
+  readonly cover: ReactNode
+  readonly coverClassName?: string
+  readonly sidebar?: boolean
+  readonly active?: boolean
+  readonly dropFolderId?: string
+  readonly drag?: { folderId: string; onMove: (folderId: string) => void }
+  readonly order?: { organizer: Organizer; id: string }
+  readonly onOpen: () => void
+  readonly menu: (position: MenuPosition | undefined) => ReactNode
 }) {
   const { position, onContextMenu } = useRowContextMenu()
   const handle = order?.organizer.handle(order.id)

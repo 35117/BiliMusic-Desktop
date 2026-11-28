@@ -51,7 +51,7 @@ export async function importFavoriteFolders(options: ImportOptions) {
             progress(`「${folder.title}」 · 正在读取「${video.title}」 · 已保存 ${count} 首`)
             let detail: BiliVideoParts
             try { detail = await read(() => options.detail(video.bvid)) }
-            catch (error) { cancelled(); if (biliRequestPause(error) || transient(error) || /401|-101|登录/.test(String(typeof error === 'object' && error && 'message' in error ? error.message : error))) throw error; failures++; continue }
+            catch (error) { cancelled(); if (biliRequestPause(error) || transient(error) || /401|-101|登录/.test(String(typeof error === 'object' && error && 'message' in error ? error.message : error))) { throw error } failures++; continue }
             for (let offset = 0; offset < detail.parts.length; offset += 100) {
               cancelled()
               const saved = await options.save(options.scope, target, folder.title.slice(0, 80), detail.parts.slice(offset, offset + 100).map(part => ({ track: toTrack(detail, part) })))

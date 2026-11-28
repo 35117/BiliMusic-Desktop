@@ -42,7 +42,7 @@ await writeFile(resolve(root, 'llm-input.json'), JSON.stringify(prepared.map(({ 
   source, candidates: candidates.map(({ candidateId, title, videoTitle, partTitle, uploaderName, durationSeconds, partCount, description }) => ({ candidateId, title, videoTitle, partTitle, uploaderName, durationSeconds, partCount, description })),
 })), null, 2))
 let llm
-try { llm = await read('deepseek-result.json') } catch {}
+try { llm = await read('deepseek-result.json') } catch { /* Optional LLM result: continue without it. */ }
 const summarize = (item, id) => {
   const candidate = item.candidates.find(candidate => candidate.candidateId === id)
   return candidate ? { id, bvid: candidate.bvid, cid: candidate.cid, title: candidate.title,

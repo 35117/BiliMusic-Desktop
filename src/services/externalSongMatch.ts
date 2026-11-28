@@ -1,4 +1,4 @@
-import { coreSongTitle as core, containsSongTitle as containsTitle, songEditSimilarity as similarity, readableSongText as readable, songTextIdentity as compact, songVersionConflict, primarySongTitle, recognizeSong } from '../domain/songIdentity'
+import { coreSongTitle as core, containsSongTitle as containsTitle, songEditSimilarity as similarity, readableSongText as readable, songTextIdentity as compact, songVersionConflict, recognizeSong } from '../domain/songIdentity'
 /** Pure ranking evidence. Import acceptance is separate from manual search;
  * resolved BVID/CID is always required before a selection can be stored. */
 export type { ExternalSong } from '../domain/songIdentity'

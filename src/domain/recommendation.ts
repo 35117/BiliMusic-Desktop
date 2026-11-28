@@ -105,6 +105,7 @@ export function validateRecommendationSourceName(name: string): string | undefin
   const clean = name.trim()
   if (!clean) return '推荐源名称不能为空'
   if ([...clean].length > RECOMMENDATION_SOURCE_NAME_MAX) return `推荐源名称不能超过 ${RECOMMENDATION_SOURCE_NAME_MAX} 个字符`
+  // eslint-disable-next-line no-control-regex -- rejecting C0 control characters is the purpose of this validation
   if (/[\u0000-\u001f\u007f]/.test(clean)) return '推荐源名称不能包含控制字符'
   return undefined
 }

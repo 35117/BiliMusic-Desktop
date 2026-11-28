@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { lyricsWereCleared, type StoredLyrics } from '../../domain/lyrics'
 import './lyric-match-actions.css'
 
-export function LyricMatchActions({ stored, busy, onClear, children }: { stored?: StoredLyrics | null; busy: boolean; onClear: () => void; children: ReactNode }) {
+export function LyricMatchActions({ stored, busy, onClear, children }: { readonly stored?: StoredLyrics | null; readonly busy: boolean; readonly onClear: () => void; readonly children: ReactNode }) {
   const [confirm, setConfirm] = useState(false)
   const canClear = Boolean(stored && !lyricsWereCleared(stored))
   return <div className="lyric-match-actions">

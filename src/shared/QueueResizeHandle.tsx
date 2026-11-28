@@ -40,6 +40,7 @@ export function QueueResizeHandle() {
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
+  // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- A focusable role="separator" is an ARIA widget; jsx-a11y's static role table treats separator as non-interactive.
   return <div ref={handle} className="queue-resize-handle" role="separator" tabIndex={0}
     aria-label="调整播放列表宽度" aria-controls="playback-queue" aria-orientation="vertical"
     aria-valuemin={minimumWidth} aria-valuemax={maximumWidth} aria-valuenow={initialWidth}

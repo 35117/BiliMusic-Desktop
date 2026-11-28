@@ -109,7 +109,7 @@ test('zero-duration spacing does not discard real word timing and the current ly
  assert.equal(lines[0].words[1].startTimeMs,94673)
  assert.equal(lyricAt(lines,98000),0)
  assert.equal(lyricAt(lines,100000),1)
- const old=lines.map(({words,...line})=>line)
+ const old=lines.map(line=>{const stripped={...line};delete stripped.words;return stripped})
  assert.equal(storedLyricLines({rawText:raw,parsedJson:JSON.stringify(old)})[0].words.length,5,'existing saved lyrics recover without rematching')
 })
 test('built-in comment emotes remain available when the API uses purchase flags; custom packs still honor locks',()=>{

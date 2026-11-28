@@ -24,7 +24,7 @@ const bindings=()=>({toggle:key('Space',{ctrl:false}),previous:key('ArrowLeft'),
 function setup({windows=true,mac=false,native=true,listenFails=false}={}) {
  const requests=[],events=[],calls=[]
  globalThis.hotkeyTest={windows,mac,native,invoke:(command,args)=>new Promise((resolve,reject)=>{requests.push({command,args,resolve,reject})}),
-  listen:async(name,handler)=>{if(listenFails)throw Error('listener unavailable');events.push(handler);return()=>calls.push('unlisten')},
+  listen:async(name,handler)=>{if(listenFails){throw Error('listener unavailable')};events.push(handler);return()=>calls.push('unlisten')},
  }
  return {...instantiate(code),requests,events,calls}
 }

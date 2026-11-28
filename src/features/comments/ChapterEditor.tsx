@@ -1,5 +1,5 @@
 import { LoaderCircle, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { MAX_COMMENT_CHAPTERS, MAX_COMMENT_CHAPTER_TITLE, parseChapterTime, type CommentChapterCandidate, type CommentChapter } from '../../domain/commentChapters'
 import { commandErrorMessage } from '../../services/desktopApi'
 import { formatDuration } from '../../shared/time'
@@ -13,12 +13,12 @@ const toChapterTime = (startMs: number) => {
 }
 
 export function ChapterEditor({ initialChapters, durationSeconds, sourceAuthor, onSave, onCancel, isCurrent }: {
-  initialChapters: readonly CommentChapterCandidate[]
-  durationSeconds: number
-  sourceAuthor?: string
-  onSave: (chapters: CommentChapter[]) => Promise<void>
-  onCancel: () => void
-  isCurrent?: () => boolean
+  readonly initialChapters: readonly CommentChapterCandidate[]
+  readonly durationSeconds: number
+  readonly sourceAuthor?: string
+  readonly onSave: (chapters: CommentChapter[]) => Promise<void>
+  readonly onCancel: () => void
+  readonly isCurrent?: () => boolean
 }) {
   const [rows, setRows] = useState<DraftRow[]>(() => initialChapters.map(({ startMs, ...row }, id) => ({ ...row, id, time: toChapterTime(startMs) })))
   const nextId = useRef(initialChapters.length)
@@ -45,7 +45,7 @@ export function ChapterEditor({ initialChapters, durationSeconds, sourceAuthor, 
     setError('')
   }
 
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: SyntheticEvent) => {
     event.preventDefault()
     if (saving.current || isCurrent?.() === false) return
     if (!rows.length || rows.length > MAX_COMMENT_CHAPTERS) {

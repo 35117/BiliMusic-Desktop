@@ -10,11 +10,11 @@ type DeletionScope =
   | { state: 'failed'; error: string }
 
 export function HistoryDeleteDialog({ tracks, onClose, onDeleted, renderDialog }: {
-  tracks: Track[]
-  onClose: () => void
-  onDeleted: () => void
-  renderDialog?: (body: ReactNode, close: () => void) => ReactNode
-}) {
+  readonly tracks: Track[]
+  readonly onClose: () => void
+  readonly onDeleted: () => void
+  readonly renderDialog?: (body: ReactNode, close: () => void) => ReactNode
+}): ReactNode {
   const [scope, setScope] = useState<DeletionScope>({ state: 'checking' })
   const [retry, setRetry] = useState(0)
   const [error, setError] = useState('')
@@ -56,19 +56,19 @@ export function HistoryDeleteDialog({ tracks, onClose, onDeleted, renderDialog }
 
   const body = <HistoryDeletePanel count={tracks.length} scope={scope} busy={busy} error={error}
     onCancel={close} onRemove={() => void remove()} onRetry={() => setRetry(attempt => attempt + 1)}/>
-  if (renderDialog) return renderDialog(body, close)
+  if (renderDialog) return <>{renderDialog(body, close)}</>
   return <CollectionDialog title="删除播放记录" mobileSheet
     canClose={() => !deleting.current} onClose={close}>{body}</CollectionDialog>
 }
 
 export function HistoryDeletePanel({ count, scope, busy, error, onCancel, onRemove, onRetry }: {
-  count: number
-  scope: DeletionScope
-  busy: boolean
-  error: string
-  onCancel: () => void
-  onRemove: () => void
-  onRetry: () => void
+  readonly count: number
+  readonly scope: DeletionScope
+  readonly busy: boolean
+  readonly error: string
+  readonly onCancel: () => void
+  readonly onRemove: () => void
+  readonly onRetry: () => void
 }) {
   return <>
     <p>从最近播放中删除 {count} 首歌曲？</p>

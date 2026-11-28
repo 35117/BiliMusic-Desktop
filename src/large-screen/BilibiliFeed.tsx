@@ -7,7 +7,7 @@ import { useListRows } from '../shared/useListRows'
 import { Empty, Failure, LargeVideoCard, type Navigate } from './Library'
 import { useVideoEntry } from './useVideoEntry'
 
-export function LargeBilibiliFeed({ navigate }: { navigate: Navigate }) {
+export function LargeBilibiliFeed({ navigate }: { readonly navigate: Navigate }) {
   const result = useInfiniteQuery({
     queryKey: accountQueryKey('large-bili-feed'),
     initialPageParam: 1,

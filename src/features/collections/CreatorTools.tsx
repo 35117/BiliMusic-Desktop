@@ -11,7 +11,7 @@ import { commandErrorMessage } from '../../services/desktopApi'
 import { FollowingImport } from './FollowingImport'
 import { HubToolbar } from '../library/HubToolbar'
 
-export function CreatorActions({ item, folders, contextPosition }: { item: Collection; folders: CollectionFolder[];contextPosition?:MenuPosition }) {
+export function CreatorActions({ item, folders, contextPosition }: { readonly item: Collection; readonly folders: CollectionFolder[];readonly contextPosition?:MenuPosition }) {
   const client = useQueryClient()
   const [editing, setEditing] = useState(false), [note, setNote] = useState(item.note || ''), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [context, setContext] = useState<{left:number;top:number;nonce:number}>()
@@ -33,11 +33,11 @@ export function CreatorActions({ item, folders, contextPosition }: { item: Colle
 }
 
 export function CreatorManager({ items, sidebar = false, expanded = true, actionsHost, onToggle }: {
-  items: Collection[]
-  sidebar?: boolean
-  expanded?: boolean
-  actionsHost?: HTMLElement | null
-  onToggle?: () => void
+  readonly items: Collection[]
+  readonly sidebar?: boolean
+  readonly expanded?: boolean
+  readonly actionsHost?: HTMLElement | null
+  readonly onToggle?: () => void
 }) {
   const client = useQueryClient()
   const [importOpen, setImportOpen] = useState(false), [groupOpen, setGroupOpen] = useState(false)

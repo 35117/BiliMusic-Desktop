@@ -18,7 +18,7 @@ class Store {
   this.files.set(`${uid}/${name}`,{data,etag,revision,source});
  }
 }
-async function setup(t){const store=new Store();const server=http.createServer(createHandler(store,{verify:async c=>c==='SESSDATA=a'?'42':'43'}));server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>server.close(r)));const root=`http://127.0.0.1:${server.address().port}/api/sync/v1`;async function auth(cookie){return(await(await fetch(`${root}/auth`,{method:'POST',body:JSON.stringify({cookie})})).json()).token}const token=await auth('SESSDATA=a'),other=await auth('SESSDATA=b');return {root,token,other};}
+async function setup(t){const store=new Store();const server=http.createServer(createHandler(store,{verify:async c=>c==='SESSDATA=a'?'42':'43'}));server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(resolve=>server.close(resolve)));const root=`http://127.0.0.1:${server.address().port}/api/sync/v1`;async function auth(cookie){return(await(await fetch(`${root}/auth`,{method:'POST',body:JSON.stringify({cookie})})).json()).token}const token=await auth('SESSDATA=a'),other=await auth('SESSDATA=b');return {root,token,other};}
 function sample(source){return {schema:1,uid:'42',source,month:'2026-11',revision:1,tracks:{'bilibili:BV1:1':60},days:{'2026-11-12':60},daily:{'2026-11-12':{'bilibili:BV1:1':60}},names:{'bilibili:BV1:1':['Song','Artist']}}}
 test('compressed month and index roundtrip, ETag caching, account isolation and duplicate retry',async t=>{
  const{root,token,other}=await setup(t);const source=randomUUID(),b=sample(source),url=`${root}/statistics/${source}/2026-11.json.gz`,headers={Authorization:`Bearer ${token}`},body=gzipSync(JSON.stringify(b));

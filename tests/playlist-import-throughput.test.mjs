@@ -30,7 +30,7 @@ async function scenario(t,concurrency,latency){
  const hit=i=>({bvid:`BV1GJ411x7h${i}`,title:`Artist - Song ${i}`,durationSeconds:269,playCount:100000,uploaderName:'UP',description:''})
  f.search=async keyword=>{const i=Number(keyword.match(/Song (\d)/)[1]);f.searches.push(Date.now());await sleep(latency);return {items:[hit(i)]}}
  f.detail=async bvid=>{f.details++;await sleep(600);const i=Number(bvid.at(-1));return {...hit(i),aid:1,coverUrl:'',uploaderId:1,parts:[{cid:100+i,page:1,title:`Song ${i}`,durationSeconds:269,coverUrl:''}]}}
- const api=await import(`data:text/javascript;base64,${Buffer.from(variants.get(concurrency)+`\n// latency fixture: ${latency}`).toString('base64')}`)
+ const api=await import(`data:text/javascript;base64,${Buffer.from(variants.get(concurrency)+'\n// latency fixture: '+latency).toString('base64')}`)
  try{
   await api.bootPlaylistImport()
   api.newPlaylistImport({source:'text',name:'benchmark',songs:Array.from({length:4},(_,i)=>({sourceId:String(i),title:`Song ${i}`,artists:['Artist'],durationSeconds:269}))},'benchmark')

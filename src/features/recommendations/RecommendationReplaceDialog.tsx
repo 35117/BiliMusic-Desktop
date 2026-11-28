@@ -26,11 +26,11 @@ const asImportSong = (song: RecommendationSong): ImportSong => ({
 
 /** Manual replacement for one recommendation row; automatic matching can never overwrite it. */
 export function RecommendationReplaceDialog({ song, source, day, onBound, onClose }: {
-  song: RecommendationSong
-  source: RecommendationSource
-  day: string
-  onBound: (song: RecommendationSong) => void
-  onClose: () => void
+  readonly song: RecommendationSong
+  readonly source: RecommendationSource
+  readonly day: string
+  readonly onBound: (song: RecommendationSong) => void
+  readonly onClose: () => void
 }) {
   const [keyword, setKeyword] = useState(() => importKeyword(asImportSong(song)))
   const [results, setResults] = useState<BiliSearchItem[]>([])
@@ -91,7 +91,7 @@ export function RecommendationReplaceDialog({ song, source, day, onBound, onClos
     }
   }
 
-  const useChoice = async (choice: ImportChoice) => {
+  const applyChoice = async (choice: ImportChoice) => {
     if (saving) return
     setSaving(true)
     setError('')
@@ -122,7 +122,7 @@ export function RecommendationReplaceDialog({ song, source, day, onBound, onClos
       if (!choices.length) { setError('这个视频暂时没有可用的分 P'); return }
       if (choices.length === 1) {
         if (listen) await usePlayerStore.getState().play(choices[0].track)
-        else await useChoice(choices[0])
+        else await applyChoice(choices[0])
       } else setParts(choices)
     } catch (cause) {
       if (valid(current, epoch, own.signal)) setError(commandErrorMessage(cause))
@@ -168,7 +168,7 @@ export function RecommendationReplaceDialog({ song, source, day, onBound, onClos
             {parts.map(choice => <div className="import-match-part" key={choice.track.id}>
               <button className="import-match-part-play" aria-label={`试听 ${choice.track.title}`} disabled={saving} onClick={() => void usePlayerStore.getState().play(choice.track).catch(cause => setError(commandErrorMessage(cause)))}><Play size={16} /></button>
               <span><strong>{choice.evidence.partTitle || choice.track.title}</strong><small>{formatDuration(choice.track.durationSeconds)}</small></span>
-              <button className="import-match-use" disabled={saving || choice.track.id === song.track?.id} onClick={() => void useChoice(choice)}>
+              <button className="import-match-use" disabled={saving || choice.track.id === song.track?.id} onClick={() => void applyChoice(choice)}>
                 {saving ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}<span>{choice.track.id === song.track?.id ? '已选' : '使用'}</span>
               </button>
             </div>)}

@@ -7,7 +7,7 @@ export const CommentEditor=forwardRef<CommentEditorHandle,{value:string;emotes:R
   const selection=useRef<CommentSelection>({start:value.length,end:value.length})
   const last=useRef(value),committed=useRef(value),past=useRef<Snapshot[]>([]),future=useRef<Snapshot[]>([])
   const historySelection=useRef(selection.current)
-  const handlers=useRef({beforeInput:(_event:InputEvent)=>{}})
+  const handlers=useRef<{beforeInput:(event:InputEvent)=>void}>({beforeInput:()=>{}})
   const remember=()=>{
     const element=root.current,range=window.getSelection()
     if(!element||!range?.rangeCount)return selection.current
@@ -43,7 +43,7 @@ export const CommentEditor=forwardRef<CommentEditorHandle,{value:string;emotes:R
     else if(ownedSelection)current?.removeAllRanges()
   }
   const commit=(next:string,cursor:CommentSelection,history=true)=>{
-    if(history&&next!==last.current){past.current.push({text:last.current,selection:{...historySelection.current}});if(past.current.length>100)past.current.shift();future.current=[]}
+    if(history&&next!==last.current){past.current.push({text:last.current,selection:{...historySelection.current}});if(past.current.length>100){past.current.shift()}future.current=[]}
     selection.current=cursor;historySelection.current={...cursor};last.current=next;committed.current=next;onChange(next);paint()
   }
   const insert=(text:string)=>{
@@ -72,7 +72,7 @@ export const CommentEditor=forwardRef<CommentEditorHandle,{value:string;emotes:R
       event.preventDefault();const next=deleteCommentSelection(last.current,remember(),event.inputType==='deleteContentBackward',emotes);commit(next.text,{start:next.start,end:next.end})
     }
   }
-  useEffect(()=>{const element=root.current;if(!element)return;const before=(event:InputEvent)=>handlers.current.beforeInput(event);element.addEventListener('beforeinput',before);return()=>element.removeEventListener('beforeinput',before)},[])
+  useEffect(()=>{const element=root.current;if(!element){return}const before=(event:InputEvent)=>handlers.current.beforeInput(event);element.addEventListener('beforeinput',before);return()=>element.removeEventListener('beforeinput',before)},[])
   useLayoutEffect(()=>{
     if(composing.current)return
     if(value!==committed.current){selection.current={start:value.length,end:value.length};past.current=[];future.current=[]}
@@ -80,10 +80,10 @@ export const CommentEditor=forwardRef<CommentEditorHandle,{value:string;emotes:R
   },[value,emotes])
   useImperativeHandle(ref,()=>({focus:()=>{root.current?.focus({preventScroll:true});restore()},blur:()=>root.current?.blur(),insert}))
   return <div ref={root} className="comment-editor" role="textbox" aria-multiline="true" aria-label={label} aria-disabled={disabled} contentEditable={!disabled} suppressContentEditableWarning tabIndex={disabled?-1:0} data-placeholder={placeholder} data-empty={!value||undefined} spellCheck
-    onFocus={()=>{const current=window.getSelection();if(!current?.anchorNode||!root.current?.contains(current.anchorNode))restore();onFocus()}} onBlur={remember} onSelect={remember} onPointerUp={()=>{const current=window.getSelection();if(current?.anchorNode&&root.current?.contains(current.anchorNode))remember();else if(document.activeElement===root.current)restore()}} onKeyUp={remember}
+    onFocus={()=>{const current=window.getSelection();if(!current?.anchorNode||!root.current?.contains(current.anchorNode)){restore()}onFocus()}} onBlur={remember} onSelect={remember} onPointerUp={()=>{const current=window.getSelection();if(current?.anchorNode&&root.current?.contains(current.anchorNode))remember();else if(document.activeElement===root.current)restore()}} onKeyUp={remember}
     onCompositionStart={()=>{historySelection.current={...remember()};composing.current=true}} onCompositionEnd={()=>{composing.current=false;input()}} onInput={input}
     onKeyDown={event=>{
-      if(disabled||event.nativeEvent.isComposing||event.keyCode===229)return
+      if(disabled||event.nativeEvent.isComposing||event.key==='Process')return
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='z'){event.preventDefault();undo(event.shiftKey)}
       else if(event.ctrlKey&&!event.metaKey&&event.key.toLowerCase()==='y'){event.preventDefault();undo(true)}
       else if(event.key==='Enter'){event.preventDefault();insert('\n')}

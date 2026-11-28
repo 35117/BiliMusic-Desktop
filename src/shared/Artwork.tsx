@@ -3,8 +3,8 @@ import { useState, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { artworkThumbnail } from './artworkThumbnail'
 
 export function Artwork({ src, className = '', fallback = <Music2 aria-hidden="true" />, adaptAspect = false, variant, onAspectRatio, imageOverlay, elementRef, onError }: {
-  src?: string; className?: string; fallback?: ReactNode; adaptAspect?: boolean; variant?: 'thumbnail' | 'progressive'; onAspectRatio?: (ratio:number) => void; imageOverlay?: ReactNode
-  elementRef?: Ref<HTMLSpanElement>; onError?: () => void
+  readonly src?: string; readonly className?: string; readonly fallback?: ReactNode; readonly adaptAspect?: boolean; readonly variant?: 'thumbnail' | 'progressive'; readonly onAspectRatio?: (ratio:number) => void; readonly imageOverlay?: ReactNode
+  readonly elementRef?: Ref<HTMLSpanElement>; readonly onError?: () => void
 }) {
   const normalized = src?.replace(/^(?:http:)?\/\//, 'https://')
   const progressive = variant === 'progressive'

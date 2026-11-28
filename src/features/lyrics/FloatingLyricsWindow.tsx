@@ -19,7 +19,7 @@ export function FloatingLyricsWindow() {
  useEffect(()=>{
   document.documentElement.dataset.window='lyrics';document.getElementById('app-bootstrap')?.remove()
   let alive=true,seen=false,tick=0,index=-2
-  const receive=(value:FloatingFrame)=>{if(!alive||value?.id===undefined)return;clock.current.update(value,performance.now());current.current=value;setFrame(value);document.documentElement.dataset.theme=value.theme
+  const receive=(value:FloatingFrame)=>{if(!alive||value?.id==null){return}clock.current.update(value,performance.now());current.current=value;setFrame(value);document.documentElement.dataset.theme=value.theme
    if(value.fontSize!==undefined&&value.locked!==undefined)useFloatingPreferences.setState(readFloatingPreferences(JSON.stringify({...useFloatingPreferences.getState(),fontSize:value.fontSize,locked:value.locked,activeColor:value.activeColor??useFloatingPreferences.getState().activeColor,inactiveColor:value.inactiveColor??useFloatingPreferences.getState().inactiveColor,alignment:value.alignment??useFloatingPreferences.getState().alignment,language:value.language??useFloatingPreferences.getState().language})))
   }
   const listener=listen<FloatingFrame>('floating-lyrics-frame',event=>{seen=true;receive(event.payload)})
@@ -29,7 +29,7 @@ export function FloatingLyricsWindow() {
  },[lyricClock])
  return <FloatingLyricsSurface externalUnlock frame={frame} timeMs={lyricClock()} clock={lyricClock} fontSize={fontSize} locked={locked} activeColor={activeColor} inactiveColor={inactiveColor} alignment={alignment} language={language} update={value=>{update(value);const {fontSize,locked,activeColor,inactiveColor,alignment,language}=useFloatingPreferences.getState();void emitTo('main','floating-lyrics-preferences',{fontSize,locked,activeColor,inactiveColor,alignment,language})}} control={action=>void invoke('floating_lyrics_control',{action})} onDrag={()=>void getCurrentWindow().startDragging()} onClose={()=>void invoke('floating_lyrics_enable',{enabled:false})}/>
 }
-export function FloatingLyricsSurface({frame,timeMs,clock,fontSize,locked,activeColor='#b4f3e9',inactiveColor='#91a6b5',alignment='edges',language='original',externalUnlock=false,update,control,onDrag,onClose}:{frame:FloatingFrame|null;timeMs:number;clock?:()=>number;fontSize:number;locked:boolean;activeColor?:string;inactiveColor?:string;alignment?:FloatingPreferences['alignment'];language?:FloatingPreferences['language'];externalUnlock?:boolean;update:(value:Partial<FloatingPreferences>)=>void;control:(action:string)=>void;onDrag:()=>void;onClose:()=>void}) {
+export function FloatingLyricsSurface({frame,timeMs,clock,fontSize,locked,activeColor='#b4f3e9',inactiveColor='#91a6b5',alignment='edges',language='original',externalUnlock=false,update,control,onDrag,onClose}:{readonly frame:FloatingFrame|null;readonly timeMs:number;readonly clock?:()=>number;readonly fontSize:number;readonly locked:boolean;readonly activeColor?:string;readonly inactiveColor?:string;readonly alignment?:FloatingPreferences['alignment'];readonly language?:FloatingPreferences['language'];readonly externalUnlock?:boolean;readonly update:(value:Partial<FloatingPreferences>)=>void;readonly control:(action:string)=>void;readonly onDrag:()=>void;readonly onClose:()=>void}) {
  const [colorsOpen,setColorsOpen]=useState(false)
  const lines=frame?.lines||[],slots=floatingDisplaySlots(lines,timeMs,Boolean(frame?.subtitles),language)
  const hasTranslation = hasLyricTranslation(lines)

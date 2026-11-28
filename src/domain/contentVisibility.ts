@@ -1,6 +1,6 @@
 import type { Track } from './track'
 export type VisibilityRule = { scope: string; target: string; hidden: boolean }
-export type VisibilityOrigin = string // empty string means an explicit saved/queued item
+export type VisibilityOrigin = NonNullable<string> // empty string means an explicit saved/queued item
 export const videoScope = (bvid: string) => `video:${bvid}`
 /** Hiding organizes a saved container or a followed creator, never arbitrary results. */
 export function canManageVisibility(scope: string | undefined, saved: readonly { bvid: string }[], tracks: readonly Track[] = [], parentScope?: string): boolean {
@@ -36,7 +36,7 @@ export function visibilityIndex(rules: readonly VisibilityRule[]) {
 }
 function expandedByVideo(tracks: readonly Track[]) {
   let index=partIndices.get(tracks)
-  if(!index){index=new Map();for(const track of tracks)if(!track.resolveParts){const parts=index.get(track.source.bvid)??[];parts.push(track);index.set(track.source.bvid,parts)}partIndices.set(tracks,index)}
+  if(!index){index=new Map();for(const track of tracks){if(!track.resolveParts){const parts=index.get(track.source.bvid)??[];parts.push(track);index.set(track.source.bvid,parts)}}partIndices.set(tracks,index)}
   return index
 }
 export function trackHidden(track: Track, origin: VisibilityOrigin, rules: readonly VisibilityRule[]): boolean {

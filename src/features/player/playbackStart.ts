@@ -5,7 +5,7 @@ export async function preparePlaybackStart(element: HTMLAudioElement, choose: (d
     const finish = (error?: Error) => {
       clearTimeout(timer); clearInterval(check)
       element.removeEventListener(event, changed); element.removeEventListener('error', failed)
-      error ? reject(error) : resolve()
+      if (error) { reject(error) } else { resolve() }
     }
     const changed = () => { if (!valid()) finish(new Error('播放已取消')); else if (ready()) finish() }
     const failed = () => finish(new Error('音频起始位置准备失败，请重试'))

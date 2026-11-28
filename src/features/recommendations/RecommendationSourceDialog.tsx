@@ -20,12 +20,12 @@ import {
 } from '../../services/recommendations'
 
 type Props = {
-  sources: RecommendationSource[]
-  selectedId?: string
+  readonly sources: RecommendationSource[]
+  readonly selectedId?: string
   /** `add` opens the provider picker directly, for callers with no list behind it. */
-  initialView?: 'list' | 'login' | 'add'
-  onSelect: (sourceId: string) => void
-  onClose: () => void
+  readonly initialView?: 'list' | 'login' | 'add'
+  readonly onSelect: (sourceId: string) => void
+  readonly onClose: () => void
 }
 
 /** Source management keeps its own QR view so the main page never blocks on login. */
@@ -215,8 +215,8 @@ function refreshLabel(source: RecommendationSource) {
 }
 
 function NeteaseLogin({ onAuthorized, onCancel }: {
-  onAuthorized: (source: RecommendationSource) => void
-  onCancel: () => void
+  readonly onAuthorized: (source: RecommendationSource) => void
+  readonly onCancel: () => void
 }) {
   const [mode, setMode] = useState<'qr' | 'web'>(isMobile ? 'qr' : 'web')
   const [accepted, setAccepted] = useState(false)
@@ -339,12 +339,12 @@ function NeteaseLogin({ onAuthorized, onCancel }: {
 }
 
 function NeteaseQrLogin({ accepted, onAccept, onUseWeb, onVerify, onAuthorized, onCancel }: {
-  accepted: boolean
-  onAccept: (accepted: boolean) => void
-  onUseWeb: () => void
-  onVerify: () => void
-  onAuthorized: (source: RecommendationSource) => void
-  onCancel: () => void
+  readonly accepted: boolean
+  readonly onAccept: (accepted: boolean) => void
+  readonly onUseWeb: () => void
+  readonly onVerify: () => void
+  readonly onAuthorized: (source: RecommendationSource) => void
+  readonly onCancel: () => void
 }) {
   const [started, setStarted] = useState(false)
   const [qr, setQr] = useState<NeteaseQrGenerate>()

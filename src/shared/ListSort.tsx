@@ -14,7 +14,7 @@ export function useListSort(entity: string) {
   return { rule: query.data?.preferences.find(p => p.entity === entity)?.sortRule || 'source:asc', dates: query.data?.dates || emptySortValues, playCounts: query.data?.playCounts || emptySortValues }
 }
 
-export function ListSort({ entity, customOrder = false, disabled }: { entity: string; customOrder?: boolean; disabled?: boolean }) {
+export function ListSort({ entity, customOrder = false, disabled }: { readonly entity: string; readonly customOrder?: boolean; readonly disabled?: boolean }) {
   const { rule } = useListSort(entity), save = useSaveListPreferences(), compact = useCompactLayout()
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [mode, direction] = rule.split(':')

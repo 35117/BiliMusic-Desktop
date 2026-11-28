@@ -170,8 +170,8 @@ test('short lyric windows prioritize the current line and budget room for transl
 })
 test('old car WebViews can place the lyric viewport and pad the first and final lines', async () => {
  const css = await readFile('src/large-screen/large-screen.css', 'utf8')
- const legacyRules = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/[^{}]*:is\([^{}]*\{[^{}]*\}/g, '')
- const flattenedRegions = [...legacyRules.matchAll(/([^{}]+)\{\s*display:contents\s*;?\s*\}/g)]
+ const legacyRules = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/[^{}]{0,10000}:is\([^{}]{0,10000}\{[^{}]{0,10000}\}/g, '')
+ const flattenedRegions = [...legacyRules.matchAll(/([^{}]{1,10000})\{\s{0,1000}display:contents\s{0,1000};?\s{0,1000}\}/g)]
    .flatMap(match => match[1].split(',').map(selector => selector.trim()))
  for (const region of ['body', 'info', 'footer']) {
    assert.ok(flattenedRegions.includes(`.large-player[data-wide-media] .large-player-${region}`))
@@ -181,7 +181,7 @@ test('old car WebViews can place the lyric viewport and pad the first and final 
 })
 test('car settings and the dock keep their layout without modern selectors or flex gaps', async () => {
  const css = await readFile('src/large-screen/large-screen.css', 'utf8')
- const legacyRules = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/[^{}]*:(?:is|has)\([^{}]*\{[^{}]*\}/g, '')
+ const legacyRules = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/[^{}]{0,10000}:(?:is|has)\([^{}]{0,10000}\{[^{}]{0,10000}\}/g, '')
  assert.match(legacyRules, /\.large-settings-common>section\.settings-card\s*\{[^{}]*display:grid;[^{}]*grid-template-columns:28px minmax\(0,1fr\) auto;[^{}]*grid-gap:/)
  assert.match(legacyRules, /\.large-settings-common summary>\.settings-icon\s*\{\s*margin-right:/)
  assert.match(legacyRules, /\.large-playback-settings \.touch-option-trigger\s*\{[^{}]*grid-template-columns:/)

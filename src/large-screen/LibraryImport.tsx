@@ -17,10 +17,10 @@ const entries = {
 }
 
 export function LargeLibraryImport({ scope, navigate, onViewCollections, onImported }: {
-  scope: LibraryTab
-  navigate: Navigate
-  onViewCollections: () => void
-  onImported: (message: string) => void
+  readonly scope: LibraryTab
+  readonly navigate: Navigate
+  readonly onViewCollections: () => void
+  readonly onImported: (message: string) => void
 }) {
   const client = useQueryClient()
   const { title, Icon } = entries[scope]
@@ -47,7 +47,7 @@ export function LargeLibraryImport({ scope, navigate, onViewCollections, onImpor
     const current = () => epoch === accountEpoch() && request === revision.current
     setError('')
     try {
-      const playlists = await client.fetchQuery({ queryKey: accountKeyAt(epoch, 'playlists'), queryFn: listPlaylists, staleTime: 0 })
+      const playlists = await client.query({ queryKey: accountKeyAt(epoch, 'playlists'), queryFn: listPlaylists, staleTime: 0 })
       if (!current()) return
       const playlist = playlists.find(item => item.id === id)
       if (!playlist) throw new Error('暂时无法打开歌单，请返回列表查看。')

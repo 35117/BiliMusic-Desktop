@@ -8,6 +8,7 @@ try {
     if (!/^[0-9a-f-]{36}$/.test(id || '') || !feedbackStatuses.includes(status)) {
       throw new Error('Usage: npm run feedback -- status <id> new|in_progress|resolved|closed');
     }
+    // eslint-disable-next-line sonarjs/sql-queries -- parameterized query; only a constant SQL fragment is interpolated
     const { rows } = await pool.query(`UPDATE feedback SET status=$1,
       status_changed_at=${feedbackStatusTimestamp('status', '$1', 'status_changed_at')},
       updated_at=GREATEST(clock_timestamp(),updated_at+interval '1 microsecond')

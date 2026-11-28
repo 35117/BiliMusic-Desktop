@@ -84,7 +84,7 @@ export function ReplacementSearch(props: ReplacementProps | PlaylistReplacementP
   }, [identity])
   useEffect(()=>{setTarget(entry);setWriteSession(session);setRemoved(false)},[entry?.entryId,entry?.revision,session])
   const currentTrackId = target?.trackId ?? currentTrack?.id
-  const useChoice = async (choice: ImportChoice, keepExisting?: boolean) => {
+  const applyChoice = async (choice: ImportChoice, keepExisting?: boolean) => {
     if (savingEntry.current===identity || removed) return
     savingEntry.current=identity
     setSaving(true); setError('');setNotice('')
@@ -120,7 +120,7 @@ export function ReplacementSearch(props: ReplacementProps | PlaylistReplacementP
         if(latest.revision!==target.revision)setError('这首歌的选择已更新，请重新选择视频')
       } catch { /* Keep the original write error and the old binding intact. */ }
     }
-    finally { if(savingEntry.current===targetId)savingEntry.current=undefined;if (current()) setSaving(false) }
+    finally { if(savingEntry.current===targetId){savingEntry.current=undefined}if (current()) setSaving(false) }
   }
   const preview = async (choice: ImportChoice) => {
     const epoch=accountEpoch(),ticket=request.current
@@ -137,7 +137,7 @@ export function ReplacementSearch(props: ReplacementProps | PlaylistReplacementP
       const choices = await resolveReplacementVideo(item.bvid, controller.signal)
       if (!valid(ticket, epoch, controller.signal)) return
       if (!choices.length) { setError('这个视频暂时没有可用的分 P'); return }
-      if (choices.length === 1) { if (listen) await preview(choices[0]); else if(choices[0].track.id===currentTrackId)setNotice('已在使用这个视频');else await useChoice(choices[0]) }
+      if (choices.length === 1) { if (listen) await preview(choices[0]); else if(choices[0].track.id===currentTrackId)setNotice('已在使用这个视频');else await applyChoice(choices[0]) }
       else setParts(choices)
     } catch (cause) { if (valid(ticket, epoch, controller.signal)) setError(commandErrorMessage(cause)) }
     finally { if (valid(ticket, epoch, controller.signal)) setResolving(undefined) }
@@ -155,8 +155,8 @@ export function ReplacementSearch(props: ReplacementProps | PlaylistReplacementP
       <p>「{duplicate.track.title}」已在这张歌单里。要保留哪个位置？</p>
       <div>
         <button type="button" className="collection-flat-button" disabled={saving} onClick={() => setDuplicate(undefined)}>取消</button>
-        <button type="button" className="collection-flat-button" disabled={saving} onClick={() => void useChoice(duplicate, true)}>保留已有位置</button>
-        <button type="button" className="collection-primary" disabled={saving} onClick={() => void useChoice(duplicate, false)}>移到当前歌曲位置</button>
+        <button type="button" className="collection-flat-button" disabled={saving} onClick={() => void applyChoice(duplicate, true)}>保留已有位置</button>
+        <button type="button" className="collection-primary" disabled={saving} onClick={() => void applyChoice(duplicate, false)}>移到当前歌曲位置</button>
       </div>
     </div>}
     <div className="import-match-results" aria-busy={busy}>
@@ -166,7 +166,7 @@ export function ReplacementSearch(props: ReplacementProps | PlaylistReplacementP
           <div className="import-match-copy"><strong title={item.title}>{item.title}</strong><span className="import-match-uploader">{item.uploaderName}</span><span className="import-match-facts"><span>{formatMatchPlayCount(item.playCount)} 次播放</span><span>{formatDuration(item.durationSeconds)}</span></span></div>
           <button data-primary-focus data-focus={`replacement-use-${item.bvid}`} className="import-match-use" disabled={saving || removed || Boolean(resolving)} onClick={() => void resolve(item)} aria-label={`选择视频 ${item.title}`}>{resolving === item.bvid ? <LoaderCircle className="spin" size={17}/> : <Check size={17}/>}<span>选择</span></button>
         </div>
-        {expanded === item.bvid && parts.length > 1 && <div className="import-match-parts"><p>选择分 P</p>{parts.map(choice => <div className="import-match-part" key={choice.track.id}><button className="import-match-part-play" aria-label={`试听 ${choice.track.title}`} disabled={saving||removed} onClick={() => void preview(choice)}><Play size={16}/></button><span><strong>{choice.evidence.partTitle || choice.track.title}</strong><small>{formatDuration(choice.track.durationSeconds)}</small></span><button className="import-match-use" disabled={saving || removed || choice.track.id === currentTrackId} onClick={() => void useChoice(choice)}>{saving ? <LoaderCircle size={16} className="spin"/> : <Check size={16}/>}<span>{choice.track.id === currentTrackId ? '已选' : '使用'}</span></button></div>)}</div>}
+        {expanded === item.bvid && parts.length > 1 && <div className="import-match-parts"><p>选择分 P</p>{parts.map(choice => <div className="import-match-part" key={choice.track.id}><button className="import-match-part-play" aria-label={`试听 ${choice.track.title}`} disabled={saving||removed} onClick={() => void preview(choice)}><Play size={16}/></button><span><strong>{choice.evidence.partTitle || choice.track.title}</strong><small>{formatDuration(choice.track.durationSeconds)}</small></span><button className="import-match-use" disabled={saving || removed || choice.track.id === currentTrackId} onClick={() => void applyChoice(choice)}>{saving ? <LoaderCircle size={16} className="spin"/> : <Check size={16}/>}<span>{choice.track.id === currentTrackId ? '已选' : '使用'}</span></button></div>)}</div>}
       </article>)}
       {!busy && !error && !results.length && <p className="import-match-empty">没有找到视频，试试其他关键词。</p>}
       {busy && <p className="import-match-loading" role="status"><LoaderCircle size={18} className="spin"/>正在搜索…</p>}
@@ -176,6 +176,6 @@ export function ReplacementSearch(props: ReplacementProps | PlaylistReplacementP
   </div>
 }
 
-export function ImportMatchDialogFrame({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function ImportMatchDialogFrame({ title, onClose, children }: { readonly title: string; readonly onClose: () => void; readonly children: ReactNode }) {
   return <CollectionDialog title={title} mobileSheet className="import-match-dialog" onClose={onClose}>{children}</CollectionDialog>
 }

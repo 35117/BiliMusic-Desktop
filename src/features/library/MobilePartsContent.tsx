@@ -11,7 +11,7 @@ import { CollectionBookmark } from '../collections/CollectionBookmark'
 import type { QueueSource } from '../player/playerStore'
 import { VideoPartsList } from './VideoPartsList'
 
-export function MobilePartsContent({ detail, onBack, locateCurrent = true, playbackTracks, queueSource, showSeasonLink = true, onOpenSeason }: { detail: BiliVideoParts; onBack: () => void; locateCurrent?: boolean; playbackTracks?: Track[]; queueSource?: QueueSource; showSeasonLink?: boolean; onOpenSeason?: () => void }) {
+export function MobilePartsContent({ detail, onBack, locateCurrent = true, playbackTracks, queueSource, showSeasonLink = true, onOpenSeason }: { readonly detail: BiliVideoParts; readonly onBack: () => void; readonly locateCurrent?: boolean; readonly playbackTracks?: Track[]; readonly queueSource?: QueueSource; readonly showSeasonLink?: boolean; readonly onOpenSeason?: () => void }) {
   const [query, setQuery] = useState('')
   const tracks = useMemo(() => detail.parts.map(part => toTrack(detail, part)), [detail])
   const needle = query.trim().toLocaleLowerCase()

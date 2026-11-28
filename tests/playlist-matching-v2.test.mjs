@@ -16,9 +16,9 @@ function setup(){
  const window=new EventTarget(),f=window.f={epoch:0,scope:'account:1',commits:[],queries:[],reads:[],tracks:[]}
  f.search=async(query,page)=>{f.queries.push([query,page]);return {items:[item()],page,pageSize:20,total:40}}
  f.detail=async bvid=>{f.reads.push(bvid);return video(bvid)}
- f.invoke=async(command,args)=>{if(command==='playlist_import_scope')return f.scope;const result=importEntryCommand(f,command,args);if(result!==undefined)return result;throw Error(command)}
+ f.invoke=async(command,args)=>{if(command==='playlist_import_scope'){return f.scope};const result=importEntryCommand(f,command,args);if(result!==undefined){return result};throw Error(command)}
  let tick=1_000_000
- class Clock extends Date{static now(){return tick+=30_000}}
+ class Clock extends Date{static now(){tick+=30_000;return tick}}
  const module={exports:{}}
  new Function('require','module','exports','window','Date',compiled.outputFiles[0].text)(createRequire(import.meta.url),module,module.exports,window,Clock)
  return {...module.exports,window,f}
@@ -185,7 +185,7 @@ test('failed manual binding preserves the old source and does not globally rewri
  const first=await a.replaceImportedEntry(snapshot.entries[0],choice(),snapshot.session)
  const bad={...choice(),track:{...choice().track,id:`bilibili:${other}:2`,source:{provider:'bilibili',bvid:other,cid:2,page:1}}}
  const invoke=a.f.invoke
- a.f.invoke=async(command,args)=>{if(command==='playlist_import_bind')throw Error('disk full');return invoke(command,args)}
+ a.f.invoke=async(command,args)=>{if(command==='playlist_import_bind'){throw Error('disk full')};return invoke(command,args)}
  await assert.rejects(a.replaceImportedEntry(first.entries[0],bad,first.session),/disk full/)
  assert.equal((await a.loadImportedEntries(playlist)).entries[0].trackId,choice().track.id)
  assert.equal(a.f.commits.length,1);assert.equal(a.f.commits[0].entries[0].metadata,undefined)

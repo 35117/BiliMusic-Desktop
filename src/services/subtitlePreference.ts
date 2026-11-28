@@ -5,9 +5,14 @@ const languageTag = /^[a-z0-9_-]{1,48}$/i
 
 export function readSubtitlePreference(): SubtitlePreference | undefined {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
-    if (typeof saved?.language === 'string' && languageTag.test(saved.language)
-      && typeof saved.languageKey === 'string' && languageTag.test(saved.languageKey) && typeof saved.ai === 'boolean') return saved
+    const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    if (saved && typeof saved === 'object') {
+      const value = saved as Record<string, unknown>
+      if (typeof value.language === 'string' && languageTag.test(value.language)
+        && typeof value.languageKey === 'string' && languageTag.test(value.languageKey) && typeof value.ai === 'boolean') {
+        return { language: value.language, languageKey: value.languageKey, ai: value.ai }
+      }
+    }
   } catch { /* Use the default if the preference is unreadable. */ }
 }
 

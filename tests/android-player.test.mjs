@@ -101,7 +101,7 @@ test('Android preserves a confirmed playback state when a pending foreground pro
   await store.getState().play(track)
   nativeTest.event({ id: track.id, status: 'playing', position: 6 })
   let rejectProbe
-  nativeTest.snapshot = () => new Promise((_, reject) => { rejectProbe = reject })
+  nativeTest.snapshot = () => new Promise((_resolve, reject) => { rejectProbe = reject })
   nativeTest.listeners.focus()
   await new Promise(resolve => setImmediate(resolve))
   nativeTest.event({ id: track.id, status: 'playing', position: 7 })
@@ -129,7 +129,7 @@ test('Android can cancel a pending resume before a stale service error returns',
   nativeTest.event({ id: track.id, status: 'playing', position: 33 })
   nativeTest.event({ id: track.id, status: 'paused', position: 34 })
   let rejectResume
-  nativeTest.control = action => action === 'resume' ? new Promise((_, reject) => { rejectResume = reject }) : undefined
+  nativeTest.control = action => action === 'resume' ? new Promise((_resolve, reject) => { rejectResume = reject }) : undefined
   const resuming = store.getState().toggle()
   await store.getState().toggle()
   rejectResume({ code: 'native_not_ready' })
@@ -153,7 +153,7 @@ test('Android routes playback, seek and volume to native service and accepts onl
 })
 test('Android cancel during URL resolution prevents late native autoplay', async () => {
   const s = setup(); let resolve
-  nativeTest.resolve = () => new Promise(r => { resolve = r })
+  nativeTest.resolve = () => new Promise(_resolve => { resolve = _resolve })
   const playing = s.getState().play(track)
   while (!resolve) await Promise.resolve()
   nativeTest.event({ id: track.id, status: 'buffering', stopped: true })
@@ -170,7 +170,7 @@ test('Android URL failure stops the preparing foreground service', async () => {
 })
 test('Android notification pause while resolving prevents deferred autoplay', async () => {
   const s = setup(); let resolve
-  nativeTest.resolve = () => new Promise(r => { resolve = r })
+  nativeTest.resolve = () => new Promise(_resolve => { resolve = _resolve })
   const playing = s.getState().play(track)
   while (!resolve) await Promise.resolve()
   nativeTest.event({ id: track.id, status: 'paused', stopped: true })

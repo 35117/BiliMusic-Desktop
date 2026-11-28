@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type SyntheticEvent } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, CircleCheck, Copy, Globe, Headphones, ImagePlus, LoaderCircle, MessageSquareText, Tv, X } from 'lucide-react'
 import { LargeDialog } from '../../large-screen/LargeDialog'
@@ -24,7 +24,7 @@ const categories: Record<FeedbackCategory, string> = {
 type AccountView = FeedbackAccount & { epoch: number }
 const supportGroup = '1132131566'
 
-export function FeedbackSettings({ large = false, onLogin }: { large?: boolean; onLogin?: () => void }) {
+export function FeedbackSettings({ large = false, onLogin }: { readonly large?: boolean; readonly onLogin?: () => void }) {
   const [open, setOpen] = useState(false)
   if (!isTauri()) return null
   const onClose = () => setOpen(false)
@@ -44,7 +44,7 @@ export function FeedbackSettings({ large = false, onLogin }: { large?: boolean; 
   </>
 }
 
-function FeedbackForm({ onClose, onLogin }: { onClose: () => void; onLogin: () => void }) {
+function FeedbackForm({ onClose, onLogin }: { readonly onClose: () => void; readonly onLogin: () => void }) {
   const id = useId()
   const form = useRef<HTMLFormElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -197,7 +197,7 @@ function FeedbackForm({ onClose, onLogin }: { onClose: () => void; onLogin: () =
     return () => document.removeEventListener('paste', paste)
   }, [account, addImages, receipt, view])
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (submitting.current || attachmentRead.current || !consent || !policy || (attachEnvironment && !environment)) return
     const epoch = accountEpoch()
@@ -382,7 +382,7 @@ function FeedbackForm({ onClose, onLogin }: { onClose: () => void; onLogin: () =
   </form><FeedbackSupport/></div>
 }
 
-function FeedbackSupport({ standalone = false }: { standalone?: boolean }) {
+function FeedbackSupport({ standalone = false }: { readonly standalone?: boolean }) {
   const id = useId()
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState('')
@@ -418,7 +418,7 @@ function FeedbackSupport({ standalone = false }: { standalone?: boolean }) {
   </section>
 }
 
-function FeedbackCheck({ checked, onToggle, children }: { checked: boolean; onToggle: () => void; children: string }) {
+function FeedbackCheck({ checked, onToggle, children }: { readonly checked: boolean; readonly onToggle: () => void; readonly children: string }) {
   return <button type="button" className="feedback-check" role="checkbox" aria-checked={checked} onClick={onToggle}>
     <span className="feedback-check-mark" aria-hidden="true"><Check size={14}/></span><span>{children}</span>
   </button>

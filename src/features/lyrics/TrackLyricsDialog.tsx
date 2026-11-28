@@ -13,7 +13,7 @@ import { LyricsChooser } from './LyricsChooser'
 import { saveTrackLyrics } from './saveTrackLyrics'
 
 export function TrackLyricsDialog({ track, stored: currentSelection, onClose, onSaved }: {
-  track: Track; stored?: StoredLyrics | null; onClose: () => void; onSaved?: (lyrics: StoredLyrics) => void
+  readonly track: Track; readonly stored?: StoredLyrics | null; readonly onClose: () => void; readonly onSaved?: (lyrics: StoredLyrics) => void
 }) {
   const client = useQueryClient(), epoch = useRef(accountEpoch()).current
   const [title, setTitle] = useState(() => firstSongQuery(track).title)

@@ -281,7 +281,7 @@ test('重复搜索复用成功结果，自动匹配比较有上限的候选详�
 test('间歇性限流不会被单首成功清零；冷却期间继续操作也不会立即请求',async t=>{
  await reset();t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()})
  let calls=0
- globalThis.__importTest.search=async()=>{if(++calls!==2)throw {message:'B站提示限制搜索'};return [hit]}
+ globalThis.__importTest.search=async()=>{if(++calls!==2){throw {message:'B站提示限制搜索'}};return [hit]}
  const flush=()=>new Promise(setImmediate)
  try{
   api.newPlaylistImport({source:'text',name:'限流续导',songs:[source,{...source,sourceId:'2',title:'晴天别名',aliases:['晴天']}]},'限流续导')

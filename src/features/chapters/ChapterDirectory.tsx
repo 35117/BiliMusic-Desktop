@@ -11,7 +11,7 @@ import { ChapterEditor } from '../comments/ChapterEditor'
 import type { PlaybackChapters } from './usePlaybackChapters'
 
 export function ChapterRows({ items, duration, onSeek, autoFocus = false }: {
-  items: readonly PlaybackChapter[]; duration: number; onSeek: (seconds: number) => void; autoFocus?: boolean
+  readonly items: readonly PlaybackChapter[]; readonly duration: number; readonly onSeek: (seconds: number) => void; readonly autoFocus?: boolean
 }) {
   const index = usePlayerStore(state => chapterIndexAt(items, state.progressSeconds * 1000))
   const list = useRef<HTMLOListElement>(null)
@@ -34,7 +34,7 @@ export function ChapterRows({ items, duration, onSeek, autoFocus = false }: {
   </ol>
 }
 
-export function ChapterDirectory({ model, mobile, open, fullscreen = false }: { model: PlaybackChapters; mobile: boolean; open: boolean; fullscreen?: boolean }) {
+export function ChapterDirectory({ model, mobile, open, fullscreen = false }: { readonly model: PlaybackChapters; readonly mobile: boolean; readonly open: boolean; readonly fullscreen?: boolean }) {
   const directory = useRef<HTMLElement>(null)
   const [editor, setEditor] = useState<{ rows: NonNullable<PlaybackChapters['existingChapters']>; save: PlaybackChapters['save'] }>()
   const [removing, setRemoving] = useState(false)
@@ -44,6 +44,14 @@ export function ChapterDirectory({ model, mobile, open, fullscreen = false }: { 
     setEditor(undefined)
     setRemoving(false)
     setError('')
+  }
+  const removeChapter = async () => {
+    if (!editor) return
+    setBusy(true)
+    setError('')
+    try { await editor.save(null); closeEditor(); model.close() }
+    catch (cause) { setError(commandErrorMessage(cause)) }
+    finally { setBusy(false) }
   }
   useOverlayDismiss(directory, open && !mobile, model.close)
   usePanelReveal(directory, open && !mobile)
@@ -75,13 +83,7 @@ export function ChapterDirectory({ model, mobile, open, fullscreen = false }: { 
       {removing ? <div className="chapter-remove-confirm">
         <span>移除当前分 P 保存的章节？</span>
         <button type="button" disabled={busy} onClick={() => setRemoving(false)}>取消</button>
-        <button type="button" disabled={busy} onClick={async () => {
-          setBusy(true)
-          setError('')
-          try { await editor.save(null); closeEditor(); model.close() }
-          catch (cause) { setError(commandErrorMessage(cause)) }
-          finally { setBusy(false) }
-        }}>移除</button>
+        <button type="button" disabled={busy} onClick={() => void removeChapter()}>移除</button>
       </div> : <button type="button" className="chapter-remove" onClick={() => setRemoving(true)}>移除已保存章节</button>}
       {error && <p className="inline-error" role="alert">{error}</p>}
     </CollectionDialog>}

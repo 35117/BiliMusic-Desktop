@@ -5,10 +5,10 @@ export type CommentChapterCandidate = CommentChapter & { author?: string }
 export const MAX_COMMENT_CHAPTERS = 200
 export const MAX_COMMENT_CHAPTER_TITLE = 160
 
-const listPrefix = /^(?:[•·*+▶▷◆]\s*|[\-–—]\s+|[0-9]{1,3}[.．、)]\s*|[（(][0-9]{1,3}[）)]\s*)/u
-const spacedNumberPrefix = /^[0-9]{1,3}\s+(?:[-–—]\s*)?/u
-const timelineHeading = /^(?:[【\[]\s*)?(?:时间[轴线表]|播放列表|曲目(?:表|清单)?|歌单|目录|章节)\s*(?:[:：]|[】\]]\s*[:：]?)\s*/u
-const personalBookmark = /^(?:自留\s*(?:看到|听到|进度)?|(?:记|留|存)个进度|(?:看到|听到)(?:这里|这儿))$/u
+const listPrefix = /^(?:[•·*+▶▷◆]\s*|[-–—]\s+|\d{1,3}[.．、)]\s*|[（(]\d{1,3}[）)]\s*)/u
+const spacedNumberPrefix = /^\d{1,3}\s+(?:[-–—]\s*)?/u
+const timelineHeading = /^[【[]?\s*(?:时间[轴线表]|播放列表|曲目|曲目表|曲目清单|歌单|目录|章节)\s*(?:[:：]|[】\]]\s*[:：]?)/u
+const personalBookmark = /^(?:自留\s*(?:看到|听到|进度)?|[记留存]个进度|(?:看到|听到)(?:这里|这儿))$/u
 const timeFields = '[0-9]{1,5}:[0-5][0-9](?::[0-5][0-9])?'
 const exactTime = new RegExp(`^${timeFields}(?:\\.([0-9]{1,3}))?$`)
 const timeToken = new RegExp(`${timeFields}(?:\\.[0-9]{1,3})?(?![0-9]|[.:][0-9:.])`, 'gu')
@@ -34,7 +34,7 @@ function timeMarks(line: string): TimeMark[] {
   for (const match of text.matchAll(timeToken)) {
     const offset = match.index
     const before = text[offset - 1] ?? ''
-    const ordinal = before === '.' && /(?:^|\s)([0-9]{1,3}\.)$/u.exec(text.slice(0, offset))
+    const ordinal = before === '.' && /(?:^|\s)(\d{1,3}\.)$/u.exec(text.slice(0, offset))
     if (/[0-9.:/]/u.test(before) && !ordinal) continue
     const startMs = parseChapterTime(match[0])
     if (startMs === undefined) continue
@@ -53,11 +53,18 @@ function timeMarks(line: string): TimeMark[] {
   return marks
 }
 
+const leadingChapterEdge = /^[\s:：|｜,，、;；\-–—]+/u
+const trailingChapterEdge = /[\s:：|｜,，、;；]/u
+function trimChapterEdges(text: string) {
+  let end = text.length
+  while (end > 0 && trailingChapterEdge.test(text[end - 1])) end--
+  return text.slice(0, end).replace(leadingChapterEdge, '')
+}
+
 function cleanChapterTitle(raw: string, timeAtEnd: boolean) {
   const trimmed = raw.trim()
   const text = trimmed.replace(listPrefix, '')
-  return (timeAtEnd && text === trimmed ? text.replace(spacedNumberPrefix, '') : text)
-    .replace(/^[\s:：|｜,，、;；\-–—]+|[\s:：|｜,，、;；]+$/gu, '')
+  return trimChapterEdges(timeAtEnd && text === trimmed ? text.replace(spacedNumberPrefix, '') : text)
     .replace(/^《([^《》]+)》$/u, '$1')
     .replace(/&#(?:0*39|x0*27);|&apos;/giu, "'").replace(/&quot;/gu, '"').replace(/&amp;/gu, '&')
     .trim()
@@ -67,7 +74,7 @@ function titlesBeforeNumberedTimes(line: string, marks: readonly TimeMark[]) {
   if (marks.length < 2) return undefined
   // Some pinned tracklists start immediately after an introduction and finish
   // with a remark. The successive numbers delimit titles in that format.
-  const first = /(?:^|[\s:：)）\]】〗])([0-9]{1,3})[.．、)]\s*(.+)$/u.exec(line.slice(0, marks[0].start))
+  const first = /(?:^|[\s:：)）\]】〗])(\d{1,3})[.．、)]\s*(\S.*)$/u.exec(line.slice(0, marks[0].start))
   if (!first) return undefined
   const startNumber = Number(first[1])
   const titles = [first[2]]
@@ -86,7 +93,7 @@ export function parseCommentChapters(message: string, durationSeconds: number): 
   const rows: CommentChapter[] = []
   const body = message.replace(/^(?:回复\s*)?@[^\s:：]+\s*[:：]\s*/u, '')
   for (const rawLine of body.split(/\r?\n/u)) {
-    const line = rawLine.trim().replace(timelineHeading, '')
+    const line = rawLine.trim().replace(timelineHeading, '').trimStart()
     if (/https?:\/\//iu.test(line)) continue
     const marks = timeMarks(line)
     if (!marks.length) continue

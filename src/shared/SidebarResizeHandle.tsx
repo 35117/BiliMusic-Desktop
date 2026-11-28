@@ -71,12 +71,8 @@ export function SidebarResizeHandle() {
     }
   }, [])
 
-  return (
-    <div
-      ref={handle}
-      className="sidebar-resize-handle"
-      role="separator"
-      tabIndex={0}
+  return ( // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- A focusable role="separator" is an ARIA widget; jsx-a11y's static role table treats separator as non-interactive.
+    <div ref={handle} className="sidebar-resize-handle" role="separator" tabIndex={0}
       aria-label="调整歌单与收藏侧栏宽度"
       aria-controls="library-navigation"
       aria-orientation="vertical"

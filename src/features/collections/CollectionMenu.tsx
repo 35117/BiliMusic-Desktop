@@ -9,7 +9,7 @@ import {changeCollection,listCollections,type Collection} from '../../services/c
 import {commandErrorMessage} from '../../services/desktopApi'
 const useCollections=()=>useQuery({queryKey:accountQueryKey('collections'),queryFn:listCollections})
 type CollectionInfo=Omit<Collection,'folderId'>
-export function CollectionMenu({item,contextPosition,onOpen,additionalActions}:{item:CollectionInfo;contextPosition?:{left:number;top:number;nonce:number};onOpen?:()=>void;additionalActions?:(close:()=>void)=>ReactNode}){
+export function CollectionMenu({item,contextPosition,onOpen,additionalActions}:{readonly item:CollectionInfo;readonly contextPosition?:{left:number;top:number;nonce:number};readonly onOpen?:()=>void;readonly additionalActions?:(close:()=>void)=>ReactNode}){
   const q=useCollections(),client=useQueryClient(),[picking,setPicking]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('')
   const saved=q.data?.items.find(i=>i.bvid===item.bvid)
   const change=async(action:'save'|'move'|'remove',folder='')=>{

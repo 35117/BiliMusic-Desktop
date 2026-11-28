@@ -40,7 +40,7 @@ import { useCompactLayout } from '../../shared/useCompactLayout'
 
 const wideSelectionToolbarWidth = 880
 
-export function LinkedFolderView({ playlist, onUnlink }: { playlist: Playlist & { biliFolderId: number }; onUnlink: () => void }) {
+export function LinkedFolderView({ playlist, onUnlink }: { readonly playlist: Playlist & { biliFolderId: number }; readonly onUnlink: () => void }) {
   const { biliFolderId: folderId, name } = playlist
   const client = useQueryClient()
   const compact = useCompactLayout()
@@ -179,10 +179,10 @@ export function LinkedFolderView({ playlist, onUnlink }: { playlist: Playlist & 
 }
 
 function LinkedVideoRow({ folderId, video, entry, partOverrides, queue, title, expanded, current, onOpen, onRemove }: {
-  folderId: number
-  partOverrides: ReadonlyMap<string, LinkedTrackOverrides>
-  entry: Track; queue: Track[]; title: string
-  video: FavoriteVideo; expanded: boolean; current: boolean; onOpen: () => void; onRemove: () => void
+  readonly folderId: number
+  readonly partOverrides: ReadonlyMap<string, LinkedTrackOverrides>
+  readonly entry: Track; readonly queue: Track[]; readonly title: string
+  readonly video: FavoriteVideo; readonly expanded: boolean; readonly current: boolean; readonly onOpen: () => void; readonly onRemove: () => void
 }) {
   const offline = useOfflinePlayback()
   const expired = favoriteVideoExpired(video)
@@ -208,7 +208,7 @@ function LinkedVideoRow({ folderId, video, entry, partOverrides, queue, title, e
   return <article ref={ref} data-offline-unavailable={unavailable || undefined} className="result-card">
     <div className={expanded ? 'search-result-heading' : 'search-result-heading playing-row'} data-current-row={current ? video.bvid : undefined} onContextMenu={event => showTrackMenu(event, entry, undefined, queue, actions)}>
       <button type="button" className="result-main" disabled={unavailable} aria-current={current && !expanded ? 'true' : undefined} aria-expanded={multiple ? expanded : undefined} onClick={() => { if (multiple) onOpen(); else play() }}>
-        <span className="result-cover" onClick={event => { event.stopPropagation(); play() }}><Artwork variant="thumbnail" src={entry.coverUrl || video.cover}/><i><Play size={17}/></i>{current && !expanded && <PlayingMark/>}<VideoAccessBadge access={access} onCover/></span>
+        <span className="result-cover" role="presentation" onClick={event => { event.stopPropagation(); play() }}><Artwork variant="thumbnail" src={entry.coverUrl || video.cover}/><i><Play size={17}/></i>{current && !expanded && <PlayingMark/>}<VideoAccessBadge access={access} onCover/></span>
         <span className="result-copy"><strong>{entry.title || video.bvid}</strong><small className="result-byline"><span>{entry.artist && `${entry.artist} · `}{expired ? '已失效' : video.duration ? formatDuration(video.duration) : '时长未知'}{video.cnt_info?.play !== undefined ? ` · ${formatPlayCount(video.cnt_info.play)} 次播放` : ''}</span></small></span>
         {multiple && (expanded ? <ChevronDown size={18}/> : <ChevronRight size={18}/>)}
       </button>
@@ -219,7 +219,7 @@ function LinkedVideoRow({ folderId, video, entry, partOverrides, queue, title, e
   </article>
 }
 
-function LinkedVideoParts({ folderId, bvid, partOverrides, queue, title }: { folderId: number; bvid: string; partOverrides: ReadonlyMap<string, LinkedTrackOverrides>; queue: Track[]; title: string }) {
+function LinkedVideoParts({ folderId, bvid, partOverrides, queue, title }: { readonly folderId: number; readonly bvid: string; readonly partOverrides: ReadonlyMap<string, LinkedTrackOverrides>; readonly queue: Track[]; readonly title: string }) {
   const detail = useQuery({ queryKey: accountQueryKey('collection-parts', bvid), queryFn: () => getVideoParts(bvid) })
   if (detail.isLoading) return <p className="batch-message">正在加载分 P…</p>
   if (detail.error) return <p role="alert" className="inline-error">{commandErrorMessage(detail.error)}</p>

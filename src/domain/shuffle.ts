@@ -69,7 +69,7 @@ export class ShuffleDeck {
   target(items:ShuffleItem[],current:string,direction:number):string|undefined {
     this.observe(items,current)
     if(!this.items.length)return undefined
-    if(direction<0)return this.history[this.cursor=Math.max(0,this.cursor-1)] ?? current
+    if(direction<0){this.cursor=Math.max(0,this.cursor-1);return this.history[this.cursor] ?? current}
     if(this.cursor+1<this.history.length)return this.history[++this.cursor]
     if(!this.remaining.length){this.played.clear();this.remaining=this.order(this.items.map(item=>item.id),current)}
     const next=this.remaining.shift()

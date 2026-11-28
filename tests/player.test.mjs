@@ -37,7 +37,7 @@ function setup(snapshot) {
     get duration() { return globalThis.testApi.mediaDuration ?? globalThis.testApi.trackDuration ?? 120 }
     constructor() { audio.push(this) }
     handlers = new Map()
-    addEventListener(name, callback) { if(!this.handlers.has(name))this.handlers.set(name,new Set());this.handlers.get(name).add(callback);this.callbacks[name]=()=>{for(const fn of [...this.handlers.get(name)])fn()} }
+    addEventListener(name, callback) { if(!this.handlers.has(name)){this.handlers.set(name,new Set())};this.handlers.get(name).add(callback);this.callbacks[name]=()=>{for(const fn of [...this.handlers.get(name)])fn()} }
     removeEventListener(name, callback) { this.handlers.get(name)?.delete(callback) }
     pause() { this.paused = true; this.callbacks.pause?.() }
     load() {}
@@ -50,7 +50,7 @@ function setup(snapshot) {
   return { store: module.exports.usePlayerStore, audio, listeners, storage, module: module.exports }
 }
 const track = id => ({ id, source: { provider: 'bilibili', bvid: 'BVTEST00001', cid: Number(id), page: 1 }, title: id, durationSeconds: 120, liked: false })
-const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
+const deferred = () => { let resolve; const promise = new Promise(_resolve => { resolve = _resolve }); return { promise, resolve } }
 
 test('progress updates coalesce full queue serialization before storage, with immediate queue and exit flushes', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
@@ -594,7 +594,7 @@ test('pausing during metadata preparation cancels the pending automatic start', 
 
 test('retrying automatic source resolution retains the duration policy', async () => {
  const {store,audio,listeners}=setup();store.getState().setResumeThreshold(600);testApi.positions.set('1',85);testApi.mediaDuration=120
- let calls=0;testApi.plan=async()=>{if(++calls===1)throw new Error('Network error');return {url:'local://1'}}
+ let calls=0;testApi.plan=async()=>{if(++calls===1){throw new Error('Network error')};return {url:'local://1'}}
  await store.getState().play({...track('1'),durationSeconds:1800});await new Promise(setImmediate)
  assert.equal(calls,2);assert.equal(audio[0].currentTime,0);listeners.pagehide()
 })
@@ -765,7 +765,7 @@ test('hidden queue projection preserves its base and explicit enqueue while the 
 })
 test('a rule received during source resolution skips the hidden candidate before audio starts',async()=>{
  const {store,module,audio}=setup();const pending=deferred()
- testApi.resolve=async t=>{if(t.id==='1')await pending.promise;return `local://${t.id}`}
+ testApi.resolve=async t=>{if(t.id==='1'){await pending.promise};return `local://${t.id}`}
  const playing=store.getState().playFromList([track('1'),track('2')],'1',{kind:'video',title:'video',collectionRef:'BVTEST00001'})
  await new Promise(setImmediate)
  module.useContentVisibility.setState({rules:[{scope:'video:BVTEST00001',target:'cid:1',hidden:true}]})

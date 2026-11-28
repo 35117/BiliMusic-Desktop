@@ -6,7 +6,7 @@ import {changeCollection,listCollections,type Collection} from '../../services/c
 import {commandErrorMessage} from '../../services/desktopApi'
 const useCollections = () => useQuery({queryKey:accountQueryKey('collections'),queryFn:listCollections})
 type CollectionInfo = Omit<Collection,'folderId'>
-export function CollectionBookmark({ item }: { item: CollectionInfo }) {
+export function CollectionBookmark({ item }: { readonly item: CollectionInfo }) {
   const query=useCollections(),client=useQueryClient(),[busy,setBusy]=useState(false),[error,setError]=useState(''),[optimistic,setOptimistic]=useState<boolean>()
   const saved=query.data?.items.find(i=>i.bvid===item.bvid)
   const active=optimistic??Boolean(saved)

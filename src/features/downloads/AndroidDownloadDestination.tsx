@@ -4,7 +4,7 @@ import { FolderOpen, LoaderCircle, RotateCcw } from 'lucide-react'
 import { androidDownloadDestination, androidDownloadDestinationKey } from '../../services/androidDownloads'
 import { commandErrorMessage } from '../../services/desktopApi'
 
-export function AndroidDownloadDestinationField({ disabled = false, onOpenDownloads }: { disabled?: boolean; onOpenDownloads?: () => void }) {
+export function AndroidDownloadDestinationField({ disabled = false, onOpenDownloads }: { readonly disabled?: boolean; readonly onOpenDownloads?: () => void }) {
   const client = useQueryClient()
   const destination = useQuery({ queryKey: androidDownloadDestinationKey, queryFn: () => androidDownloadDestination(), retry: false })
   const [busy, setBusy] = useState(false), [error, setError] = useState('')

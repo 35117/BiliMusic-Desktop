@@ -30,7 +30,7 @@ export function animateMarquee(content: HTMLElement, motion: MarqueeMotion, hove
   let frame: number | undefined, previous: number | undefined, elapsed = 0, generation = 0, disposed = false, suspended = false
   let hovering = hoverTarget?.matches(':hover') ?? false
   const paint = () => { content.style.transform = `translate3d(${marqueeOffset(motion, elapsed)}px,0,0)` }
-  const stop = () => { generation++; if (frame !== undefined) cancelAnimationFrame(frame); frame = undefined; previous = undefined }
+  const stop = () => { generation++; if (frame !== undefined) { cancelAnimationFrame(frame) }; frame = undefined; previous = undefined }
   const tick = (now: number) => {
     frame = undefined
     if (disposed || suspended || document.hidden || hovering) return
@@ -51,7 +51,7 @@ export function animateMarquee(content: HTMLElement, motion: MarqueeMotion, hove
     paint()
     schedule()
   }
-  const visibility = () => { suspended = document.hidden; if (!suspended) hovering = hoverTarget?.matches(':hover') ?? false; wake() }
+  const visibility = () => { suspended = document.hidden; if (!suspended) { hovering = hoverTarget?.matches(':hover') ?? false }; wake() }
   const foreground = () => { suspended = false; hovering = hoverTarget?.matches(':hover') ?? false; wake() }
   const pageHide = () => { suspended = true; stop() }
   const enter = () => { hovering = true; stop() }

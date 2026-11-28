@@ -21,14 +21,14 @@ export function commandErrorMessage(error: unknown, fallback = '请求失败，�
   if (/timed?\s*out|timeout|超时/i.test(message)) return '连接超时，请重试'
   if (isConnectionError(error)) return '暂时无法连接服务器，请检查网络后重试'
   if (/https?:\/\/|file:\/\/|\b(?:HTTP|SQLITE|Exception|AVFoundationErrorDomain)\b|响应缺少 data|^B站接口错误|^Bilibili 接口返回错误|数据解码失败|^下载失败[:：]/i.test(message)) return fallback
-  return /[\p{Script=Han}]/u.test(message) ? message : fallback
+  return /\p{Script=Han}/u.test(message) ? message : fallback
 }
 
 // Sync errors retain an actionable status and operation, never a remote URL/body.
 export function syncErrorMessage(error: unknown): string {
   const message = rawMessage(error)
-  const status = message.match(/\bHTTP\s+(\d{3})\b/i)?.[1]
-  const operation = message.match(/^(读取同步目录|读取同步对象|创建同步父目录|创建同步目录|恢复同步目录|上传同步对象|清理同步提交|检查坚果云根目录|检查坚果云服务器地址)(?:失败)?[:：]/)?.[1]
+  const status = /\bHTTP\s+(\d{3})\b/i.exec(message)?.[1]
+  const operation = /^(读取同步目录|读取同步对象|创建同步父目录|创建同步目录|恢复同步目录|上传同步对象|清理同步提交|检查坚果云根目录|检查坚果云服务器地址)(?:失败)?[:：]/.exec(message)?.[1]
   if (!status) {
     const reason = commandErrorMessage(error, '同步失败，请稍后重试')
     return operation && !reason.startsWith(`${operation}失败：`) ? `${operation}失败：${reason}` : reason
@@ -50,7 +50,8 @@ export function syncErrorMessage(error: unknown): string {
     '507': '坚果云无法保存文件，请检查剩余空间与账户存储限制',
   }
   const reason = reasons[status] || (status.startsWith('3') ? '同步地址发生重定向，请检查 WebDAV 服务器地址' : '同步服务器返回异常响应，请稍后重试或反馈此状态码')
-  return `${operation ? `${operation}失败：` : ''}${reason}（HTTP ${status}）`
+  const prefix = operation ? `${operation}失败：` : ''
+  return `${prefix}${reason}（HTTP ${status}）`
 }
 
 export const isExpiredPlaybackSource = (error: unknown) =>

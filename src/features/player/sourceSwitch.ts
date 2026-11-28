@@ -8,7 +8,7 @@ function waitForSource(candidate: HTMLAudioElement, event: string, ready: () => 
       clearInterval(check)
       candidate.removeEventListener(event, update)
       candidate.removeEventListener('error', failed)
-      error ? reject(error) : resolve()
+      if (error) { reject(error) } else { resolve() }
     }
     const update = () => {
       if (!valid()) finish(new Error('音质切换已取消'))

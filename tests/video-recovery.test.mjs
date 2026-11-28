@@ -24,7 +24,7 @@ test('refreshes before restarting, coalesces concurrent clicks and bounds automa
 })
 test('unmounting during a refresh cannot restart the next song or write stale errors', async () => {
   let reject
-  const { calls, errors, recovery } = setup(() => new Promise((_, fail) => { reject = fail }))
+  const { calls, errors, recovery } = setup(() => new Promise((_resolve, _reject) => { reject = _reject }))
   const pending = recovery.recover(); await Promise.resolve(); recovery.dispose(); reject(Error('offline'))
   assert.equal(await pending, false)
   assert.deepEqual(calls, [true, 'refresh'])

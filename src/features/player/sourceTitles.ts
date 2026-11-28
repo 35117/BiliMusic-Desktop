@@ -46,7 +46,7 @@ export async function hydrateSourceTitles(ids: string[], client: QueryClient, ca
         if (!read) { read = getSyncedTrack(track.id); reads.set(track.id, read) }
         stored = await read
       }
-      catch { if (epoch !== accountEpoch()) return; continue }
+      catch { if (epoch !== accountEpoch()) { return } continue }
       if (epoch !== accountEpoch()) return
       if (stored) {const next=withTrackTitle({...sourceTrack(track),...fromStoredTrack(stored),importedEntry:track.importedEntry || contexts.get(track.id),sourceTitleContext:stored.sourceTitleContext || track.sourceTitleContext});if(JSON.stringify(next)!==JSON.stringify(track))updates.set(track,next)}
       else {

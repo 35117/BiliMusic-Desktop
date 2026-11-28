@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-export function SettingsDisclosure({icon,title,description,children,onToggle,reveal=0}:{icon:ReactNode;title:ReactNode;description:ReactNode;children:ReactNode;reveal?:number;onToggle?:(open:boolean)=>void}) {
+export function SettingsDisclosure({icon,title,description,children,onToggle,reveal=0}:{readonly icon:ReactNode;readonly title:ReactNode;readonly description:ReactNode;readonly children:ReactNode;readonly reveal?:number;readonly onToggle?:(open:boolean)=>void}) {
   const [mounted,setMounted]=useState(false)
   const ref = useRef<HTMLDetailsElement>(null)
   useEffect(() => {

@@ -86,7 +86,7 @@ function parseSpotifyJson(text: string): ImportPlaylist[] {
   })
 }
 
-function* csvRecords(text: string): Generator<string[]> {
+function* csvRecords(text: string): Generator<string[], void> {
   let row: string[] = []
   let cell = ''
   let quoted = false
@@ -146,7 +146,8 @@ function csvArtists(value: string, legacy: boolean): string[] {
 
 function parseExportifyCsv(text: string, filename: string): ImportPlaylist {
   const rows = csvRecords(text)
-  const headers = (rows.next().value ?? []).map((value: string) => value.normalize('NFKC').trim().toLowerCase())
+  const first = rows.next()
+  const headers = (first.done ? [] : first.value).map((value: string) => value.normalize('NFKC').trim().toLowerCase())
   const column = (key: keyof typeof csvColumns) => headers.findIndex((value: string) => csvColumns[key].includes(value))
   const uri = column('uri'), title = column('title'), artists = column('artists')
   const album = column('album'), duration = column('duration')

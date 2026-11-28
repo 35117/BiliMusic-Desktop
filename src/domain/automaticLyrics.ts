@@ -22,7 +22,7 @@ export function chooseAutomaticLyrics(track: Track, candidates: LyricCandidate[]
       if (!q.artist || songTextIdentity(q.artist) !== songTextIdentity(candidate.artistName)) return false
       const identity = (title: string) => recognizeSong({ title, artist: q.artist })
       const wanted = identity(q.title), actual = identity(candidate.trackName)
-      return [...wanted.editions].sort().join() === [...actual.editions].sort().join()
+      return [...wanted.editions].sort((a, b) => a < b ? -1 : a > b ? 1 : 0).join() === [...actual.editions].sort((a, b) => a < b ? -1 : a > b ? 1 : 0).join()
         && wanted.titles.some(t => actual.titles.some(a => songTextIdentity(primarySongTitle(t)) === songTextIdentity(primarySongTitle(a))))
     })), track.durationSeconds)
 }

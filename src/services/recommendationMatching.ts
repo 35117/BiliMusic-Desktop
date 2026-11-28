@@ -23,7 +23,7 @@ type Outcome = 'done' | 'paused' | 'waiting' | 'stopped'
 export const useRecommendationMatch = create<Record<string, RecommendationMatchStatus | undefined>>(() => ({}))
 const runs = new Map<string, Run>()
 const update = (sourceId: string, status: RecommendationMatchStatus) =>
-  useRecommendationMatch.setState(current => ({ [sourceId]: status }))
+  useRecommendationMatch.setState(() => ({ [sourceId]: status }))
 
 if (typeof window !== 'undefined') window.addEventListener('bilimusic-account-changing', () => {
   for (const run of runs.values()) {

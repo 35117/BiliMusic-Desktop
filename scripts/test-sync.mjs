@@ -22,7 +22,7 @@ if (options.has('--seed') && !options.has('--seeds')) env.BILIMUSIC_SYNC_SIM_SEE
 const filter = options.get('--filter') ?? (options.has('--all') ? null : options.has('--stress') ? 'random_' : 'sync::simulation')
 if (filter && !/^[\w:]+$/.test(filter)) throw new Error('Invalid test filter')
 const args = ['test', '--locked', '--manifest-path', 'src-tauri/Cargo.toml', '--lib', ...(filter ? [filter] : []), '--', '--nocapture']
-console.log(`Offline sync tests${filter ? `: ${filter}` : ': all Rust unit tests'}`)
+console.log('Offline sync tests' + (filter ? `: ${filter}` : ': all Rust unit tests'))
 if (env.BILIMUSIC_SYNC_SIM_SEEDS) console.log(`Seeds: ${env.BILIMUSIC_SYNC_SIM_START || 0} + ${env.BILIMUSIC_SYNC_SIM_SEEDS}`)
 const result = spawnSync('cargo', args, { cwd: fileURLToPath(new URL('..', import.meta.url)), env, stdio: 'inherit' })
 if (result.error) throw result.error

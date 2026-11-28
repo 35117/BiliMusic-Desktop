@@ -75,7 +75,7 @@ export async function curlPublicHeaders(url, options, run = runCommand) {
     try {
       let output
       try { output = (await run('curl',args,{maxBuffer:256*1024,timeout:14000,signal:options.signal})).stdout }
-      catch (error) { if (options.method !== 'GET' || error.code !== 63) throw error; output = error.stdout }
+      catch (error) { if (options.method !== 'GET' || error.code !== 63) { throw error; } output = error.stdout }
       const effective = output.match(/BILIMUSIC_EFFECTIVE_URL:([^\r\n]+)/)?.[1]
       const blocks = output.split(/\r?\n\r?\n/).map(x=>x.trim()).filter(x=>/^HTTP\//.test(x))
       const lines = blocks.at(-1)?.split(/\r?\n/), status = Number(lines?.[0].split(/\s+/)[1])

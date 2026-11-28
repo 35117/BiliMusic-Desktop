@@ -39,7 +39,7 @@ test('a shared Bilibili hold stops the entire selection after the first limited 
  const result=await h.run();assert.equal(calls,1);assert.equal(result.length,1);assert.match(result[0].error,/限制/);assert.equal(h.writes.length,0)
 })
 test('retrying partial copies reuses their playlist and never duplicates previously committed tracks',async()=>{
- let unavailable=true;const h=setup({folders:[folders[0]],videos:async(id,page)=>{if(page===2&&unavailable)throw Error('收藏夹暂不可用');return page===1?{medias:[{bvid:'BV1',title:'one'}],has_more:true}:{medias:[{bvid:'BV2',title:'two'}],has_more:false}}})
+ let unavailable=true;const h=setup({folders:[folders[0]],videos:async(id,page)=>{if(page===2&&unavailable){throw Error('收藏夹暂不可用')};return page===1?{medias:[{bvid:'BV1',title:'one'}],has_more:true}:{medias:[{bvid:'BV2',title:'two'}],has_more:false}}})
  const first=(await h.run())[0];assert.ok(first.error);assert.equal(first.count,2);unavailable=false;const second=(await h.run())[0];assert.equal(second.id,first.id);assert.equal(second.count,4);assert.equal(h.saved.size,1)
 })
 test('account changes during detail loading prevent any subsequent writes',async()=>{
@@ -50,6 +50,6 @@ test('incomplete and empty pages report errors instead of silently completing',a
  for(const has_more of [true,false]){const h=setup({folders:[folders[0]],videos:async()=>({medias:[],has_more})});assert.ok((await h.run())[0].error);assert.equal(h.writes.length,0)}
 })
 test('deleted videos are skipped with a partial result and duplicate page entries are not saved twice',async()=>{
- const h=setup({folders:[folders[0]],videos:async()=>({medias:[{bvid:'BV1',title:'one'},{bvid:'BV1',title:'repeat'},{bvid:'gone',title:'gone'}],has_more:false}),detail:async bvid=>{if(bvid==='gone')throw Error('视频已删除');return detail(bvid)}})
+ const h=setup({folders:[folders[0]],videos:async()=>({medias:[{bvid:'BV1',title:'one'},{bvid:'BV1',title:'repeat'},{bvid:'gone',title:'gone'}],has_more:false}),detail:async bvid=>{if(bvid==='gone'){throw Error('视频已删除')};return detail(bvid)}})
  const result=(await h.run())[0];assert.equal(h.writes.length,1);assert.equal(result.count,2);assert.match(result.error,/1 个视频/)
 })

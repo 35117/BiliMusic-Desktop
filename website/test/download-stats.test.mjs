@@ -24,7 +24,7 @@ test('download counts survive concurrent requests/restarts and isolate versions'
     });
     for(let i=0;i<100;i++) {
       if(child.exitCode !== null) throw new Error('Isolated test server exited');
-      try { if((await fetch(base+'/api/v1/health')).ok) return; } catch {}
+      try { if((await fetch(base+'/api/v1/health')).ok) return; } catch { /* Server may not be listening yet; retry. */ }
       await new Promise(resolve=>setTimeout(resolve,50));
     }
     throw new Error('Isolated test server did not start');

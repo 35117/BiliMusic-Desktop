@@ -3,14 +3,14 @@ import { useRef, useState, type PointerEvent } from 'react'
 import { CollectionDialog } from '../../shared/CollectionDialog'
 import { playbackRates, usePlayerStore } from '../player/playerStore'
 
-export function PlaybackRateEntry({ onOpen }: { onOpen: () => void }) {
+export function PlaybackRateEntry({ onOpen }: { readonly onOpen: () => void }) {
   const rate = usePlayerStore(state => state.rate)
   return <button type="button" className="playback-rate-entry" onClick={onOpen}>
     <Gauge size={17}/>播放倍速<small>{rate}×</small><ChevronRight size={15}/>
   </button>
 }
 
-export function MobilePlaybackRate({ onClose }: { onClose: () => void }) {
+export function MobilePlaybackRate({ onClose }: { readonly onClose: () => void }) {
   const rate = usePlayerStore(state => state.rate)
   const setRate = usePlayerStore(state => state.setRate)
   const [preview, setPreview] = useState<number>()

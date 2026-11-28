@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke, type InvokeArgs } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { create } from 'zustand'
 import { globalShortcutBinding, shortcutActions, type ShortcutAction, type ShortcutBindings } from '../domain/shortcuts'
@@ -46,7 +46,8 @@ async function push() {
       const snapshot = desired
       useGlobalShortcutStatus.setState({pending:true})
       try {
-        const result = await invoke<Registration>('global_shortcuts_apply',JSON.parse(snapshot))
+        const payload: unknown = JSON.parse(snapshot)
+        const result = await invoke<Registration>('global_shortcuts_apply', payload as InvokeArgs)
         sent = snapshot
         if (snapshot === desired) useGlobalShortcutStatus.setState({pending:false,registered:result.registered,
           errors:Object.fromEntries(result.errors.map(item=>[item.action,item.message])),error:listenerFailure})

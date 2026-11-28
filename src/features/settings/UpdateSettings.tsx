@@ -7,7 +7,7 @@ import { CollectionDialog } from '../../shared/CollectionDialog'
 import { currentDisplayVersion, formatReleaseVersion } from '../../shared/version'
 import './update-settings.css'
 
-export function UpdateSettings({ large = false }: { large?: boolean }) {
+export function UpdateSettings({ large = false }: { readonly large?: boolean }) {
   const { phase, result, error, notice, received, total } = useUpdateStore()
   const [confirmation, setConfirmation] = useState<UpdateCheck>()
   const confirming = useRef(false)
@@ -57,7 +57,7 @@ export function UpdateSettings({ large = false }: { large?: boolean }) {
   </>
 }
 
-function UpdateConfirmation({ release, onConfirm, onClose }: { release: UpdateCheck; onConfirm: () => void; onClose: () => void }) {
+function UpdateConfirmation({ release, onConfirm, onClose }: { readonly release: UpdateCheck; readonly onConfirm: () => void; readonly onClose: () => void }) {
   const [linkError, setLinkError] = useState(false)
 
   return <div className="update-confirm-content">

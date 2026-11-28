@@ -42,7 +42,8 @@ export function startCloudSync(client: QueryClient) {
     } catch (error) { if(epoch === accountEpoch()) window.dispatchEvent(new CustomEvent('bilimusic-sync-status',{detail:syncErrorMessage(error)})) }
     finally {refreshing=false}
   }
-  window.addEventListener('bilimusic-refresh-requested',manualRefresh)
+  const refreshListener = () => { void manualRefresh() }
+  window.addEventListener('bilimusic-refresh-requested',refreshListener)
   const stop = startBackgroundSync(client, async (outcome, epoch) => {
     if (outcome.conflicts.length) {
       window.dispatchEvent(new CustomEvent('bilimusic-sync-status', { detail: '有同步冲突，请到设置中处理' }))
@@ -55,7 +56,7 @@ export function startCloudSync(client: QueryClient) {
         .catch(() => undefined)
     }
   })
-  return () => {stop();window.removeEventListener('bilimusic-refresh-requested',manualRefresh)}
+  return () => {stop();window.removeEventListener('bilimusic-refresh-requested',refreshListener)}
 }
 
 export async function hydrateVisibleTracks(tracks: Track[] | undefined, client: QueryClient) {

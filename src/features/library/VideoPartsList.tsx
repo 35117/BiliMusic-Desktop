@@ -22,23 +22,23 @@ import { showTrackMenu } from './trackActionStore'
 import { BatchTrackActions, useTrackSelection } from './useTrackSelection'
 
 export function VideoPartsList({ tracks, visibleTracks = tracks, renderActions, renderDetails, videoCollection = false, locateCurrent = false, onOpenParts, playbackTracks = tracks, queueSource, totalCount, managementTracks=tracks, savedContainer = false, toolbar, listHeader, footer, loading = false, linkedFolderId }: {
-  linkedFolderId?: number
-  loading?: boolean
-  toolbar?: { primary: ReactNode; actions: ReactNode }
-  listHeader?: ReactNode
-  footer?: ReactNode
-  savedContainer?: boolean
-  managementTracks?:Track[]
-  totalCount?: number
-  videoCollection?: boolean
-  locateCurrent?: boolean
-  onOpenParts?: (track: Track) => void
-  queueSource?: QueueSource
-  playbackTracks?: Track[]
-  tracks: Track[]
-  visibleTracks?: Track[]
-  renderActions?: (track: Track) => ReactNode
-  renderDetails?: (track: Track) => ReactNode
+  readonly linkedFolderId?: number
+  readonly loading?: boolean
+  readonly toolbar?: { primary: ReactNode; actions: ReactNode }
+  readonly listHeader?: ReactNode
+  readonly footer?: ReactNode
+  readonly savedContainer?: boolean
+  readonly managementTracks?:Track[]
+  readonly totalCount?: number
+  readonly videoCollection?: boolean
+  readonly locateCurrent?: boolean
+  readonly onOpenParts?: (track: Track) => void
+  readonly queueSource?: QueueSource
+  readonly playbackTracks?: Track[]
+  readonly tracks: Track[]
+  readonly visibleTracks?: Track[]
+  readonly renderActions?: (track: Track) => ReactNode
+  readonly renderDetails?: (track: Track) => ReactNode
 }) {
   const rules = useVisibilityRules()
   const [shownScope,setShownScope] = useState<string>(), [visibilityError,setVisibilityError] = useState('')
@@ -49,7 +49,7 @@ export function VideoPartsList({ tracks, visibleTracks = tracks, renderActions, 
   const manage = Boolean(scope && shownScope === scope)
   const rawVisible = visibleTracks
   visibleTracks = !scope || manage ? rawVisible : videoCollection ? projectSeasonRows(rawVisible,playbackTracks,scope,rules) : rawVisible.filter(t=>!trackHidden(t,scope,rules))
-  const change = async (selected:Track[], hidden:boolean) => { if(!scope)return;setVisibilityError('');try{await saveVisibility(selected.flatMap(t=>!hidden && videoCollection && !rules.some(r=>r.scope===scope&&r.target===t.source.bvid&&r.hidden) ? rules.filter(r=>r.scope===videoScope(t.source.bvid)&&r.hidden).map(r=>({...r,hidden:false})) : [visibilityChange(t,scope,hidden)]))}catch(e){setVisibilityError(String(e))} }
+  const change = async (selected:Track[], hidden:boolean) => { if(!scope){return}setVisibilityError('');try{await saveVisibility(selected.flatMap(t=>!hidden && videoCollection && !rules.some(r=>r.scope===scope&&r.target===t.source.bvid&&r.hidden) ? rules.filter(r=>r.scope===videoScope(t.source.bvid)&&r.hidden).map(r=>({...r,hidden:false})) : [visibilityChange(t,scope,hidden)]))}catch(e){setVisibilityError(String(e))} }
   const currentId = usePlayerStore(state => state.current?.id)
   const currentBvid = usePlayerStore(state => state.current?.source.bvid)
   const root = useRef<HTMLDivElement>(null)
@@ -90,11 +90,11 @@ export function VideoPartsList({ tracks, visibleTracks = tracks, renderActions, 
 }
 
 function VideoPartsRow({ visibilityScope,hidden,restore,track, index, active, videoCollection, selecting, checked, onSelect, actionTrack, playbackTracks, queueSource, onOpenParts, renderActions, editLyrics }: {
-  visibilityScope?: string; hidden:boolean; restore:()=>void;
-  track: Track; index: number; active: boolean; videoCollection: boolean; selecting: boolean; checked: boolean
-  onSelect: () => void; actionTrack: Track; playbackTracks: Track[]; queueSource?: QueueSource
-  onOpenParts?: (track: Track) => void; renderActions?: (track: Track) => ReactNode
-  editLyrics: boolean
+  readonly visibilityScope?: string; readonly hidden:boolean; readonly restore:()=>void;
+  readonly track: Track; readonly index: number; readonly active: boolean; readonly videoCollection: boolean; readonly selecting: boolean; readonly checked: boolean
+  readonly onSelect: () => void; readonly actionTrack: Track; readonly playbackTracks: Track[]; readonly queueSource?: QueueSource
+  readonly onOpenParts?: (track: Track) => void; readonly renderActions?: (track: Track) => ReactNode
+  readonly editLyrics: boolean
 }) {
   const unavailable = useOfflinePlayback(state => offlineUnavailable(track, state, videoCollection || track.resolveParts === true || track.source.cid <= 0))
   const offline = useOfflinePlayback(state => state.offline)

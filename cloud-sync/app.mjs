@@ -36,9 +36,9 @@ function projectedView(snapshot, format) {
     .filter(([, record])=>!((format!==oldCreators && record.kind==='collection' && record.fields.bvid.startsWith('up:')) || (record.kind==='collectionProgress' && record.fields.reference.startsWith('up:'))))
     .filter(([, record])=>[checkpoints,trackCheckpoints,oldCreators,creators].includes(format)||record.kind!=='collectionProgress')
     .map(([key, record])=>{
-      if(record.kind==='collectionFolder'){const {scope,...fields}=record.fields;return [key,{...record,fields}];}
+      if(record.kind==='collectionFolder'){const fields={...record.fields};delete fields.scope;return [key,{...record,fields}];}
       if(format===trackCheckpoints||format===oldCreators||record.kind!=='history')return [key,record];
-      const {resume, ...fields}=record.fields;
+      const fields={...record.fields};delete fields.resume;
       if(format!==checkpoints)fields.playedAt=fields.playedAt.slice(0,19);
       return [key,{...record,fields}];
     }))};
@@ -63,7 +63,7 @@ export async function verifyBilibili(cookie) {
   if(v.code!==0||!v.data?.isLogin||!Number.isSafeInteger(v.data.mid)||v.data.mid<=0)throw new ApiError(401,'B站登录已失效，请重新登录');
   return String(v.data.mid);
 }
-async function readJson(req,max=MAX_BYTES) {let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>max)throw new ApiError(413,'请求超过大小限制');chunks.push(chunk);}try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw new ApiError(400,'JSON无效');}}
+async function readJson(req,max=MAX_BYTES) {let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>max){throw new ApiError(413,'请求超过大小限制');}chunks.push(chunk);}try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw new ApiError(400,'JSON无效');}}
 export function createHandler(store,{verify=verifyBilibili,trustProxy=false}={}) {
   const limits=new Map();
   return async(req,res)=>{
@@ -119,7 +119,7 @@ export function createHandler(store,{verify=verifyBilibili,trustProxy=false}={})
           validateSnapshot(snapshot,uid);
         }
         const revision=await store.write(uid,expected,create,snapshot,hash(token));
-        if(!revision)throw new ApiError(412,'云端已更新，请重新合并');return json(200,{ok:true},{ETag:`"${revision}"`});
+        if(!revision){throw new ApiError(412,'云端已更新，请重新合并');}return json(200,{ok:true},{ETag:`"${revision}"`});
       }
       if(path==='/session'&&req.method==='DELETE'){await store.revoke(hash(token));return json(200,{ok:true});}
       if(path==='/vault'&&req.method==='DELETE'){await store.remove(uid);return json(200,{ok:true});}

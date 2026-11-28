@@ -4,7 +4,7 @@ import { isMobile } from '../services/platform'
 export type TabOption<T> = { id: T; label: string }
 
 export function SegmentedTabs<T extends string>({ tabs, value, onChange, idPrefix, panelId, label, className }: {
-  tabs: readonly TabOption<T>[]; value: T; onChange: (value: T) => void; idPrefix: string; panelId: string; label: string; className: string
+  readonly tabs: readonly TabOption<T>[]; readonly value: T; readonly onChange: (value: T) => void; readonly idPrefix: string; readonly panelId: string; readonly label: string; readonly className: string
 }) {
   const listRef = useRef<HTMLDivElement>(null)
   const selected = Math.max(0, tabs.findIndex(tab => tab.id === value))
@@ -33,7 +33,7 @@ export function SegmentedTabs<T extends string>({ tabs, value, onChange, idPrefi
     return () => observer.disconnect()
   }, [selected, tabs.length])
 
-  return <div ref={listRef} className={`${className} segmented-tabs`} role="tablist" aria-label={label}
+  return <div ref={listRef} className={`${className} segmented-tabs`} role="tablist" tabIndex={-1} aria-label={label}
     style={{ '--tab-index': selected, '--tab-count': tabs.length } as CSSProperties}
     onKeyDown={event => {
       const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0

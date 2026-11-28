@@ -66,7 +66,7 @@ export function startCreatorQueue() {
     }
   }
 
-  const unsubscribe = usePlayerStore.subscribe(loadNextPage)
+  const unsubscribe = usePlayerStore.subscribe(state => { void loadNextPage(state) })
   return () => {
     disposed = true
     unsubscribe()

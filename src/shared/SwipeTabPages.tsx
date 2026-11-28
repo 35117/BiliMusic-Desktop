@@ -7,16 +7,16 @@ import { usePageMotion } from './pageMotion'
 import { SegmentedTabs, type TabOption } from './SegmentedTabs'
 
 export function SwipeTabPages<T extends string>({ tabs, value, onChange, idPrefix, panelId, label, className, fill, tabActions, renderPanel }: {
-  tabs: readonly TabOption<T>[]
-  value: T
-  onChange: (value: T) => void
-  idPrefix: string
-  panelId: string
-  label: string
-  className: string
-  fill?: boolean
-  tabActions?: ReactNode
-  renderPanel: (value: T, active: boolean) => ReactNode
+  readonly tabs: readonly TabOption<T>[]
+  readonly value: T
+  readonly onChange: (value: T) => void
+  readonly idPrefix: string
+  readonly panelId: string
+  readonly label: string
+  readonly className: string
+  readonly fill?: boolean
+  readonly tabActions?: ReactNode
+  readonly renderPanel: (value: T, active: boolean) => ReactNode
 }) {
   const viewport = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -74,7 +74,7 @@ export function SwipeTabPages<T extends string>({ tabs, value, onChange, idPrefi
   </div>
 }
 
-function SwipePaneBody({ active, swipeArrival, label, render }: { active: boolean; swipeArrival: boolean; label: string; render: () => ReactNode }) {
+function SwipePaneBody({ active, swipeArrival, label, render }: { readonly active: boolean; readonly swipeArrival: boolean; readonly label: string; readonly render: () => ReactNode }) {
   const [enteredBy, setEnteredBy] = useState<'tap' | 'swipe' | undefined>(active ? 'tap' : undefined)
   const direct = active && !swipeArrival
   const ready = enteredBy !== undefined || direct

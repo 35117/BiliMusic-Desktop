@@ -10,9 +10,9 @@ import { commandErrorMessage } from '../../services/desktopApi'
 import { getMediaOptions, getMediaPreferences, setMediaPreferences } from '../../services/mediaSources'
 
 export function PlaybackSettings({ track, kind, onChanged }: {
-  track: Track
-  kind: 'audio' | 'video'
-  onChanged: () => void | Promise<void>
+  readonly track: Track
+  readonly kind: 'audio' | 'video'
+  readonly onChanged: () => void | Promise<void>
 }) {
   const client = useQueryClient()
   const supported = track.source.provider === 'bilibili'
@@ -48,7 +48,7 @@ export function PlaybackSettings({ track, kind, onChanged }: {
       client.setQueryData(accountQueryKey('media-preferences'), updated)
       await onChanged()
     } catch (cause) {
-      if(saved && previous && epoch===accountEpoch()){try{const restored=await setMediaPreferences({[field]:previous[field]});client.setQueryData(accountQueryKey('media-preferences'),restored)}catch{}}
+      if(saved && previous && epoch===accountEpoch()){try{const restored=await setMediaPreferences({[field]:previous[field]});client.setQueryData(accountQueryKey('media-preferences'),restored)}catch{/* restoring the previous preference is best-effort */}}
       setError(commandErrorMessage(cause))
     } finally {
       setBusy(false)

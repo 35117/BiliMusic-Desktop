@@ -21,7 +21,7 @@ import { useSyncAttention } from '../services/syncAttention'
 import { LargeDialog } from './LargeDialog'
 import { Failure } from './Library'
 
-export function LargeSettings({ onOpenExtensions }: { onOpenExtensions: () => void }) {
+export function LargeSettings({ onOpenExtensions }: { readonly onOpenExtensions: () => void }) {
   const themePreference = useThemeStore(s => s.preference), setTheme = useThemeStore(s => s.setTheme), followsSystem = systemThemeSupported()
   const attention = useSyncAttention(s => s.library || s.statistics)
   const [size, setSize] = useState(() => Number(localStorage.getItem('large-ui-size')) || 1)
@@ -39,7 +39,7 @@ export function LargeSettings({ onOpenExtensions }: { onOpenExtensions: () => vo
     </section></>
 }
 
-function LargeAccount({ openRequest }: { openRequest: number }) {
+function LargeAccount({ openRequest }: { readonly openRequest: number }) {
   const client = useQueryClient(), profile = useQuery({ queryKey: accountQueryKey('account'), queryFn: getAccountProfile, retry: false })
   const [open, setOpen] = useState(false), [qr, setQr] = useState<QrLogin>(), [revision, setRevision] = useState(0), [message, setMessage] = useState(''), [busy, setBusy] = useState(false)
   const refetchProfile = profile.refetch

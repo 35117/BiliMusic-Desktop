@@ -12,7 +12,7 @@ let downloadPolicyVersion;
 let latestDownloadStats;
 let selectDownloadFamily;
 const element = (tag, text, className) => {
-  const node = document.createElement(tag); if (text) node.textContent = text; if (className) node.className = className; return node;
+  const node = document.createElement(tag); if (text) { node.textContent = text } if (className) { node.className = className } return node;
 };
 async function copyText(text, button, copiedLabel = '已复制 ✓') {
   const original = button.dataset.originalLabel || button.textContent;
@@ -239,7 +239,10 @@ document.querySelectorAll('[data-jump-platform]').forEach(chip => {
 })();
 
 function getPolicy() {
-  return policyPromise ||= fetch('/api/v1/policy').then(r => { if (!r.ok) throw new Error('无法加载使用说明，请稍后重试。'); return r.json(); }).catch(error => { policyPromise = undefined; throw error; });
+  if (!policyPromise) {
+    policyPromise = fetch('/api/v1/policy').then(r => { if (!r.ok) { throw new Error('无法加载使用说明，请稍后重试。') } return r.json() }).catch(error => { policyPromise = undefined; throw error })
+  }
+  return policyPromise
 }
 async function openPolicy(downloadPlatform) {
   platform = downloadPlatform;
@@ -308,7 +311,7 @@ $('#hero-play').addEventListener('click', event => {
 
 // Interactive mockup track switching & heart toggle
 const mockTracks = [...document.querySelectorAll('[data-mock-track]')];
-mockTracks.forEach((row, index) => {
+mockTracks.forEach(row => {
   row.addEventListener('click', () => {
     mockTracks.forEach((other, i) => {
       const isCurrent = other === row;

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 
 export function ScopedSearchField({ value, onChange, creator = false, className = '' }: {
-  value: string; onChange: (value: string) => void; creator?: boolean; className?: string
+  readonly value: string; readonly onChange: (value: string) => void; readonly creator?: boolean; readonly className?: string
 }) {
   const composing = useRef(false)
   const [draft, setDraft] = useState<string>()

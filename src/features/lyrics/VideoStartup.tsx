@@ -3,7 +3,7 @@ import { LoaderCircle } from 'lucide-react'
 import { Artwork } from '../../shared/Artwork'
 
 export function VideoStartup({ poster, ready = false, message, children }: {
-  poster?: string; ready?: boolean; message?: string; children?: ReactNode
+  readonly poster?: string; readonly ready?: boolean; readonly message?: string; readonly children?: ReactNode
 }) {
   const [showStatus, setShowStatus] = useState(false)
   const waiting = !ready && Boolean(message)

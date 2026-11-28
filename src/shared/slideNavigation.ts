@@ -22,7 +22,7 @@ export function slideNavigation(element: HTMLElement, from: number | string, to:
   ], options)
   const animation = move(element, from, to, opacity)
   const companion = linked && move(linked.element, linked.from, linked.to)
-  if (!animation.finished || (companion && !companion.finished)) {
+  if (!('finished' in animation) || (companion && !('finished' in companion))) {
     try { settle() }
     finally { companion?.cancel(); animation.cancel() }
     return

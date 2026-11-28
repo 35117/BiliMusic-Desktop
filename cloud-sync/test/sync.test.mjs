@@ -8,7 +8,7 @@ import { validateSnapshot } from '../protocol.mjs';
 class Store {
  sessions=new Map(); vaults=new Map();
  async health(){} async session(hash,uid){this.sessions.set(hash,uid);} async authenticate(hash){return this.sessions.get(hash);}
- async read(uid){return this.vaults.get(uid);} async write(uid,version,create,snapshot){const old=this.vaults.get(uid);if(create?!!old:old?.revision!==version)return null;const revision=randomUUID();this.vaults.set(uid,{snapshot,revision});return revision;}
+ async read(uid){return this.vaults.get(uid);} async write(uid,version,create,snapshot){const old=this.vaults.get(uid);if(create?!!old:old?.revision!==version){return null;}const revision=randomUUID();this.vaults.set(uid,{snapshot,revision});return revision;}
  async revoke(hash){this.sessions.delete(hash);}async remove(uid){this.vaults.delete(uid);for(const[h,u]of this.sessions)if(u===uid)this.sessions.delete(h);}
 }
 const sample=uid=>({schema:1,uid,records:{'track:bilibili:BV1:1':{kind:'track',fields:{id:'bilibili:BV1:1',bvid:'BV1',cid:1,overrideTitle:'My edit'}},'favorite:bilibili:BV1:1':{kind:'favorite',fields:{trackId:'bilibili:BV1:1'}}}});
@@ -38,7 +38,7 @@ test('long lyric offsets and explicit blank selections use the existing sync rec
   snapshot.records[key].fields={id,provider:'local',providerLyricId:'cleared',biasMs:0,manual:true};
   assert.equal(validateSnapshot(snapshot,'42'),snapshot);
 });
-async function setup(t){const store=new Store();const server=http.createServer(createHandler(store,{verify:async cookie=>{if(cookie==='SESSDATA=one')return '42';if(cookie==='SESSDATA=two')return '43';throw Error('invalid');}}));server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>server.close(r)));const url=`http://127.0.0.1:${server.address().port}/api/sync/v1`;const auth=async cookie=>{const r=await fetch(url+'/auth',{method:'POST',body:JSON.stringify({cookie,uid:'999'})});assert.equal(r.status,200);return(await r.json()).token;};return{store,url,auth};}
+async function setup(t){const store=new Store();const server=http.createServer(createHandler(store,{verify:async cookie=>{if(cookie==='SESSDATA=one'){return '42';}if(cookie==='SESSDATA=two'){return '43';}throw Error('invalid');}}));server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(resolve=>server.close(resolve)));const url=`http://127.0.0.1:${server.address().port}/api/sync/v1`;const auth=async cookie=>{const r=await fetch(url+'/auth',{method:'POST',body:JSON.stringify({cookie,uid:'999'})});assert.equal(r.status,200);return(await r.json()).token;};return{store,url,auth};}
 test('old clients preserve wide lyric offsets during unrelated updates and can still clear the selection', async t => {
   const { url, auth } = await setup(t);
   const legacy = { Authorization: `Bearer ${await auth('SESSDATA=one')}`, 'x-bilimusic-sync-format': 'creator-groups' };

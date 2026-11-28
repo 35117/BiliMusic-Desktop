@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { listeningDuration } from '../../shared/listeningDuration'
 export type ListeningBar = { key:string; label:string; seconds:number; future:boolean }
 
-export function ListeningBars({bars,max,today,weekly}:{bars:ListeningBar[];max:number;today:string;weekly:boolean}) {
+export function ListeningBars({bars,max,today,weekly}:{readonly bars:ListeningBar[];readonly max:number;readonly today:string;readonly weekly:boolean}) {
   const [selected,setSelected]=useState<string|null>(null)
   const root=useRef<HTMLDivElement>(null), tooltip=useId()
   const index=bars.findIndex(bar=>bar.key===selected), current=bars[index]

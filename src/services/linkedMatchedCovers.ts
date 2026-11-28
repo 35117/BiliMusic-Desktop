@@ -20,7 +20,7 @@ export function applyLinkedTrackOverrides(track: Track, overrides?: LinkedTrackO
 }
 
 export function useLinkedMatchedCovers(bvids: readonly string[]): LinkedMatchedCovers {
-  const ids = useMemo(() => [...new Set(bvids)].sort(), [bvids])
+  const ids = useMemo(() => [...new Set(bvids)].sort((a, b) => a < b ? -1 : a > b ? 1 : 0), [bvids])
   const epoch = accountEpoch()
   return useQuery({
     queryKey: accountKeyAt(epoch, 'library', 'linked-matched-covers', ids),

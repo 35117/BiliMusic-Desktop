@@ -88,7 +88,7 @@ test('iOS coalesces foreground notification and preserves its rebind request dur
 })
 test('iOS cancelling URL resolution prevents late native autoplay', async () => {
   const { usePlayerStore: s } = setup(); let resolve
-  iosTest.resolve = () => new Promise(r => { resolve = r })
+  iosTest.resolve = () => new Promise(_resolve => { resolve = _resolve })
   const pending = s.getState().play(track('1'))
   while (!resolve) await Promise.resolve()
   await s.getState().toggle(); resolve('http://127.0.0.1:1234/token/late'); await pending

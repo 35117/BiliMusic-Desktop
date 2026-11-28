@@ -5,7 +5,7 @@ export function createNativeClock() {
   let sample: ClockSample = {}, at = 0, advancing = false, horizon = .65
   return {
     update(next: ClockSample, now: number) {
-      if (!Number.isFinite(next.position)) { if (next.status !== 'playing') advancing = false; return }
+      if (!Number.isFinite(next.position)) { if (next.status !== 'playing') { advancing = false } return }
       const elapsed = (now - at) / 1000
       const delta = next.position! - (sample.position ?? next.position!)
       const continuous = next.engineInstanceId === sample.engineInstanceId && next.sessionId === sample.sessionId && next.id === sample.id && (next.sourceRevision ?? next.revision) === (sample.sourceRevision ?? sample.revision) && next.seekRevision === sample.seekRevision && elapsed > 0 && elapsed < 2

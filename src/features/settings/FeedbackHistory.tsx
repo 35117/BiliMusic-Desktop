@@ -20,7 +20,7 @@ function FeedbackDate({ date }: { date: string }) {
   return Number.isFinite(parsed.getTime()) ? <time dateTime={date}>{dateFormat.format(parsed)}</time> : null
 }
 
-export function FeedbackHistory({ accountSession, initiallyExpanded }: { accountSession: string; initiallyExpanded?: string }) {
+export function FeedbackHistory({ accountSession, initiallyExpanded }: { readonly accountSession: string; readonly initiallyExpanded?: string }) {
   const [entries, setEntries] = useState<TrackedFeedback[]>([])
   const [details, setDetails] = useState<Record<string, Detail>>({})
   const [expanded, setExpanded] = useState(initiallyExpanded)
@@ -42,13 +42,13 @@ export function FeedbackHistory({ accountSession, initiallyExpanded }: { account
         setEntries(items)
         const visible = items.slice(page * pageSize, (page + 1) * pageSize)
         for (let index = 0; index < visible.length && isCurrent(); index += 3) {
-          const batch = await Promise.all(visible.slice(index, index + 3).map(async item => {
+          const batch = await Promise.all(visible.slice(index, index + 3).map(async (item): Promise<[string, Detail]> => {
             try {
-              return [item.localId, { status: await readTrackedFeedbackStatus(accountSession, item.localId) }] as const
+              return [item.localId, { status: await readTrackedFeedbackStatus(accountSession, item.localId) }]
             } catch (cause) {
               const missing = typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'feedback_not_found'
               const error = missing ? (item.id ? '该反馈已不可查询' : '等待提交回执') : commandErrorMessage(cause, '暂时无法刷新进度')
-              return [item.localId, { error }] as const
+              return [item.localId, { error }]
             }
           }))
           if (isCurrent()) setDetails(current => ({ ...current, ...Object.fromEntries(batch) }))
@@ -88,7 +88,7 @@ export function FeedbackHistory({ accountSession, initiallyExpanded }: { account
   </section>
 }
 
-function FeedbackHistoryRow({ item, detail, open, onToggle }: { item: TrackedFeedback; detail?: Detail; open: boolean; onToggle: () => void }) {
+function FeedbackHistoryRow({ item, detail, open, onToggle }: { readonly item: TrackedFeedback; readonly detail?: Detail; readonly open: boolean; readonly onToggle: () => void }) {
   const id = useId()
   const status = detail && 'status' in detail ? detail.status : undefined
   const notice = detail && 'error' in detail ? detail.error : '正在查询进度…'

@@ -22,7 +22,7 @@ export function registerOverlay(element: HTMLElement, dismiss: Overlay['dismiss'
 }
 
 export function isTopOverlay(element: HTMLElement | null) {
-  return element === layers.at(-1)?.element
+  return (element ?? undefined) === layers.at(-1)?.element
 }
 
 export function dispatchBack(slide?: BackSlide) {

@@ -1,12 +1,11 @@
 import { useListDataDuringNavigation } from '../../shared/useListMotion'
 import { ListSkeleton } from '../../shared/ListSkeleton'
 import { focusSearch } from '../../shared/focusSearch'
-import { trackHidden } from '../../domain/contentVisibility'
+import { trackHidden, type VisibilityOrigin } from '../../domain/contentVisibility'
 import { useManagedVisibilityScope } from '../../shared/useManagedVisibilityScope'
 import { useVisibilityRules } from '../../services/contentVisibility'
 import { accountQueryKey } from '../../services/queryKeys'
 import { useQuery,useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@tauri-apps/api/core'
 import { ArrowLeft,History,ListPlus,LoaderCircle,Play,Plus,RefreshCw,Search,X } from 'lucide-react'
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
 import type { Track } from '../../domain/track'
@@ -39,17 +38,19 @@ import type { CollectionResumeRequest, OpenCollection } from './creatorContinuat
 import { useCollectionProgress, useCollectionResumeRequest } from './useCollectionProgress'
 
 const useCollections = () => useQuery({queryKey:accountQueryKey('collections'),queryFn:listCollections})
+const isVisibilityOrigin = (value: string): value is VisibilityOrigin =>
+  value === '' || value.startsWith('video:') || value.startsWith('season:')
 function StandardCollectionDetail({ item, onBack, onOpenCollection, backLabel = '返回收藏合集', embedded = false, locateCurrent = true, hideBack = false, searchQuery, resumeRequest, active = true }: {
-  item: Collection
-  onBack: () => void
-  onOpenCollection?: OpenCollection
-  backLabel?: string
-  embedded?: boolean
-  locateCurrent?: boolean
-  hideBack?: boolean
-  searchQuery?: string
-  resumeRequest?: CollectionResumeRequest
-  active?: boolean
+  readonly item: Collection
+  readonly onBack: () => void
+  readonly onOpenCollection?: OpenCollection
+  readonly backLabel?: string
+  readonly embedded?: boolean
+  readonly locateCurrent?: boolean
+  readonly hideBack?: boolean
+  readonly searchQuery?: string
+  readonly resumeRequest?: CollectionResumeRequest
+  readonly active?: boolean
 }) {
   const offline = useOfflinePlayback()
   const visibilityRules=useVisibilityRules()
@@ -102,7 +103,7 @@ function StandardCollectionDetail({ item, onBack, onOpenCollection, backLabel = 
   const loadingTracks = q.isLoading || Boolean(q.data && !detail)
   const player = usePlayerStore.getState()
   const visibilityScope=useManagedVisibilityScope(candidateVisibilityScope,detail?.tracks ?? [])
-  const isHidden=(track:Track)=>Boolean(visibilityScope && trackHidden(track,visibilityScope,visibilityRules))
+  const isHidden=(track:Track)=>Boolean(visibilityScope && isVisibilityOrigin(visibilityScope) && trackHidden(track,visibilityScope,visibilityRules))
   const season = detail?.season
   const sections = detail?.catalog?.sections
   const [selectedSection,setSelectedSection] = useSeasonSection(item.bvid,sections)
@@ -130,7 +131,8 @@ function StandardCollectionDetail({ item, onBack, onOpenCollection, backLabel = 
     (track.source.cid === point.cid || track.resolveParts)) && resumePlaybackTracks.some(canPlay)
   const canResume = checkpoint && mayResume(checkpoint)
   const resumeTime = checkpoint?.positionMs ? formatDuration(Math.floor(checkpoint.positionMs / 1000)) : ''
-  const resumeLabel = resuming ? '正在读取选集' : `继续上次播放${resumeTime ? ` · ${resumeTime}` : ''}`
+  const resumeSuffix = resumeTime ? ` · ${resumeTime}` : ''
+  const resumeLabel = resuming ? '正在读取选集' : `继续上次播放${resumeSuffix}`
   const resume = async (point: CollectionProgress) => {
     if (resuming || !active) return
     if (!mayResume(point)) { setMessage('没有可继续播放的内容。'); return }
@@ -163,7 +165,7 @@ function StandardCollectionDetail({ item, onBack, onOpenCollection, backLabel = 
           if (epoch !== accountEpoch()) return
           ids.push((await saveLibraryTrack(track)).id)
         }
-      }if(epoch!==accountEpoch())return;await addTracksToPlaylist(list.id,ids,true);await client.invalidateQueries({queryKey:accountQueryKey('playlists')});setMessage('已复制到我的歌单')}
+      }if(epoch!==accountEpoch()){return}await addTracksToPlaylist(list.id,ids,true);await client.invalidateQueries({queryKey:accountQueryKey('playlists')});setMessage('已复制到我的歌单')}
     catch(error){setMessage(commandErrorMessage(error))}finally{setCopying(false)}
   }
   return <section className="collection-detail">
@@ -196,7 +198,7 @@ function StandardCollectionDetail({ item, onBack, onOpenCollection, backLabel = 
         <span className="collection-browse-menu"><CollectionMenu item={item} contextPosition={context} additionalActions={close => <>
           <button role="menuitem" disabled={!playbackTracks.some(canPlay)} onClick={()=>{player.enqueue(playbackTracks.filter(canPlay));close()}}><ListPlus size={16}/>全部加入队列</button>
           <button role="menuitem" disabled={!tracks.length||copying} onClick={()=>{close();void copy()}}><Plus size={16}/>{copying?'正在复制…':'复制为本地歌单'}</button>
-          <button role="menuitem" disabled={q.isFetching} onClick={()=>{if (reference) forceRefresh.current = true; else void getVideoParts(item.bvid, true); void q.refetch();close()}}><RefreshCw size={16}/>刷新列表</button>
+          <button role="menuitem" disabled={q.isFetching} onClick={()=>{if (reference) {forceRefresh.current = true} else {void getVideoParts(item.bvid, true)} void q.refetch();close()}}><RefreshCw size={16}/>刷新列表</button>
         </>}/></span>
       </> }}
       listHeader={<>

@@ -13,11 +13,11 @@ import { TouchOptions } from '../../shared/TouchOptions'
 type PageRequest = { page: number; session?: string }
 
 export function FollowingImport({ busy, onBusyChange, onDone, onLogin, manualPagination = false }: {
-  busy: boolean
-  onBusyChange: (busy: boolean) => void
-  onDone: (count: number) => void
-  onLogin?: () => void
-  manualPagination?: boolean
+  readonly busy: boolean
+  readonly onBusyChange: (busy: boolean) => void
+  readonly onDone: (count: number) => void
+  readonly onLogin?: () => void
+  readonly manualPagination?: boolean
 }) {
   const client = useQueryClient()
   const epoch = accountEpoch()
@@ -83,7 +83,10 @@ export function FollowingImport({ busy, onBusyChange, onDone, onLogin, manualPag
       }
       if (current()) onDone(count)
     } catch (cause) {
-      if (current()) setError(`${count ? `已导入 ${count} 位。 ` : ''}${commandErrorMessage(cause)}`)
+      if (current()) {
+        const prefix = count ? `已导入 ${count} 位。 ` : ''
+        setError(`${prefix}${commandErrorMessage(cause)}`)
+      }
     } finally {
       saving.current = false
       if (current()) onBusyChange(false)

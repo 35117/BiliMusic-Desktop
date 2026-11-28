@@ -16,7 +16,7 @@ test('synced collection metadata hydrates sequentially, preserves grouping and n
  globalThis.isTauri = true
  const requests=[],writes=[];let release
  mockIPC((cmd,args)=>{
-  if(cmd==='bili_creator_catalog') {requests.push(args.mid);if(args.mid===11)return new Promise(resolve=>{release=()=>resolve({data:{card:{name:'UP',face:'https://example.test/up.jpg'}}})});if(args.mid===12)throw Error('offline');return {data:{card:{name:'Other',face:'https://example.test/other.jpg'}}}}
+  if(cmd==='bili_creator_catalog') {requests.push(args.mid);if(args.mid===11){return new Promise(resolve=>{release=()=>resolve({data:{card:{name:'UP',face:'https://example.test/up.jpg'}}})})}if(args.mid===12){throw Error('offline')}return {data:{card:{name:'Other',face:'https://example.test/other.jpg'}}}}
   if(cmd==='account_session')return 'test-session'
   if(cmd==='collections_change'){writes.push(args);return null}
  })

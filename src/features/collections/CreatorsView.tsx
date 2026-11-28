@@ -18,7 +18,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { UserRound, ArrowLeft, ChevronDown, ChevronRight, Bookmark, Check, RefreshCw, Play, LoaderCircle } from 'lucide-react'
+import { UserRound, ArrowLeft, ChevronDown, Bookmark, Check, RefreshCw, Play, LoaderCircle } from 'lucide-react'
 import {
   changeCollection,
   listCollections,
@@ -33,7 +33,7 @@ import { useSeasonCover } from '../../shared/useSeasonCover'
 import { Artwork } from '../../shared/Artwork'
 import { LoadMore } from '../../shared/LoadMore'
 import { SwipeTabPages } from '../../shared/SwipeTabPages'
-import { createCollectionResume, isCurrentCollectionResume, resolveCreatorContinuation, resumeCreatorUploads, type OpenCollection } from './creatorContinuation'
+import { createCollectionResume, isCurrentCollectionResume, resolveCreatorContinuation, resumeCreatorUploads, type CreatorVideo, type OpenCollection } from './creatorContinuation'
 import { useCollectionProgress } from './useCollectionProgress'
 
 type Creator = {
@@ -43,8 +43,20 @@ type Creator = {
   usign?: string
   fans?: number
 }
-type Catalog = { data: any; page: number }
-function CreatorSeasonRow({ collection, count, onOpen }: { collection: Collection; count: number; onOpen?: OpenCollection }) {
+type CreatorSeasonMeta = { season_id: number; name: string; cover: string; total: number }
+type CreatorCatalog = {
+  page: number
+  data: {
+    card?: { name: string; face: string; fans?: number }
+    follower?: number
+    numResults?: number
+    result?: Creator[]
+    page?: { count: number }
+    list?: { vlist: CreatorVideo[] }
+    items_lists?: { page?: { total?: number }; seasons_list?: { meta: CreatorSeasonMeta }[] }
+  }
+}
+function CreatorSeasonRow({ collection, count, onOpen }: { readonly collection: Collection; readonly count: number; readonly onOpen?: OpenCollection }) {
   const image = useSeasonCover(collection.bvid, collection.coverUrl)
   return <div className="video-result-card">
     <VideoResultRow title={collection.title} coverUrl={image.cover} coverRef={image.ref} count={count} countUnit="个视频"
@@ -53,9 +65,9 @@ function CreatorSeasonRow({ collection, count, onOpen }: { collection: Collectio
 }
 
 const catalog = (action: string, mid?: number, page = 1, keyword = '') =>
-  invoke<Catalog>('bili_creator_catalog', { action, mid, page, keyword })
-const creatorVideos = (pages?: Catalog[]) => [...new Map((pages?.flatMap(page => page.data.list?.vlist || []) || [])
-  .map(video => [video.bvid, video])).values()]
+  invoke<CreatorCatalog>('bili_creator_catalog', { action, mid, page, keyword })
+const creatorVideos = (pages?: CreatorCatalog[]) => [...new Map((pages?.flatMap(page => page.data.list?.vlist || []) || [])
+  .map(video => [video.bvid, video] as const)).values()]
 export const creatorItem = (up: Creator): Collection => ({
   followers: up.fans,
   bvid: `up:${up.mid}`,
@@ -65,7 +77,7 @@ export const creatorItem = (up: Creator): Collection => ({
   uploaderName: up.uname,
 })
 
-export function CreatorFollow({ item }: { item: Collection }) {
+export function CreatorFollow({ item }: { readonly item: Collection }) {
   const client = useQueryClient()
   const saved = useQuery({
     queryKey: accountQueryKey('collections'),
@@ -74,29 +86,30 @@ export function CreatorFollow({ item }: { item: Collection }) {
   const followed = saved.data?.items.some((value) => value.bvid === item.bvid)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const follow = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await changeCollection(
+        followed ? 'remove' : 'save',
+        item.bvid,
+        '',
+        item,
+      )
+      await client.invalidateQueries({ queryKey: accountQueryKey('collections') })
+    } catch (cause) {
+      setError(commandErrorMessage(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <>
       <button
         className="collection-flat-button"
         disabled={busy}
         aria-label={followed ? '取消关注 UP 主' : '关注 UP 主'}
-        onClick={async () => {
-          setBusy(true)
-          setError('')
-          try {
-            await changeCollection(
-              followed ? 'remove' : 'save',
-              item.bvid,
-              '',
-              item,
-            )
-            await client.invalidateQueries({ queryKey: accountQueryKey('collections') })
-          } catch (cause) {
-            setError(commandErrorMessage(cause))
-          } finally {
-            setBusy(false)
-          }
-        }}
+        onClick={() => void follow()}
       >
         {followed ? <Check size={18} /> : <Bookmark size={18} />}
         <span>{followed ? '已关注' : '关注'}</span>
@@ -113,11 +126,11 @@ function CreatorEntry({
   folders = [],
   editable = false,
 }: {
-  editable?: boolean
-  folders?: import('../../services/collections').CollectionFolder[]
-  item: Collection
-  sidebar?: boolean
-  onOpen: (item: Collection) => void
+  readonly editable?: boolean
+  readonly folders?: import('../../services/collections').CollectionFolder[]
+  readonly item: Collection
+  readonly sidebar?: boolean
+  readonly onOpen: (item: Collection) => void
 }) {
   const profile = useQuery({
     queryKey: ['creator-profile', item.bvid],
@@ -147,12 +160,12 @@ export function CreatorsView({
   actionsHost,
   folderId, onOpenFolder, onFolderRemoved,
 }: {
-  folderId?:string;onOpenFolder?:(id:string)=>void;onFolderRemoved?:(id:string)=>void
-  query?: string
-  onOpen: (item: Collection) => void
-  followed?: boolean
-  sidebar?: boolean
-  actionsHost?: HTMLElement | null
+  readonly folderId?:string;readonly onOpenFolder?:(id:string)=>void;readonly onFolderRemoved?:(id:string)=>void
+  readonly query?: string
+  readonly onOpen: (item: Collection) => void
+  readonly followed?: boolean
+  readonly sidebar?: boolean
+  readonly actionsHost?: HTMLElement | null
 }) {
   const [group, setGroup] = useState('all')
   const [expanded, setExpanded] = useState(() => localStorage.getItem('creators-expanded') !== 'false')
@@ -166,7 +179,7 @@ export function CreatorsView({
     queryFn: ({ pageParam }) => catalog('search', undefined, pageParam, query),
     enabled: !followed && Boolean(query),
     getNextPageParam: (last) =>
-      last.page * 20 < last.data.numResults ? last.page + 1 : undefined,
+      last.page * 20 < (last.data.numResults ?? 0) ? last.page + 1 : undefined,
   })
   const followedData = useListDataDuringNavigation(saved.data, 'followed-creators', !sidebar)
   const found = useListDataDuringNavigation(result.data, query)
@@ -189,7 +202,7 @@ export function CreatorsView({
       <div hidden={sidebar && !expanded}>
       {followed&&root&&folders.map(folder=>{
         const members = items.filter(item => item.folderId === folder.id)
-        return <LibraryEntry key={folder.id} title={folder.name} subtitle={`${members.length} 位 UP 主`} sidebar={sidebar} cover={<CreatorFolderArtwork id={folder.id}/>} onOpen={()=>openFolder(folder.id)} menu={position=><FolderMenu creator folder={folder} contextPosition={position} onOpen={()=>openFolder(folder.id)} onChanged={()=>void saved.refetch()} onRemoved={()=>{if(selectedFolder===folder.id)setGroup('all');onFolderRemoved?.(folder.id)}}/>}/>
+        return <LibraryEntry key={folder.id} title={folder.name} subtitle={`${members.length} 位 UP 主`} sidebar={sidebar} cover={<CreatorFolderArtwork id={folder.id}/>} onOpen={()=>openFolder(folder.id)} menu={position=><FolderMenu creator folder={folder} contextPosition={position} onOpen={()=>openFolder(folder.id)} onChanged={()=>void saved.refetch()} onRemoved={()=>onFolderRemoved?.(folder.id)}/>}/>
       })}
       {(result.error || saved.error) && (
         <p role="alert">{commandErrorMessage(result.error || saved.error)}</p>
@@ -238,10 +251,10 @@ export function CreatorPage({
   searchQuery,
   active = true,
 }: {
-  item: Collection
-  onOpen?: OpenCollection
-  searchQuery?: string
-  active?: boolean
+  readonly item: Collection
+  readonly onOpen?: OpenCollection
+  readonly searchQuery?: string
+  readonly active?: boolean
 }) {
   const mid = Number(item.bvid.slice(3))
   const profile = useQuery({
@@ -285,7 +298,7 @@ export function CreatorPage({
     queryFn: ({ pageParam }) => catalog('videos', mid, pageParam, keyword),
     enabled: activeTab === 'videos' && !settling,
     getNextPageParam: (last) =>
-      last.page * 30 < last.data.page?.count ? last.page + 1 : undefined,
+      last.page * 30 < (last.data.page?.count ?? 0) ? last.page + 1 : undefined,
   })
   const seasonResult = useInfiniteQuery({
     queryKey: accountQueryKey('creator-catalog', mid, 'seasons'),
@@ -293,7 +306,7 @@ export function CreatorPage({
     queryFn: ({ pageParam }) => catalog('seasons', mid, pageParam),
     enabled: activeTab === 'seasons',
     getNextPageParam: (last) =>
-      last.page * 20 < last.data.items_lists?.page?.total
+      last.page * 20 < (last.data.items_lists?.page?.total ?? 0)
         ? last.page + 1
         : undefined,
   })
@@ -332,34 +345,35 @@ export function CreatorPage({
     onLoad={() => void videoResult.fetchNextPage()}/>
   const seasonPagination = !loadingSeasons && seasonResult.hasNextPage && <LoadMore label="加载更多" busy={seasonResult.isFetchingNextPage}
     onLoad={() => void seasonResult.fetchNextPage()}/>
+  const resume = async () => {
+    const point = checkpoint.data
+    if (!active || !point || resuming) return
+    const request = createCollectionResume(point)
+    const version = ++resumeVersion.current
+    const present = () => version === resumeVersion.current && request.account === accountEpoch()
+    const current = () => present() && isCurrentCollectionResume(request)
+    setResuming(true)
+    setError('')
+    try {
+      const target = await resolveCreatorContinuation(point, item, current)
+      if (!target || !current()) return
+      if ('collection' in target && onOpen) {
+        onOpen(target.collection, request)
+        return
+      }
+      const detail = 'detail' in target ? target.detail : await getVideoParts(point.bvid)
+      await resumeCreatorUploads(item, point, detail, current, page => catalog('videos', mid, page), keyword ? [] : videoResult.data?.pages)
+    } catch (cause) {
+      if (current()) setError(commandErrorMessage(cause))
+    } finally {
+      if (present()) setResuming(false)
+    }
+  }
   const resumeButton = followed && checkpoint.data && (
     <button
       className="creator-resume"
       disabled={resuming}
-      onClick={async () => {
-        const point = checkpoint.data
-        if (!active || !point || resuming) return
-        const request = createCollectionResume(point)
-        const version = ++resumeVersion.current
-        const present = () => version === resumeVersion.current && request.account === accountEpoch()
-        const current = () => present() && isCurrentCollectionResume(request)
-        setResuming(true)
-        setError('')
-        try {
-          const target = await resolveCreatorContinuation(point, item, current)
-          if (!target || !current()) return
-          if ('collection' in target && onOpen) {
-            onOpen(target.collection, request)
-            return
-          }
-          const detail = 'detail' in target ? target.detail : await getVideoParts(point.bvid)
-          await resumeCreatorUploads(item, point, detail, current, page => catalog('videos', mid, page), keyword ? [] : videoResult.data?.pages)
-        } catch (cause) {
-          if (current()) setError(commandErrorMessage(cause))
-        } finally {
-          if (present()) setResuming(false)
-        }
-      }}
+      onClick={() => void resume()}
     >
       {resuming ? (
         <LoaderCircle size={17} className="spin" />

@@ -85,7 +85,7 @@ test('ambiguous lookups are bounded, deduplicated by provider and keep partial-s
 test('query failures keep successful results; all failures keep the original error',async()=>{
   let count=0
   const error={code:'NETWORK',message:'source failed'}
-  globalThis.songIpc=async()=>{if (++count===1)throw error;return{candidates:[lyric()]}}
+  globalThis.songIpc=async()=>{if (++count===1){throw error};return{candidates:[lyric()]}}
   const result=await api.searchLyrics('王菲 - 红豆')
   assert.equal(result.candidates.length,1)
   assert.match(result.warning,/部分查询/)
@@ -101,7 +101,7 @@ test('account changes discard late results and never launch another orientation'
   globalThis.window = new EventTarget()
   for (const kind of ['lyrics','catalog']) for (const reject of [false,true]) {
     let finish,calls=0
-    globalThis.songIpc=()=>{calls++;return new Promise((resolve,fail)=>{finish=()=>reject?fail(new Error('network')):resolve(kind==='lyrics'?{candidates:[lyric()]}:[catalog()])})}
+    globalThis.songIpc=()=>{calls++;return new Promise((resolve,_reject)=>{finish=()=>reject?_reject(new Error('network')):resolve(kind==='lyrics'?{candidates:[lyric()]}:[catalog()])})}
     const pending=kind==='lyrics'?api.searchLyrics('王菲 - 红豆'):api.searchMetadataCatalog('王菲 - 红豆','')
     api.advanceAccountEpoch();api.advanceAccountEpoch() // A -> B -> A is still a new session.
     finish()

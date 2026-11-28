@@ -19,7 +19,7 @@ export function useLargeDanmaku(cid: number, ready: boolean) {
   const query = useQuery({ queryKey: ['video-danmaku', cid], queryFn: () => getDanmaku(cid), enabled: cid > 0 && ready && visible, staleTime: 300000, retry: false })
   return { visible, toggle: () => setVisible(value => { localStorage.setItem('danmakuVisible', String(!value)); return !value }), size, setSize, opacity, setOpacity, density, setDensity, query }
 }
-export function LargeDanmakuSettings({ state }: { state: ReturnType<typeof useLargeDanmaku> }) {
+export function LargeDanmakuSettings({ state }: { readonly state: ReturnType<typeof useLargeDanmaku> }) {
   return <section className="large-setting-section large-danmaku-settings"><h3>弹幕</h3><button className="large-setting-toggle" aria-pressed={state.visible} onClick={state.toggle}>显示弹幕<small>{state.visible ? '已开启' : '未开启'}</small></button>
     <label>密度<output>{densityLabels[state.density]}</output><RangeControl aria-label="弹幕密度" min={0} max={3} step={1} value={state.density} onChange={e => state.setDensity(Number(e.target.value))}/></label>
     <label>字号<output>{state.size.toFixed(1)}×</output><RangeControl aria-label="弹幕字号" min={.6} max={1.6} step={.1} value={state.size} onChange={e => state.setSize(Number(e.target.value))}/></label>

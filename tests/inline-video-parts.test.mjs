@@ -31,7 +31,7 @@ test('standalone video collections use the shared result row without inline part
  assert.match(html,/class="video-result-duration">1:00/)
  assert.match(html,/aria-label="1\.1万 次播放"/)
  assert.match(html,/class="published-date"/)
- assert.doesNotMatch(html,/class="(?:[^"]* )?parts-list(?: |")/)
+ assert.doesNotMatch(html,/class="(?:[^"]* )?parts-list[ "]"/)
  assert.doesNotMatch(html,/FIRST_PART/)
  assert.match(render({tracks:[row],selecting:true}),/aria-label="选择 VIDEO_A"/)
  const parts=render({tracks:[row],videoCollection:false})

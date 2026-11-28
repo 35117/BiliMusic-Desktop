@@ -1,6 +1,6 @@
 import { resolveVipBadge, type AccountProfile, type VipTier } from '../../domain/account'
 
-type BadgeProps = Pick<AccountProfile, 'level' | 'seniorMember' | 'vipActive' | 'vipType' | 'vipTheme' | 'vipLabel'>
+type BadgeProps = Readonly<Pick<AccountProfile, 'level' | 'seniorMember' | 'vipActive' | 'vipType' | 'vipTheme' | 'vipLabel'>>
 
 function SeniorBolt() {
   return <svg className="account-senior-bolt" width="10" height="11" viewBox="0 0 10 12" fill="currentColor" aria-hidden="true">
@@ -8,7 +8,7 @@ function SeniorBolt() {
   </svg>
 }
 
-function VipEmblem({ tier }: { tier: VipTier }) {
+function VipEmblem({ tier }: { readonly tier: VipTier }) {
   if (tier === 'ten_annual') {
     // 10-year milestone diamond-star crest
     return <svg className="account-vip-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">

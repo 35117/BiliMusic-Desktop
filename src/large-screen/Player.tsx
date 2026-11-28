@@ -7,7 +7,7 @@ import { useOverlayDismiss } from '../shared/useOverlayDismiss'
 import { PlayingVideoReplacement } from '../features/library/PlayingVideoReplacement'
 import { useSourceTitleMetadata } from '../features/player/useSourceTitleMetadata'
 import { trackSubtitle } from '../domain/sourceTitle'
-import { accountQueryKey, accountKeyAt } from '../services/queryKeys'
+import { accountKeyAt } from '../services/queryKeys'
 import { createPortal } from 'react-dom'
 import { fitMediaFrame, centeredLyricScroll, playerViewportLayout, lyricRowCount, observePlayerBox } from './playerLayout'
 import { progressKeyAction } from './playerNavigation'
@@ -36,7 +36,6 @@ import { LyricBiasConflict, type StoredLyrics, type LyricLine } from '../domain/
 import { accountEpoch } from '../services/accountScope'
 import { controlMobileAudio } from '../features/player/mobileAudio'
 import { isAndroid } from '../services/platform'
-import { RangeControl } from '../shared/RangeControl'
 import { TouchOptions } from '../shared/TouchOptions'
 import { Artwork } from '../shared/Artwork'
 import { formatDuration } from '../shared/time'
@@ -51,7 +50,7 @@ export function LargeControls() {
   return <div className="large-controls"><button className="large-icon" aria-label="上一首" disabled={!current} onClick={() => void usePlayerStore.getState().previous()}><SkipBack/></button><button className="large-play" data-primary-focus aria-label={status === 'playing' || busy ? '暂停' : '播放'} disabled={!current} onClick={() => void usePlayerStore.getState().toggle()}>{busy ? <LoaderCircle className="spin"/> : status === 'playing' ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}</button><button className="large-icon" aria-label="下一首" disabled={!current} onClick={() => void usePlayerStore.getState().next()}><SkipForward/></button></div>
 }
 
-export function LargeProgress({ chapters }: { chapters?: readonly PlaybackChapter[] }) {
+export function LargeProgress({ chapters }: { readonly chapters?: readonly PlaybackChapter[] }) {
   const position = usePlayerStore(s => s.progressSeconds), duration = usePlayerStore(s => s.durationSeconds)
   const id = usePlayerStore(s => s.current?.id)
   const [draft, setDraft] = useState<number | null>(null)
@@ -72,7 +71,7 @@ export function LargeProgress({ chapters }: { chapters?: readonly PlaybackChapte
     }} onValueChange={value => { if (draft !== null) setDraft(value); else usePlayerStore.getState().seek(value) }}/><div><span>{formatDuration(draft ?? position, duration >= 3600)}</span><span>{draft !== null ? '确定保存 · 返回取消' : ''}</span><span>{formatDuration(duration)}</span></div></div>
 }
 
-export function LargePlayer({ onBack, onQueue, onFavorite, onMore, onSleep, navigate, duplicatePreview }: { duplicatePreview?: boolean; onBack: () => void; onQueue: () => void; onFavorite: () => void; onMore: (track: Track) => void; onSleep: () => void; navigate: Navigate }) {
+export function LargePlayer({ onBack, onQueue, onFavorite, onMore, onSleep, navigate, duplicatePreview }: { readonly duplicatePreview?: boolean; readonly onBack: () => void; readonly onQueue: () => void; readonly onFavorite: () => void; readonly onMore: (track: Track) => void; readonly onSleep: () => void; readonly navigate: Navigate }) {
   const sourceClient = useQueryClient()
   const chapters = usePlaybackChapters(true)
   const [replacingVideo, setReplacingVideo] = useState<Track | null>(null)
@@ -113,7 +112,7 @@ export function LargePlayer({ onBack, onQueue, onFavorite, onMore, onSleep, navi
   const mediaFit = fitMediaFrame(stageSize.width, stageSize.height, wideMedia && !video ? coverRatio : videoRatio)
   const wasFullscreen = useRef(false)
   useLayoutEffect(() => {
-    if (!fullscreen) { if (wasFullscreen.current) trigger.current?.focus({ preventScroll: true }); wasFullscreen.current = false; return }
+    if (!fullscreen) { if (wasFullscreen.current) { trigger.current?.focus({ preventScroll: true }) }; wasFullscreen.current = false; return }
     wasFullscreen.current = true
     if (settings) return
     if (!shown) document.querySelector<HTMLElement>('.large-video-surface')?.focus({ preventScroll: true })
@@ -122,7 +121,7 @@ export function LargePlayer({ onBack, onQueue, onFavorite, onMore, onSleep, navi
   const epoch = accountEpoch(), playbackSession = usePlayerStore(logicalPlaybackIdentity)
   const trackId = current?.id, bvid = current?.source.bvid || '', cid = current?.source.cid || 0
   const videoRefresh = useMemo(createVideoRefreshScope, [epoch, playbackSession, trackId, bvid, cid, revision, video])
-  useLayoutEffect(videoRefresh.activate, [videoRefresh])
+  useLayoutEffect(() => videoRefresh.activate(), [videoRefresh])
   const [readyFrame, setReadyFrame] = useState<{ scope: typeof videoRefresh; url: string }>()
   const ready = useCallback((url: string) => setReadyFrame({ scope: videoRefresh, url }), [videoRefresh])
   const source = useQuery({
@@ -140,14 +139,14 @@ export function LargePlayer({ onBack, onQueue, onFavorite, onMore, onSleep, navi
   ), [videoRefresh, video, epoch, playbackSession, bvid, cid, source.data?.diagnostic, sourceClient, trackId, revision])
   const videoReady = video && readyFrame?.scope === videoRefresh && readyFrame.url === source.data?.videoUrl
   const danmaku = useLargeDanmaku(current?.source.cid || 0, videoReady)
-  useEffect(() => { if (!fullscreen || !isAndroid) return; void controlMobileAudio('videoFullscreen', 1).catch(() => undefined); return () => { void controlMobileAudio('videoFullscreen', 0).catch(() => undefined) } }, [fullscreen])
+  useEffect(() => { if (!fullscreen || !isAndroid) { return }; void controlMobileAudio('videoFullscreen', 1).catch(() => undefined); return () => { void controlMobileAudio('videoFullscreen', 0).catch(() => undefined) } }, [fullscreen])
   useEffect(() => {
     if (!fullscreen) return
-    const back = (e: Event) => { if (document.querySelector('.large-dialog,[data-overflow-panel]')) return; e.preventDefault(); if (!shown) { setShown(true); setActivity(n => n + 1); return }; setFullscreen(false) }
+    const back = (e: Event) => { if (document.querySelector('.large-dialog,[data-overflow-panel]')) { return }; e.preventDefault(); if (!shown) { setShown(true); setActivity(n => n + 1); return }; setFullscreen(false) }
     window.addEventListener('bilimusic-back', back)
     return () => window.removeEventListener('bilimusic-back', back)
   }, [fullscreen, shown])
-  useEffect(() => { if (!fullscreen || settings || chapters.directoryOpen) return; const timer = window.setTimeout(() => { setShown(false) }, 3500); return () => clearTimeout(timer) }, [fullscreen, settings, activity, chapters.directoryOpen])
+  useEffect(() => { if (!fullscreen || settings || chapters.directoryOpen) { return }; const timer = window.setTimeout(() => { setShown(false) }, 3500); return () => clearTimeout(timer) }, [fullscreen, settings, activity, chapters.directoryOpen])
   const reveal = () => { setShown(true); setActivity(n => n + 1) }
   const backLabel = duplicatePreview ? '返回查重' : '返回浏览'
   const backButton = <button className="large-text-button" data-focus="player-back" aria-label={backLabel} onClick={onBack}><ArrowLeft/><span>{backLabel}</span></button>
@@ -182,7 +181,7 @@ export function LargePlayer({ onBack, onQueue, onFavorite, onMore, onSleep, navi
     {settings && <LargeDialog className="large-playback-settings" title="播放设置" onClose={() => setSettings(false)}><div className="large-setting-stack" data-video={video || undefined}><PlaybackSettings track={current} kind="audio" onChanged={reloadCurrentAudioSource}/>{video && <PlaybackSettings track={current} kind="video" onChanged={() => setRevision(n => n + 1)}/>}<RateSetting/>{video && <LargeDanmakuSettings state={danmaku}/>}<CaptionSetting inSettings/><CaptionLanguageSetting/><button onClick={() => { setSettings(false); onSleep() }}><Timer/>定时暂停</button></div></LargeDialog>}
   </div>
 }
-function LargeChapterDirectory({ model }: { model: PlaybackChapters }) {
+function LargeChapterDirectory({ model }: { readonly model: PlaybackChapters }) {
   const panel = useRef<HTMLElement>(null)
   useOverlayDismiss(panel, true, model.close)
   return <section ref={panel} className="large-lyrics large-chapter-directory" aria-label="章节">
@@ -194,7 +193,7 @@ function LargeChapterDirectory({ model }: { model: PlaybackChapters }) {
 }
 
 function RateSetting() { const rate = usePlayerStore(s => s.rate); return <section className="large-setting-section"><h3>播放速度</h3><div className="large-options">{playbackRates.map(r => <button key={r} aria-pressed={rate === r} onClick={() => void usePlayerStore.getState().setRate(r)}>{r}×</button>)}</div></section> }
-function CaptionSetting({ inSettings = false }: { inSettings?: boolean }) {
+function CaptionSetting({ inSettings = false }: { readonly inSettings?: boolean }) {
   const { active, toggle } = useBiliSubtitles()
   return <button type="button" className={inSettings ? 'large-setting-toggle' : 'large-caption-toggle'} aria-pressed={active} onClick={toggle}>
     <Sparkles/><span>AI字幕</span>{inSettings && <small>{active ? '已开启' : '未开启'}</small>}
@@ -209,13 +208,13 @@ function CaptionLanguageSetting() {
     onChange={select}/>
 }
 
-function LargeLyrics({ track, toolsHost, density }: { track: Track; toolsHost: HTMLElement | null; density: ReturnType<typeof playerViewportLayout>['density'] }) {
+function LargeLyrics({ track, toolsHost, density }: { readonly track: Track; readonly toolsHost: HTMLElement | null; readonly density: ReturnType<typeof playerViewportLayout>['density'] }) {
   const client = useQueryClient(), epoch = accountEpoch(), key = accountKeyAt(epoch, 'large-lyrics', track.id)
   const stored = useQuery({ queryKey: key, queryFn: () => getStoredLyrics(track.id) })
   const [enriched, setEnriched] = useState<{ stored: StoredLyrics; lines: LyricLine[] }>()
   const [chooserOpen, setChooserOpen] = useState(false)
   const [biasOpen, setBiasOpen] = useState(false), [biasBusy, setBiasBusy] = useState(false), [biasError, setBiasError] = useState('')
-  useEffect(() => { let alive = true; if (stored.data) void enrichStoredLyricLines(stored.data).then(lines => { if (alive && lines) setEnriched({ stored: stored.data!, lines }) }).catch(() => undefined); return () => { alive = false } }, [stored.data])
+  useEffect(() => { let alive = true; if (stored.data) { void enrichStoredLyricLines(stored.data).then(lines => { if (alive && lines) setEnriched({ stored: stored.data!, lines }) }).catch(() => undefined) }; return () => { alive = false } }, [stored.data])
   useEffect(() => {
     const update = (event: Event) => {
       const value = (event as CustomEvent<StoredLyrics>).detail
@@ -313,7 +312,7 @@ function LargeLyrics({ track, toolsHost, density }: { track: Track; toolsHost: H
     const target = (e.target).closest<HTMLElement>('[data-lyric-index]')
     if (target && e.currentTarget.contains(target) && !browsing.current) setFocusedIndex(Number(target.dataset.lyricIndex))
   }} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocusedIndex(null) }} aria-label={captions.active ? '字幕' : '歌词'}>
-    {lines.length ? <div ref={scroll} className="large-lyric-window" data-supplement={supplementMode} style={{ '--large-lyric-row-height': `${rowHeight}px`, '--large-lyric-inset': `${timed ? Math.max(0, (viewportHeight - rowHeight) / 2) : 0}px` } as CSSProperties}
+    {lines.length ? <div ref={scroll} className="large-lyric-window" role="presentation" data-supplement={supplementMode} style={{ '--large-lyric-row-height': `${rowHeight}px`, '--large-lyric-inset': `${timed ? Math.max(0, (viewportHeight - rowHeight) / 2) : 0}px` } as CSSProperties}
       onPointerDown={e => { gesture.current = { y: e.clientY, moved: false }; if (e.pointerType !== 'mouse') pauseFollowing() }}
       onPointerMove={e => { if (Math.abs(e.clientY - gesture.current.y) > 8 && e.buttons) gesture.current.moved = true }}
       onPointerCancel={() => { gesture.current.moved = true; resumeLater() }}

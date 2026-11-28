@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import type { LyricLine } from '../../domain/lyrics'
 import { centeredLyricOffset, lyricScrollPosition } from '../../domain/lyricTimeline'
 
-export function FloatingLyricMarquee({identity,line,active,timeMs,clock,nextTimeMs,centerSlot,children}:{identity:string;line?:LyricLine;active:boolean;timeMs:number;clock?:()=>number;nextTimeMs?:number;centerSlot?:number;children:ReactNode}) {
+export function FloatingLyricMarquee({identity,line,active,timeMs,clock,nextTimeMs,centerSlot,children}:{readonly identity:string;readonly line?:LyricLine;readonly active:boolean;readonly timeMs:number;readonly clock?:()=>number;readonly nextTimeMs?:number;readonly centerSlot?:number;readonly children:ReactNode}) {
   const viewport=useRef<HTMLDivElement>(null),text=useRef<HTMLDivElement>(null)
   const [size,setSize]=useState({viewport:0,text:0})
   const travel=Math.max(0,size.text-size.viewport)

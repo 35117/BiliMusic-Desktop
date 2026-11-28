@@ -14,7 +14,7 @@ import { LargeDialog } from './LargeDialog'
 import { LyricMatchActions } from '../features/lyrics/LyricMatchActions'
 import { saveTrackLyrics } from '../features/lyrics/saveTrackLyrics'
 
-export function LargeLyricSearch({ track, stored: present, onSaved, onClose }: { track: Track; stored?: StoredLyrics | null; onSaved?: (value: StoredLyrics) => void; onClose: () => void }) {
+export function LargeLyricSearch({ track, stored: present, onSaved, onClose }: { readonly track: Track; readonly stored?: StoredLyrics | null; readonly onSaved?: (value: StoredLyrics) => void; readonly onClose: () => void }) {
   const initial = firstSongQuery(track), epoch = useRef(accountEpoch()).current
   const [title, setTitle] = useState(initial.title), [artist, setArtist] = useState(initial.artist)
   const [submitted, setSubmitted] = useState(initial), [busy, setBusy] = useState(false), [error, setError] = useState('')
@@ -44,7 +44,7 @@ export function LargeLyricSearch({ track, stored: present, onSaved, onClose }: {
   }
   const choose = (candidate: LyricCandidate) => save(() => saveTrackLyrics(track, candidate, updateMetadata, client, valid))
   return <LargeDialog title={stored && !lyricsWereCleared(stored) ? "更换歌词" : "匹配歌词"} className="large-lyric-search" onClose={() => { if (!saving.current) onClose() }}>
-    <form onSubmit={e => { e.preventDefault(); const next = { title: title.trim(), artist: artist.trim() }; if (!next.title) return; setError(''); if (next.title === submitted.title && next.artist === submitted.artist) void results.refetch(); else setSubmitted(next) }}>
+    <form onSubmit={e => { e.preventDefault(); const next = { title: title.trim(), artist: artist.trim() }; if (!next.title) { return }; setError(''); if (next.title === submitted.title && next.artist === submitted.artist) void results.refetch(); else setSubmitted(next) }}>
       <div className="large-lyric-fields"><label className="large-search"><input data-primary-focus aria-label="歌词搜索歌曲名" placeholder="歌曲名" value={title} onChange={e => setTitle(e.target.value)}/></label><label className="large-search"><input aria-label="歌词搜索歌手" placeholder="歌手（可选）" value={artist} onChange={e => setArtist(e.target.value)}/></label></div>
       <button className="large-primary" type="submit" disabled={!title.trim() || results.isFetching}>{results.isFetching ? <LoaderCircle className="spin"/> : <Search/>}搜索歌词</button>
     </form>

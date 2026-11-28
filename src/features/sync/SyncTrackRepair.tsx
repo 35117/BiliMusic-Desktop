@@ -4,9 +4,9 @@ import type { TrackRepairPreview } from '../../services/sync'
 const kinds = { favorite: '已收藏', playlist: '歌单', history: '最近播放' } as const
 
 export function SyncTrackRepair({ preview, onClose, onArchive }: {
-  preview: TrackRepairPreview
-  onClose: () => void
-  onArchive: (revision: string) => void
+  readonly preview: TrackRepairPreview
+  readonly onClose: () => void
+  readonly onArchive: (revision: string) => void
 }) {
   return <CollectionDialog title="修复同步记录" className="sync-track-repair" mobileSheet onClose={onClose}>
     <p>有 {preview.total} 条本机记录找不到对应的歌曲。确认后将备份并移除这些记录。</p>

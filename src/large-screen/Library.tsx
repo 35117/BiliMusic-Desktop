@@ -4,7 +4,7 @@ import { LinkedMatchStatus, LinkedSelectionActions } from '../features/library/L
 import { useLinkedFolderRefresh } from '../features/library/useLinkedFolderRefresh'
 import { useTrackSelection } from '../features/library/useTrackSelection'
 import { PlaylistPicker } from '../features/library/PlaylistPicker'
-import { trackHidden, videoScope } from '../domain/contentVisibility'
+import { trackHidden, videoScope, type VisibilityOrigin } from '../domain/contentVisibility'
 import { useManagedVisibilityScope } from '../shared/useManagedVisibilityScope'
 import { ensureVisibility, useContentVisibility, useVisibilityRules } from '../services/contentVisibility'
 import { VisibilityControls } from '../shared/VisibilityControls'
@@ -35,7 +35,7 @@ import { hydrateSourceTitles } from '../features/player/sourceTitles'
 import { useSeasonCover } from '../shared/useSeasonCover'
 import { useVisibleVideoPages } from '../shared/useVisibleVideoPages'
 import { isVideoSearchInput, type BiliSearchItem } from '../domain/bilibili'
-import { FAVORITES_PLAYLIST_ID, getVideoParts, listPlaylists, listPlaylistTracks, getLinkedFolder, changeLinkedVideo, searchBilibili, commandErrorMessage, reorderPlaylist } from '../services/desktopApi'
+import { getVideoParts, listPlaylists, listPlaylistTracks, getLinkedFolder, changeLinkedVideo, searchBilibili, commandErrorMessage, reorderPlaylist } from '../services/desktopApi'
 import type { Playlist } from '../domain/library'
 import type { LinkedFolder } from '../domain/bilibili'
 import { listCollections, type Collection, type CollectionProgress, type Collections } from '../services/collections'
@@ -79,8 +79,8 @@ function useFilter(controlled?: FilterState): FilterState { const local = useSta
 export function Failure({ error, retry }: { error: unknown; retry?: () => void }) {
   return error ? <div className="large-error" role="alert"><span>{commandErrorMessage(error)}</span>{retry && <button onClick={retry}><RefreshCw size={20}/>重试</button>}</div> : null
 }
-export function Empty({ children }: { children: ReactNode }) { return <div className="large-empty"><Search size={34}/><p>{children}</p></div> }
-export function Card({ title, subtitle, cover: givenCover, onClick, id, linked, folder, creator, creatorFolder, count, elementRef, playlist, videoBvid, seasonReference, pending, row = false }: { seasonReference?: string; videoBvid?: string; elementRef?: React.Ref<HTMLButtonElement>; playlist?: boolean; title: string; subtitle?: string; cover?: string; onClick: () => void; id: string; linked?: boolean; folder?: boolean; creator?: boolean; creatorFolder?: string; count?: number; pending?: boolean; row?: boolean }) {
+export function Empty({ children }: { readonly children: ReactNode }) { return <div className="large-empty"><Search size={34}/><p>{children}</p></div> }
+export function Card({ title, subtitle, cover: givenCover, onClick, id, linked, folder, creator, creatorFolder, count, elementRef, playlist, videoBvid, seasonReference, pending, row = false }: { readonly seasonReference?: string; readonly videoBvid?: string; readonly elementRef?: React.Ref<HTMLButtonElement>; readonly playlist?: boolean; readonly title: string; readonly subtitle?: string; readonly cover?: string; readonly onClick: () => void; readonly id: string; readonly linked?: boolean; readonly folder?: boolean; readonly creator?: boolean; readonly creatorFolder?: string; readonly count?: number; readonly pending?: boolean; readonly row?: boolean }) {
   const { ref: seasonCoverRef, cover } = useSeasonCover(seasonReference, givenCover)
   const [aspect, setAspect] = useState<{ cover?: string; ratio: number }>()
   const ratio = aspect && aspect.cover === cover ? aspect.ratio : 16 / 9
@@ -92,7 +92,7 @@ export function Card({ title, subtitle, cover: givenCover, onClick, id, linked, 
     {row ? <><span className="large-catalog-copy">{copy}</span><ChevronRight size={20} aria-hidden="true"/></> : copy}
   </button>
 }
-function CollectionCard({ item, navigate, opener }: { item: Collection; navigate: Navigate; opener: ReturnType<typeof useVideoEntry> }) {
+function CollectionCard({ item, navigate, opener }: { readonly item: Collection; readonly navigate: Navigate; readonly opener: ReturnType<typeof useVideoEntry> }) {
   const ref = useRef<HTMLButtonElement>(null), client = useQueryClient(), epoch = accountEpoch()
   const [visible, setVisible] = useState(false)
   useEffect(() => {
@@ -115,7 +115,7 @@ function CollectionCard({ item, navigate, opener }: { item: Collection; navigate
     subtitle={item.note ? display.title : creator ? undefined : display.uploaderName} cover={display.coverUrl} pending={opener.pending === item.bvid}
     onClick={() => creator ? navigate({ kind: 'creator', item: display }) : season ? navigate({ kind: 'collection', item: display }) : void opener.open(display)}/>
 }
-export function LargeLibrary({ tab, setTab, navigate, folder, filterState }: { filterState?: FilterState; tab: LibraryTab; setTab: (tab: LibraryTab) => void; navigate: Navigate; folder?: Extract<Route, { kind: 'folder' }> }) {
+export function LargeLibrary({ tab, setTab, navigate, folder, filterState }: { readonly filterState?: FilterState; readonly tab: LibraryTab; readonly setTab: (tab: LibraryTab) => void; readonly navigate: Navigate; readonly folder?: Extract<Route, { kind: 'folder' }> }) {
   const playlists = useQuery({ queryKey: accountQueryKey('playlists'), queryFn: listPlaylists })
   const collections = useQuery({ queryKey: accountQueryKey('collections'), queryFn: listCollections })
   const prefs = useListPreferences(), preferences = prefs.data?.preferences || []
@@ -153,16 +153,16 @@ export function LargeLibrary({ tab, setTab, navigate, folder, filterState }: { f
   </>
 }
 
-export function ListFilter({ value, onChange, label = '搜索列表中的音乐' }: { value: string; onChange: (value: string) => void; label?: string }) {
+export function ListFilter({ value, onChange, label = '搜索列表中的音乐' }: { readonly value: string; readonly onChange: (value: string) => void; readonly label?: string }) {
   return <label className="large-search"><Search size={22}/><input data-primary-focus aria-label={label} placeholder={label} value={value} onChange={e => onChange(e.target.value)}/>{value && <button aria-label="清空搜索" onClick={() => onChange('')}><X size={20}/></button>}</label>
 }
-function TrackRowArt({ track, cover, videoEntry }: { track: Track; cover?: string; videoEntry: boolean }) {
+function TrackRowArt({ track, cover, videoEntry }: { readonly track: Track; readonly cover?: string; readonly videoEntry: boolean }) {
   const { ref, pages } = useVisibleVideoPages<HTMLSpanElement>(track.source.bvid, videoEntry && !track.partCount && !track.sourceExpired)
   return <span className="large-track-art" ref={ref}><Artwork variant="thumbnail" adaptAspect src={cover}/>
     {videoEntry && <CoverCount count={track.partCount ?? pages?.length}/>}</span>
 }
 
-export function TrackRows({ tracks, source, onMore, onPlayed, onOpen, pendingVideo, visibilityScope,playbackTracks=tracks,importedEntries,organizer }: { organizer?: Organizer; importedEntries?:ImportedEntry[];visibilityScope?:string;playbackTracks?:Track[];tracks: Track[]; source?: QueueSource; onMore: (track: Track) => void; onPlayed?: () => void; onOpen?: (track: Track) => void; pendingVideo?: string }) {
+export function TrackRows({ tracks, source, onMore, onPlayed, onOpen, pendingVideo, visibilityScope,playbackTracks=tracks,importedEntries,organizer }: { readonly organizer?: Organizer; readonly importedEntries?:ImportedEntry[];readonly visibilityScope?:VisibilityOrigin;readonly playbackTracks?:Track[];readonly tracks: Track[]; readonly source?: QueueSource; readonly onMore: (track: Track) => void; readonly onPlayed?: () => void; readonly onOpen?: (track: Track) => void; readonly pendingVideo?: string }) {
   const rules=useVisibilityRules()
   const id = usePlayerStore(s => s.current?.id), status = usePlayerStore(s => s.status)
   const offline = useOfflinePlayback()
@@ -174,7 +174,7 @@ export function TrackRows({ tracks, source, onMore, onPlayed, onOpen, pendingVid
   </div>})}</div>
 }
 
-export function LargePlaylist({ playlist, onMore, navigate, filterState, previewing }: { previewing?: boolean; filterState?: FilterState; playlist: Playlist; onMore: (t: Track,replaceVideo?:()=>void,linked?:LinkedTrackActions) => void; navigate: Navigate }) {
+export function LargePlaylist({ playlist, onMore, navigate, filterState, previewing }: { readonly previewing?: boolean; readonly filterState?: FilterState; readonly playlist: Playlist; readonly onMore: (t: Track,replaceVideo?:()=>void,linked?:LinkedTrackActions) => void; readonly navigate: Navigate }) {
   const client = useQueryClient(), prefs = useListPreferences()
   const linked = playlist.biliFolderId
   const imported=useImportedPlaylist(playlist)
@@ -244,7 +244,7 @@ export function LargePlaylist({ playlist, onMore, navigate, filterState, preview
   const replaced=(snapshot:ImportedEntriesSnapshot)=>{
     const epoch=accountEpoch(),trackId=snapshot.entries.find(e=>e.entryId===replacement?.entryId)?.trackId
     client.setQueryData(accountQueryKey('imported-entries',playlist.id),snapshot);setReplacement(undefined)
-    void query.refetch().then(()=>requestAnimationFrame(()=>{if(epoch!==accountEpoch())return;[...document.querySelectorAll<HTMLElement>('[data-focus]')].find(el=>el.dataset.focus===`more-${trackId}`)?.focus({preventScroll:true})}))
+    void query.refetch().then(()=>requestAnimationFrame(()=>{if(epoch!==accountEpoch()){return};[...document.querySelectorAll<HTMLElement>('[data-focus]')].find(el=>el.dataset.focus===`more-${trackId}`)?.focus({preventScroll:true})}))
     void client.invalidateQueries({queryKey:accountQueryKey('playlists')})
   }
   return <><header className="large-page-heading"><div><h1>{playlist.name}{linked && <Link2 size={22}/>}</h1><p>{raw.length} {linked ? '个视频 · B站关联收藏夹' : '首歌曲'}</p></div><div className="large-toolbar">{editable && organizer.controls}<ListSort entity={entity} customOrder={editable} disabled={organizer.editing}/>{!selection.selecting && <>
@@ -296,11 +296,11 @@ export function LargePlaylist({ playlist, onMore, navigate, filterState, preview
       onPreviewLyrics={() => navigate({ kind: 'player', previewFrom: playlist })} onClose={() => duplicates.setOpen(false)}
       onRemoved={() => { duplicates.clear(); void query.refetch(); void client.invalidateQueries({queryKey: accountQueryKey('playlists')}) }}
       renderDialog={body => <LargeDialog title="查找重复" className="playlist-duplicates-dialog" onClose={() => duplicates.setOpen(false)}>{body}</LargeDialog>}/>}
-    {completion&&<LargeDialog title="补全未匹配" className="import-match-large-dialog" onClose={()=>setCompletion(false)}><ImportedPlaylistCompletionContent playlist={playlist} onClose={()=>setCompletion(false)} renderReplacement={props=><LargeDialog title="更换视频" className="import-match-large-dialog" onClose={props.onClose}><ReplacementSearch {...props}/></LargeDialog>}/></LargeDialog>}
+    {completion&&<LargeDialog title="补全未匹配" className="import-match-large-dialog" onClose={()=>setCompletion(false)}><ImportedPlaylistCompletionContent playlist={playlist} onClose={()=>setCompletion(false)} renderReplacement={replacement => <LargeDialog title="更换视频" className="import-match-large-dialog" onClose={replacement.onClose}><ReplacementSearch {...replacement}/></LargeDialog>}/></LargeDialog>}
   </>
 }
 
-export function LargeCollection({ item, onMore, navigate, filterState, resumeRequest, parentRef }: { filterState?: FilterState; item: Collection; onMore: (t: Track,visibilityScope?:string) => void; navigate: Navigate; resumeRequest?: CollectionResumeRequest; parentRef?: string }) {
+export function LargeCollection({ item, onMore, navigate, filterState, resumeRequest, parentRef }: { readonly filterState?: FilterState; readonly item: Collection; readonly onMore: (t: Track,visibilityScope?:string) => void; readonly navigate: Navigate; readonly resumeRequest?: CollectionResumeRequest; readonly parentRef?: string }) {
   const season = parseSeasonReference(item.bvid), [filter, setFilter] = useFilter(filterState)
   const opener = useVideoEntry(navigate, item.bvid)
   const query = useQuery({ queryKey: accountQueryKey('large-collection', item.bvid), queryFn: async () => { if (season) { const data = await getSeason(season.mid, season.seasonId); return { tracks: seasonTracks(data), videoCount: data.tracks.length + data.unavailable, sections:data.sections, access: undefined, season: undefined, title: data.summary.title, uploaderName: data.summary.uploaderName } }; const detail = await getVideoParts(item.bvid); return { tracks: detail.parts.map(p => toTrack(detail, p)), sections:undefined, access: detail.access, season: detail.season, title: detail.title, uploaderName: detail.uploaderName } } })
@@ -377,8 +377,8 @@ type Catalog = { page: number; data: { numResults?: number; result?: Creator[]; 
 const catalog = (action: string, mid: number | undefined, page: number, keyword = '') => invoke<Catalog>('bili_creator_catalog', { action, mid, page, keyword })
 
 export function LargeSearch({ query, setQuery, navigate, kind, setKind, onBack }: {
-  kind: 'video' | 'creator'; setKind: (kind: 'video' | 'creator') => void
-  query: string; setQuery: (q: string) => void; navigate: Navigate; onBack: () => void
+  readonly kind: 'video' | 'creator'; readonly setKind: (kind: 'video' | 'creator') => void
+  readonly query: string; readonly setQuery: (q: string) => void; readonly navigate: Navigate; readonly onBack: () => void
 }) {
   const [input, setInput] = useState(query)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -443,14 +443,14 @@ export function LargeSearch({ query, setQuery, navigate, kind, setKind, onBack }
   </>
 }
 
-export function LargeVideoCard({ video, opener, focusPrefix }: { video: BiliSearchItem; opener: ReturnType<typeof useVideoEntry>; focusPrefix: string }) {
-  const title = video.title.replace(/<[^>]*>/g, '')
+export function LargeVideoCard({ video, opener, focusPrefix }: { readonly video: BiliSearchItem; readonly opener: ReturnType<typeof useVideoEntry>; readonly focusPrefix: string }) {
+  const title = video.title.replace(/<[^<>]*>/g, '')
   return <Card id={`${focusPrefix}-${video.bvid}`} videoBvid={video.bvid} title={title}
     subtitle={`${video.uploaderName} · ${formatDuration(video.durationSeconds)}`} cover={video.coverUrl}
     pending={opener.pending === video.bvid} onClick={() => void opener.open({ ...video, title, folderId: '' })}/>
 }
 
-export function LargeCreator({ route, navigate, replace }: { route: Extract<Route, { kind: 'creator' }>; navigate: Navigate; replace: Navigate }) {
+export function LargeCreator({ route, navigate, replace }: { readonly route: Extract<Route, { kind: 'creator' }>; readonly navigate: Navigate; readonly replace: Navigate }) {
   const { item } = route, mid = Number(item.bvid.slice(3)), tab = route.tab || 'videos', [input, setInput] = useState(route.query || '')
   const result = useInfiniteQuery({ queryKey: accountQueryKey('large-creator', mid, tab, route.query || ''), initialPageParam: 1, queryFn: ({ pageParam }) => catalog(tab, mid, pageParam, route.query), getNextPageParam: last => last.page * (tab === 'videos' ? 30 : 20) < (tab === 'videos' ? last.data.page?.count || 0 : last.data.items_lists?.page?.total || 0) ? last.page + 1 : undefined })
   const saved = useQuery({ queryKey: accountQueryKey('collections'), queryFn: listCollections })

@@ -14,7 +14,7 @@ import { accountEpoch, advanceAccountEpoch } from '../../services/accountScope'
 import { isMobile, isIOS, isAndroid, isOHOS } from '../../services/platform'
 import { observeMobileAudio, setMobileCollection, prepareMobileAudio, playMobileAudio, controlMobileAudio, snapshotMobileAudio, mobilePlaybackClock } from './mobileAudio'
 import { syncAndroidQueue } from './androidAudio'
-import { iosListenerAge, playIOSAudio, restartIOSAudioObservation, syncIOSQueue, type IOSAudioState } from './iosAudio'
+import { iosListenerAge, restartIOSAudioObservation, syncIOSQueue, type IOSAudioState } from './iosAudio'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Track } from '../../domain/track'
@@ -121,10 +121,18 @@ function switchCollectionContext(reference?: string) {
   if (!isMobile && reference) flushPosition()
 }
 
+const transportFailurePatterns = [
+  /timed?\s*out|timeout/i,
+  /缓冲超时|缓冲停滞|音频准备超时|音源已更新|请联网/,
+  /音频(?:加载|播放|流加载).*失败|音频无法播放/,
+  /片段.*(?:变化|更新|中断|不完整)/,
+  /\b(?:403|410)\b/,
+]
+
 function recoverPlayback(error: unknown) {
   const state = usePlayerStore.getState()
   const message=typeof error === 'string' ? error : String((error as { message?: string })?.message || '')
-  const transportFailure=isConnectionError(error) || /timed?\s*out|timeout|缓冲超时|缓冲停滞|音频准备超时|音源已更新|请联网|音频(?:加载|播放|流加载).*失败|音频无法播放|片段.*(?:变化|更新|中断|不完整)|\b(?:403|410)\b/i.test(message)
+  const transportFailure=isConnectionError(error) || transportFailurePatterns.some(pattern => pattern.test(message))
   if (!transportFailure || recoveryAttempted || !state.current || state.current.source.provider !== 'bilibili') return false
   recoveryAttempted = true
   const issue = playbackIssue('audio-playback', error, '')
@@ -261,7 +269,7 @@ export function resetPlayerForAccount() {
   })().finally(() => { accountResetting = false; accountReset = undefined })
   return accountReset
 }
-export function playbackClock() { if (isMobile) return mobilePlaybackClock(); return audio && loadedTrackId === usePlayerStore.getState().current?.id ? audio.currentTime : usePlayerStore.getState().progressSeconds }
+export function playbackClock() { if (isMobile) { return mobilePlaybackClock() } return audio && loadedTrackId !== null && loadedTrackId === usePlayerStore.getState().current?.id ? audio.currentTime : usePlayerStore.getState().progressSeconds }
 
 type PlayerSnapshotDraft = Pick<PlayerState,
   'queueBase' | 'queueOrigins' | 'shuffleState' | 'current' | 'queue' | 'queueSource' | 'queueReversed' |
@@ -291,7 +299,7 @@ function bindAudioEvents(element:HTMLAudioElement) {
   on('waiting', () => usePlayerStore.setState({ status: 'buffering' }))
   on('loadeddata', () => {
     const trace = playbackTrace
-    if (trace?.id === loadedTrackId && !trace.firstData) {
+    if (trace && trace.id === loadedTrackId && !trace.firstData) {
       trace.firstData = true
       trace.trace.emit('media-ready', 'succeeded')
     }
@@ -303,7 +311,7 @@ function bindAudioEvents(element:HTMLAudioElement) {
   on('durationchange', () => { if (Number.isFinite(audio?.duration)) usePlayerStore.setState({ durationSeconds: audio?.duration || 0 }) })
   on('ended', () => void usePlayerStore.getState().next(true))
   on('error', () => {
-    if (loadedTrackId !== usePlayerStore.getState().current?.id) return
+    if (loadedTrackId === null || loadedTrackId !== usePlayerStore.getState().current?.id) return
     if (audio?.error?.code === 2 && recoverPlayback({ code: 'html_media:2', message: 'Network error' })) return
     const mediaCode = audio?.error?.code
     usePlayerStore.setState({ status: 'error', error: playbackIssue(mediaCode === 3 ? 'audio-decode' : 'audio-playback',
@@ -347,7 +355,7 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
     requestedStartAt = startAt
     pendingDesktopUpgrade = undefined
     ++queueIntent
-    if (loadedTrackId === previous.current?.id && previous.current?.id !== track.id) {
+    if (loadedTrackId !== null && loadedTrackId === previous.current?.id && previous.current?.id !== track.id) {
       savePosition(previous.current, playbackClock(), previous.durationSeconds)
     }
     loadedTrackId = null
@@ -432,7 +440,7 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
       initialPositionPending = position > 0
       trackGainDb = safeGainDb(plan.loudnessGainDb); applyDesktopOutput()
       element.src = plan.url; element.playbackRate = get().rate; loadedTrackId = storedTrack.id
-      if (position > 0) position = await preparePlaybackStart(element, duration => desktopSeekRevision !== seekRevision ? get().progressSeconds : resumePolicy ? automaticResumePosition(position, duration, automaticResumePolicy(get().resumeThresholdSeconds, resumePolicy.durationSeconds, resumePolicy.collection)) : position, () => request === playRequest, Boolean(resumePolicy?.enabled && resumePolicy.thresholdSeconds > 0 && !(resumePolicy.durationSeconds > 0)))
+      if (position > 0) position = await preparePlaybackStart(element, duration => desktopSeekRevision !== seekRevision ? get().progressSeconds : resumePolicy ? automaticResumePosition(position, duration, automaticResumePolicy(get().resumeThresholdSeconds, resumePolicy.durationSeconds, resumePolicy.collection)) : position, () => request === playRequest, Boolean(resumePolicy?.enabled && resumePolicy.thresholdSeconds > 0 && resumePolicy.durationSeconds <= 0))
       else element.currentTime = 0
       if (request !== playRequest) return
       initialPositionPending = false
@@ -531,7 +539,7 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
     ++queueIntent
     set(state => {
       const queueBase = uniqueTracks([...(state.queueBase ?? state.queue), ...tracks])
-      const queueOrigins = {...state.queueOrigins, ...Object.fromEntries(tracks.map(track => [track.id, ['']]))}
+      const queueOrigins = {...state.queueOrigins, ...Object.fromEntries(tracks.map(track => [track.id, [''] as VisibilityOrigin[]]))}
       return { queue: projectQueue(queueBase, queueOrigins, useContentVisibility.getState().rules), queueBase, queueOrigins }
     })
   },
@@ -554,7 +562,7 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
   },
   clearQueue: () => { ++queueIntent; switchCollectionContext(); set({ queue: [], queueBase:[],queueOrigins:{},queueReversed: false, queueSource: undefined }) },
   reverseQueue: () => { ++queueIntent; set(state=>({queue:[...state.queue].reverse(),queueBase:[...(state.queueBase??state.queue)].reverse(),queueReversed:!state.queueReversed})) },
-  moveInQueue: (id, direction) => { ++queueIntent; set(state => { const next = [...state.queue]; const index = next.findIndex((track) => track.id === id); const target = index + direction; if (index < 0 || target < 0 || target >= next.length) return {}; [next[index], next[target]] = [next[target], next[index]]; return { queue: next,queueBase:reorderVisibleBase(state,next) } }) },
+  moveInQueue: (id, direction) => { ++queueIntent; set(state => { const next = [...state.queue]; const index = next.findIndex((track) => track.id === id); const target = index + direction; if (index < 0 || target < 0 || target >= next.length) { return {} } [next[index], next[target]] = [next[target], next[index]]; return { queue: next,queueBase:reorderVisibleBase(state,next) } }) },
   toggle: async () => {
     if (!isMobile && desktopSleep.check()) return
     const { current, status } = get(); if (!current) return
@@ -648,7 +656,7 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
     desktopSeekRevision += 1
     const target = Math.max(0, Math.min(seconds, state.durationSeconds || seconds))
     if (isMobile) void controlMobileAudio('seek', target).catch(error => { if (valid()) nativeError(error) })
-    else if (audio && loadedTrackId === state.current?.id) audio.currentTime = target
+    else if (audio && loadedTrackId !== null && loadedTrackId === state.current?.id) audio.currentTime = target
     else if (state.current && state.status !== 'resolving') unloadedDesktopSeek = { trackId: state.current.id, seconds: target }
     set({ progressSeconds: target })
   },
@@ -680,7 +688,7 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
   migrate: (persisted, version) => {
     const saved = persisted as PlayerState
     const oldDefault = isAndroid ? version < 1 : isMobile && version < 2
-    return oldDefault && saved.volume === .7 ? { ...saved, volume: 1 } : saved
+    return oldDefault && Math.abs(saved.volume - .7) < 1e-6 ? { ...saved, volume: 1 } : saved
   },
   merge: (persisted, initial) => {
     const saved = persisted as Partial<PlayerState> & { autoResume?: boolean;queueOrder?:string[];hiddenQueueTracks?:Track[] }

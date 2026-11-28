@@ -72,7 +72,7 @@ function useBatchMatch(tracks: Track[], onMatched?: (ids: ReadonlySet<string>) =
   return { busy, feedback, run, stop: () => abort.current?.abort() }
 }
 
-export function BatchMatchButton({ tracks, onMatched }: { tracks: Track[]; onMatched?: (ids: ReadonlySet<string>) => void }) {
+export function BatchMatchButton({ tracks, onMatched }: { readonly tracks: Track[]; readonly onMatched?: (ids: ReadonlySet<string>) => void }) {
   const matching = useBatchMatch(tracks, onMatched)
   return <span className="batch-match-control">
     <button type="button" disabled={!matching.busy && !tracks.length} onClick={matching.busy ? matching.stop : () => void matching.run()} title="同时匹配歌曲信息与歌词">

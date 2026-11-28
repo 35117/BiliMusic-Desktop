@@ -8,6 +8,21 @@ export type { ImportSong } from '../domain/importedEntry'
 export type ImportPlaylist = { name: string; source: 'netease' | 'qq' | 'kugou' | 'kuwo' | 'migu' | 'spotify' | 'text'; songs: ImportSong[]; reportedCount: number; unavailableCount: number }
 export type ImportChoice = { track: Track; evidence: SongCandidate }
 
+const trailingPunctuation = new Set([')', ',', '，', '。', '】'])
+function stripTrailingPunctuation(value: string) {
+  let end = value.length
+  while (end > 0 && trailingPunctuation.has(value[end - 1])) end--
+  return value.slice(0, end)
+}
+const openingQuotes = new Set(['「', '『', '《', '“', '"'])
+const closingQuotes = new Set(['」', '』', '》', '”', '"'])
+function trimQuotePair(value: string) {
+  let start = 0, end = value.length
+  while (start < end && openingQuotes.has(value[start])) start++
+  while (end > start && closingQuotes.has(value[end - 1])) end--
+  return value.slice(start, end)
+}
+
 export function parseSongList(text: string): ImportPlaylist {
   if (text.length > 1_000_000) throw new Error('内容过长，请分批导入')
   const songs: ImportSong[] = [], seen = new Set<string>()
@@ -15,11 +30,11 @@ export function parseSongList(text: string): ImportPlaylist {
     line = line.trim()
     if (!line || /https?:\/\/|www\./i.test(line) || /^共\s*\d+\s*首/.test(line)) continue
     line = line.replace(/^\d{1,4}\s*[.、．:：]\s*/, '').replace(/^0\d\s+/, '')
-    const duration = line.match(/\s+(\d{1,2}):(\d{2})$/)
+    const duration = /\s(\d{1,2}):(\d{2})$/.exec(line)
     if (duration) line = line.slice(0, duration.index).trim()
-    const [title, ...rest] = line.split(/\s+[-–—]\s*/)
-    const artists = rest.join(' - ').split(/\s*[/、;；]\s*/).filter(Boolean)
-    const clean = title.trim().replace(/^[「『《“"]+|[」』》”"]+$/g, '')
+    const [title, ...rest] = line.split(/(?<=\S)\s+[-–—]\s*/)
+    const artists = rest.join(' - ').split(/(?<=\S)\s*[/、;；]\s*/).filter(Boolean)
+    const clean = trimQuotePair(title.trim())
     if (!clean) continue
     const key = `${clean.normalize('NFKC').toLowerCase()}|${artists.join('/')}`
     if (seen.has(key)) continue
@@ -33,7 +48,7 @@ export function parseSongList(text: string): ImportPlaylist {
 
 export function importKeyword(song: ExternalSong, simple = false) {
   const primary = (recognizeSong(song).queries[0]?.title || primarySongTitle(song.title))
-    .replace(/[（(][^）)]*\b(?:inst|orch)\b\.?[^）)]*[）)]/giu,'')
+    .replace(/[（(][^（(）)]*\b(?:inst|orch)\b\.?[^（(）)]*[）)]/giu,'')
     .replace(/[（(]([A-Za-z.\s]+)[）)]/g,(whole,label: string) => songEditions(label).size ? whole : '')
     .trim()
   return simple ? primary : `${primary} ${song.artists[0] || ''}`.trim()
@@ -66,7 +81,7 @@ export function chooseImportMatch(song: ImportSong, choices: ImportChoice[]): Im
 }
 
 export function playlistLinkPlatform(input:string):string|undefined {
-  const link=input.match(/https?:\/\/[^\s]+/)?.[0];if(!link)return
+  const link=/https?:\/\/[^\s]+/.exec(input)?.[0];if(!link)return
   try{const host=new URL(link).hostname;const groups:[string[],string][]=[
     [['music.163.com','163cn.tv'],'网易云音乐'],[['y.qq.com'],'QQ 音乐'],
     [['kugou.com','m.kugou.com','www.kugou.com','m3ws.kugou.com','t.kugou.com'],'酷狗音乐'],
@@ -81,7 +96,7 @@ export function isSpotifyPlaylistLink(input: string) {
     try {
       const url = new URL(link)
       return url.hostname === 'spotify.link' || (url.hostname === 'open.spotify.com'
-        && /^\/(?:intl-[a-z-]+\/)?playlist\/[A-Za-z0-9]{22}\/?$/.test(url.pathname.replace(/[),，。】]+$/, '')))
+        && /^\/(?:intl-[a-z-]+\/)?playlist\/[A-Za-z0-9]{22}\/?$/.test(stripTrailingPunctuation(url.pathname)))
     } catch {
       return false
     }

@@ -14,6 +14,11 @@ import { ImportRequestPolicy, isImportRateLimit, isUnavailableImportCandidate, v
 import { biliPauseMessage, biliRequestPause, type BiliPause } from './biliRequestStatus'
 import { requireRandomUuid } from '../shared/randomUuid'
 
+class BiliInvalidCandidateError extends Error {
+  readonly code = 'bili_invalid_candidate'
+  constructor() { super('视频详情与请求不符'); this.name = 'BiliInvalidCandidateError' }
+}
+
 export type ImportRow = { entry?:ImportedEntry; order?:number; song: ImportSong; status:'pending'|'matched'|'missing'|'saved'; candidates:ImportChoice[]; chosen?:ImportChoice; message?:string }
 export type ImportJob = { session?:string; id:string; scope:string; name:string; source:string; rows:ImportRow[]; playlistId:string; state:'ready'|'matching'|'paused'|'waiting'|'saving'|'done'; message:string; retries:number; retryAt?:number; biliPause?:BiliPause }
 export const usePlaylistImport = create<{job:ImportJob|null;scope:string}>(()=>({job:null,scope:''}))
@@ -26,7 +31,7 @@ let runEpoch = 0
 let reviewRequest = 0
 let activeWrites = 0
 const pendingCommits = new Set<Promise<Playlist>>()
-let checkpointError: unknown
+let checkpointError: Error | undefined
 let searchGate = Promise.resolve()
 let detailGate = Promise.resolve()
 let detailRequests = 0
@@ -45,7 +50,7 @@ function database() {
     const request=indexedDB.open('bilimusic-imports',1)
     request.onupgradeneeded=()=>request.result.createObjectStore('jobs')
     request.onsuccess=()=>resolve(request.result)
-    request.onerror=()=>reject(request.error)
+    request.onerror=()=>reject(request.error ?? new Error('无法打开导入数据库'))
   })
 }
 function checkpoint(job:ImportJob,active=true) {
@@ -56,13 +61,13 @@ function checkpoint(job:ImportJob,active=true) {
     // only, and must never write a stale archive over a cloud/manual choice.
     checkpointError=undefined
     try {const db=await database()
-    try { await new Promise<void>((resolve,reject)=>{const tx=db.transaction('jobs','readwrite');if(active)tx.objectStore('jobs').put(snapshot,job.scope);tx.objectStore('jobs').put(snapshot,`${job.scope}:playlist:${job.playlistId}`);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)}) }
+    try { await new Promise<void>((resolve,reject)=>{const tx=db.transaction('jobs','readwrite');if(active){tx.objectStore('jobs').put(snapshot,job.scope)}tx.objectStore('jobs').put(snapshot,`${job.scope}:playlist:${job.playlistId}`);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error ?? new Error('导入数据库事务失败'));tx.onabort=()=>reject(tx.error ?? new Error('导入数据库事务失败'))}) }
     finally { db.close() }}catch(error){if(!inDesktopShell)throw error}
-  }).catch(error=>{checkpointError=error})
+  }).catch((error: unknown)=>{checkpointError=error instanceof Error ? error : new Error(String(error))})
 }
 function publish(job:ImportJob,persist=false) { usePlaylistImport.setState({job:{...job,rows:[...job.rows]}});if(persist)checkpoint(job) }
 export async function bootPlaylistImport() {
-  if(booting) { await booting;if(!usePlaylistImport.getState().scope)return bootPlaylistImport();return }
+  if(booting) { await booting;if(!usePlaylistImport.getState().scope){return bootPlaylistImport()}return }
   const epoch=accountEpoch()
   booting=(async()=>{
     const scope=inDesktopShell?await invoke<string>('playlist_import_scope'):'browser-preview'
@@ -71,7 +76,7 @@ export async function bootPlaylistImport() {
     pausePlaylistImport();usePlaylistImport.setState({scope,job:null})
     try {
       const db=await database()
-      const saved=await new Promise<ImportJob|undefined>((resolve,reject)=>{const req=db.transaction('jobs').objectStore('jobs').get(scope);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})
+      const saved=await new Promise<ImportJob|undefined>((resolve,reject)=>{const req=db.transaction('jobs').objectStore('jobs').get(scope);req.onsuccess=()=>resolve(req.result as ImportJob | undefined);req.onerror=()=>reject(req.error ?? new Error('读取导入任务失败'))})
       db.close()
       if(saved && saved.scope===scope && Array.isArray(saved.rows) && saved.rows.length<=5000 && epoch===accountEpoch()) {
         saved.rows.forEach((row,index)=>{row.order??=index})
@@ -101,7 +106,7 @@ export function clearPlaylistImport() {
   pausePlaylistImport()
   const scope=usePlaylistImport.getState().scope
   usePlaylistImport.setState({job:null})
-  checkpointChain=checkpointChain.catch(()=>undefined).then(async()=>{const db=await database();await new Promise<void>((resolve,reject)=>{const tx=db.transaction('jobs','readwrite');tx.objectStore('jobs').delete(scope);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)});db.close()}).catch(()=>undefined)
+  checkpointChain=checkpointChain.catch(()=>undefined).then(async()=>{const db=await database();await new Promise<void>((resolve,reject)=>{const tx=db.transaction('jobs','readwrite');tx.objectStore('jobs').delete(scope);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error ?? new Error('清空导入任务失败'))});db.close()}).catch(()=>undefined)
 }
 
 
@@ -116,7 +121,7 @@ const limited = isImportRateLimit
 async function search(keyword:string,signal:AbortSignal,interactive=false,page=1) {
   const epoch=accountEpoch(),key=`${epoch}:${page}:${keyword.trim()}`
   const cached=searchCache.get(key)
-  if(cached && cached.expires>Date.now()){if(signal.aborted)throw abortError();return cached.page}
+  if(cached && cached.expires>Date.now()){if(signal.aborted){throw abortError()}return cached.page}
   if(interactive && requestPolicy.blockedUntil>Date.now())throw new Error('B 站暂时限制了搜索，请稍后再查找')
   // Serialize dispatch times, not responses: a slow search must not stall every song.
   const turn=searchGate.catch(()=>undefined).then(async()=>{
@@ -139,12 +144,12 @@ async function search(keyword:string,signal:AbortSignal,interactive=false,page=1
     searchCache.set(key,{expires:Date.now()+(result.items.length?600_000:60_000),page:result})
     while(searchCache.size>100)searchCache.delete(searchCache.keys().next().value!)
     return result
-  }catch(error){if(epoch===accountEpoch()&&!biliRequestPause(error)&&limited(error))requestPolicy.restricted();throw error}
+  }catch(error){if(epoch===accountEpoch()&&!biliRequestPause(error)&&limited(error)){requestPolicy.restricted()}throw error}
 }
 async function videoDetail(bvid:string,signal:AbortSignal) {
   await new Promise<void>((resolve,reject)=>{
     if(signal.aborted){reject(abortError());return}
-    const cancel=()=>{const i=detailWaiters.indexOf(start);if(i>=0)detailWaiters.splice(i,1);reject(abortError())}
+    const cancel=()=>{const i=detailWaiters.indexOf(start);if(i>=0){detailWaiters.splice(i,1)}reject(abortError())}
     const start=()=>{signal.removeEventListener('abort',cancel);detailRequests++;resolve()}
     if(detailRequests<MATCH_CONCURRENCY)start()
     else{detailWaiters.push(start);signal.addEventListener('abort',cancel,{once:true})}
@@ -160,7 +165,7 @@ async function videoDetail(bvid:string,signal:AbortSignal) {
     const detail=await getVideoParts(bvid)
     if(signal.aborted||epoch!==accountEpoch())throw abortError()
     return detail
-  }catch(error){if(epoch===accountEpoch()&&!biliRequestPause(error)&&limited(error))requestPolicy.restricted();throw error}
+  }catch(error){if(epoch===accountEpoch()&&!biliRequestPause(error)&&limited(error)){requestPolicy.restricted()}throw error}
   finally{detailRequests--;detailWaiters.shift()?.()}
 }
 /** User searches are ordinary Bilibili searches, never filtered by the song. */
@@ -168,10 +173,10 @@ export async function searchReplacementVideos(query:string,page=1,signal:AbortSi
   if(signal.aborted)throw abortError()
   const term=query.trim()
   if(!term)return {items:[],page,pageSize:20,total:0}
-  const direct=term.match(/(?:^|\/)(BV[A-Za-z0-9]{10})(?:[/?#]|$)/)?.[1]
+  const direct=/(?:^|\/)(BV[A-Za-z0-9]{10})(?:[/?#]|$)/.exec(term)?.[1]
   if(direct && page===1){
     const detail=await videoDetail(direct,signal)
-    if(detail.bvid!==direct)throw {code:'bili_invalid_candidate',message:'视频详情与请求不符'}
+    if(detail.bvid!==direct)throw new BiliInvalidCandidateError()
     return {page:1,pageSize:20,total:1,items:[{bvid:direct,title:detail.title,uploaderName:detail.uploaderName,uploaderId:detail.uploaderId,coverUrl:detail.coverUrl,durationSeconds:detail.parts.reduce((n,p)=>n+p.durationSeconds,0),playCount:detail.playCount||0,description:'',publishedAt:detail.publishedAt}]}
   }
   const result=await search(term,signal,true,page)
@@ -180,7 +185,7 @@ export async function searchReplacementVideos(query:string,page=1,signal:AbortSi
 export async function resolveReplacementVideo(bvid:string,signal:AbortSignal):Promise<ImportChoice[]> {
   if(!validImportBvid(bvid))throw Error('无效的 BV 号')
   const detail=await videoDetail(bvid,signal)
-  if(detail.bvid!==bvid)throw {code:'bili_invalid_candidate',message:'视频详情与请求不符'}
+  if(detail.bvid!==bvid)throw new BiliInvalidCandidateError()
   return detail.parts.filter(part=>Number.isSafeInteger(part.cid)&&part.cid>0).map(part=>({track:toTrack(detail,part),evidence:{bvid,cid:part.cid,title:detail.parts.length>1?part.title:detail.title,videoTitle:detail.title,partTitle:part.title,uploaderName:detail.uploaderName,durationSeconds:part.durationSeconds,partCount:detail.parts.length,detailsVerified:true,playCount:detail.playCount}}))
 }
 export async function findImportCandidates(song:ImportSong,signal:AbortSignal,manualKeyword?:string):Promise<ImportChoice[]> {

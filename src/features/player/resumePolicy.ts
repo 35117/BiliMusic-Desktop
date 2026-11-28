@@ -29,6 +29,8 @@ export function resumeThresholdLabel(threshold: ResumeThreshold) {
 }
 
 export function shouldResumeVideo(threshold: ResumeThreshold, duration: number, _collection = false) {
+  // Reserved for collection-specific resume rules; the parameter stays for API compatibility.
+  if (_collection) { /* no collection-specific rule yet */ }
   return threshold !== null && (threshold === 0 || Number.isFinite(duration) && duration >= threshold)
 }
 

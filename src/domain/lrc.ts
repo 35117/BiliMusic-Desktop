@@ -45,7 +45,8 @@ export function attachSupplementalLyrics(lines: LyricLine[], translated?: string
       let low = 0, high = result.length
       while (low < high) { const mid = (low + high) >>> 1; if (result[mid].timeMs < auxiliary.timeMs) low = mid + 1; else high = mid }
       const indices = [low - 1, low].filter(index => index >= 0 && index < result.length)
-      const index = indices.sort((a, b) => Math.abs(result[a].timeMs - auxiliary.timeMs) - Math.abs(result[b].timeMs - auxiliary.timeMs))[0]
+      indices.sort((a, b) => Math.abs(result[a].timeMs - auxiliary.timeMs) - Math.abs(result[b].timeMs - auxiliary.timeMs))
+      const index = indices.at(0)
       if (index === undefined || Math.abs(result[index].timeMs - auxiliary.timeMs) > 120) continue
       const text = auxiliary.text.trim()
       if (!text || text === '//' || text === result[index].text || text === result[index][field]) continue

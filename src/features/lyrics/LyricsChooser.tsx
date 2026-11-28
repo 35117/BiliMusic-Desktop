@@ -12,13 +12,13 @@ import { MobilePage } from '../../shared/MobilePage'
 import { LyricMatchActions } from './LyricMatchActions'
 
 type Props = {
-  title: string; artist: string; onTitle: (value: string) => void; onArtist: (value: string) => void
-  loading: boolean; searched: boolean; error: string; warning: string
-  candidates: LyricCandidate[]; stored: StoredLyrics | null
-  onSearch: () => Promise<void>; onChoose: (candidate: LyricCandidate, updateMetadata: boolean) => Promise<void>; onClose: () => void
-  saving: boolean
-  onClear: () => void
-  manualOpen: boolean; onManualOpen: (value: boolean) => void; manualText: string; onManualText: (value: string) => void; onImport: () => Promise<void>
+  readonly title: string; readonly artist: string; readonly onTitle: (value: string) => void; readonly onArtist: (value: string) => void
+  readonly loading: boolean; readonly searched: boolean; readonly error: string; readonly warning: string
+  readonly candidates: LyricCandidate[]; readonly stored: StoredLyrics | null
+  readonly onSearch: () => Promise<void>; readonly onChoose: (candidate: LyricCandidate, updateMetadata: boolean) => Promise<void>; readonly onClose: () => void
+  readonly saving: boolean
+  readonly onClear: () => void
+  readonly manualOpen: boolean; readonly onManualOpen: (value: boolean) => void; readonly manualText: string; readonly onManualText: (value: string) => void; readonly onImport: () => Promise<void>
 }
 export function LyricsChooser(p: Props) {
   const [platform, setPlatform] = useState('all')
@@ -68,7 +68,7 @@ export function LyricsChooser(p: Props) {
     </MobilePage>
     {p.manualOpen && <MobilePage title="导入歌词" onBack={() => p.onManualOpen(false)} className="mobile-manual-page" actions={<button className="mobile-page-primary" form="manual-lyrics-form" type="submit" disabled={!p.manualText.trim()}>保存</button>}>{manual}{p.error && <p className="inline-error" role="alert">{p.error}</p>}</MobilePage>}
   </>
-  return <div ref={dialog} className="lyric-chooser-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) p.onClose() }}><div className="lyric-chooser">
+  return <div ref={dialog} className="lyric-chooser-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) p.onClose() }}><div className="lyric-chooser">
     <header><div><span className="eyebrow">LYRICS</span><h3>选择歌词版本</h3></div><button onClick={p.onClose} aria-label="关闭"><X/></button></header>
     {search}{tools}{matchActions}{p.manualOpen && manual}{results}
   </div></div>

@@ -25,7 +25,7 @@ export function LargeDialog({ title, onClose, children, drawer = false, classNam
       else document.querySelector<HTMLElement>('.large-shell [aria-current="page"]')?.focus()
     }
   }, [])
-  return createPortal(<div className={`large-scrim${drawer ? ' large-drawer-scrim' : ''}`} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+  return createPortal(<div className={`large-scrim${drawer ? ' large-drawer-scrim' : ''}`} role="presentation" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
     <section ref={ref} className={`large-dialog${drawer ? ' large-drawer' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={title}>
       <header><h2>{title}</h2><button className="large-icon" aria-label={`关闭${title}`} onClick={onClose}><X/></button></header>{children}
     </section>

@@ -9,7 +9,7 @@ export const feedbackCategories = ['bug', 'suggestion', 'copyright', 'other'];
 export const feedbackPlatforms = ['macOS', 'Windows', 'Linux', 'Android', 'Android Large Screen', 'iOS', 'HarmonyOS', 'website', 'other'];
 
 export function isBilibiliUid(value) {
-  return typeof value === 'string' && /^[1-9][0-9]{0,18}$/.test(value) &&
+  return typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value) &&
     (value.length < 19 || value <= '9223372036854775807');
 }
 
@@ -37,6 +37,7 @@ function feedbackEnvironment(input) {
       environment.largeScreen = value;
     } else if (Object.hasOwn(fields, field)) {
       if (typeof value !== 'string' || !value.trim() || value.trim().length > fields[field] ||
+          // eslint-disable-next-line no-control-regex -- reject control characters in device environment fields
           /[:\\=\u0000-\u001f\u007f\u2028\u2029]/.test(value)) throw error;
       environment[field] = value.trim();
     } else {
@@ -52,6 +53,7 @@ export function validateFeedback(input, policyVersion, { app = false } = {}) {
   const text = (key, min, max) => {
     if (typeof input[key] !== 'string') throw new HttpError(400, '请填写完整的反馈信息。');
     const value = input[key].trim();
+    // eslint-disable-next-line no-control-regex, sonarjs/no-control-regex -- reject NUL in submitted feedback text
     if (value.length < min || value.length > max || /\u0000/.test(value)) throw new HttpError(400, '请检查标题、描述和联系方式的长度。');
     return value;
   };

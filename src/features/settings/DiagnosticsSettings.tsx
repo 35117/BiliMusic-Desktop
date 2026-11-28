@@ -25,7 +25,7 @@ const steps: Record<DiagnosticStep, string> = {
 const outcomes = { started: '开始', succeeded: '完成', failed: '异常', cancelled: '取消', skipped: '跳过' }
 const keyOf = (record: DiagnosticRecord, index: number) => `${record.event.operation}:${record.at}:${index}`
 
-export function DiagnosticsViewer({ onClose, large = false, operation, initialArea }: { onClose: () => void; large?: boolean; operation?: string; initialArea?: DiagnosticArea }) {
+export function DiagnosticsViewer({ onClose, large = false, operation, initialArea }: { readonly onClose: () => void; readonly large?: boolean; readonly operation?: string; readonly initialArea?: DiagnosticArea }) {
   const [area, setArea] = useState<DiagnosticArea | undefined>(initialArea)
   const [revision, reload] = useState(0)
   const [records, setRecords] = useState<DiagnosticRecord[]>()
@@ -97,6 +97,7 @@ export function DiagnosticsViewer({ onClose, large = false, operation, initialAr
         <button type="button" key={filter ?? 'all'} aria-pressed={filter === area && !trace} onClick={() => { setTrace(undefined); setArea(filter); setNotice('') }}>{filter ? areas[filter] : '全部'}</button>)}
       {trace && <span>单次诊断 · {trace.slice(0, 8)}</span>}
     </div>
+    {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A scrollable timeline must stay keyboard-focusable (axe scrollable-region-focusable); the rule only permits the tabpanel role. */}
     <div className="diagnostics-timeline" tabIndex={0} aria-label="诊断时间线">
       {error ? <p role="alert">{error}</p> : !records ? <p role="status">正在读取记录…</p> : !records.length ? <p>暂无诊断记录</p> :
         <ul>{records.map((record, index) => {
@@ -127,7 +128,7 @@ export function DiagnosticsViewer({ onClose, large = false, operation, initialAr
   </Dialog>
 }
 
-export function DiagnosticsSettings({ large = false }: { large?: boolean }) {
+export function DiagnosticsSettings({ large = false }: { readonly large?: boolean }) {
   const [open, setOpen] = useState(false)
   const [environment, setEnvironment] = useState<DiagnosticEnvironment>()
   const [copied, setCopied] = useState('')

@@ -1,7 +1,7 @@
 export type CommentSelection={start:number;end:number}
 export function commentPieces(text:string,emotes:Record<string,string>) {
   let offset=0
-  return text.split(/(\[[^\[\]\n]{1,80}\])/gu).filter(Boolean).map(value=>{
+  return text.split(/(\[[^[\]\n]{1,80}\])/gu).filter(Boolean).map(value=>{
     const start=offset;offset+=value.length
     return {text:value,start,end:offset,url:Object.hasOwn(emotes,value)&&emotes[value].startsWith('https://')?emotes[value]:undefined}
   })

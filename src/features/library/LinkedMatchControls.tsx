@@ -36,14 +36,14 @@ export function useLinkedMatchControls(folderId: number) {
   }
 }
 
-export function LinkedMatchButton({ folderId, tracks }: { folderId: number; tracks: Track[] }) {
+export function LinkedMatchButton({ folderId, tracks }: { readonly folderId: number; readonly tracks: Track[] }) {
   const matching = useLinkedMatchControls(folderId)
   return <button type="button" disabled={!tracks.length || !matching.canStart} onClick={() => void matching.start(tracks, true)} title="同时匹配歌曲信息与歌词">
     <Sparkles size={16}/>自动匹配
   </button>
 }
 
-export function LinkedMatchStatus({ folderId, large = false, refreshPause }: { folderId: number; large?: boolean; refreshPause?: BiliPause }) {
+export function LinkedMatchStatus({ folderId, large = false, refreshPause }: { readonly folderId: number; readonly large?: boolean; readonly refreshPause?: BiliPause }) {
   const { status, offline, epoch, resume } = useLinkedMatchControls(folderId)
   const [openerError, setOpenerError] = useState('')
   const [, tick] = useState(0)

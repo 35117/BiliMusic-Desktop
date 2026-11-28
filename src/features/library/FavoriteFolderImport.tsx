@@ -11,12 +11,12 @@ import { accountKeyAt } from '../../services/queryKeys'
 export type FavoriteFolderImportMode = 'copy' | 'link'
 
 export function FavoriteFolderImport({ busy, onBusyChange, onStop, onImported, onLogin, active = true }: {
-  busy: boolean
-  onBusyChange: (busy: boolean) => void
-  onStop: () => void
-  onImported: (id: string, mode: FavoriteFolderImportMode) => void
-  onLogin?: () => void
-  active?: boolean
+  readonly busy: boolean
+  readonly onBusyChange: (busy: boolean) => void
+  readonly onStop: () => void
+  readonly onImported: (id: string, mode: FavoriteFolderImportMode) => void
+  readonly onLogin?: () => void
+  readonly active?: boolean
 }) {
   const client = useQueryClient()
   const epoch = accountEpoch()
@@ -70,7 +70,7 @@ export function FavoriteFolderImport({ busy, onBusyChange, onStop, onImported, o
       const completed = new Set(outcome.filter(result => !result.error).map(result => result.folderId))
       const pending = chosen.filter(folder => !completed.has(folder.id))
       setSelected(new Set(pending.map(folder => folder.id)))
-      setStatus(`已完成 ${completed.size} 个收藏夹${pending.length ? `，${pending.length} 个待重试` : ''}`)
+      setStatus(`已完成 ${completed.size} 个收藏夹${pending.length ? '，' + pending.length + ' 个待重试' : ''}`)
       if (mode === 'link' && chosen.length === 1 && !pending.length && outcome[0]?.id) {
         onImported(outcome[0].id, 'link')
       }

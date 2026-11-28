@@ -9,7 +9,9 @@ try {
     if (scheme.media !== 'not all') theme = scheme.matches ? 'dark' : 'light'
   }
   document.documentElement.dataset.theme = theme
-} catch (_) {}
+} catch (_) {
+  // Stored theme lookup is best effort: blocked storage or matchMedia must not stop boot.
+}
 
 document.addEventListener('DOMContentLoaded', function () {
   var entry = document.querySelector('meta[name="bilimusic-android-entry"]')

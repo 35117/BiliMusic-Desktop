@@ -37,10 +37,10 @@ export function moveQueueTracks(queue: Track[], ids: string[], direction: -1 | 1
   const blocks = byVideo ? groupQueue(queue).map(item => item.tracks) : queue.map(group)
   const index = blocks.findIndex(block => block[0].id === ids[0])
   const adjacent = blocks[index + direction]
-  if (index < 0 || !adjacent) return queue
+  if (index < 0 || !adjacent) { return queue }
   const own = blocks[index]
-  if (own.length !== ids.length || own.some((track, i) => track.id !== ids[i])) return queue
-  if (!byVideo && own[0].source.bvid !== adjacent[0].source.bvid) return queue
+  if (own.length !== ids.length || own.some((track, i) => track.id !== ids[i])) { return queue }
+  if (!byVideo && own[0].source.bvid !== adjacent[0].source.bvid) { return queue }
   ;[blocks[index], blocks[index + direction]] = [adjacent, own]
   return blocks.flat()
 }

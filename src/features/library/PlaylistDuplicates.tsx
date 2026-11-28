@@ -149,7 +149,7 @@ export function PlaylistDuplicateReview({ playlistId, hidden, onPreviewLyrics, o
     const chosen = Object.keys(winners).length
     setRetained(winners)
     setComparisons(details)
-    setNotice(`自动选择 ${chosen} 组${chosen < groups.length ? ` · ${groups.length - chosen} 组待确认` : ''}`)
+    setNotice(`自动选择 ${chosen} 组${chosen < groups.length ? ' · ' + (groups.length - chosen) + ' 组待确认' : ''}`)
     if (paused) setError(paused)
     operation.current = undefined
     setChecking(undefined)

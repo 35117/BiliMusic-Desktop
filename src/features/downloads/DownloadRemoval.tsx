@@ -107,7 +107,7 @@ export function useDownloadRemoval(records: DownloadRecord[]) {
 
 type Removal = ReturnType<typeof useDownloadRemoval>
 
-export function DownloadSelectionControls({ removal }: { removal: Removal }) {
+export function DownloadSelectionControls({ removal }: { readonly removal: Removal }) {
   const modeButton = useRef<HTMLButtonElement>(null)
   const previous = useRef(removal.selecting)
   const { selecting, eligibleCount, selectedCount, removing } = removal
@@ -133,7 +133,7 @@ export function DownloadSelectionControls({ removal }: { removal: Removal }) {
   </div>
 }
 
-export function DownloadSelectButton({ record, removal }: { record: DownloadRecord; removal: Removal }) {
+export function DownloadSelectButton({ record, removal }: { readonly record: DownloadRecord; readonly removal: Removal }) {
   const checked = removal.ids.has(record.id)
   return <button type="button" className="download-select-button" role="checkbox" data-focus={`select-download-${record.id}`}
     aria-label={`选择 ${downloadTitle(record)}`} aria-checked={checked} disabled={removal.removing}
@@ -142,7 +142,7 @@ export function DownloadSelectButton({ record, removal }: { record: DownloadReco
   </button>
 }
 
-export function DownloadRemovalDetails({ removal, keepsExportedFiles }: { removal: Removal; keepsExportedFiles: boolean }) {
+export function DownloadRemovalDetails({ removal, keepsExportedFiles }: { readonly removal: Removal; readonly keepsExportedFiles: boolean }) {
   const { pending, error, failures } = removal
   if (!pending) return null
   const single = !pending.batch ? pending.records[0] : undefined

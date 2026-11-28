@@ -63,6 +63,7 @@ precondition(!g.configure(false,1));g.transition(300,smooth:false);near(g.level(
 precondition(g.configure(false,3));g.transition(300,smooth:true);near(g.level(1,600),1)
 g.plan(Double.nan);g.configure(true,4);g.transition(600,smooth:false);near(g.level(1,600),1)
 `)
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- test helper intentionally uses PATH
     const compile=spawnSync('swiftc',[join(dir,'main.swift'),'-o',join(dir,'check')],{encoding:'utf8'})
     assert.equal(compile.status,0,compile.stderr)
     const run=spawnSync(join(dir,'check'),[],{encoding:'utf8'})

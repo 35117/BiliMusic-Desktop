@@ -8,14 +8,14 @@ import { DiagnosticsViewer } from '../settings/DiagnosticsSettings'
 import { copyText } from '../../shared/copyText'
 import { playbackDiagnosticText, playbackIssueSummary, type PlaybackIssue } from './playbackIssue'
 
-export function PlaybackErrorText({ issue }: { issue: PlaybackIssue }) {
+export function PlaybackErrorText({ issue }: { readonly issue: PlaybackIssue }) {
   return <div className="playback-issue-text">
     <span>{issue.message}</span>
     <small>{playbackIssueSummary(issue)}</small>
   </div>
 }
 
-export function CopyPlaybackDiagnostics({ issue, track, codecs }: { issue: PlaybackIssue; track?: Track | null; codecs?: string }) {
+export function CopyPlaybackDiagnostics({ issue, track, codecs }: { readonly issue: PlaybackIssue; readonly track?: Track | null; readonly codecs?: string }) {
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState('')
   const [environment, setEnvironment] = useState<DiagnosticEnvironment>()

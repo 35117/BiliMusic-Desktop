@@ -1,5 +1,5 @@
 import { accountQueryKey } from '../services/queryKeys'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { RotateCw, Trash2 } from 'lucide-react'
 import { listDownloads, commandErrorMessage } from '../services/desktopApi'
@@ -54,7 +54,13 @@ export function LargeOffline() {
         <span className="large-track-copy"><strong>{title}</strong><small>{status}</small></span>
       </>
       return <div className="large-offline-row" key={record.id} data-download-selected={selecting && removal.ids.has(record.id) || undefined}
-        onClick={selecting ? () => removal.toggle(record.id) : undefined}>
+        {...(selecting ? {
+          role: 'checkbox' as const,
+          'aria-checked': removal.ids.has(record.id),
+          tabIndex: -1,
+          onClick: () => removal.toggle(record.id),
+          onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); removal.toggle(record.id) } },
+        } : {})}>
         {removal.selecting ? <>
           <div className="large-track-main">{content}</div>
           {canRemove && <DownloadSelectButton record={record} removal={removal}/>}

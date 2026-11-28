@@ -18,7 +18,7 @@ function mediaMetadata(track: Track) {
 
 export function createNativeAudio(plugin: string, bind?: (callback: (state: State) => void) => Promise<unknown>) {
   let ready: Promise<unknown> | undefined
-  let consumer: (state: PlayerSnapshot) => void = () => undefined
+  let consumer: ((state: PlayerSnapshot) => void) | undefined
   const clock = createNativeClock()
   const order = createSnapshotOrder()
   function observe(callback: (state: PlayerSnapshot) => void) {
@@ -29,12 +29,12 @@ export function createNativeAudio(plugin: string, bind?: (callback: (state: Stat
       // playback revision silently dropped notification/headset navigation.
       if (state.action) {
         if (!order.accept(state)) return
-        consumer(normalizeNativeSnapshot(state))
+        consumer?.(normalizeNativeSnapshot(state))
         return
       }
       if (!order.accept(state)) return
       clock.update(state, performance.now())
-      consumer(normalizeNativeSnapshot(state))
+      consumer?.(normalizeNativeSnapshot(state))
     }
     if (!ready) ready = (bind ? bind(receive) : addPluginListener<State>(plugin, 'state', receive)).catch((error) => { ready = undefined; throw error })
     return ready

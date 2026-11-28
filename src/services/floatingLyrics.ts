@@ -30,7 +30,7 @@ export async function setFloatingLyrics(enabled: boolean) {
     useFloatingLyrics.setState({error:typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : '无法开启悬浮歌词，请重试'})
   } finally {
     if(epoch!==accountEpoch()) {
-      try { if(isMobile)await nativeLyrics({action:'enable',enabled:false});else await invoke('floating_lyrics_enable',{enabled:false}) } catch {}
+      try { if(isMobile)await nativeLyrics({action:'enable',enabled:false});else await invoke('floating_lyrics_enable',{enabled:false}) } catch { /* cleanup is best effort */ }
       useFloatingLyrics.setState({enabled:false})
     }
     useFloatingLyrics.setState({busy:false})

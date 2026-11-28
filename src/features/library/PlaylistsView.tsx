@@ -20,17 +20,17 @@ import { isMobile } from '../../services/platform'
 const tabs = [{ id: 'playlists', label: '歌单' }, { id: 'collections', label: '收藏' }, { id: 'creators', label: '关注' }] as const
 
 export function PlaylistsView({ playlists, loading, onOpen, onRemoved, onCreate, onImport, onCollectionOpen, onOpenFolder, onOpenCreatorFolder, section, onSectionChange }: {
-  playlists: Playlist[]
-  loading?: boolean
-  onOpen: (id: string) => void
-  onRemoved: (id: string) => void
-  onCreate: () => void
-  onImport: () => void
-  onCollectionOpen: (item: Collection) => void
-  onOpenFolder: (id: string) => void
-  onOpenCreatorFolder: (id: string) => void
-  section: 'playlists' | 'collections' | 'creators'
-  onSectionChange: (section: 'playlists' | 'collections' | 'creators') => void
+  readonly playlists: Playlist[]
+  readonly loading?: boolean
+  readonly onOpen: (id: string) => void
+  readonly onRemoved: (id: string) => void
+  readonly onCreate: () => void
+  readonly onImport: () => void
+  readonly onCollectionOpen: (item: Collection) => void
+  readonly onOpenFolder: (id: string) => void
+  readonly onOpenCreatorFolder: (id: string) => void
+  readonly section: 'playlists' | 'collections' | 'creators'
+  readonly onSectionChange: (section: 'playlists' | 'collections' | 'creators') => void
 }) {
   const compact = useCompactLayout()
   const tabletWide = isMobile && !compact

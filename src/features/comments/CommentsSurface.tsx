@@ -12,7 +12,7 @@ function subscribeToLayout(listener: () => void) {
 }
 const isMobileLayout = () => window.matchMedia(mobileQuery).matches
 
-export function CommentsSurface({ children, open, onClose, onBackFromThread, onBackFromComposer, video, chapterEditor }: { children: ReactNode; open: boolean; onClose: () => void; onBackFromThread?: () => void; onBackFromComposer?: () => void; video?: HTMLElement | null; chapterEditor?: boolean }) {
+export function CommentsSurface({ children, open, onClose, onBackFromThread, onBackFromComposer, video, chapterEditor }: { readonly children: ReactNode; readonly open: boolean; readonly onClose: () => void; readonly onBackFromThread?: () => void; readonly onBackFromComposer?: () => void; readonly video?: HTMLElement | null; readonly chapterEditor?: boolean }) {
   const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout)
   const [expanded, setExpanded] = useState(false)
   const panel = useRef<HTMLElement>(null)
@@ -68,7 +68,7 @@ export function CommentsSurface({ children, open, onClose, onBackFromThread, onB
 
   if (!mobile) return <aside ref={panel} className="comments-panel" inert={!open} aria-label="歌曲评论">{children}</aside>
 
-  return createPortal(<div ref={layer} inert={!open} className="comments-sheet-overlay" data-open={open || undefined}
+  return createPortal(<div ref={layer} inert={!open} className="comments-sheet-overlay" role="presentation" data-open={open || undefined}
     data-video={video && !expanded && !forceExpanded ? true : undefined}
     onClick={event => { if (event.target === event.currentTarget) back() }} onKeyDown={event => {
     if (event.key !== 'Tab') return

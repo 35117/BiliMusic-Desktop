@@ -16,7 +16,7 @@ export type CommentChapterImportSeed = {
   onSave: (chapters: CommentChapter[]) => Promise<void>
 }
 
-export function CommentChapterImport({ seed, onCancel, onApplied }: { seed: CommentChapterImportSeed; onCancel: () => void; onApplied: () => void }) {
+export function CommentChapterImport({ seed, onCancel, onApplied }: { readonly seed: CommentChapterImportSeed; readonly onCancel: () => void; readonly onApplied: () => void }) {
   const client = useQueryClient()
   const nextPage = useRef(1)
   const seenPages = useRef(new Map<string, number>())
@@ -37,9 +37,9 @@ export function CommentChapterImport({ seed, onCancel, onApplied }: { seed: Comm
       while (isActive()) {
         const page = nextPage.current
         const query = commentReplyPageQuery(seed.aid, commentRootId(seed.root), page)
-        const result = await client.fetchQuery(query)
+        const result = await client.query(query)
         if (!isActive()) return
-        const signature = result.items.map(commentId).sort().join(',')
+        const signature = result.items.map(commentId).sort((a, b) => a.localeCompare(b)).join(',')
         const duplicatePage = signature && seenPages.current.has(signature) && seenPages.current.get(signature) !== page
         if (duplicatePage || (!result.isEnd && result.next <= page)) {
           await client.invalidateQueries({ queryKey: query.queryKey, exact: true, refetchType: 'none' })

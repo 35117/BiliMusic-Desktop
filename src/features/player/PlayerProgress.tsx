@@ -5,7 +5,7 @@ import type { PlaybackChapter } from '../../domain/playbackChapters'
 import { formatDuration } from '../../shared/time'
 import type { ReactNode } from 'react'
 
-export function PlayerProgress({ chapters, endControl }: { chapters?: readonly PlaybackChapter[]; endControl?: ReactNode }) {
+export function PlayerProgress({ chapters, endControl }: { readonly chapters?: readonly PlaybackChapter[]; readonly endControl?: ReactNode }) {
   const position = usePlayerStore(state => state.progressSeconds)
   const duration = usePlayerStore(state => state.durationSeconds)
   const id = usePlayerStore(state => state.current?.id)

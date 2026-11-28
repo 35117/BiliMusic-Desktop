@@ -15,14 +15,14 @@ import { useLinkedMatchControls } from './LinkedMatchControls'
 export { LinkedMatchStatus } from './LinkedMatchControls'
 
 export function LinkedSelectionActions({ folderId, selection, total, onFolderChanged, confirmDialog, onChoosePlaylist = chooseTrackPlaylist, toolbarClass = 'collection-actions batch-actions', compact = false }: {
-  folderId: number
-  selection: ReturnType<typeof useTrackSelection>
-  total: number
-  onFolderChanged: (folder: LinkedFolder) => void
-  confirmDialog: (children: React.ReactNode, close: () => void) => React.ReactNode
-  onChoosePlaylist?: (tracks: Track[]) => void
-  toolbarClass?: string
-  compact?: boolean
+  readonly folderId: number
+  readonly selection: ReturnType<typeof useTrackSelection>
+  readonly total: number
+  readonly onFolderChanged: (folder: LinkedFolder) => void
+  readonly confirmDialog: (children: React.ReactNode, close: () => void) => React.ReactNode
+  readonly onChoosePlaylist?: (tracks: Track[]) => void
+  readonly toolbarClass?: string
+  readonly compact?: boolean
 }) {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)

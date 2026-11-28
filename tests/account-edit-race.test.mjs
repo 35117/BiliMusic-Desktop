@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {transform,build} from 'esbuild'
+import {transform} from 'esbuild'
 const original=await readFile('src/features/library/TrackActions.tsx','utf8')
 const states=[],effects=[];let index=0,resolveSave
 const track={id:'bilibili:BV1oldAccount:42',source:{provider:'bilibili',bvid:'BV1oldAccount',cid:42,page:1},title:'旧账号歌曲'}
@@ -28,7 +28,7 @@ const source=original.replace(/^import .*$/gm,'').replace(/^export \{.*$/gm,'').
 const js=(await transform(source,{loader:'tsx',jsx:'transform'})).code
 const component=new Function(...Object.keys(scope),js)(...Object.values(scope))
 const tree=component();for(const effect of effects)effect()
-function nodes(v){if(!v||typeof v!=='object')return[];if(Array.isArray(v))return v.flatMap(nodes);return[v,...(v.children||[]).flatMap(nodes)]}
+function nodes(v){if(!v||typeof v!=='object'){return[]}if(Array.isArray(v)){return v.flatMap(nodes)}return[v,...(v.children||[]).flatMap(nodes)]}
 const edit=nodes(tree).find(n=>n.type==='button'&&n.children.includes('编辑歌曲信息'))
 assert(edit);edit.props.onClick()
 scope.window.dispatchEvent(new Event('bilimusic-account-changing'))

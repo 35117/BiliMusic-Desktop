@@ -15,10 +15,10 @@ function setup(invoke) {
  return {...m.exports, installUpdate: () => m.exports.installUpdate(async () => { f.flushed++ }), f}
 }
 const newer={version:'9.0.0',available:true,installable:true,requestId:'plan-one',platform:'android-large',size:100}
-const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {resolve,reject,promise}}
+const deferred=()=>{let resolve,reject;const promise=new Promise((_resolve,_reject)=>{resolve=_resolve;reject=_reject});return {resolve,reject,promise}}
 test('one check/download at a time, verified completion and permission retry retain the prepared plan',async()=>{
  const checking=deferred(),downloading=deferred();let calls=[],installCount=0
- const a=setup(async(cmd,args)=>{calls.push([cmd,args]);if(cmd==='app_check_update')return checking.promise;if(cmd==='app_download_update')return downloading.promise;if(cmd==='app_install_update')return ++installCount===1?'permission-required':'installer-opened';throw Error(cmd)})
+ const a=setup(async(cmd,args)=>{calls.push([cmd,args]);if(cmd==='app_check_update'){return checking.promise}if(cmd==='app_download_update'){return downloading.promise}if(cmd==='app_install_update'){return ++installCount===1?'permission-required':'installer-opened'};throw Error(cmd)})
  const work=a.checkUpdates();await a.checkUpdates();assert.equal(calls.length,1)
  checking.resolve(newer);await work;assert.equal(a.useUpdateStore.getState().result.status,'available')
  const download=a.downloadUpdate();await a.downloadUpdate();await a.checkUpdates();assert.equal(calls.length,2)
@@ -32,7 +32,7 @@ test('one check/download at a time, verified completion and permission retry ret
 })
 test('failed downloads are retryable and stale progress cannot overwrite a newer operation',async()=>{
  let first=true,past;const pending=deferred()
- const a=setup(async(cmd)=>{if(cmd==='app_check_update')return newer;if(cmd==='app_download_update'){if(first){first=false;past=a.f.progress;throw Error('安装包校验失败')}return pending.promise}})
+ const a=setup(async(cmd)=>{if(cmd==='app_check_update'){return newer};if(cmd==='app_download_update'){if(first){first=false;past=a.f.progress;throw Error('安装包校验失败')}return pending.promise}})
  await a.checkUpdates();await a.downloadUpdate();assert.match(a.useUpdateStore.getState().error,/校验失败/)
  const retry=a.downloadUpdate();past({phase:'verifying',received:100,total:100});assert.equal(a.useUpdateStore.getState().phase,'downloading')
  pending.resolve();await retry;assert.equal(a.useUpdateStore.getState().phase,'ready')

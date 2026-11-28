@@ -44,7 +44,7 @@ import type { ImportedEntry, ImportedEntriesSnapshot } from '../../domain/import
 
 export type LibraryTab = 'saved' | 'recent' | 'downloads'
 const libraryTabs: TabOption<LibraryTab>[] = [{ id: 'saved', label: '已收藏' }, { id: 'recent', label: '最近播放' }, { id: 'downloads', label: '下载' }]
-export function MusicLibraryView({ tab, onTabChange, fill, active = true }: { tab: LibraryTab; onTabChange: (tab: LibraryTab) => void; fill?: boolean; active?: boolean }) {
+export function MusicLibraryView({ tab, onTabChange, fill, active = true }: { readonly tab: LibraryTab; readonly onTabChange: (tab: LibraryTab) => void; readonly fill?: boolean; readonly active?: boolean }) {
   return <div className="music-library">
     <SwipeTabPages tabs={libraryTabs} value={tab} onChange={onTabChange} idPrefix="library-tab" panelId="music-library-panel"
       label="音乐库视图" className="library-tabs" fill={fill}
@@ -53,8 +53,8 @@ export function MusicLibraryView({ tab, onTabChange, fill, active = true }: { ta
 }
 
 export function LibraryView({ recent = false, active = true, playlist, onPlaylistDeleted, onRematchImported, onPreviewLyrics, lyricsPresent }: {
-  recent?: boolean; active?: boolean; playlist?: Playlist; onPlaylistDeleted?: () => void
-  onRematchImported?: (playlist: Playlist) => void; onPreviewLyrics?: () => void; lyricsPresent?: boolean
+  readonly recent?: boolean; readonly active?: boolean; readonly playlist?: Playlist; readonly onPlaylistDeleted?: () => void
+  readonly onRematchImported?: (playlist: Playlist) => void; readonly onPreviewLyrics?: () => void; readonly lyricsPresent?: boolean
 }) {
   const client = useQueryClient()
   const compact = useCompactLayout()
@@ -176,13 +176,13 @@ export function LibraryView({ recent = false, active = true, playlist, onPlaylis
 
     {filter.trim() && !visibleTracks.length && Boolean(tracks.data?.length) && <p className="collection-empty">没有匹配的音乐</p>}
     {favoriteError && <p className="inline-error">{favoriteError}</p>}
-    {deleteNotice && createPortal(<button type="button" className="library-toast" role="status" onClick={() => setDeleteNotice('')}>{deleteNotice}</button>, document.body)}
+    {deleteNotice && createPortal(<button type="button" className="library-toast" aria-live="polite" onClick={() => setDeleteNotice('')}>{deleteNotice}</button>, document.body)}
     {organizer.error && <p className="inline-error" role="alert">{organizer.error}</p>}
     <div>
     {loadingTracks && <ListSkeleton label="正在读取歌曲" />}
     {tracks.isError && <LibraryEmpty title="资料库读取失败" detail={commandErrorMessage(tracks.error)} />}
     {trackRows?.length === 0 && <LibraryEmpty title={isFavorites ? '还没有喜欢的歌曲' : playlist ? '歌单还是空的' : recent ? '还没有播放记录' : '还没有收藏的歌曲'} detail={isFavorites ? '点击歌曲旁的红心，或通过“加入歌单”添加到我喜欢。' : playlist ? '通过歌曲菜单把歌曲加入这里。' : recent ? '播放过的歌曲会出现在这里。' : '点击红心，或把歌曲加入歌单后，它会出现在这里。'} />}
-    {Boolean(trackRows?.length) && <div className="library-grid" ref={grid} {...organizer.listProps}>{rendered.rows.map((source, index) => { const track = favoriteOverrides[source.id] === undefined ? source : { ...source, liked: favoriteOverrides[source.id] }; const unavailable = offlineUnavailable(track, offline); const entry=imported.byTrack.get(track.id); const originalSong=track.titleOverridden?undefined:entry?.song; const rowActions=editable?{replaceVideo:()=>entry ? setReplacement(entry) : setReplaceTrack(track)}:undefined; return <article className={selection.selecting ? 'library-track selecting' : 'library-track playing-row'} {...organizer.rowProps(track.id)} data-offline-unavailable={unavailable || undefined} data-import-entry={entry?.entryId} data-current-row={currentId === track.id ? track.id : undefined} key={track.id} onDoubleClick={(event) => { if (selection.selecting || unavailable || (event.target as Element).closest('button, a, input, label, [role="button"]')) return; void play(visibleTracks, track.id) }} onContextMenu={(event) => { if (!selection.selecting && !organizer.editing) showTrackMenu(event, track, playlist?.id, visibleTracks, rowActions) }}>
+    {Boolean(trackRows?.length) && <div className="library-grid" ref={grid} {...organizer.listProps}>{rendered.rows.map((source, index) => { const track = favoriteOverrides[source.id] === undefined ? source : { ...source, liked: favoriteOverrides[source.id] }; const unavailable = offlineUnavailable(track, offline); const entry=imported.byTrack.get(track.id); const originalSong=track.titleOverridden?undefined:entry?.song; const rowActions=editable?{replaceVideo:()=>entry ? setReplacement(entry) : setReplaceTrack(track)}:undefined; return <article className={selection.selecting ? 'library-track selecting' : 'library-track playing-row'} {...organizer.rowProps(track.id)} data-offline-unavailable={unavailable || undefined} data-import-entry={entry?.entryId} data-current-row={currentId === track.id ? track.id : undefined} key={track.id} onDoubleClick={(event) => { if (selection.selecting || unavailable || (event.target as Element).closest('button, a, input, label, [role="button"]')) { return } void play(visibleTracks, track.id) }} onContextMenu={(event) => { if (!selection.selecting && !organizer.editing) showTrackMenu(event, track, playlist?.id, visibleTracks, rowActions) }}>
       {selection.selecting ? <label className="library-art-select"><input className="track-select" type="checkbox" aria-label={`选择 ${track.title}`} checked={selection.ids.has(track.id)} onChange={() => selection.toggle(track.id)} /><span className="library-art">{originalSong?.coverUrl || track.coverUrl ? <Artwork variant="thumbnail" src={originalSong?.coverUrl || track.coverUrl} adaptAspect /> : <span className={`tone-${index % 4}`} />}</span></label> :
       <button className="library-art" disabled={unavailable} onClick={() => void play(visibleTracks, track.id)} aria-label={`播放 ${track.title}`}>
         {originalSong?.coverUrl || track.coverUrl ? <Artwork variant="thumbnail" src={originalSong?.coverUrl || track.coverUrl} adaptAspect /> : <span className={`tone-${index % 4}`} />}
@@ -215,7 +215,7 @@ export function LibraryView({ recent = false, active = true, playlist, onPlaylis
   </section>
 }
 
-function LibraryEmpty({ title, detail }: { title: string; detail: string }) {
+function LibraryEmpty({ title, detail }: { readonly title: string; readonly detail: string }) {
   return <div className="library-empty"><span><Library /></span><h3>{title}</h3><p>{detail}</p></div>
 }
 

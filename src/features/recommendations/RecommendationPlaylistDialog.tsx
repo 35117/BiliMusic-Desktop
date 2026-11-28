@@ -26,10 +26,10 @@ const LINKED_NAME_MAX = 40
  * matching lane already stored, so this never searches Bilibili again.
  */
 export function RecommendationPlaylistDialog({ day, sourceName, tracks, onClose }: {
-  day: string
-  sourceName: string
-  tracks: Track[]
-  onClose: () => void
+  readonly day: string
+  readonly sourceName: string
+  readonly tracks: Track[]
+  readonly onClose: () => void
 }) {
   const client = useQueryClient()
   const playlists = useQuery({ queryKey: accountQueryKey('playlists'), queryFn: listPlaylists })

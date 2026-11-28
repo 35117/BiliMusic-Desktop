@@ -4,7 +4,7 @@ import {build} from 'esbuild'
 const built=await build({entryPoints:['src/domain/shuffle.ts'],bundle:true,write:false,format:'cjs'})
 const m={exports:{}};new Function('module','exports',built.outputFiles[0].text)(m,m.exports)
 export const {ShuffleDeck}=m.exports
-export const rng=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+export const rng=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 const items=Array.from({length:80},(_,i)=>({id:String(i),artist:`artist${i%8}`,bvid:`BV${Math.floor(i/4)}`}))
 test('shuffle covers every track exactly once each round and does not repeat across boundaries',()=>{
  for(let seed=1;seed<=100;seed++){

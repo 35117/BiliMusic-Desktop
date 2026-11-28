@@ -3,9 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Artwork } from '../../shared/Artwork'
 import { getListeningArtwork } from '../../services/listeningArtwork'
-import { accountEpoch } from '../../services/accountScope'
 
-export function ListeningArtwork({ id, coverUrl }: { id: string; coverUrl: string }) {
+export function ListeningArtwork({ id, coverUrl }: { readonly id: string; readonly coverUrl: string }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [visible, setVisible] = useState(false), [failed, setFailed] = useState<string>()
   useEffect(() => {

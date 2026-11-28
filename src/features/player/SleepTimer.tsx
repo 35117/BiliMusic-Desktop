@@ -10,7 +10,7 @@ import { controlDesktopSleep, usePlayerStore } from './playerStore'
 
 const durations = [15, 30, 45, 60]
 
-export function SleepTimer({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SleepTimer({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
   const sleep = usePlayerStore(state => state.sleep)
   const [minutes, setMinutes] = useState(30)
   const [now, setNow] = useState(Date.now)
@@ -31,7 +31,7 @@ export function SleepTimer({ open, onClose }: { open: boolean; onClose: () => vo
   if (!open && !sleep.expired) return null
 
   if (sleep.expired) return createPortal(
-    <section className="sleep-timer-notice" role="region" aria-label="定时暂停已到期">
+    <section className="sleep-timer-notice" aria-label="定时暂停已到期">
       <Clock3 size={20}/><div><strong>播放已定时暂停</strong><small>{Math.round(sleep.duration / 60)} 分钟已到</small></div>
       <button disabled={busy} onClick={() => void action('sleepDismiss')}>关闭</button>
       <button disabled={busy} onClick={() => void action('sleepRepeat')}>重复</button>
@@ -49,7 +49,7 @@ export function SleepTimer({ open, onClose }: { open: boolean; onClose: () => vo
   </CollectionDialog>
 }
 
-export function SleepTimerEntry({ onOpen }: { onOpen: () => void }) {
+export function SleepTimerEntry({ onOpen }: { readonly onOpen: () => void }) {
   const deadline = usePlayerStore(state => state.sleep.deadline)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {

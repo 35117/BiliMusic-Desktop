@@ -47,10 +47,10 @@ function bindIOSAudio() {
     if (generation !== listenerGeneration) {
       retiredListeners.add(value)
       removeRetiredListeners()
-      return value
+    } else {
+      listener = value
+      lastEventAt = performance.now()
     }
-    listener = value
-    lastEventAt = performance.now()
     return value
   }).catch(error => {
     if (generation === listenerGeneration) ready = undefined

@@ -37,7 +37,7 @@ test('an old queue without presentation recovers an unambiguous local imported b
  assert.equal(f.state.current.title,'呓语');assert.equal(f.state.current.coverUrl,entry.song.coverUrl)
 })
 test('legacy context recovery cannot apply an earlier account response to a new session',async()=>{
- reset();let resolve;f.contexts=new Promise(r=>resolve=r);const track={...raw(),importedEntry:undefined};f.state={queue:[track],current:track}
+ reset();let resolve;f.contexts=new Promise(_resolve=>resolve=_resolve);const track={...raw(),importedEntry:undefined};f.state={queue:[track],current:track}
  const loading=a.hydrateSourceTitles([id],{invalidateQueries:async()=>assert.fail('stale account invalidation')},true)
  f.epoch++;const next={...track,title:'新账号'};f.state={queue:[next],current:next};resolve([entry]);await loading
  assert.equal(f.state.current,next);assert.equal(f.state.queue[0],next)

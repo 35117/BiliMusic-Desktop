@@ -29,7 +29,7 @@ test('Japanese kana and kanji select Japanese subtitles despite Chinese credits 
 test('a failed matching AI track can fall back to original-language published captions',async()=>{
  const calls=[]
  globalThis.aiFixture={list:async()=>[choice('ai-zh','zh'),choice('en-US','en',false),choice('ai-en','en')],
-   lines:async(_bv,_cid,language)=>{calls.push(language);if(language==='ai-en')throw Error('暂时不可用');return atOffset(english)}}
+   lines:async(_bv,_cid,language)=>{calls.push(language);if(language==='ai-en'){throw Error('暂时不可用')};return atOffset(english)}}
  assert.equal((await automaticLyricBias(source,english,()=>true)).biasMs,2500)
  assert.deepEqual(calls,['ai-en','en-US'])
 })
@@ -47,8 +47,8 @@ test('no usable subtitle choice or incompatible lyric content never produces an 
 })
 test('account, part or operation changes discard delayed data before fetching the next stage',async()=>{
  let valid=true,release,count=0
- globalThis.aiFixture={list:()=>new Promise(r=>release=r),lines:async()=>{count++;return captions}}
+ globalThis.aiFixture={list:()=>new Promise(_resolve=>release=_resolve),lines:async()=>{count++;return captions}}
  const pending=automaticLyricBias(source,lyrics,()=>valid);valid=false;release([choice('ai-zh','zh')]);assert.equal(await pending,null);assert.equal(count,0)
- valid=true;aiFixture.list=async()=>[choice('ai-zh','zh'),choice('ai-en','en')];aiFixture.lines=()=>new Promise(r=>release=r)
+ valid=true;aiFixture.list=async()=>[choice('ai-zh','zh'),choice('ai-en','en')];aiFixture.lines=()=>new Promise(_resolve=>release=_resolve)
  const second=automaticLyricBias(source,lyrics,()=>valid);await new Promise(setImmediate);valid=false;release(captions);assert.equal(await second,null)
 })

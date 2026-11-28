@@ -64,7 +64,7 @@ export function CollectionDialog({ title, onClose, children, className = '', mob
       if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({ preventScroll: true })
     }
   }, [])
-  return createPortal(<div ref={layer} data-closing={closing || undefined} className={`dialog-backdrop collection-dialog-layer${sheet?' collection-dialog-sheet-layer':''}${stacked?' collection-dialog-stacked-layer':''}`} onMouseDown={e=>{if(e.target===e.currentTarget)requestClose()}}><section ref={panel} data-closing={closing || undefined} className={'collection-dialog ' + className+(sheet?' collection-dialog-mobile-sheet':'')} role="dialog" aria-modal="true" aria-label={title}>
+  return createPortal(<div ref={layer} data-closing={closing || undefined} className={`dialog-backdrop collection-dialog-layer${sheet?' collection-dialog-sheet-layer':''}${stacked?' collection-dialog-stacked-layer':''}`} role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)requestClose()}}><section ref={panel} data-closing={closing || undefined} className={'collection-dialog ' + className+(sheet?' collection-dialog-mobile-sheet':'')} role="dialog" aria-modal="true" aria-label={title}>
     {sheet && <button type="button" className="collection-sheet-handle" aria-label={`收起${title}`} {...drag}><span/></button>}
     <header><h3>{title}</h3>{!sheet&&<button className="collection-icon" aria-label="关闭" onClick={requestClose}><X size={19}/></button>}</header>{children}</section></div>,document.body)
 }

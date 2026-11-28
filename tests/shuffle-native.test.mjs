@@ -9,7 +9,7 @@ const fixture=JSON.parse(await readFile('tests/fixtures/shuffle.json','utf8'))
 for(const [name,path]of[['shared','src/domain/shuffle.ts'],['Harmony','native/ohos-player/ohos/NativeQueue.ets']])test(`${name} shuffle matches the portable fixture with round boundaries, history and queue edits`,async()=>{
  const built=await build({entryPoints:[path],bundle:true,write:false,format:'cjs',loader:{'.ets':'ts'},resolveExtensions:['.ets','.ts']})
  const m={exports:{}};new Function('module','exports',built.outputFiles[0].text)(m,m.exports)
- let seed=fixture.seed;const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+ let seed=fixture.seed;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
  // Harmony imports the actual shared class. Verify source identity as well as its queue integration below.
  if(name==='Harmony'){
   assert.match(await readFile(path,'utf8'),/import \{ ShuffleDeck, ShuffleItem \} from '\.\.\/\.\.\/\.\.\/src\/domain\/shuffle'/)
@@ -19,7 +19,7 @@ for(const [name,path]of[['shared','src/domain/shuffle.ts'],['Harmony','native/oh
   assert.equal(new Set(seen).size,12);assert.equal(q.target(current,-1,false).id,seen.at(-2));return
  }
  const d=new m.exports.ShuffleDeck(random)
- for(const op of fixture.operations){if(op===fixture.operations[35])d.observe(fixture.items.filter(i=>op.ids.includes(i.id)),op.current);assert.equal(d.target(fixture.items.filter(i=>op.ids.includes(i.id)),op.current,op.direction),op.result)}
+ for(const op of fixture.operations){if(op===fixture.operations[35]){d.observe(fixture.items.filter(i=>op.ids.includes(i.id)),op.current)};assert.equal(d.target(fixture.items.filter(i=>op.ids.includes(i.id)),op.current,op.direction),op.result)}
 })
 test('Swift uses the same shuffle fixture as desktop and Android',{skip:process.platform!=='darwin'},async()=>{
  const dir=await mkdtemp(join(tmpdir(),'bilimusic-shuffle-'))
@@ -36,6 +36,7 @@ for (index,op) in (f["operations"] as! [[String:Any]]).enumerated(){
  precondition(result==op["result"] as? String,"Shuffle differs at operation \\(index): \\(String(describing:result))")
 }
 print("70 operations matched")`)
+ // eslint-disable-next-line sonarjs/no-os-command-from-path -- test helper intentionally uses PATH
  execFileSync('xcrun',['swiftc','native/ios-player/ios/Sources/ShuffleDeck.swift',join(dir,'main.swift'),'-o',join(dir,'shuffle')],{stdio:'pipe'})
  assert.match(execFileSync(join(dir,'shuffle'),[resolve('tests/fixtures/shuffle.json')],{encoding:'utf8'}),/70 operations matched/)
  }finally{await rm(dir,{force:true,recursive:true})}

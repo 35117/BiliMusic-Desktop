@@ -17,7 +17,7 @@ async function startTestServer(port) {
     try {
       const res = await fetch(`http://127.0.0.1:${port}/`);
       if (res.ok) return proc;
-    } catch {}
+    } catch { /* Server may not be listening yet; retry. */ }
     await delay(100);
   }
   proc.kill();

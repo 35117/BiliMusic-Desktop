@@ -18,7 +18,7 @@ import { useQueueDrag } from './useQueueDrag'
 
 type QueueViewMemory = { scroll?: number; expanded: Record<string, boolean> }
 type StartDrag = ReturnType<typeof useQueueDrag>['start']
-type QueueListProps = { open: boolean; visible: boolean; sorting: boolean }
+type QueueListProps = { readonly open: boolean; readonly visible: boolean; readonly sorting: boolean }
 
 export function QueueList(props: QueueListProps) {
   const source = usePlayerStore(state => state.queueSource)
@@ -31,7 +31,7 @@ function QueueListLifetime({ open, visible, sorting }: QueueListProps) {
   return visible ? <QueueListRows open={open} sorting={sorting} memory={memory.current} /> : null
 }
 
-function QueueListRows({ open, sorting, memory }: { open: boolean; sorting: boolean; memory: QueueViewMemory }) {
+function QueueListRows({ open, sorting, memory }: { readonly open: boolean; readonly sorting: boolean; readonly memory: QueueViewMemory }) {
   const queue = usePlayerStore(state => state.queue)
   const client = useQueryClient()
   useEffect(() => { if (open && queue.length) void hydrateSourceTitles(queue.map(track => track.id), client) }, [open, queue, client])
@@ -40,7 +40,7 @@ function QueueListRows({ open, sorting, memory }: { open: boolean; sorting: bool
   const { structured, groups, partsOnly } = useMemo(() => presentQueue(queue, source?.kind), [queue, source?.kind])
   const root = useRef<HTMLDivElement>(null)
   const drag = useQueueDrag(root, open && sorting, groups)
-  const startDrag = sorting ? drag.start : undefined
+  const startDrag = sorting ? drag.start.bind(drag) : undefined
   const [expanded, setExpanded] = useState(memory.expanded)
   const restore = useRef(memory.scroll)
   const activeGroup = groups.find(item => item.tracks.some(track => track.id === currentId))
@@ -71,7 +71,7 @@ function QueueListRows({ open, sorting, memory }: { open: boolean; sorting: bool
 }
 
 function QueueVideo({ id, tracks, activeId, expanded, onToggle, index, count, startDrag }: {
-  id: string; tracks: Track[]; activeId?: string; expanded: boolean; onToggle: () => void; index: number; count: number; startDrag?: StartDrag
+  readonly id: string; readonly tracks: Track[]; readonly activeId?: string; readonly expanded: boolean; readonly onToggle: () => void; readonly index: number; readonly count: number; readonly startDrag?: StartDrag
 }) {
   const first = tracks[0]
   const menu = useRowContextMenu()
@@ -96,7 +96,7 @@ function QueueVideo({ id, tracks, activeId, expanded, onToggle, index, count, st
 }
 
 function QueueTrack({ track, active, label, groupIndex, groupCount, startDrag, child = false, observe = false, group = false }: {
-  track: Track; active: boolean; label: string; groupIndex: number; groupCount: number; startDrag?: StartDrag; child?: boolean; observe?: boolean; group?: boolean
+  readonly track: Track; readonly active: boolean; readonly label: string; readonly groupIndex: number; readonly groupCount: number; readonly startDrag?: StartDrag; readonly child?: boolean; readonly observe?: boolean; readonly group?: boolean
 }) {
   const menu = useRowContextMenu()
   const title = track.displayTitle || track.title
@@ -121,7 +121,7 @@ function QueueTrack({ track, active, label, groupIndex, groupCount, startDrag, c
 }
 
 function QueueActions({ contextPosition, title, ids, tracks, onPlay, group, flat = false, canUp, canDown, startDrag }: {
-  contextPosition?: MenuPosition; title: string; ids: string[]; tracks: Track[]; onPlay: () => void; group: boolean; flat?: boolean; canUp: boolean; canDown: boolean; startDrag?: StartDrag
+  readonly contextPosition?: MenuPosition; readonly title: string; readonly ids: string[]; readonly tracks: Track[]; readonly onPlay: () => void; readonly group: boolean; readonly flat?: boolean; readonly canUp: boolean; readonly canDown: boolean; readonly startDrag?: StartDrag
 }) {
   const move = (direction: -1 | 1) => {
     const state = usePlayerStore.getState()

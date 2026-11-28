@@ -28,7 +28,7 @@ export function animatePage(element: HTMLElement, motion: PageMotion, touch: boo
     unsubscribe()
     if (running.get(element) === animation) running.delete(element)
   }
-  if (animation.finished) void animation.finished.then(clean, clean)
+  if (typeof animation.finished?.then === 'function') void animation.finished.then(clean, clean)
   else {
     animation.onfinish = clean
     animation.oncancel = clean

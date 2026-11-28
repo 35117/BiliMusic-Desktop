@@ -22,15 +22,15 @@ const badgeLabels: Record<HotSearchBadge, { text: string; label: string }> = {
 }
 
 type Props = {
-  active?: boolean
-  history: string[]
-  onClearHistory: () => void
-  clearingHistory: boolean
-  onSearch: (keyword: string) => void
-  onOpenRecommendation: () => void
-  onOpenBiliFeed: () => void
-  recommendationRef?: Ref<HTMLButtonElement>
-  biliFeedRef?: Ref<HTMLButtonElement>
+  readonly active?: boolean
+  readonly history: string[]
+  readonly onClearHistory: () => void
+  readonly clearingHistory: boolean
+  readonly onSearch: (keyword: string) => void
+  readonly onOpenRecommendation: () => void
+  readonly onOpenBiliFeed: () => void
+  readonly recommendationRef?: Ref<HTMLButtonElement>
+  readonly biliFeedRef?: Ref<HTMLButtonElement>
 }
 
 export function ExploreLanding({ active = true, history, onClearHistory, clearingHistory, onSearch, onOpenRecommendation, onOpenBiliFeed, recommendationRef, biliFeedRef }: Props) {
@@ -60,9 +60,9 @@ export function ExploreLanding({ active = true, history, onClearHistory, clearin
 }
 
 function HotSearchGroup({ active, sources, onSearch }: {
-  active: boolean
-  sources: HotSearchExtension[]
-  onSearch: Props['onSearch']
+  readonly active: boolean
+  readonly sources: HotSearchExtension[]
+  readonly onSearch: Props['onSearch']
 }) {
   const tabletWidth = useTabletWidth()
   const singleColumn = !isLargeScreen && !tabletWidth
@@ -84,9 +84,9 @@ function HotSearchGroup({ active, sources, onSearch }: {
 }
 
 function HotSearchBoard({ active, extension, onSearch }: {
-  active: boolean
-  extension: HotSearchExtension
-  onSearch: Props['onSearch']
+  readonly active: boolean
+  readonly extension: HotSearchExtension
+  readonly onSearch: Props['onSearch']
 }) {
   const { source, title: heading } = extension
   const id = useId()

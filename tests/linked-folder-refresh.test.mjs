@@ -4,7 +4,7 @@ import {build} from 'esbuild'
 import {QueryClient} from '@tanstack/react-query'
 const {outputFiles}=await build({entryPoints:['src/services/linkedFolders.ts'],bundle:true,write:false,format:'esm',plugins:[{name:'native-mocks',setup(b){b.onResolve({filter:/\.\/desktopApi$/},()=>({path:'api',namespace:'mock'}));b.onResolve({filter:/\.\/accountScope$/},()=>({path:'scope',namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},({path})=>({contents:path==='api'?'export const refreshLinkedFolder=(...args)=>globalThis.linkedRefresh(...args)':'export const accountEpoch=()=>globalThis.linkedEpoch',loader:'js'}))}}]})
 const {reloadLinkedFolder,linkedFolderKey,linkedRefreshKey,loadStaleLinkedFolder}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
-const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return{promise,resolve,reject}}
+const deferred=()=>{let resolve,reject;const promise=new Promise((_resolve,_reject)=>{resolve=_resolve;reject=_reject});return{promise,resolve,reject}}
 function setup(){globalThis.linkedEpoch=(globalThis.linkedEpoch||0)+1;const client=new QueryClient({defaultOptions:{queries:{retry:false}}});client.setQueryData(linkedFolderKey(1),{videos:['cached']});return client}
 test('opening shows cached content while fetching; concurrent opens share one request and replace once complete',async()=>{
  const client=setup(),remote=deferred();let calls=0;globalThis.linkedRefresh=()=>{calls++;return remote.promise}

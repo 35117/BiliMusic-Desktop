@@ -72,7 +72,8 @@ test('a synchronized bias replaces the stale UI base and the next adjustment sav
     writes.push([expected.biasMs, biasMs])
     if (writes.length === 1) await firstSave
     if (expected.biasMs !== persisted.biasMs) throw new LyricBiasConflict(persisted)
-    return persisted = { ...persisted, biasMs }
+    persisted = { ...persisted, biasMs }
+    return persisted
   }, (_, biasMs, error) => {
     assert.equal(displayed.biasMs, biasMs)
     if (error instanceof LyricBiasConflict) displayed = error.lyrics

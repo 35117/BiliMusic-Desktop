@@ -35,7 +35,8 @@ test('explicit app feedback distinguishes anonymous and tracked modes without ch
   const app = { app: true };
   const optedUid = { shareBilibiliUid: true, bilibiliUid: '123456' };
   const trackingKeyHash = 'a'.repeat(64);
-  const { contact, ...base } = input;
+  const base = { ...input };
+  delete base.contact;
   const anon = { ...base, anonymous: true };
   const tracked = { ...base, ...optedUid, anonymous: false, trackingKeyHash };
   assert.equal(validateFeedback(anon, input.policyVersion, app).contact, '');

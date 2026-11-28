@@ -32,12 +32,12 @@ function harness(props={}){
  globalThis.panelApi={search:async()=>({items:[item],page:1,pageSize:20,total:1}),resolve:async()=>[choice],bind:async()=>({session:'test',entries:[entry]}),load:async()=>({session:'test',entries:[entry]}),play:async()=>{}}
  globalThis.window=new EventTarget();globalThis.document={activeElement:null}
  globalThis.panelHooks={
-  useState(initial){const i=index++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return[slots[i],value=>{slots[i]=typeof value==='function'?value(slots[i]):value}]},
-  useRef(initial){const i=index++;if(!(i in slots))slots[i]={current:initial};return slots[i]},
+  useState(initial){const i=index++;if(!(i in slots)){slots[i]=typeof initial==='function'?initial():initial};return[slots[i],value=>{slots[i]=typeof value==='function'?value(slots[i]):value}]},
+  useRef(initial){const i=index++;if(!(i in slots)){slots[i]={current:initial}};return slots[i]},
   useEffect(callback,deps){const i=index++,prior=slots[i];if(!prior||!deps||deps.some((value,j)=>value!==prior.deps?.[j])){slots[i]={deps,cleanup:prior?.cleanup};effects.push(()=>{prior?.cleanup?.();slots[i].cleanup=callback()})}},
  }
- const render=next=>{if(next)currentProps={...currentProps,...next};index=0;root=ReplacementSearch(currentProps);while(effects.length)effects.shift()();return root}
- const all=(predicate,node=root)=>{if(!node||typeof node!=='object')return[];const result=predicate(node)?[node]:[];const children=node.props?.children;for(const child of Array.isArray(children)?children:[children]){if(Array.isArray(child))for(const n of child)if(n!=null)result.push(...all(predicate,n));else{}else if(child!=null)result.push(...all(predicate,child))}return result}
+ const render=next=>{if(next){currentProps={...currentProps,...next}};index=0;root=ReplacementSearch(currentProps);while(effects.length){effects.shift()()};return root}
+ const all=(predicate,node=root)=>{if(!node||typeof node!=='object'){return[]};const result=predicate(node)?[node]:[];const children=node.props?.children;for(const child of Array.isArray(children)?children:[children]){if(Array.isArray(child)){for(const n of child){if(n!=null)result.push(...all(predicate,n))}}else if(child!=null)result.push(...all(predicate,child))}return result}
  const text=()=>{const walk=node=>typeof node==='string'?node:!node||typeof node!=='object'?'':(Array.isArray(node)?node:node.props?.children?[node.props.children]:[]).flat(Infinity).map(walk).join(' ');return walk(root)}
  const get=label=>all(node=>node.props?.['aria-label']===label)[0]
  const form=()=>all(node=>node.type==='form')[0]
@@ -54,7 +54,7 @@ test('manual results remain visible even when unrelated to the original song, an
 test('a stale binding refreshes its canonical revision before allowing another selection',async()=>{
  const versions=[];let attempt=0
  const h=await ready()
- globalThis.panelApi.bind=async(row)=>{versions.push(row.revision);if(++attempt===1)throw Error('导入条目已变化');return{session:'test',entries:[{...row,trackId:choice.track.id}]}}
+ globalThis.panelApi.bind=async(row)=>{versions.push(row.revision);if(++attempt===1){throw Error('导入条目已变化')};return{session:'test',entries:[{...row,trackId:choice.track.id}]}}
  globalThis.panelApi.load=async()=>({session:'test',entries:[{...entry,revision:'2'}]})
  await h.get(`选择视频 ${item.title}`).props.onClick();await tick();h.render()
  assert.ok(h.text().includes('这首歌的选择已更新'))
@@ -74,7 +74,7 @@ test('switching entry while a write is pending discards the old success callback
 test('late preview failures after a new search cannot overwrite the new panel state',async()=>{
  let fail
  const h=await ready()
- globalThis.panelApi.play=()=>new Promise((_,reject)=>{fail=reject})
+ globalThis.panelApi.play=()=>new Promise((_resolve,reject)=>{fail=reject})
  const pending=h.get(`试听 ${item.title}`).props.onClick();await tick()
  h.get('搜索替换视频').props.onChange({target:{value:'新查询'}});h.render();await h.search();h.render()
  fail(Error('OLD_PREVIEW_FAILURE'));await pending;await tick();h.render()
@@ -83,7 +83,7 @@ test('late preview failures after a new search cannot overwrite the new panel st
 test('account ABA invalidates late write failures and does not refresh canonical state for the new account',async()=>{
  let fail,loads=0
  const h=await ready()
- globalThis.panelApi.bind=()=>new Promise((_,reject)=>{fail=reject})
+ globalThis.panelApi.bind=()=>new Promise((_resolve,reject)=>{fail=reject})
  globalThis.panelApi.load=async()=>{loads++;return{session:'test',entries:[entry]}}
  const pending=h.get(`选择视频 ${item.title}`).props.onClick();await tick()
  globalThis.panelEpoch=2

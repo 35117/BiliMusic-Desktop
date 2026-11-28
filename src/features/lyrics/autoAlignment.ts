@@ -5,7 +5,7 @@ import { lyricSubtitleLanguages } from '../../domain/subtitleLanguage'
 import { getSubtitles, getSubtitleLines } from '../../services/mediaSources'
 
 export async function automaticLyricBias(source: TrackSource, lines: readonly LyricLine[], valid: () => boolean) {
-  if (source.provider !== 'bilibili' || !source.bvid || !(source.cid > 0)) throw new Error('这首歌暂时无法获取 AI 字幕')
+  if (source.provider !== 'bilibili' || !source.bvid || source.cid <= 0) throw new Error('这首歌暂时无法获取 AI 字幕')
   if (!valid()) return null
   const choices = await getSubtitles(source.bvid, source.cid)
   if (!valid()) return null
@@ -48,7 +48,7 @@ export async function automaticLyricBias(source: TrackSource, lines: readonly Ly
     if (translatedMatch && failure === 'insufficient' && (candidates[index + 1]?.rank ?? 4) >= 4) return translatedMatch
   }
   if (translatedMatch && failure === 'insufficient') return translatedMatch
-  if (!failure && fetchError) throw fetchError
+  if (!failure && fetchError) throw fetchError instanceof Error ? fetchError : new Error(typeof fetchError === 'string' ? fetchError : '获取字幕失败')
   throw new Error(failure === 'inconsistent' ? '各段歌词时间差不同，请手动调整或更换版本'
     : '未找到与歌词一致的字幕，请手动微调')
 }

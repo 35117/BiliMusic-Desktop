@@ -18,7 +18,7 @@ const mocks={
  useArtworkFit:`export const useArtworkFit=()=>({stage:{current:null},onRatio(){}});`,
  mobileAudio:`export const controlMobileAudio=async()=>{};`,
  trackActionStore:`export const chooseTrackPlaylist=()=>{};`,
- desktopApi:`${['getDanmaku','getVideoSource','getStoredLyrics','clearStoredLyrics','enrichStoredLyricLines','getVideoParts','saveStoredLyrics','lyricMatchVersion','saveLyricsWithMetadata','searchMetadataCatalog','searchLyrics','setStoredLyricsBias'].map(n=>`export const ${n}=async()=>null;`).join('')}export const commandErrorMessage=String;export const toTrackInput=track=>track;`,
+ desktopApi:`${['getDanmaku','getVideoSource','getStoredLyrics','clearStoredLyrics','enrichStoredLyricLines','getVideoParts','saveStoredLyrics','lyricMatchVersion','saveLyricsWithMetadata','searchMetadataCatalog','searchLyrics','setStoredLyricsBias'].map(n=>'export const '+n+'=async()=>null;').join('')}export const commandErrorMessage=String;export const toTrackInput=track=>track;`,
 }
 for(const [module,names] of Object.entries({SeekRange:['SeekRange'],FloatingLyricsToggle:['FloatingLyricsToggle'],SeasonBrowser:['SeasonBrowser'],MobilePlaybackRate:['MobilePlaybackRate','PlaybackRateEntry'],PlaybackSettings:['PlaybackSettings'],SleepTimer:['SleepTimerEntry'],MetadataDialog:['MetadataDialog'],PlayingVideoReplacement:['PlayingVideoReplacement'],TouchOptions:['TouchOptions'],MobilePartsPage:['MobilePartsPage'],CommentsPanel:['CommentsPanel'],LyricsChooser:['LyricsChooser'],DanmakuCanvas:['DanmakuCanvas'],SyncedVideo:['SyncedVideo'],LyricsBiasControl:['LyricsBiasControl']}))mocks[module]=names.map(n=>`export const ${n}=()=>null;`).join('')
 
@@ -43,9 +43,9 @@ async function renderer(mobile){
 // Inspect rendered parents, rather than checking a particular JSX spelling.
 function nodes(html){
  const root={tag:'root',attrs:'',children:[]},stack=[root],all=[]
- for(const match of html.matchAll(/<(\/?)([a-z][\w-]*)([^>]*)>/gi)){
+ for(const match of html.matchAll(/<(\/?)([a-z][\w-]*)([^>]{0,10000})>/gi)){
   const [,close,tag,attrs]=match
-  if(close){if(stack.at(-1).tag===tag)stack.pop();continue}
+  if(close){if(stack.at(-1).tag===tag){stack.pop()};continue}
   const node={tag,attrs,parent:stack.at(-1),children:[]};node.parent.children.push(node);all.push(node)
   if(!/^(?:input|img|br|hr|meta|link|source|area|wbr)$/i.test(tag)&&!attrs.endsWith('/'))stack.push(node)
  }

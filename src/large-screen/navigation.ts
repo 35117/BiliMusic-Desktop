@@ -25,7 +25,7 @@ export function captureBookmark(root: HTMLElement): FocusBookmark | undefined {
 export function restoreView(root: HTMLElement, main: HTMLElement, bookmark: FocusBookmark | undefined, top: number, busy: () => boolean) {
   const stopScroll = restoreScroll(main, top)
   let stopped = false, quiet = 0
-  const finish = () => { if (stopped) return; stopped = true; clearInterval(timer); clearTimeout(deadline); observer.disconnect(); for (const name of ['pointerdown', 'keydown', 'wheel', 'touchstart']) root.removeEventListener(name, cancel, true) }
+  const finish = () => { if (stopped) { return }; stopped = true; clearInterval(timer); clearTimeout(deadline); observer.disconnect(); for (const name of ['pointerdown', 'keydown', 'wheel', 'touchstart']) root.removeEventListener(name, cancel, true) }
   const cancel = () => { finish(); stopScroll() }
   const attempt = (fallback = false) => {
     if (stopped) return

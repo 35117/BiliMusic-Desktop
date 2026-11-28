@@ -13,7 +13,7 @@ const context={videoTitle:'AI喻大华 苦命皇帝咸丰 未删减版 01谁是�
 const stored={id:'bilibili:BV1234567890:1',bvid:'BV1234567890',cid:1,page:1,title:context.videoTitle,sourceDisplayTitle:context.videoTitle,sourceVideoTitle:context.videoTitle,sourceTitleContext:context,titleOverridden:false,durationSeconds:240,liked:true}
 const old=()=>({...api.fromStoredTrack({...stored,sourceTitleContext:undefined}),sourceTitleContext:undefined})
 const client={invalidateQueries:async()=>{}}
-const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{resolve,promise}}
+const deferred=()=>{let resolve;const promise=new Promise(_resolve=>resolve=_resolve);return{resolve,promise}}
 
 test('recording a play and reading a stored old title keep the short chapter and raw source',async()=>{
  globalThis.window=new EventTarget()

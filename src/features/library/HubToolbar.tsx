@@ -2,10 +2,10 @@ import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 export function HubToolbar({ className, summary, actions, actionsHost }: {
-  className: string
-  summary: ReactNode
-  actions: ReactNode
-  actionsHost?: HTMLElement | null
+  readonly className: string
+  readonly summary: ReactNode
+  readonly actions: ReactNode
+  readonly actionsHost?: HTMLElement | null
 }) {
   // The wide layout reserves the header slot even before it mounts and for inactive panes.
   const inHeader = actionsHost !== undefined

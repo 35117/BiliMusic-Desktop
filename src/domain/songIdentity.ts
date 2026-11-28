@@ -23,7 +23,7 @@ const editions: Record<SongEdition, RegExp> = {
 }
 
 export function decodeSongText(text: string): string {
-  return text.replace(/<[^>]*>/g, ' ').replace(/&#(x[\da-f]+|\d+);/gi, (_, code: string) => {
+  return text.replace(/<[^<>]*>/g, ' ').replace(/&#(x[\da-f]+|\d+);/gi, (_, code: string) => {
     const value = code[0].toLowerCase() === 'x' ? parseInt(code.slice(1), 16) : Number(code)
     return value > 0 && value <= 0x10ffff ? String.fromCodePoint(value) : ' '
   }).replace(/&(?:amp|quot|apos|lt|gt|nbsp);/gi, entity => ({
@@ -39,14 +39,15 @@ export function songWords(text: string): string {
 export const songTextIdentity = (text: string) => songWords(text).replace(/ /g, '')
 export function coreSongTitle(text: string): string {
   return readableSongText(text)
-    .replace(/[（(【\[]([^）)】\]]*)[）)】\]]/gu, (whole, label: string) =>
-      Object.values(editions).some(pattern => pattern.test(label)) || /^(?:official\s*)?(?:mv|audio|lyrics?|video)|官方|无损|音质|字幕|\b[248]k\b/iu.test(label) ? ' ' : whole)
+    .replace(/[（(【[]([^（(【[）)】\]]*)[）)】\]]/gu, (whole, label: string) =>
+      Object.values(editions).some(pattern => pattern.test(label)) || /(?:^(?:official\s*)?(?:mv|audio|lyrics?|video))|(?:官方|无损|音质|字幕|\b[248]k\b)/iu.test(label) ? ' ' : whole)
     .replace(/(?:\b(?:live|remix|instrumental|karaoke|cover|sped[ -]?up|slowed)\b|现场版|演唱会版|伴奏版|翻唱版|加速版|降速版)/giu, ' ').trim()
 }
 export function containsSongTitle(candidate: string, title: string): boolean {
   const phrase = songWords(title)
   if (!phrase) return false
   // Latin titles must match whole words: “Star” must not match “Starlight”.
+  // eslint-disable-next-line no-control-regex -- testing whether the phrase is pure ASCII requires the control range
   if (/^[\x00-\x7f]+$/.test(phrase)) return ` ${songWords(candidate)} `.includes(` ${phrase} `)
   return songTextIdentity(candidate).includes(songTextIdentity(title))
 }
@@ -75,16 +76,17 @@ function versionSuffix(text: string, alreadyIncluded = '') {
   return [...songEditions(text)].filter(edition => !included.has(edition)).map(edition => ` (${editionLabels[edition]})`).join('')
 }
 export function songTitleIdentity(text: string) {
-  return `${songTextIdentity(coreSongTitle(text))}|${[...songEditions(text)].sort().join(',')}`
+  return `${songTextIdentity(coreSongTitle(text))}|${[...songEditions(text)].sort((a, b) => a < b ? -1 : a > b ? 1 : 0).join(',')}`
 }
 
 /** Catalog-provided aliases and featured credits may improve recall. Edition
  * tags remain in the identity and are never silently converted to aliases. */
 export function primarySongTitle(title: string) {
-  return decodeSongText(title).replace(/[（(]([^）)]*)[）)]/gu, (whole, label: string) => {
-    const bilingual = /[^\x00-\x7f]/.test(title.replace(whole, '')) && /^[\x00-\x7f\s]+$/.test(label)
+  return decodeSongText(title).replace(/[（(]([^（(）)]*)[）)]/gu, (whole, label: string) => {
+    // eslint-disable-next-line no-control-regex -- checking for non-ASCII text and an ASCII-only label needs the control range
+    const bilingual = /[^\x00-\x7f]/.test(title.replace(whole, '')) && /^[\x00-\x7f]+$/.test(label)
     return /^\s*(?:feat\.?|ft\.?|featuring)\s/iu.test(label) || bilingual && !songEditions(label).size ? ' ' : whole
-  }).replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.+$/iu, '').replace(/\s+/g, ' ').trim()
+  }).replace(/\s(?:feat\.?|ft\.?|featuring)\s.+$/iu, '').replace(/\s+/g, ' ').trim()
 }
 
 // Dice similarity is used by lyric / metadata result ordering. Playlist ranking
@@ -99,16 +101,24 @@ export function songTokenSimilarity(left: string, right: string) {
   return 2 * [...first].filter(pair=>second.has(pair)).length / (first.size+second.size)
 }
 
-const trimEdges = (text: string) => text.replace(/^[\s:：|丨/·,，!！—–-]+|[\s:：|丨/·,，!！—–-]+$/g, '').trim()
+const edgeChars = /[\s:：|丨/·,，!！—–-]/u
+const trimEdges = (text: string) => {
+  let start = 0, end = text.length
+  while (start < end && edgeChars.test(text[start])) start++
+  while (end > start && edgeChars.test(text[end - 1])) end--
+  return text.slice(start, end).trim()
+}
 const numberedTitle = (text: string) => text.normalize('NFKC').replace(/^\s*(?:P\s*)?\d+\s*[.、)]\s*/i, '').trim()
 // Only remove presentation labels. Brackets can also contain the actual song name.
-const presentation = /^(?:私藏馆|音乐分享|音乐推荐|每日一歌|每日推荐|经典老歌|高音质|无损(?:音质)?|Hi-?Res|4K|8K|高清|歌词版|纯享版|完整版|中字|中英字幕|双语字幕|MV|官方音源)[\s\p{P}\p{N}A-Za-z]*$/iu
-const cleanLabels = (text: string) => text.replace(/【([^】]*)】|\[([^\]]*)\]|\(([^()]*)\)/g, (all, a, b, c) => {
-  const label = a || b || c
-  return presentation.test(label) && !versionSuffix(label) ? '' : all
+const presentationA = /^(?:私藏馆|音乐分享|音乐推荐|每日一歌|每日推荐|经典老歌|高音质|无损音质|无损|HiRes)[\s\p{P}\p{N}A-Z]*$/iu
+const presentationB = /^(?:Hi-Res|[48]K|高清|歌词版|纯享版|完整版|中字|中英字幕|双语字幕|MV|官方音源)[\s\p{P}\p{N}A-Z]*$/iu
+const isPresentation = (text: string) => presentationA.test(text) || presentationB.test(text)
+const cleanLabels = (text: string) => text.replace(/【([^】【]*)】|\[([^[\]]*)\]|\(([^()]*)\)/g, (all: string, a?: string, b?: string, c?: string) => {
+  const label = a || b || c || ''
+  return isPresentation(label) && !versionSuffix(label) ? '' : all
 }).trim()
 const stripListeningPrefix = (text: string) => text
-  .replace(/^.*?(?:录音棚|录音室|音响|音箱|耳机)(?:里|中)?(?:一起)?(?:聆听|听)(?:一首)?\s*/, '')
+  .replace(/^.*?(?:录音棚|录音室|音响|音箱|耳机)[里中]?(?:一起)?(?:聆听|听)(?:一首)?\s*/, '')
   .replace(/^(?:带你|一起|一起来|来|今天来)?(?:欣赏|聆听)(?:一首)?\s*/, '')
   .replace(/^(?:一起来听|听一首|戴上耳机听)\s*/, '')
 
@@ -146,7 +156,7 @@ export function songQueries(track: SongQueryInput): SongQuery[] {
     const song = (match[1] || match[2] || match[3] || match[4] || match[5]).trim()
     const before = title.slice(0, match.index)
     const after = title.slice(match.index + match[0].length)
-    const afterArtist = after.match(/^\s*(?:[-—–:：]|原唱[:：]?|演唱[:：]?)\s*(.+)$/)
+    const afterArtist = /^\s*(?:[-—–:：]|原唱[:：]?|演唱[:：]?)\s*(\S.*)$/.exec(after)
     const inferredArtist = artistNearSong(before) || (afterArtist ? artistNearSong(afterArtist[1]) : '')
     // Version information outside the quotes must not disappear during cleanup.
     add(song + versionSuffix(before + ' ' + after, song), artist || inferredArtist)
@@ -156,7 +166,7 @@ export function songQueries(track: SongQueryInput): SongQuery[] {
 
   const cleaned = trimEdges(stripListeningPrefix(title))
   // A separator is ambiguous: both “song - singer” and “singer - song” occur.
-  const pair = cleaned.match(/^(.{1,80}?)\s*[-–—]\s*(.{1,80})$/)
+  const pair = /^(.{1,80}?)\s*[-–—]\s*(.{1,80})$/.exec(cleaned)
   if (pair) {
     const [, left, right] = pair
     if (artist) {
@@ -169,11 +179,11 @@ export function songQueries(track: SongQueryInput): SongQuery[] {
   } else {
     // Other common wrappers: 王菲：红豆 / 红豆（王菲）. Avoid arbitrary
     // splitting on whitespace, which would damage English song/artist names.
-    const colon = cleaned.match(/^([^:：]{1,40})[:：]\s*(.+)$/)
-    const trailingArtist = cleaned.match(/^(.+?)\s*\(([^()]+)\)$/)
+    const colon = /^([^:：]{1,40})[:：]\s*(\S.*)$/.exec(cleaned)
+    const trailingArtist = /^(.+?)\(([^()]+)\)$/.exec(cleaned)
     if (colon && artistNearSong(colon[1])) add(colon[2], artist || artistNearSong(colon[1]))
     else if (primarySongTitle(cleaned) !== cleaned) add(primarySongTitle(cleaned))
-    else if (trailingArtist && !versionSuffix(trailingArtist[2]) && !presentation.test(trailingArtist[2]) && artistNearSong(trailingArtist[2])) add(trailingArtist[1], artist || artistNearSong(trailingArtist[2]))
+    else if (trailingArtist && !versionSuffix(trailingArtist[2]) && !isPresentation(trailingArtist[2]) && artistNearSong(trailingArtist[2])) add(trailingArtist[1], artist || artistNearSong(trailingArtist[2]))
     else add(cleaned)
   }
   return queries.length ? queries.slice(0, 2) : [{ title, artist }]

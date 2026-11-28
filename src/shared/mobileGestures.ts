@@ -70,7 +70,6 @@ export function installMobileGestures() {
     if (!drag) return
     const { owner, track, back, width, base, indicator, paintedOffset, frame } = drag
     if (frame !== undefined) cancelAnimationFrame(frame)
-    let motion: Animation | undefined
     const interrupt = () => {
       motion?.cancel()
       reset()
@@ -107,7 +106,7 @@ export function installMobileGestures() {
       to: indicatorPosition(drag, end),
     }
     const timing = back ? edgeBackTiming(end - paintedOffset, width, velocity) : advance ? 205 : 175
-    motion = slideNavigation(track, base + paintedOffset, base + end, timing, () => {
+    const motion = slideNavigation(track, base + paintedOffset, base + end, timing, () => {
       if (commitBack && owner.dataset.stageRoute === route) flushSync(() => { dispatchBack() })
       if (commitTab) owner.dispatchEvent(new CustomEvent('bilimusic-tab-swipe', { cancelable: true, detail: -direction }))
       reset()

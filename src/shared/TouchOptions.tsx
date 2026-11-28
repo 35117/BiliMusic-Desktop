@@ -3,13 +3,13 @@ import { Check, ChevronDown } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 
 export function TouchOptions({ label, selected, options, onChange, disabled = false, icon, layout = 'list' }: {
-  icon?: ReactNode
-  label: string
-  selected: string
-  options: { value: string; label: string }[]
-  onChange: (value: string) => void
-  disabled?: boolean
-  layout?: 'list' | 'grid'
+  readonly icon?: ReactNode
+  readonly label: string
+  readonly selected: string
+  readonly options: { value: string; label: string }[]
+  readonly onChange: (value: string) => void
+  readonly disabled?: boolean
+  readonly layout?: 'list' | 'grid'
 }) {
   const [open, setOpen] = useState(false)
   const id = useId()

@@ -15,7 +15,7 @@ const optionIcons: Partial<Record<(typeof EXTENSIONS)[number]['id'], typeof Puzz
   netease: Music2,
 }
 
-export function ExtensionSettingsEntry({ onOpen }: { onOpen: () => void }) {
+export function ExtensionSettingsEntry({ onOpen }: { readonly onOpen: () => void }) {
   return <button type="button" className="extension-settings-entry" data-focus="settings-extensions" onClick={onOpen}>
     <span className="extension-entry-icon"><Puzzle aria-hidden="true"/></span>
     <strong>扩展</strong>

@@ -12,7 +12,7 @@ export const folderPatterns = [
   { label: '折纸', outline: 'm3 17 8-12 10 12H3Zm8-12 3 12m0 0 7-7' },
   { label: '拼块', solid: 'M4 4h7v7H4zM13 4h1a6 6 0 0 1 6 6v1h-7zM4 13h7v7h-1a6 6 0 0 1-6-6zM13 13h7v7h-7z' },
 ]
-export type CreatorFolderStyle = { color: number; pattern: number }
+export type CreatorFolderStyle = { readonly color: number; readonly pattern: number }
 
 const keyPrefix = 'bilimusic-creator-folder-style-v1:'
 const styleEvent = 'bilimusic-creator-folder-style'
@@ -44,7 +44,7 @@ export function saveCreatorFolderStyle(id: string, { color, pattern }: CreatorFo
   window.dispatchEvent(new Event(styleEvent))
 }
 
-export function FolderPattern({ index }: { index: number }) {
+export function FolderPattern({ index }: { readonly index: number }) {
   const { solid, outline } = folderPatterns[index]
   return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true" data-folder-pattern={index}>
     {solid && <path d={solid} fill="currentColor"/>}
@@ -56,7 +56,7 @@ export function FolderStyleTile({ color, pattern }: CreatorFolderStyle) {
   return <span className="creator-folder-tile" data-folder-color={color} aria-hidden="true"><FolderPattern index={pattern}/></span>
 }
 
-export function CreatorFolderArtwork({ id }: { id: string }) {
+export function CreatorFolderArtwork({ id }: { readonly id: string }) {
   const style = useCreatorFolderStyle(id)
   return <span className="artwork creator-folder-artwork"><FolderStyleTile {...style}/></span>
 }

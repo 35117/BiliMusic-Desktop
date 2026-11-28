@@ -21,7 +21,7 @@ const jdkRoot = join(homedir(), 'Library/Java/JavaVirtualMachines')
 const candidates = [process.env.BILIMUSIC_ANDROID_JAVA_HOME, process.env.JAVA_HOME,
   ...(existsSync(jdkRoot) ? readdirSync(jdkRoot).sort().reverse().map(name => join(jdkRoot, name, 'Contents/Home')) : [])]
 const java = candidates.find(path => path && existsSync(join(path, 'bin', `javac${exe}`)) && existsSync(join(path, 'release')) &&
-  /^JAVA_VERSION="17(?:\.|\")/m.test(readFileSync(join(path, 'release'), 'utf8')))
+  /^JAVA_VERSION="17[."]/m.test(readFileSync(join(path, 'release'), 'utf8')))
 if (!java) throw new Error('JDK 17 not found. Install it in ~/Library/Java/JavaVirtualMachines or set BILIMUSIC_ANDROID_JAVA_HOME.')
 const ndk = process.env.NDK_HOME || join(sdk, 'ndk/27.2.12479018')
 const env = { ...process.env, JAVA_HOME: java, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk, NDK_HOME: ndk,

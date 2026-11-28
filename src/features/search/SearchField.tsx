@@ -6,10 +6,10 @@ import { getSearchSuggestions } from '../../services/desktopApi'
 import { focusSearch } from '../../shared/focusSearch'
 
 type Props = {
-  value: string; focused: boolean; history: string[]
-  onChange: (value: string) => void; onFocus: () => void; onBlur: () => void
-  onSearch: (value: string) => void; onClear: () => void; onClearHistory: () => void
-  inputRef?: React.RefObject<HTMLInputElement | null>
+  readonly value: string; readonly focused: boolean; readonly history: string[]
+  readonly onChange: (value: string) => void; readonly onFocus: () => void; readonly onBlur: () => void
+  readonly onSearch: (value: string) => void; readonly onClear: () => void; readonly onClearHistory: () => void
+  readonly inputRef?: React.RefObject<HTMLInputElement | null>
 }
 export function SearchField(props: Props) {
   const [debounced, setDebounced] = useState('')
@@ -54,9 +54,9 @@ export function SearchField(props: Props) {
       onFocus={() => { clearTimeout(blurTimer.current); setDismissed(false); props.onFocus() }}
       onBlur={() => { blurTimer.current = setTimeout(props.onBlur, 120) }}
       onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
-      onChange={event => { setDismissed(false); if (!props.focused) props.onFocus(); props.onChange(event.target.value) }}
+      onChange={event => { setDismissed(false); if (!props.focused) { props.onFocus() } props.onChange(event.target.value) }}
       onKeyDown={event => {
-        if (composing || event.nativeEvent.isComposing || event.keyCode === 229) return
+        if (composing || event.nativeEvent.isComposing) return
         if (event.key === 'Escape') { setDismissed(true); setActive(-1); return }
         if (!visible) return
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

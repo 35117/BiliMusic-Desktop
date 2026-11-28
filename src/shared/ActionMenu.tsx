@@ -9,7 +9,7 @@ import { useCompactLayout } from './useCompactLayout'
 import { MoreHorizontal, X } from 'lucide-react'
 import { isMobile } from '../services/platform'
 
-export function ActionMenu({ panelClassName = '', label = '更多操作', panel = false, sheet = false, touchSheet = false, floating = false, disabled, icon, contextPosition, onOpenChange, children }: { panelClassName?: string; label?: string; panel?: boolean; sheet?: boolean; touchSheet?: boolean; floating?: boolean; disabled?: boolean; icon?: ReactNode; contextPosition?: {left:number;top:number;nonce:number}; onOpenChange?: (open: boolean) => void; children: (close: () => void) => ReactNode }) {
+export function ActionMenu({ panelClassName = '', label = '更多操作', panel = false, sheet = false, touchSheet = false, floating = false, disabled, icon, contextPosition, onOpenChange, children }: { readonly panelClassName?: string; readonly label?: string; readonly panel?: boolean; readonly sheet?: boolean; readonly touchSheet?: boolean; readonly floating?: boolean; readonly disabled?: boolean; readonly icon?: ReactNode; readonly contextPosition?: {left:number;top:number;nonce:number}; readonly onOpenChange?: (open: boolean) => void; readonly children: (close: () => void) => ReactNode }) {
   const compact=useCompactLayout()
   const isSheet=!floating && (touchSheet || ((sheet || isMobile) && compact))
   const touch = isSheet && touchSheet
@@ -50,7 +50,7 @@ export function ActionMenu({ panelClassName = '', label = '更多操作', panel 
   useEffect(()=>{
     if((!isSheet && !floating)||!position)return
     const unlock = lockAppForPortal()
-    const trap=(event:KeyboardEvent)=>{if(event.key!=='Tab'||!isTopOverlay(portal.current))return;const buttons=[...menu.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')];const index=buttons.indexOf(document.activeElement as HTMLButtonElement);if((event.shiftKey&&index<=0)||(!event.shiftKey&&index===buttons.length-1)){event.preventDefault();buttons[event.shiftKey?buttons.length-1:0]?.focus()}}
+    const trap=(event:KeyboardEvent)=>{if(event.key!=='Tab'||!isTopOverlay(portal.current)){return};const buttons=[...menu.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')];const index=buttons.indexOf(document.activeElement as HTMLButtonElement);if((event.shiftKey&&index<=0)||(!event.shiftKey&&index===buttons.length-1)){event.preventDefault();buttons[event.shiftKey?buttons.length-1:0]?.focus()}}
     document.addEventListener('keydown',trap)
     return()=>{document.removeEventListener('keydown',trap);unlock(); if (!trigger.current?.closest('[inert]')) trigger.current?.focus({ preventScroll: true })}
   },[isSheet,floating,!!position])
@@ -83,7 +83,7 @@ export function ActionMenu({ panelClassName = '', label = '更多操作', panel 
     if (position) { close(); return }
     const rect = trigger.current!.getBoundingClientRect()
     setPosition({ left: rect.right, top: rect.bottom + 6, anchorTop: rect.top })
-  }}>{icon ?? <MoreHorizontal size={20} />}</button>{(open || isSheet && sheetPresent) && createPortal(<div ref={portal} className="action-menu-portal" inert={!open} data-sheet-open={open && isSheet || undefined}><div className={isSheet ? 'action-sheet-scrim' : `action-menu-no-scrim${floating ? ' action-menu-floating-scrim' : ''}`} onClick={close}/><div ref={menu} data-overflow-panel data-touch-sheet={touch || undefined} className={`action-menu-panel ${panelClassName} ${isSheet ? 'action-menu-sheet' : ''}${floating ? ' action-menu-floating-panel' : ''}`} role={panel ? 'dialog' : 'menu'} aria-label={label} aria-modal={touch || undefined} onKeyDown={(event) => {
+  }}>{icon ?? <MoreHorizontal size={20} />}</button>{(open || isSheet && sheetPresent) && createPortal(<div ref={portal} className="action-menu-portal" inert={!open} data-sheet-open={open && isSheet || undefined}><div className={isSheet ? 'action-sheet-scrim' : `action-menu-no-scrim${floating ? ' action-menu-floating-scrim' : ''}`} role="presentation" onClick={close}/><div ref={menu} data-overflow-panel data-touch-sheet={touch || undefined} className={`action-menu-panel ${panelClassName} ${isSheet ? 'action-menu-sheet' : ''}${floating ? ' action-menu-floating-panel' : ''}`} role={panel ? 'dialog' : 'menu'} aria-label={label} aria-modal={touch || undefined} onKeyDown={(event) => {
     if (!['ArrowDown', 'ArrowUp'].includes(event.key) || (event.target as HTMLElement).matches('input,select,textarea')) return
     event.preventDefault()
     const buttons = [...menu.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]

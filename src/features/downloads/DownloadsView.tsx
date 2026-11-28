@@ -10,6 +10,7 @@ import { useDownloadBatch } from './downloadBatch'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Download, FolderOutput, LoaderCircle, Play, RotateCcw, Share, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { commandErrorMessage, listDownloads } from '../../services/desktopApi'
 import type { DownloadRecord } from '../../domain/downloads'
 import { usePlayerStore } from '../player/playerStore'
@@ -100,8 +101,17 @@ export function DownloadsView({ active = true }: { active?: boolean } = {}) {
           const detail = downloadFormat(item.targetPath) + ' · ' + formatBytes(item.receivedBytes)
             + (item.totalBytes ? ' / ' + formatBytes(item.totalBytes) : '')
           const selecting = removal.selecting && canRemove
+          // The row only becomes an interactive checkbox in selection mode, so its
+          // ARIA role and handlers are supplied conditionally as a props object.
+          const selectionProps = selecting ? {
+            role: 'checkbox' as const,
+            'aria-checked': removal.ids.has(item.id),
+            tabIndex: 0,
+            onClick: () => removal.toggle(item.id),
+            onKeyDown: (event: ReactKeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); removal.toggle(item.id) } },
+          } : {}
           return <article className="download-row" key={item.id} data-download-selected={selecting && removal.ids.has(item.id) || undefined}
-            onClick={selecting ? () => removal.toggle(item.id) : undefined}
+            {...selectionProps}
             onContextMenu={removal.selecting ? undefined : event => { if (track) showTrackMenu(event, track, undefined, playableTracks) }}>
             <span className={'download-state ' + item.status}>{completed ? <CheckCircle2/> : retryable ? <TriangleAlert/> : <LoaderCircle className="spin"/>}</span>
             <div className="download-copy">

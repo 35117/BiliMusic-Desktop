@@ -37,7 +37,7 @@ import { MyView } from '../features/settings/MyView'
 import { hydrateVisibleTracks } from '../features/sync/librarySync'
 import { LyricsBackdrop } from '../features/lyrics/LyricsBackdrop'
 import { setImmersiveWindow } from '../services/immersiveWindow'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { useVisibilityRules } from '../services/contentVisibility'
 import { currentDisplayVersion } from '../shared/version'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -49,7 +49,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Download,
   Heart,
   Home,
   Library,
@@ -121,10 +120,10 @@ const navigation = [
 ]
 
 function RetainedStagePage({ active, className = '', swipe, children }: {
-  active: boolean
-  className?: string
-  swipe?: boolean
-  children: ReactNode
+  readonly active: boolean
+  readonly className?: string
+  readonly swipe?: boolean
+  readonly children: ReactNode
 }) {
   const visited = useRef(false)
   useLayoutEffect(() => {
@@ -290,7 +289,7 @@ export function App() {
   useEffect(() => afterListMotion(() => {
     void hydrateVisibleTracks(homeTracks.data, queryClient).catch(() => undefined)
   }), [homeTracks.data, queryClient])
-  const createList = useMutation({ mutationFn: (name: string) => createLinked ? createLinkedPlaylist(name) : createPlaylist(name), onSuccess: (playlist) => { queryClient.invalidateQueries({ queryKey: accountQueryKey('playlists') }); setActiveNav(`playlist:${playlist.id}`); setCreatingPlaylist(false); setPlaylistName(''); setCreateLinked(false) } })
+  const createList = useMutation({ mutationFn: (name: string) => createLinked ? createLinkedPlaylist(name) : createPlaylist(name), onSuccess: (playlist) => { void queryClient.invalidateQueries({ queryKey: accountQueryKey('playlists') }); setActiveNav(`playlist:${playlist.id}`); setCreatingPlaylist(false); setPlaylistName(''); setCreateLinked(false) } })
   const displayPreferences=useListPreferences()
   const allPlaylists = rankList(playlists.data || [FAVORITES_PLAYLIST],displayPreferences.data?.preferences||[],playlistEntity)
   const sidebarOrganizer = useOrganizer(allPlaylists.map(item => ({ id: playlistEntity(item), name: item.name })), '整理歌单')
@@ -504,7 +503,7 @@ export function App() {
     openSearch(normalized)
     queryClient.setQueryData<string[]>(accountQueryKey('search-history'), (existing = []) => [normalized, ...existing.filter((item) => item !== normalized)].slice(0, 30))
   }
-  const submitSearch = (event: FormEvent) => { event.preventDefault(); if (!selectedCollection) runSearch(query) }
+  const submitSearch = (event: SyntheticEvent<HTMLFormElement>) => { event.preventDefault(); if (!selectedCollection) runSearch(query) }
   const toggleCurrentFavorite = async () => {
     if (!current) return
     const latest = usePlayerStore.getState().queue.find((track) => track.id === current.id) || current
@@ -621,7 +620,7 @@ export function App() {
   const browseInert = lyricsPresent
   const wideTabletDock = tabletPlayer && !compactPlayer
   const renderLyrics = () => (
-      <LyricsView open={lyricsOpen} duplicatePreview={duplicatePreview} chapters={chapters} fullscreenRequested={fullscreenLayout !== null} setVideoFullscreen={setVideoFullscreen} motionSurface={compactPlayer ? mobilePlayer.ref : undefined} onSwipeRelease={compactPlayer ? mobilePlayer.releaseDismiss : undefined} inert={queueSheet && queueOpen} onMiniPlayer={miniPlayerSupported?()=>void changeMiniMode(true):undefined} onOpenSleepTimer={() => setSleepTimerOpen(true)} onClose={() => setLyricsOpen(false)} onFavorite={() => void toggleCurrentFavorite()} favoritePending={favoritePending} onOpenCollection={item => openCollection(item, 'lyrics')} />
+      <LyricsView open={lyricsOpen} duplicatePreview={duplicatePreview} chapters={chapters} fullscreenRequested={fullscreenLayout !== null} setVideoFullscreen={setVideoFullscreen} motionSurface={compactPlayer ? mobilePlayer.ref : undefined} onSwipeRelease={compactPlayer ? (offset, dismissed) => mobilePlayer.releaseDismiss(offset, dismissed) : undefined} inert={queueSheet && queueOpen} onMiniPlayer={miniPlayerSupported?()=>void changeMiniMode(true):undefined} onOpenSleepTimer={() => setSleepTimerOpen(true)} onClose={() => setLyricsOpen(false)} onFavorite={() => void toggleCurrentFavorite()} favoritePending={favoritePending} onOpenCollection={item => openCollection(item, 'lyrics')} />
   )
   const renderDockTrack = (showCollapse: boolean, inactive = false) => (
     <div className={`dock-track-group dock-swipe-${dockSwipePhase}`} data-dock-track={showCollapse ? 'lyrics' : 'browse'}
@@ -663,7 +662,7 @@ export function App() {
           {queueFeedback && (!compactPlayer || expanded === lyricsOpen) && <div className="queue-switch-notice" key={queueFeedback.serial} role="status">
             <ListMusic size={15}/><span>{queueFeedback.title ? `已切换到 ${queueFeedback.title}` : '已切换播放队列'}</span>
           </div>}
-          <div className="dock-controls"><PlaybackModeButton /><button data-playback-space-pointer aria-label="上一首" onClick={previous}><SkipBack size={19} fill="currentColor" /></button><button data-playback-space-pointer aria-label={status === 'playing' || status === 'buffering' || status === 'resolving' ? '暂停' : '播放'} className="play-toggle" onClick={toggle}>{status === 'playing' || status === 'buffering' || status === 'resolving' ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}</button><button data-playback-space-pointer aria-label="下一首" onClick={() => void next()}><SkipForward size={19} fill="currentColor" /></button><button ref={(isMobile ? !compactPlayer || expanded === lyricsOpen : immersiveDesktop === desktopLyrics) ? queueTrigger : undefined} className={queueOpen ? 'queue-control active' : 'queue-control'} aria-label="播放队列" aria-expanded={queueOpen} onClick={toggleQueue}><ListMusic size={18} /></button></div>
+          <div className="dock-controls"><PlaybackModeButton /><button data-playback-space-pointer aria-label="上一首" onClick={() => void previous()}><SkipBack size={19} fill="currentColor" /></button><button data-playback-space-pointer aria-label={status === 'playing' || status === 'buffering' || status === 'resolving' ? '暂停' : '播放'} className="play-toggle" onClick={() => void toggle()}>{status === 'playing' || status === 'buffering' || status === 'resolving' ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}</button><button data-playback-space-pointer aria-label="下一首" onClick={() => void next()}><SkipForward size={19} fill="currentColor" /></button><button ref={(isMobile ? !compactPlayer || expanded === lyricsOpen : immersiveDesktop === desktopLyrics) ? queueTrigger : undefined} className={queueOpen ? 'queue-control active' : 'queue-control'} aria-label="播放队列" aria-expanded={queueOpen} onClick={toggleQueue}><ListMusic size={18} /></button></div>
           <PlayerProgress chapters={detailDock ? chapters.items : undefined}
             endControl={phoneChapters ? <ChapterTrigger model={chapters} variant="time"/> : undefined}/>
         </div>
@@ -685,9 +684,9 @@ export function App() {
             <button
               className={navIsActive(label) ? 'rail-button active' : 'rail-button'}
               key={label}
-              onClick={() => { libraryReturn.current = null; if (label === '探索') { if (exploreDetail) closeExploreDetail(); else openSearch(); return }; setActiveNav(label); if (label === '我的' && syncAttention) revealSync(); resetCollection(); setLyricsOpen(false) }}
+              onClick={() => { libraryReturn.current = null; if (label === '探索') { if (exploreDetail) { closeExploreDetail() } else { openSearch() } return }; setActiveNav(label); if (label === '我的' && syncAttention) { revealSync() }; resetCollection(); setLyricsOpen(false) }}
               title={label === '探索' ? searchLabel : label}
-              aria-label={label === '我的' ? `我的${syncAttention ? `，${syncAttention}` : updateAvailable ? '，有新版本' : ''}` : label === '探索' ? searchLabel : label}
+              aria-label={label === '我的' ? `我的${syncAttention ? '，' + syncAttention : updateAvailable ? '，有新版本' : ''}` : label === '探索' ? searchLabel : label}
               aria-current={navIsActive(label) ? 'page' : undefined}
             >
               <Icon size={20} />{label === '我的' && syncAttention && <span className="sync-nav-warning" aria-hidden="true">!</span>}{label === '我的' && updateAvailable && !syncAttention && <span className="update-nav-dot" aria-hidden="true"/>}<span className="mobile-nav-label">{label === '探索' ? searchLabel : label}</span>
@@ -782,7 +781,7 @@ export function App() {
               <div className="hero-summary">
                 <span className="eyebrow coral">{current ? 'NOW PLAYING' : 'YOUR MUSIC SPACE'}</span>
                 <h2>{current?.title || '你的音乐，从这里开始'}</h2>
-                <p>{current ? `${trackSubtitle(current)}${current.album ? ` · ${current.album}` : ''}` : '搜索 B 站音乐，收藏喜欢的分 P，整理自己的歌单。'}</p>
+                <p>{current ? current.album ? `${trackSubtitle(current)} · ${current.album}` : trackSubtitle(current) : '搜索 B 站音乐，收藏喜欢的分 P，整理自己的歌单。'}</p>
               </div>
               <button className="primary-action" onClick={() => { if (current) void toggle(); else if (homeTracks.data?.[0]) void usePlayerStore.getState().playFromList(homeTracks.data,homeTracks.data[0].id); else openSearchInput() }}>{status === 'playing' ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}{current ? status === 'playing' ? '暂停播放' : '继续聆听' : homeTracks.data?.length ? '继续聆听' : '开始探索'}</button>
             </div>
@@ -803,8 +802,8 @@ export function App() {
               {recentHomeRows.rows.map((track, index) => {
                 const isCurrent = current?.id === track.id
                 return (
-                  <div className="track-row playing-row" data-offline-unavailable={offlineUnavailable(track, offline) || undefined} data-current-row={isCurrent ? track.id : undefined} role="row" key={track.id} onDoubleClick={(event) => { if (offlineUnavailable(track, offline) || (event.target as Element).closest('button, a, input')) return; void usePlayerStore.getState().playFromList(homeTracks.data || [], track.id) }} onContextMenu={(event) => showTrackMenu(event, track,undefined,homeTracks.data)}>
-                    <button className="row-play" disabled={offlineUnavailable(track, offline)} onClick={() => usePlayerStore.getState().playFromList(homeTracks.data||[],track.id)} aria-current={isCurrent ? 'true' : undefined} aria-label={`播放 ${track.title}`}>
+                  <div className="track-row playing-row" data-offline-unavailable={offlineUnavailable(track, offline) || undefined} data-current-row={isCurrent ? track.id : undefined} role="row" tabIndex={-1} key={track.id} onDoubleClick={(event) => { if (offlineUnavailable(track, offline) || (event.target as Element).closest('button, a, input')) { return } void usePlayerStore.getState().playFromList(homeTracks.data || [], track.id) }} onContextMenu={(event) => showTrackMenu(event, track,undefined,homeTracks.data)}>
+                    <button className="row-play" disabled={offlineUnavailable(track, offline)} onClick={() => void usePlayerStore.getState().playFromList(homeTracks.data||[],track.id)} aria-current={isCurrent ? 'true' : undefined} aria-label={`播放 ${track.title}`}>
                       {isCurrent ? <PlayingMark /> : <><span>{index + 1}</span><Play className="hover-play" size={15} fill="currentColor" /></>}
                     </button>
                     <span className="track-title"><button className="home-cover-button" disabled={offlineUnavailable(track, offline)} onClick={() => void usePlayerStore.getState().playFromList(homeTracks.data||[],track.id)} aria-label={`播放 ${track.title} 封面`}><Artwork variant="thumbnail" src={track.coverUrl} className="mini-cover" adaptAspect /></button><strong>{track.title}</strong></span>
@@ -839,14 +838,14 @@ export function App() {
       </main>
 
       {queueSheet && <div className="queue-sheet-backdrop" aria-hidden="true" onClick={queueOpen ? closeQueue : undefined} />}
-      <aside ref={queuePanel} id="playback-queue" role={queueSheet ? 'dialog' : undefined} aria-label="播放队列" aria-modal={queueSheet && queueOpen || undefined} className={`queue-drawer${queueSheet ? ' queue-sheet' : ''}`} aria-hidden={!queueOpen} inert={!queueOpen} onKeyDown={event => {
-        if (event.key !== 'Tab' || !queueSheet || !isTopOverlay(queuePanel.current)) return
+      <aside ref={queuePanel} id="playback-queue" role={queueSheet ? 'dialog' : undefined} aria-label="播放队列" aria-modal={queueSheet && queueOpen || undefined} className={`queue-drawer${queueSheet ? ' queue-sheet' : ''}`} aria-hidden={!queueOpen} inert={!queueOpen} {...(queueSheet ? { onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
+        if (event.key !== 'Tab' || !isTopOverlay(queuePanel.current)) return
         const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
         const next = event.shiftKey ? buttons.at(-1) : buttons[0]
-        if (document.activeElement !== (event.shiftKey ? buttons[0] : buttons.at(-1))) return
+        if ((document.activeElement ?? undefined) !== (event.shiftKey ? buttons[0] : buttons.at(-1))) return
         event.preventDefault()
         next?.focus()
-      }}>
+      } } : {})}>
         {!isMobile && <QueueResizeHandle/>}
         {queueSheet && <button type="button" className="queue-sheet-handle" aria-label="收起播放队列" {...queueDrag}><span /></button>}
         <header>
@@ -905,7 +904,7 @@ export function App() {
         setActiveNav(compact ? '此刻' : '收藏库')
         scrollCollection(0)
       }} onClose={() => {setImportOpen(false);setRematchPlaylist(undefined)}} />}
-      {creatingPlaylist && <div ref={createDialog} className="dialog-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setCreatingPlaylist(false)}}><form className="playlist-create-dialog" role="dialog" aria-modal="true" aria-label="新建歌单" onSubmit={e=>{e.preventDefault();if(playlistName.trim())createList.mutate(playlistName)}}><header><h3>新建歌单</h3><button type="button" aria-label="关闭" onClick={()=>setCreatingPlaylist(false)}><X size={18} /></button></header><input autoFocus aria-label="歌单名称" maxLength={createLinked ? 40 : 80} value={playlistName} onChange={e=>setPlaylistName(e.target.value)} placeholder="歌单名称" /><label className="create-linked-option"><input type="checkbox" checked={createLinked} disabled={createList.isPending} onChange={event => setCreateLinked(event.target.checked)}/><span>与 B 站收藏夹同步<small>在 B 站账号下新建私密收藏夹</small></span></label>{createList.isError && <p className="inline-error">{commandErrorMessage(createList.error)}</p>}<button disabled={createList.isPending || !playlistName.trim()}>创建歌单</button></form></div>}
+      {creatingPlaylist && <div ref={createDialog} className="dialog-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setCreatingPlaylist(false)}}><form className="playlist-create-dialog" role="dialog" aria-modal="true" aria-label="新建歌单" onSubmit={e=>{e.preventDefault();if(playlistName.trim())createList.mutate(playlistName)}}><header><h3>新建歌单</h3><button type="button" aria-label="关闭" onClick={()=>setCreatingPlaylist(false)}><X size={18} /></button></header><input autoFocus aria-label="歌单名称" maxLength={createLinked ? 40 : 80} value={playlistName} onChange={e=>setPlaylistName(e.target.value)} placeholder="歌单名称" /><label className="create-linked-option"><input type="checkbox" checked={createLinked} disabled={createList.isPending} onChange={event => setCreateLinked(event.target.checked)}/><span>与 B 站收藏夹同步<small>在 B 站账号下新建私密收藏夹</small></span></label>{createList.isError && <p className="inline-error">{commandErrorMessage(createList.error)}</p>}<button disabled={createList.isPending || !playlistName.trim()}>创建歌单</button></form></div>}
       <TrackActionsHost />
     </div>{miniMode&&<MiniPlayer busy={miniBusy} onRestore={(lyrics,queue)=>void changeMiniMode(false,lyrics,queue)} onFavorite={()=>void toggleCurrentFavorite()} favoritePending={favoritePending} onError={cause=>setActionError(commandErrorMessage(cause))}/>}
     {miniMode&&(actionError||playbackError)&&<div className="mini-player-error" role="alert"><span>{actionError||playbackError?.message}</span>{playbackError && !actionError && <CopyPlaybackDiagnostics issue={playbackError} track={current}/>}<button onClick={()=>{setActionError('');usePlayerStore.setState({error:null})}} aria-label="关闭提示"><X size={12}/></button></div>}</>

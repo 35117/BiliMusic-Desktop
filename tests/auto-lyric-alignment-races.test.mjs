@@ -9,15 +9,15 @@ const mocks={
  api:'export const commandErrorMessage=String;export const setStoredLyricsBias=(...a)=>globalThis.alignFixture.save(...a);',
  alignment:'export const automaticLyricBias=(...a)=>globalThis.alignFixture.calculate(...a);',
 }
-const built=await build({entryPoints:['src/features/lyrics/useAutoLyricAlignment.ts'],bundle:true,write:false,format:'cjs',platform:'node',plugins:[{name:'alignment-races',setup(b){for(const[filter,path]of [[/^react$/,'react'],[/services\/accountScope$/,'account'],[/player\/playerStore$/,'player'],[/services\/desktopApi$/,'api'],[/\/autoAlignment$/,'alignment']])b.onResolve({filter},()=>({path,namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},({path})=>({contents:mocks[path]}))}}]})
+const built=await build({entryPoints:['src/features/lyrics/useAutoLyricAlignment.ts'],bundle:true,write:false,format:'cjs',platform:'node',plugins:[{name:'alignment-races',setup(b){for(const[filter,path]of [[/^react$/,'react'],[/services\/accountScope$/,'account'],[/player\/playerStore$/,'player'],[/services\/desktopApi$/,'api'],[/\/autoAlignment$/,'alignment']]){b.onResolve({filter},()=>({path,namespace:'mock'}))}b.onLoad({filter:/.*/,namespace:'mock'},({path})=>({contents:mocks[path]}))}}]})
 const m={exports:{}};new Function('require','module','exports',built.outputFiles[0].text)(createRequire(import.meta.url),m,m.exports)
-const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return{promise,resolve,reject}}
+const deferred=()=>{let resolve,reject;const promise=new Promise((_resolve,_reject)=>{resolve=_resolve;reject=_reject});return{promise,resolve,reject}}
 function setup(){
  const slots=[],effects=[];let cursor=0
  const f=globalThis.alignFixture={epoch:0,playback:{id:'a'},writes:[],applied:[],calculate:async()=>({ok:true,biasMs:2500}),save:async(id,value,expected)=>{f.writes.push({id,value,expected});return {...expected,biasMs:value}}}
- f.react={useRef(v){const i=cursor++;return slots[i]??=( {current:v})},useState(v){const i=cursor++;slots[i]??={value:typeof v==='function'?v():v};return[slots[i].value,v=>{slots[i].value=typeof v==='function'?v(slots[i].value):v}]},useEffect(fn,deps){const i=cursor++,previous=slots[i];if(!previous||deps.some((d,j)=>d!==previous.deps[j])){effects.push(()=>{previous?.cleanup?.();slots[i]={deps,cleanup:fn()}})}}}
+ f.react={useRef(v){const i=cursor++;slots[i]??={current:v};return slots[i]},useState(v){const i=cursor++;slots[i]??={value:typeof v==='function'?v():v};return[slots[i].value,v=>{slots[i].value=typeof v==='function'?v(slots[i].value):v}]},useEffect(fn,deps){const i=cursor++,previous=slots[i];if(!previous||deps.some((d,j)=>d!==previous.deps[j])){effects.push(()=>{previous?.cleanup?.();slots[i]={deps,cleanup:fn()}})}}}
  f.options={track:{id:'a',source:{provider:'bilibili',bvid:'BV1',cid:1}},stored:{trackId:'a',writeToken:'choice-A',biasMs:0},lines:[],enabled:true,onAligned:saved=>f.applied.push(saved)}
- f.render=()=>{cursor=0;const h=m.exports.useAutoLyricAlignment(f.options);while(effects.length)effects.shift()();return h}
+ f.render=()=>{cursor=0;const h=m.exports.useAutoLyricAlignment(f.options);while(effects.length){effects.shift()()};return h}
  f.unmount=()=>{for(const slot of slots)slot?.cleanup?.()}
  globalThis.window=new EventTarget();globalThis.CustomEvent??=class extends Event{constructor(type,{detail}){super(type);this.detail=detail}}
  f.render();return f

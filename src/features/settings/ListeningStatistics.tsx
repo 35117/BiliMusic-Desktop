@@ -31,7 +31,7 @@ const accountToday = () => new Date(`${new Intl.DateTimeFormat('sv-SE', { timeZo
 
 const preferenceKinds = { artists: '歌手', uploaders: 'UP 主', themes: '关键词' } as const
 type PreferenceKind = keyof typeof preferenceKinds
-function PreferenceSummary({ preferences }: { preferences?: ListeningPreferences }) {
+function PreferenceSummary({ preferences }: { readonly preferences?: ListeningPreferences }) {
   const [kindFilter, setKindFilter] = useState<'all' | PreferenceKind>('all')
   const [picked, setPicked] = useState<string>()
   const groups = Object.keys(preferenceKinds) as PreferenceKind[]
@@ -95,7 +95,7 @@ function PreferenceSummary({ preferences }: { preferences?: ListeningPreferences
   </section>
 }
 
-function ListeningCalendar({ daily, year, today }: { daily: { day: string; seconds: number }[]; year: number; today: string }) {
+function ListeningCalendar({ daily, year, today }: { readonly daily: { day: string; seconds: number }[]; readonly year: number; readonly today: string }) {
   const cells = listeningCalendar(year, daily, today), scroll = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState(today)
   const current = cells.find(d => d.key === selected && !d.outside && !d.future)
@@ -124,7 +124,7 @@ function ListeningCalendar({ daily, year, today }: { daily: { day: string; secon
   </>
 }
 
-function StatisticsPeriod({ loading, ready, active, children }: { loading: boolean; ready: boolean; active: boolean; children: ReactNode }) {
+function StatisticsPeriod({ loading, ready, active, children }: { readonly loading: boolean; readonly ready: boolean; readonly active: boolean; readonly children: ReactNode }) {
   const content = useRef<HTMLDivElement>(null)
   useListReveal(content, loading, ready, active)
   return <div ref={content}>{children}</div>

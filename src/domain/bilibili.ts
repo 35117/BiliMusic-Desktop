@@ -5,7 +5,8 @@ export type BiliFeedPage = { items: BiliSearchItem[]; nextPage: number | null }
 export function isVideoSearchInput(input: string): boolean {
   const value = input.trim()
   return /^BV[0-9a-z]{8,14}$/i.test(value)
-    || /^(?:https?:\/\/)?(?:(?:(?:www|m)\.)?bilibili\.com\/video\/BV[0-9a-z]{8,14}\/?(?:[?#]\S*)?|b23\.tv\/\S+)$/i.test(value)
+    || /^(?:https?:\/\/)?(?:(?:www|m)\.)?bilibili\.com\/video\/BV[0-9a-z]{8,14}\/?(?:[?#]\S*)?$/i.test(value)
+    || /^(?:https?:\/\/)?b23\.tv\/\S+$/i.test(value)
 }
 
 export type BiliVideoPart = { cid: number; page: number; title: string; durationSeconds: number; coverUrl: string; firstFrameUrl?: string }

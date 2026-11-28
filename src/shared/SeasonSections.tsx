@@ -9,10 +9,10 @@ export function useSeasonSection(reference:string, sections:SeasonSection[] | un
   return [selected,(id?:string) => setChoice({reference,id})] as const
 }
 
-export function SeasonSections({sections,selected,onChange}:{sections:SeasonSection[] | undefined;selected?:string;onChange:(id?:string)=>void}) {
+export function SeasonSections({sections,selected,onChange}:{readonly sections:SeasonSection[] | undefined;readonly selected?:string;readonly onChange:(id?:string)=>void}) {
   if (!sections || sections.length < 2) return null
   const active = selectedSeasonSection(sections,selected)?.id
-  return <div className="season-sections" role="group" aria-label="合集分类" onKeyDown={event => {
+  return <div className="season-sections" role="toolbar" tabIndex={-1} aria-label="合集分类" onKeyDown={event => {
     if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
     const buttons = [...event.currentTarget.querySelectorAll('button')]
     const index = buttons.indexOf(event.target as HTMLButtonElement)

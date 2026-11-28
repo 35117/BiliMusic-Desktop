@@ -140,7 +140,8 @@ try {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`)
     await click('form.large-search button')
-    await evaluate(`${await visible(`[data-focus="search-${bvid}"]`, 60)}.click()`)
+    const resultSelector = await visible(`[data-focus="search-${bvid}"]`, 60)
+    await evaluate(`${resultSelector}.click()`)
     report.playback = await evaluate(`(async function () {
       const wait = () => new Promise(resolve => setTimeout(resolve, 400));
       for (let i = 0; i < 25; i++) {
@@ -200,10 +201,10 @@ try {
 } finally {
   writeFileSync(join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   if (evaluate && socket?.readyState === WebSocket.OPEN && bvid) {
-    try { await evaluate('window.__TAURI_INTERNALS__.invoke("plugin:android-player|control", {action:"pause"})') } catch {}
+    try { await evaluate('window.__TAURI_INTERNALS__.invoke("plugin:android-player|control", {action:"pause"})') } catch { /* Best effort: the app may have already exited. */ }
   }
   socket?.close()
   if (port) {
-    try { onDevice('forward', '--remove', 'tcp:' + port) } catch {}
+    try { onDevice('forward', '--remove', 'tcp:' + port) } catch { /* Best effort: the forward may already be gone. */ }
   }
 }

@@ -180,7 +180,8 @@ async function persistPause(folderId: number, run: Run, change: Extract<Update, 
 
 function pauseRun(folderId: number, run: Run) {
   if (!run.job) return
-  return run.stopping ??= persistPause(folderId, run, { kind: 'pause', reason: 'user' })
+  if (run.stopping === undefined) run.stopping = persistPause(folderId, run, { kind: 'pause', reason: 'user' })
+  return run.stopping
 }
 
 export function pauseLinkedMatch(folderId: number) {

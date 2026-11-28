@@ -91,18 +91,18 @@ export function TrackActionsHost() {
     } catch (cause) { if (epoch === accountEpoch()) setError(commandErrorMessage(cause)) }
   }
   const remove = async (playlistId: string, track: Track) => {
-    try { await removeTrackFromPlaylist(playlistId, track.id); if (playlistId === FAVORITES_PLAYLIST_ID) usePlayerStore.getState().updateTrack({ ...track, liked: false }); refresh() }
+    try { await removeTrackFromPlaylist(playlistId, track.id); if (playlistId === FAVORITES_PLAYLIST_ID) { usePlayerStore.getState().updateTrack({ ...track, liked: false }) } refresh() }
     catch (cause) { setError(commandErrorMessage(cause)) }
   }
   return createPortal(<>
     {menu && <div className="track-menu-layer" ref={menuLayer}>
-    <div className="track-menu-scrim" onClick={event => { event.stopPropagation(); closeMenu() }} />
-    <div ref={element} className="track-context-menu" role="menu" aria-label="歌曲操作" onContextMenu={(event) => event.preventDefault()} onKeyDown={(event) => { if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return; event.preventDefault(); const buttons = [...element.current!.querySelectorAll('button')]; const index = buttons.indexOf(document.activeElement as HTMLButtonElement); buttons[(index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]?.focus() }}>
+    <div className="track-menu-scrim" role="presentation" onClick={event => { event.stopPropagation(); closeMenu() }} />
+    <div ref={element} className="track-context-menu" role="menu" aria-label="歌曲操作" tabIndex={-1} onContextMenu={(event) => event.preventDefault()} onKeyDown={(event) => { if (!['ArrowDown', 'ArrowUp'].includes(event.key)) { return } event.preventDefault(); const buttons = [...element.current!.querySelectorAll('button')]; const index = buttons.indexOf(document.activeElement as HTMLButtonElement); buttons[(index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]?.focus() }}>
       <small>{menu.track.title}</small>
-      <button role="menuitem" disabled={offlineUnavailable(menu.track, offline) || Boolean(menu.linkedVideo && menu.track.sourceExpired && !offline.offline)} onClick={() => { if (menu.play) menu.play(); else void (menu.tracks ? usePlayerStore.getState().playFromList(menu.tracks, menu.track.id) : usePlayerStore.getState().play(menu.track)); useTrackActions.setState({ menu: null }) }}><Play size={15} />播放</button>
+      <button role="menuitem" disabled={offlineUnavailable(menu.track, offline) || Boolean(menu.linkedVideo && menu.track.sourceExpired && !offline.offline)} onClick={() => { if (menu.play) { menu.play() } else { void (menu.tracks ? usePlayerStore.getState().playFromList(menu.tracks, menu.track.id) : usePlayerStore.getState().play(menu.track)) } useTrackActions.setState({ menu: null }) }}><Play size={15} />播放</button>
       {menu.openParts && <button role="menuitem" onClick={() => { useTrackActions.setState({ menu: null }); menu.openParts?.() }}><ListVideo size={15}/>{menu.linkedVideo ? '查看分 P' : '查看选集'}</button>}
       {menu.replaceVideo && <button role="menuitem" onClick={() => { const replace=menu.replaceVideo; useTrackActions.setState({ menu: null }); replace?.() }}><RefreshCw size={15}/>更换视频</button>}
-      <button role="menuitem" disabled={offlineUnavailable(menu.track, offline) || Boolean(menu.linkedVideo && menu.track.sourceExpired && !offline.offline)} onClick={() => { if (menu.enqueue) menu.enqueue(); else usePlayerStore.getState().enqueue([menu.track]); useTrackActions.setState({ menu: null }) }}><ListMusic size={15} />加入播放队列</button>
+      <button role="menuitem" disabled={offlineUnavailable(menu.track, offline) || Boolean(menu.linkedVideo && menu.track.sourceExpired && !offline.offline)} onClick={() => { if (menu.enqueue) { menu.enqueue() } else { usePlayerStore.getState().enqueue([menu.track]) } useTrackActions.setState({ menu: null }) }}><ListMusic size={15} />加入播放队列</button>
       {menu.visibilityScope && <HideAction track={menu.track} scope={menu.visibilityScope} rules={visibilityRules} onDone={()=>useTrackActions.setState({menu:null})}/>}
       <button role="menuitem" onClick={() => chooseTrackPlaylist([menu.track])}><FolderPlus size={15} />收藏到歌单…</button>
       {menu.track.source.provider === 'bilibili' && <button role="menuitem" disabled={Boolean(menu.linkedVideo && menu.track.sourceExpired)} onClick={() => void download(menu.track, menu.visibilityScope, Boolean(menu.linkedVideo))}><Download size={15} />下载歌曲</button>}
@@ -115,6 +115,6 @@ export function TrackActionsHost() {
     {adding && <PlaylistPicker selection={adding} onClose={() => useTrackActions.setState({ adding: null })} />}
     {editing && <MetadataDialog track={editing} onClose={() => setEditing(null)} onSaved={(track) => { usePlayerStore.getState().updateTrack(track); setEditing(null); refresh() }} />}
     {matching && <TrackLyricsDialog key={matching.id} track={matching} onClose={() => setMatching(null)}/>}
-    {error && <button className="library-toast" role="alert" onClick={() => setError('')}>{error}</button>}
+    {error && <button className="library-toast" aria-live="assertive" onClick={() => setError('')}>{error}</button>}
   </>, document.body)
 }
