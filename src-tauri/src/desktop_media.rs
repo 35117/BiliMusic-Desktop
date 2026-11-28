@@ -40,7 +40,7 @@ pub fn initialize(app: &tauri::AppHandle) {
     let hwnd = app
         .get_webview_window("main")
         .and_then(|window| window.hwnd().ok())
-        .map(|handle| handle.0 as *mut std::ffi::c_void);
+        .map(|handle| handle.0);
     #[cfg(not(target_os = "windows"))]
     let hwnd = None;
     let controls = MediaControls::new(PlatformConfig {

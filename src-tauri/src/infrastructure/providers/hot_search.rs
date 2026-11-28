@@ -122,16 +122,15 @@ impl ChartCache {
         now: Instant,
         wall_clock: SystemTime,
     ) -> Option<Result<HotSearchChart, HotSearchError>> {
-        if let Some(chart) = &self.success {
-            if wall_clock
+        if let Some(chart) = &self.success
+            && wall_clock
                 .duration_since(chart.fetched_at)
                 .is_ok_and(|age| age < FRESH_FOR)
-            {
-                return Some(Ok(HotSearchChart {
-                    items: chart.items.clone(),
-                    stale: false,
-                }));
-            }
+        {
+            return Some(Ok(HotSearchChart {
+                items: chart.items.clone(),
+                stale: false,
+            }));
         }
         self.failure
             .filter(|at| now.duration_since(*at) < RETRY_AFTER_FAILURE)

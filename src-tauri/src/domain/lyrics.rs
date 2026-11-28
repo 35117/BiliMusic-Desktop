@@ -24,6 +24,12 @@ pub fn has_lrc_timing(raw: &str) -> bool {
     })
 }
 
+// Consumed by the native playback lyrics path, which only compiles on Android,
+// iOS and HarmonyOS (and their tests).
+#[cfg_attr(
+    not(any(target_os = "android", target_os = "ios", target_env = "ohos")),
+    allow(dead_code)
+)]
 pub fn timed_lines(raw: &str, parsed: &str) -> Vec<Value> {
     if !has_lrc_timing(raw) {
         return vec![];

@@ -97,7 +97,7 @@ async fn windows_webview_version(webview: Webview) -> Option<String> {
             let mut version = PWSTR::null();
             // The active WebView2 environment allocates this string with the COM allocator.
             let result = unsafe {
-                let result = view.environment().BrowserVersionString(&mut version);
+                let result = view.environment().BrowserVersionString(&raw mut version);
                 let value = if result.is_ok() && !version.is_null() {
                     version.to_string().ok()
                 } else {
@@ -232,9 +232,7 @@ pub async fn diagnostics_clear(
 
 #[tauri::command]
 pub fn diagnostics_ready(_app: tauri::AppHandle, diagnostics: State<'_, Diagnostics>) {
-    if !diagnostics.webview_ready() {
-        return;
-    }
+    if !diagnostics.webview_ready() {}
     #[cfg(target_os = "android")]
     {
         let diagnostics = diagnostics.inner().clone();

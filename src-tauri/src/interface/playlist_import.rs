@@ -99,27 +99,23 @@ fn playlist_id(url: &Url) -> Option<(&'static str, String)> {
     if let Some(fragment) = url
         .fragment()
         .filter(|f| f.contains("playlist") && f.contains('?'))
-    {
-        if let Ok(nested) = Url::parse(&format!(
+        && let Ok(nested) = Url::parse(&format!(
             "https://{host}/{}",
             fragment.trim_start_matches('/')
-        )) {
-            if let Some(result) = playlist_id(&nested) {
-                return Some(result);
-            }
-        }
+        ))
+        && let Some(result) = playlist_id(&nested)
+    {
+        return Some(result);
     }
     if matches!(
         host,
         "kugou.com" | "m.kugou.com" | "www.kugou.com" | "m3ws.kugou.com"
-    ) {
-        if let Some(id) = url.path_segments().into_iter().flatten().find(|s| {
-            s.starts_with("gcid_")
-                && s.len() < 100
-                && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-        }) {
-            return Some(("kugou", id.into()));
-        }
+    ) && let Some(id) = url.path_segments().into_iter().flatten().find(|s| {
+        s.starts_with("gcid_")
+            && s.len() < 100
+            && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    }) {
+        return Some(("kugou", id.into()));
     }
     if matches!(
         host,
@@ -133,16 +129,15 @@ fn playlist_id(url: &Url) -> Option<(&'static str, String)> {
         }) {
             return Some(("kugou", id.into_owned()));
         }
-        if url.path().contains("/special/single/") {
-            if let Some(id) = url
+        if url.path().contains("/special/single/")
+            && let Some(id) = url
                 .path()
                 .split('/')
                 .next_back()
                 .and_then(|s| s.strip_suffix(".html"))
                 .filter(|s| s.len() <= 20 && !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
-            {
-                return Some(("kugou", format!("special:{id}")));
-            }
+        {
+            return Some(("kugou", format!("special:{id}")));
         }
     }
     if matches!(
@@ -322,7 +317,7 @@ fn netease_song(song: &Value) -> Option<ExternalSong> {
 
 fn split_artist(name: &str) -> Vec<String> {
     let name = name.trim();
-    let Some(index) = name.rfind(|c| c == '(' || c == '（') else {
+    let Some(index) = name.rfind(['(', '（']) else {
         return vec![name.to_owned()];
     };
     let outer = name[..index].trim();
@@ -331,7 +326,7 @@ fn split_artist(name: &str) -> Vec<String> {
         .skip(1)
         .collect::<String>()
         .trim()
-        .trim_end_matches(|c| c == ')' || c == '）')
+        .trim_end_matches([')', '）'])
         .trim()
         .to_owned();
     if outer.is_empty()
@@ -738,27 +733,28 @@ fn commit(
             return Err(CommandError::validation("该版本已在歌单中，请选择其他视频"));
         }
         let mut destination = replacement_position.unwrap_or(position);
-        if replacement_position.is_none() && !positions.contains_key(&track.id) {
-            if let Some(order) = entry.original_position {
-                destination = archived
-                    .iter()
-                    .find(|(i, id)| *i > order && positions.contains_key(id))
-                    .and_then(|(_, id)| positions.get(id))
-                    .copied()
-                    .or_else(|| {
-                        archived
-                            .iter()
-                            .rev()
-                            .find(|(i, id)| *i < order && positions.contains_key(id))
-                            .and_then(|(_, id)| positions.get(id))
-                            .map(|p| p + 1)
-                    })
-                    .unwrap_or(0);
-                tx.execute("UPDATE playlist_items SET position=position+1 WHERE playlist_id=?1 AND position>=?2",params![playlist_id,destination]).map_err(CommandError::database)?;
-                for value in positions.values_mut() {
-                    if *value >= destination {
-                        *value += 1
-                    }
+        if replacement_position.is_none()
+            && !positions.contains_key(&track.id)
+            && let Some(order) = entry.original_position
+        {
+            destination = archived
+                .iter()
+                .find(|(i, id)| *i > order && positions.contains_key(id))
+                .and_then(|(_, id)| positions.get(id))
+                .copied()
+                .or_else(|| {
+                    archived
+                        .iter()
+                        .rev()
+                        .find(|(i, id)| *i < order && positions.contains_key(id))
+                        .and_then(|(_, id)| positions.get(id))
+                        .map(|p| p + 1)
+                })
+                .unwrap_or(0);
+            tx.execute("UPDATE playlist_items SET position=position+1 WHERE playlist_id=?1 AND position>=?2",params![playlist_id,destination]).map_err(CommandError::database)?;
+            for value in positions.values_mut() {
+                if *value >= destination {
+                    *value += 1
                 }
             }
         }
@@ -776,18 +772,17 @@ fn commit(
             replaced.push(old.clone());
             positions.remove(old);
         }
-        if let Some(order) = entry.original_position {
-            if let Some(row) = archive
+        if let Some(order) = entry.original_position
+            && let Some(row) = archive
                 .as_mut()
                 .and_then(|a| a["rows"].as_array_mut())
                 .and_then(|rows| {
                     rows.iter_mut()
                         .find(|row| row["order"].as_u64() == Some(order as u64))
                 })
-            {
-                row["status"] = serde_json::json!("saved");
-                row["chosen"] = serde_json::json!({"track":{"id":track.id,"title":track.title,"durationSeconds":track.duration_seconds,"liked":false,"source":{"provider":"bilibili","bvid":track.bvid,"aid":track.aid,"cid":track.cid,"page":track.page,"uploaderId":track.uploader_id,"uploaderName":track.uploader_name}},"evidence":{"bvid":track.bvid,"cid":track.cid,"title":track.title,"detailsVerified":true}});
-            }
+        {
+            row["status"] = serde_json::json!("saved");
+            row["chosen"] = serde_json::json!({"track":{"id":track.id,"title":track.title,"durationSeconds":track.duration_seconds,"liked":false,"source":{"provider":"bilibili","bvid":track.bvid,"aid":track.aid,"cid":track.cid,"page":track.page,"uploaderId":track.uploader_id,"uploaderName":track.uploader_name}},"evidence":{"bvid":track.bvid,"cid":track.cid,"title":track.title,"detailsVerified":true}});
         }
         if inserted > 0 {
             positions.insert(track.id.clone(), destination);
@@ -823,8 +818,7 @@ fn connection_archive_rows(c: &Connection, id: &str) -> Vec<(usize, String)> {
     .and_then(|v| {
         v["rows"].as_array().map(|rows| {
             rows.iter()
-                .enumerate()
-                .filter_map(|(_i, row)| {
+                .filter_map(|row| {
                     row["chosen"]["track"]["id"].as_str().and_then(|id| {
                         row["order"]
                             .as_u64()
@@ -845,12 +839,11 @@ pub fn playlist_import_archive(
     document: Option<String>,
 ) -> Result<Option<String>, CommandError> {
     let c = database.0.lock().map_err(CommandError::database)?;
-    if let Some(expected) = expected_account_session {
-        if crate::infrastructure::database::account_session(&c).map_err(CommandError::database)?
+    if let Some(expected) = expected_account_session
+        && crate::infrastructure::database::account_session(&c).map_err(CommandError::database)?
             != expected
-        {
-            return Err(CommandError::validation("账号已切换，请重新打开导入页面"));
-        }
+    {
+        return Err(CommandError::validation("账号已切换，请重新打开导入页面"));
     }
     if scope(&c) != expected_scope {
         return Err(CommandError::validation("账号已切换，请重新打开导入页面"));
@@ -894,13 +887,12 @@ pub fn playlist_import_commit(
     entries: Vec<ImportEntry>,
 ) -> Result<PlaylistRecord, CommandError> {
     let mut connection = database.0.lock().map_err(CommandError::database)?;
-    if let Some(expected) = expected_account_session {
-        if crate::infrastructure::database::account_session(&connection)
+    if let Some(expected) = expected_account_session
+        && crate::infrastructure::database::account_session(&connection)
             .map_err(CommandError::database)?
             != expected
-        {
-            return Err(CommandError::validation("账号已切换，请重新打开导入页面"));
-        }
+    {
+        return Err(CommandError::validation("账号已切换，请重新打开导入页面"));
     }
     commit(
         &mut connection,

@@ -36,6 +36,9 @@ struct Platform {
 }
 #[derive(Clone, Deserialize, Debug)]
 pub struct Channel {
+    // Present in the published manifest schema; this client selects channels by
+    // URL and has no use for the identifier yet.
+    #[allow(dead_code)]
     pub id: Option<String>,
     pub url: Option<String>,
 }
@@ -56,8 +59,14 @@ pub struct UpdateRelease {
 #[derive(Clone, Debug)]
 pub struct DownloadPackage {
     pub version: String,
+    // Only the Android installer derives the APK version code from the build
+    // number; desktop updates use the updater plugin's manifest instead.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub build: u32,
     pub platform: String,
+    // Kept because the signed manifest names the asset; the download URL
+    // already carries the same name, so nothing reads it back today.
+    #[allow(dead_code)]
     pub file: String,
     pub size: u64,
     pub sha256: String,

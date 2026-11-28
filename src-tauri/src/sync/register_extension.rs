@@ -22,14 +22,16 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+/// Projects the extension's registers from the confirmed document.
+type ProjectRows = fn(&Connection, &BTreeSet<String>) -> Result<BTreeMap<String, Register>, String>;
+
 pub(super) struct RegisterExtension {
     pub(super) namespace: &'static str,
     pub(super) writer_key: &'static str,
     pub(super) cache_dir: &'static str,
     pub(super) validate_key: fn(&str) -> Result<(), String>,
     pub(super) validate_value: fn(&Value) -> Result<(), String>,
-    pub(super) project:
-        fn(&Connection, &BTreeSet<String>) -> Result<BTreeMap<String, Register>, String>,
+    pub(super) project: ProjectRows,
     pub(super) write: fn(&Connection, &str, &Register) -> Result<(), String>,
     pub(super) selected: fn(&Register) -> Option<&Cell>,
 }

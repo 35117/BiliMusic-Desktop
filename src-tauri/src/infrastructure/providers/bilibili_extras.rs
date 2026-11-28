@@ -445,15 +445,14 @@ impl BilibiliProvider {
                 cell.get()
                     .is_none_or(|(time, _)| time.elapsed() < CATALOG_TTL)
             });
-            if cache.len() >= 512 {
-                if let Some(key) = cache
+            if cache.len() >= 512
+                && let Some(key) = cache
                     .iter()
                     .filter_map(|(key, cell)| cell.get().map(|(time, _)| (key, time)))
                     .min_by_key(|(_, time)| *time)
                     .map(|(key, _)| key.clone())
-                {
-                    cache.remove(&key);
-                }
+            {
+                cache.remove(&key);
             }
         }
         cache.insert(
@@ -470,14 +469,13 @@ impl BilibiliProvider {
         if self.catalog_epoch.load(Ordering::Relaxed) != epoch {
             return;
         }
-        if cache.len() >= 8 {
-            if let Some(key) = cache
+        if cache.len() >= 8
+            && let Some(key) = cache
                 .iter()
                 .min_by_key(|(_, (time, _))| *time)
                 .map(|(key, _)| *key)
-            {
-                cache.remove(&key);
-            }
+        {
+            cache.remove(&key);
         }
         cache.insert(
             (epoch, season.summary.uploader_id, season.summary.id),
@@ -485,6 +483,12 @@ impl BilibiliProvider {
         );
     }
 
+    // Used by the native mobile queue resolver and the provider tests; desktop
+    // callers choose a request priority through `_with_priority`.
+    #[cfg_attr(
+        not(any(target_os = "android", target_os = "ios", target_env = "ohos")),
+        allow(dead_code)
+    )]
     pub async fn video_pagelist(&self, bvid: &str) -> Result<Vec<VideoPart>, ProviderError> {
         self.video_pagelist_with_priority(bvid, RequestPriority::Foreground)
             .await
@@ -525,15 +529,15 @@ impl BilibiliProvider {
             {
                 cache.remove(&key);
             }
-            if cache.len() >= 512 && !cache.contains_key(&key) {
-                if let Some(old) = cache
+            if cache.len() >= 512
+                && !cache.contains_key(&key)
+                && let Some(old) = cache
                     .iter()
                     .filter_map(|(key, cell)| cell.get().map(|(time, _)| (key, time)))
                     .min_by_key(|(_, time)| *time)
                     .map(|(key, _)| key.clone())
-                {
-                    cache.remove(&old);
-                }
+            {
+                cache.remove(&old);
             }
             cache.entry(key.clone()).or_default().clone()
         };
@@ -635,12 +639,11 @@ impl BilibiliProvider {
 
     pub async fn season(&self, mid: i64, id: i64, refresh: bool) -> Result<Season, ProviderError> {
         let epoch = self.catalog_epoch.load(Ordering::Relaxed);
-        if !refresh {
-            if let Some((time, season)) = self.seasons.read().await.get(&(epoch, mid, id)) {
-                if time.elapsed() < CATALOG_TTL {
-                    return Ok(season.clone());
-                }
-            }
+        if !refresh
+            && let Some((time, season)) = self.seasons.read().await.get(&(epoch, mid, id))
+            && time.elapsed() < CATALOG_TTL
+        {
+            return Ok(season.clone());
         }
         let page_url = |page| self.season_page_url(mid, id, page, "100");
         let first: Value = self.get_data(page_url(1)).await?;
@@ -677,16 +680,16 @@ impl BilibiliProvider {
         }
         let raw = &seed_detail["ugc_season"];
         let matching = number(raw, "id") == id;
-        if matching && let Some(season) = complete_season(raw, &summary, &seed) {
-            if season.tracks.len() as u64 == total
-                && archives.iter().all(|archive| {
-                    let bvid = text(archive, "bvid");
-                    season.tracks.iter().any(|video| video.bvid == bvid)
-                })
-            {
-                self.remember_season(epoch, season.clone()).await;
-                return Ok(season);
-            }
+        if matching
+            && let Some(season) = complete_season(raw, &summary, &seed)
+            && season.tracks.len() as u64 == total
+            && archives.iter().all(|archive| {
+                let bvid = text(archive, "bvid");
+                season.tracks.iter().any(|video| video.bvid == bvid)
+            })
+        {
+            self.remember_season(epoch, season.clone()).await;
+            return Ok(season);
         }
         for page in 2..=(total.div_ceil(100) as u32) {
             let data: Value = self.get_data(page_url(page)).await?;

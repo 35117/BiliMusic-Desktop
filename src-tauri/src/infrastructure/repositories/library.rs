@@ -331,12 +331,12 @@ impl LibraryRepository {
                 }
             }),
         };
-        if let Some(context) = &mut record.source_title_context {
-            if context.discard_legacy_catalog() {
-                record.source_display_title = context.title();
-                if !record.title_overridden {
-                    record.title.clone_from(&record.source_display_title);
-                }
+        if let Some(context) = &mut record.source_title_context
+            && context.discard_legacy_catalog()
+        {
+            record.source_display_title = context.title();
+            if !record.title_overridden {
+                record.title.clone_from(&record.source_display_title);
             }
         }
         Ok(record)
@@ -541,7 +541,8 @@ mod tests {
         LibraryRepository::save_playback_position(&connection, &removed.id, 42.0, 10).unwrap();
         LibraryRepository::save_playback_position(&connection, &kept.id, 12.0, 10).unwrap();
         assert_eq!(
-            LibraryRepository::remove_history(&connection, &[removed.id.clone()]).unwrap(),
+            LibraryRepository::remove_history(&connection, std::slice::from_ref(&removed.id))
+                .unwrap(),
             2
         );
         assert_eq!(

@@ -48,10 +48,10 @@ impl Database {
         expected_session: Option<&str>,
     ) -> Result<(), String> {
         let mut current = self.0.lock().map_err(|_| "数据库正忙")?;
-        if let Some(expected) = expected_session {
-            if account_session(&current).map_err(|e| e.to_string())? != expected {
-                return Err("B 站账号已变更，请重试".into());
-            }
+        if let Some(expected) = expected_session
+            && account_session(&current).map_err(|e| e.to_string())? != expected
+        {
+            return Err("B 站账号已变更，请重试".into());
         }
         let marker = self.1.join("active-profile");
         let temporary = self.1.join("active-profile.tmp");

@@ -818,6 +818,55 @@ pub fn remove_missing(
     tx.commit().map_err(err)
 }
 
+/// Core membership is a compatibility mirror. Only a local slot operation may
+/// author its delta; receiving a slot is not another user operation.
+pub struct MirrorCapture {
+    owned: BTreeSet<(String, String)>,
+    dirty: BTreeSet<(String, String)>,
+}
+impl MirrorCapture {
+    pub fn new(c: &Connection, target: &str) -> Result<Self, String> {
+        init(c).map_err(err)?;
+        let cursor = runtime(c, &format!("mirror:{target}"))?
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0);
+        let mut q = c
+            .prepare("SELECT playlist_id,track_id FROM imported_entry_owned")
+            .map_err(err)?;
+        let owned = q
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(err)?
+            .collect::<rusqlite::Result<BTreeSet<_>>>()
+            .map_err(err)?;
+        let mut q = c
+            .prepare(
+                "SELECT playlist_id,track_id FROM imported_entry_mirror_intents WHERE revision>?1",
+            )
+            .map_err(err)?;
+        let dirty = q
+            .query_map([cursor], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(err)?
+            .collect::<rusqlite::Result<BTreeSet<_>>>()
+            .map_err(err)?;
+        Ok(Self { owned, dirty })
+    }
+    pub fn allow_item(&self, entity: &str) -> bool {
+        let Some((playlist, track)) = entity.strip_prefix("item:").and_then(|s| s.split_once('|'))
+        else {
+            return true;
+        };
+        let key = (playlist.to_string(), track.to_string());
+        !self.owned.contains(&key) || self.dirty.contains(&key)
+    }
+    pub fn remote_track(&self, id: &str) -> bool {
+        self.owned.iter().any(|(_, t)| t == id) && !self.dirty.iter().any(|(_, t)| t == id)
+    }
+}
+pub fn acknowledge_core(c: &Connection, target: &str) -> Result<(), String> {
+    let revision = runtime(c, "revision")?.unwrap_or_else(|| "0".into());
+    put_runtime(c, &format!("mirror:{target}"), &revision)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1302,53 +1351,4 @@ mod tests {
         migrate_archive(&b, LIST).unwrap();
         assert_eq!(before, registers(&b, false).unwrap());
     }
-}
-
-/// Core membership is a compatibility mirror. Only a local slot operation may
-/// author its delta; receiving a slot is not another user operation.
-pub struct MirrorCapture {
-    owned: BTreeSet<(String, String)>,
-    dirty: BTreeSet<(String, String)>,
-}
-impl MirrorCapture {
-    pub fn new(c: &Connection, target: &str) -> Result<Self, String> {
-        init(c).map_err(err)?;
-        let cursor = runtime(c, &format!("mirror:{target}"))?
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(0);
-        let mut q = c
-            .prepare("SELECT playlist_id,track_id FROM imported_entry_owned")
-            .map_err(err)?;
-        let owned = q
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(err)?
-            .collect::<rusqlite::Result<BTreeSet<_>>>()
-            .map_err(err)?;
-        let mut q = c
-            .prepare(
-                "SELECT playlist_id,track_id FROM imported_entry_mirror_intents WHERE revision>?1",
-            )
-            .map_err(err)?;
-        let dirty = q
-            .query_map([cursor], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(err)?
-            .collect::<rusqlite::Result<BTreeSet<_>>>()
-            .map_err(err)?;
-        Ok(Self { owned, dirty })
-    }
-    pub fn allow_item(&self, entity: &str) -> bool {
-        let Some((playlist, track)) = entity.strip_prefix("item:").and_then(|s| s.split_once('|'))
-        else {
-            return true;
-        };
-        let key = (playlist.to_string(), track.to_string());
-        !self.owned.contains(&key) || self.dirty.contains(&key)
-    }
-    pub fn remote_track(&self, id: &str) -> bool {
-        self.owned.iter().any(|(_, t)| t == id) && !self.dirty.iter().any(|(_, t)| t == id)
-    }
-}
-pub fn acknowledge_core(c: &Connection, target: &str) -> Result<(), String> {
-    let revision = runtime(c, "revision")?.unwrap_or_else(|| "0".into());
-    put_runtime(c, &format!("mirror:{target}"), &revision)
 }

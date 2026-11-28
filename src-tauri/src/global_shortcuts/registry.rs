@@ -34,6 +34,9 @@ pub trait Registrar {
 #[derive(Clone, Copy)]
 pub enum Platform {
     Windows,
+    // Only selected by the macOS module; Windows builds still need the variant
+    // because the key table and tests cover both platforms.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Mac,
 }
 
@@ -65,6 +68,13 @@ pub fn replace_for(
             Platform::Windows => virtual_key(&binding.code),
             Platform::Mac => mac_key(&binding.code),
         };
+        let Some(key) = key else {
+            result.errors.push(BindingError {
+                action: binding.action.clone(),
+                message: "此按键不能注册为全局快捷键".to_owned(),
+            });
+            continue;
+        };
         let error = if !matches!(
             binding.action.as_str(),
             "show"
@@ -76,7 +86,6 @@ pub fn replace_for(
                 | "volumeUp"
                 | "volumeDown"
         ) || binding.code == "Space"
-            || key.is_none()
             || (modifiers == 0
                 && !binding
                     .code
@@ -85,11 +94,9 @@ pub fn replace_for(
                     .is_some_and(|v| (1..=12).contains(&v)))
         {
             Some("此按键不能注册为全局快捷键".to_owned())
-        } else if !actions.insert(binding.action.clone()) || !keys.insert((modifiers, key.unwrap()))
-        {
+        } else if !actions.insert(binding.action.clone()) || !keys.insert((modifiers, key)) {
             Some("此全局快捷键与另一项设置冲突".to_owned())
         } else {
-            let key = key.unwrap();
             let id = active.len() as i32 + 1;
             let no_repeat = if matches!(
                 binding.action.as_str(),

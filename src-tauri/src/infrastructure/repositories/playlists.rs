@@ -32,327 +32,6 @@ pub struct PlaylistRecord {
     pub bili_folder_id: Option<i64>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::infrastructure::repositories::library::{LibraryRepository, TrackInput};
-
-    #[test]
-    fn replace_video_keeps_position_and_checks_existing_membership_in_one_transaction() {
-        let mut c = Connection::open_in_memory().unwrap();
-        crate::infrastructure::migrations::migrate(&c).unwrap();
-        let track = |n| TrackInput {
-            id: format!("bilibili:BV123:{n}"),
-            bvid: "BV123".into(),
-            aid: None,
-            cid: n,
-            page: n as i32,
-            source_title: format!("Part {n}"),
-            source_title_context: None,
-            title: format!("Part {n}"),
-            artist: None,
-            album: None,
-            cover_url: None,
-            duration_seconds: 180,
-            uploader_id: None,
-            uploader_name: None,
-        };
-        for id in ["one", "two"] {
-            PlaylistRepository::create(&c, id, id).unwrap();
-        }
-        for n in 1..=3 {
-            LibraryRepository::upsert(&mut c, &track(n)).unwrap();
-        }
-        let ids = |list| {
-            PlaylistRepository::tracks(&c, list)
-                .unwrap()
-                .into_iter()
-                .map(|t| t.id)
-                .collect::<Vec<_>>()
-        };
-        PlaylistRepository::add_tracks(&c, "one", &[track(1).id, track(2).id, track(3).id], true)
-            .unwrap();
-        PlaylistRepository::add_track(&c, "two", &track(1).id).unwrap();
-        assert_eq!(ids("one"), vec![track(1).id, track(2).id, track(3).id]);
-        assert_eq!(
-            PlaylistRepository::replace_video(
-                &mut c,
-                Path::new("."),
-                "one",
-                &track(1).id,
-                &track(3),
-                None
-            )
-            .unwrap(),
-            Some("duplicate")
-        );
-        assert_eq!(
-            PlaylistRepository::replace_video(
-                &mut c,
-                Path::new("."),
-                "one",
-                &track(1).id,
-                &track(3),
-                Some(false)
-            )
-            .unwrap(),
-            None
-        );
-        assert_eq!(
-            PlaylistRepository::replace_video(
-                &mut c,
-                Path::new("."),
-                "one",
-                &track(2).id,
-                &track(4),
-                None
-            )
-            .unwrap(),
-            None
-        );
-        let ids = |list| {
-            PlaylistRepository::tracks(&c, list)
-                .unwrap()
-                .into_iter()
-                .map(|t| t.id)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(ids("one"), vec![track(3).id, track(4).id]);
-        assert_eq!(ids("two"), vec![track(1).id]);
-    }
-
-    #[test]
-    fn covers_follow_the_first_track_and_its_metadata_without_copying_urls() {
-        let c = Connection::open_in_memory().unwrap();
-        crate::infrastructure::migrations::migrate(&c).unwrap();
-        for (index, id) in ["a", "b"].iter().enumerate() {
-            c.execute(
-                "INSERT INTO source_items(id,provider,bvid,cid) VALUES(?1,'bilibili','BVtest',?2)",
-                params![id, index + 1],
-            )
-            .unwrap();
-            c.execute(
-                "INSERT INTO tracks(id,source_item_id,title,cover_url) VALUES(?1,?1,?1,?2)",
-                params![id, format!("https://cover/{id}")],
-            )
-            .unwrap();
-        }
-        PlaylistRepository::create(&c, "list", "test").unwrap();
-        PlaylistRepository::add_track(&c, "list", "a").unwrap();
-        PlaylistRepository::add_track(&c, "list", "b").unwrap();
-        assert_eq!(
-            PlaylistRepository::get(&c, "list")
-                .unwrap()
-                .cover_url
-                .as_deref(),
-            Some("https://cover/b")
-        );
-        c.execute("INSERT INTO metadata_overrides(track_id,title,cover_url) VALUES('b','b','https://cover/edited')",[]).unwrap();
-        assert_eq!(
-            PlaylistRepository::list(&c).unwrap()[1]
-                .cover_url
-                .as_deref(),
-            Some("https://cover/edited")
-        );
-        LibraryRepository::set_favorite(&c, "a", true).unwrap();
-        LibraryRepository::set_favorite(&c, "b", true).unwrap();
-        assert_eq!(
-            PlaylistRepository::get(&c, FAVORITES_PLAYLIST_ID)
-                .unwrap()
-                .cover_url
-                .as_deref(),
-            Some("https://cover/edited")
-        );
-        PlaylistRepository::remove_track(&c, "list", "b").unwrap();
-        assert_eq!(
-            PlaylistRepository::get(&c, "list")
-                .unwrap()
-                .cover_url
-                .as_deref(),
-            Some("https://cover/a")
-        );
-        c.execute(
-            "UPDATE playlists SET cover_url='https://custom' WHERE id='list'",
-            [],
-        )
-        .unwrap();
-        assert_eq!(
-            PlaylistRepository::get(&c, "list")
-                .unwrap()
-                .cover_url
-                .as_deref(),
-            Some("https://custom")
-        );
-        LibraryRepository::set_favorite(&c, "b", false).unwrap();
-        assert_eq!(
-            PlaylistRepository::get(&c, FAVORITES_PLAYLIST_ID)
-                .unwrap()
-                .cover_url
-                .as_deref(),
-            Some("https://cover/a")
-        );
-        LibraryRepository::set_favorite(&c, "a", false).unwrap();
-        assert!(
-            PlaylistRepository::get(&c, FAVORITES_PLAYLIST_ID)
-                .unwrap()
-                .cover_url
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn default_favorites_playlist_shares_hearts_and_cannot_be_deleted_or_renamed() {
-        let connection = Connection::open_in_memory().unwrap();
-        crate::infrastructure::migrations::migrate(&connection).unwrap();
-        connection.execute_batch("INSERT INTO source_items(id,provider,bvid,cid) VALUES('song','bilibili','BVTEST00001',1); INSERT INTO tracks(id,source_item_id,title) VALUES('song','song','Song')").unwrap();
-        let playlists = PlaylistRepository::list(&connection).unwrap();
-        assert_eq!(playlists[0].id, FAVORITES_PLAYLIST_ID);
-        assert!(playlists[0].is_system);
-        assert_eq!(playlists[0].track_count, 0);
-        PlaylistRepository::add_track(&connection, FAVORITES_PLAYLIST_ID, "song").unwrap();
-        PlaylistRepository::add_track(&connection, FAVORITES_PLAYLIST_ID, "song").unwrap();
-        assert!(
-            LibraryRepository::get(&connection, "song")
-                .unwrap()
-                .unwrap()
-                .liked
-        );
-        assert_eq!(
-            PlaylistRepository::get(&connection, FAVORITES_PLAYLIST_ID)
-                .unwrap()
-                .track_count,
-            1
-        );
-        assert_eq!(
-            PlaylistRepository::tracks(&connection, FAVORITES_PLAYLIST_ID)
-                .unwrap()
-                .len(),
-            1
-        );
-        assert!(PlaylistRepository::delete(&connection, FAVORITES_PLAYLIST_ID).is_err());
-        assert!(PlaylistRepository::rename(&connection, FAVORITES_PLAYLIST_ID, "Changed").is_err());
-        LibraryRepository::toggle_favorite(&connection, "song").unwrap();
-        assert!(
-            PlaylistRepository::tracks(&connection, FAVORITES_PLAYLIST_ID)
-                .unwrap()
-                .is_empty()
-        );
-        LibraryRepository::toggle_favorite(&connection, "song").unwrap();
-        PlaylistRepository::remove_track(&connection, FAVORITES_PLAYLIST_ID, "song").unwrap();
-        PlaylistRepository::remove_track(&connection, FAVORITES_PLAYLIST_ID, "song").unwrap();
-        assert!(
-            !LibraryRepository::get(&connection, "song")
-                .unwrap()
-                .unwrap()
-                .liked
-        );
-        assert_eq!(
-            PlaylistRepository::list(&connection).unwrap()[0].name,
-            "我喜欢"
-        );
-    }
-
-    #[test]
-    fn explicit_additions_prepend_in_selection_order_without_duplicates() {
-        let c = Connection::open_in_memory().unwrap();
-        crate::infrastructure::migrations::migrate(&c).unwrap();
-        for (i, id) in ["a", "b", "c", "d", "e", "f"].iter().enumerate() {
-            c.execute("INSERT INTO source_items(id,provider,bvid,cid) VALUES(?1,'bilibili','BVFIXTURE',?2)", params![id,i as i64+1]).unwrap();
-            c.execute(
-                "INSERT INTO tracks(id,source_item_id,title) VALUES(?1,?1,?1)",
-                [id],
-            )
-            .unwrap();
-        }
-        PlaylistRepository::create(&c, "list", "歌单").unwrap();
-        let add = |ids: &[&str], append| {
-            PlaylistRepository::add_tracks(
-                &c,
-                "list",
-                &ids.iter().map(|id| id.to_string()).collect::<Vec<_>>(),
-                append,
-            )
-            .unwrap()
-        };
-        let ids = || {
-            PlaylistRepository::tracks(&c, "list")
-                .unwrap()
-                .into_iter()
-                .map(|t| t.id)
-                .collect::<Vec<_>>()
-        };
-        add(&["a", "b"], false);
-        PlaylistRepository::add_track(&c, "list", "c").unwrap();
-        add(&["d", "e", "c", "d"], false);
-        assert_eq!(ids(), vec!["d", "e", "c", "a", "b"]);
-        add(&["f"], true);
-        assert_eq!(ids(), vec!["d", "e", "c", "a", "b", "f"]);
-        assert!(PlaylistRepository::add_tracks(&c, "list", &["missing".into()], false).is_err());
-        assert_eq!(ids(), vec!["d", "e", "c", "a", "b", "f"]);
-        add(&["a", "d", "a"], false);
-        add(&["e"], true);
-        assert_eq!(ids(), vec!["a", "d", "e", "c", "b", "f"]);
-        PlaylistRepository::add_tracks(&c, FAVORITES_PLAYLIST_ID, &["b".into(), "a".into()], false)
-            .unwrap();
-        PlaylistRepository::add_track(&c, FAVORITES_PLAYLIST_ID, "c").unwrap();
-        assert_eq!(
-            PlaylistRepository::tracks(&c, FAVORITES_PLAYLIST_ID)
-                .unwrap()
-                .into_iter()
-                .map(|t| t.id)
-                .collect::<Vec<_>>(),
-            vec!["c", "b", "a"]
-        );
-        PlaylistRepository::create(&c, "new", "新歌单").unwrap();
-        c.execute("UPDATE playlists SET created_at='2020-01-01 00:00:00',updated_at='2099-01-01 00:00:00' WHERE id='list'",[]).unwrap();
-        assert_eq!(PlaylistRepository::list(&c).unwrap()[1].id, "new");
-    }
-
-    #[test]
-    fn playlist_add_is_idempotent_and_remove_is_scoped() {
-        let mut connection = Connection::open_in_memory().unwrap();
-        crate::infrastructure::migrations::migrate(&connection).unwrap();
-        let track = TrackInput {
-            id: "bilibili:BVTEST00001:1".into(),
-            bvid: "BVTEST00001".into(),
-            aid: Some(1),
-            cid: 1,
-            page: 1,
-            source_title: "source".into(),
-            source_title_context: None,
-            title: "track".into(),
-            artist: None,
-            album: None,
-            cover_url: None,
-            duration_seconds: 100,
-            uploader_id: None,
-            uploader_name: None,
-        };
-        LibraryRepository::upsert(&mut connection, &track).unwrap();
-        PlaylistRepository::create(&connection, "list-a", "清晨").unwrap();
-        PlaylistRepository::add_track(&connection, "list-a", &track.id).unwrap();
-        PlaylistRepository::add_track(&connection, "list-a", &track.id).unwrap();
-        assert_eq!(
-            PlaylistRepository::tracks(&connection, "list-a")
-                .unwrap()
-                .len(),
-            1
-        );
-        assert_eq!(
-            PlaylistRepository::get(&connection, "list-a")
-                .unwrap()
-                .track_count,
-            1
-        );
-        PlaylistRepository::remove_track(&connection, "list-a", &track.id).unwrap();
-        assert!(
-            PlaylistRepository::tracks(&connection, "list-a")
-                .unwrap()
-                .is_empty()
-        );
-    }
-}
-
 pub struct PlaylistRepository;
 
 impl PlaylistRepository {
@@ -806,5 +485,326 @@ impl PlaylistRepository {
             added_at: row.get(5)?,
             bili_folder_id: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infrastructure::repositories::library::{LibraryRepository, TrackInput};
+
+    #[test]
+    fn replace_video_keeps_position_and_checks_existing_membership_in_one_transaction() {
+        let mut c = Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&c).unwrap();
+        let track = |n| TrackInput {
+            id: format!("bilibili:BV123:{n}"),
+            bvid: "BV123".into(),
+            aid: None,
+            cid: n,
+            page: n as i32,
+            source_title: format!("Part {n}"),
+            source_title_context: None,
+            title: format!("Part {n}"),
+            artist: None,
+            album: None,
+            cover_url: None,
+            duration_seconds: 180,
+            uploader_id: None,
+            uploader_name: None,
+        };
+        for id in ["one", "two"] {
+            PlaylistRepository::create(&c, id, id).unwrap();
+        }
+        for n in 1..=3 {
+            LibraryRepository::upsert(&mut c, &track(n)).unwrap();
+        }
+        let ids = |list| {
+            PlaylistRepository::tracks(&c, list)
+                .unwrap()
+                .into_iter()
+                .map(|t| t.id)
+                .collect::<Vec<_>>()
+        };
+        PlaylistRepository::add_tracks(&c, "one", &[track(1).id, track(2).id, track(3).id], true)
+            .unwrap();
+        PlaylistRepository::add_track(&c, "two", &track(1).id).unwrap();
+        assert_eq!(ids("one"), vec![track(1).id, track(2).id, track(3).id]);
+        assert_eq!(
+            PlaylistRepository::replace_video(
+                &mut c,
+                Path::new("."),
+                "one",
+                &track(1).id,
+                &track(3),
+                None
+            )
+            .unwrap(),
+            Some("duplicate")
+        );
+        assert_eq!(
+            PlaylistRepository::replace_video(
+                &mut c,
+                Path::new("."),
+                "one",
+                &track(1).id,
+                &track(3),
+                Some(false)
+            )
+            .unwrap(),
+            None
+        );
+        assert_eq!(
+            PlaylistRepository::replace_video(
+                &mut c,
+                Path::new("."),
+                "one",
+                &track(2).id,
+                &track(4),
+                None
+            )
+            .unwrap(),
+            None
+        );
+        let ids = |list| {
+            PlaylistRepository::tracks(&c, list)
+                .unwrap()
+                .into_iter()
+                .map(|t| t.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids("one"), vec![track(3).id, track(4).id]);
+        assert_eq!(ids("two"), vec![track(1).id]);
+    }
+
+    #[test]
+    fn covers_follow_the_first_track_and_its_metadata_without_copying_urls() {
+        let c = Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&c).unwrap();
+        for (index, id) in ["a", "b"].iter().enumerate() {
+            c.execute(
+                "INSERT INTO source_items(id,provider,bvid,cid) VALUES(?1,'bilibili','BVtest',?2)",
+                params![id, index + 1],
+            )
+            .unwrap();
+            c.execute(
+                "INSERT INTO tracks(id,source_item_id,title,cover_url) VALUES(?1,?1,?1,?2)",
+                params![id, format!("https://cover/{id}")],
+            )
+            .unwrap();
+        }
+        PlaylistRepository::create(&c, "list", "test").unwrap();
+        PlaylistRepository::add_track(&c, "list", "a").unwrap();
+        PlaylistRepository::add_track(&c, "list", "b").unwrap();
+        assert_eq!(
+            PlaylistRepository::get(&c, "list")
+                .unwrap()
+                .cover_url
+                .as_deref(),
+            Some("https://cover/b")
+        );
+        c.execute("INSERT INTO metadata_overrides(track_id,title,cover_url) VALUES('b','b','https://cover/edited')",[]).unwrap();
+        assert_eq!(
+            PlaylistRepository::list(&c).unwrap()[1]
+                .cover_url
+                .as_deref(),
+            Some("https://cover/edited")
+        );
+        LibraryRepository::set_favorite(&c, "a", true).unwrap();
+        LibraryRepository::set_favorite(&c, "b", true).unwrap();
+        assert_eq!(
+            PlaylistRepository::get(&c, FAVORITES_PLAYLIST_ID)
+                .unwrap()
+                .cover_url
+                .as_deref(),
+            Some("https://cover/edited")
+        );
+        PlaylistRepository::remove_track(&c, "list", "b").unwrap();
+        assert_eq!(
+            PlaylistRepository::get(&c, "list")
+                .unwrap()
+                .cover_url
+                .as_deref(),
+            Some("https://cover/a")
+        );
+        c.execute(
+            "UPDATE playlists SET cover_url='https://custom' WHERE id='list'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            PlaylistRepository::get(&c, "list")
+                .unwrap()
+                .cover_url
+                .as_deref(),
+            Some("https://custom")
+        );
+        LibraryRepository::set_favorite(&c, "b", false).unwrap();
+        assert_eq!(
+            PlaylistRepository::get(&c, FAVORITES_PLAYLIST_ID)
+                .unwrap()
+                .cover_url
+                .as_deref(),
+            Some("https://cover/a")
+        );
+        LibraryRepository::set_favorite(&c, "a", false).unwrap();
+        assert!(
+            PlaylistRepository::get(&c, FAVORITES_PLAYLIST_ID)
+                .unwrap()
+                .cover_url
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn default_favorites_playlist_shares_hearts_and_cannot_be_deleted_or_renamed() {
+        let connection = Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&connection).unwrap();
+        connection.execute_batch("INSERT INTO source_items(id,provider,bvid,cid) VALUES('song','bilibili','BVTEST00001',1); INSERT INTO tracks(id,source_item_id,title) VALUES('song','song','Song')").unwrap();
+        let playlists = PlaylistRepository::list(&connection).unwrap();
+        assert_eq!(playlists[0].id, FAVORITES_PLAYLIST_ID);
+        assert!(playlists[0].is_system);
+        assert_eq!(playlists[0].track_count, 0);
+        PlaylistRepository::add_track(&connection, FAVORITES_PLAYLIST_ID, "song").unwrap();
+        PlaylistRepository::add_track(&connection, FAVORITES_PLAYLIST_ID, "song").unwrap();
+        assert!(
+            LibraryRepository::get(&connection, "song")
+                .unwrap()
+                .unwrap()
+                .liked
+        );
+        assert_eq!(
+            PlaylistRepository::get(&connection, FAVORITES_PLAYLIST_ID)
+                .unwrap()
+                .track_count,
+            1
+        );
+        assert_eq!(
+            PlaylistRepository::tracks(&connection, FAVORITES_PLAYLIST_ID)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(PlaylistRepository::delete(&connection, FAVORITES_PLAYLIST_ID).is_err());
+        assert!(PlaylistRepository::rename(&connection, FAVORITES_PLAYLIST_ID, "Changed").is_err());
+        LibraryRepository::toggle_favorite(&connection, "song").unwrap();
+        assert!(
+            PlaylistRepository::tracks(&connection, FAVORITES_PLAYLIST_ID)
+                .unwrap()
+                .is_empty()
+        );
+        LibraryRepository::toggle_favorite(&connection, "song").unwrap();
+        PlaylistRepository::remove_track(&connection, FAVORITES_PLAYLIST_ID, "song").unwrap();
+        PlaylistRepository::remove_track(&connection, FAVORITES_PLAYLIST_ID, "song").unwrap();
+        assert!(
+            !LibraryRepository::get(&connection, "song")
+                .unwrap()
+                .unwrap()
+                .liked
+        );
+        assert_eq!(
+            PlaylistRepository::list(&connection).unwrap()[0].name,
+            "我喜欢"
+        );
+    }
+
+    #[test]
+    fn explicit_additions_prepend_in_selection_order_without_duplicates() {
+        let c = Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&c).unwrap();
+        for (i, id) in ["a", "b", "c", "d", "e", "f"].iter().enumerate() {
+            c.execute("INSERT INTO source_items(id,provider,bvid,cid) VALUES(?1,'bilibili','BVFIXTURE',?2)", params![id,i as i64+1]).unwrap();
+            c.execute(
+                "INSERT INTO tracks(id,source_item_id,title) VALUES(?1,?1,?1)",
+                [id],
+            )
+            .unwrap();
+        }
+        PlaylistRepository::create(&c, "list", "歌单").unwrap();
+        let add = |ids: &[&str], append| {
+            PlaylistRepository::add_tracks(
+                &c,
+                "list",
+                &ids.iter().map(|id| id.to_string()).collect::<Vec<_>>(),
+                append,
+            )
+            .unwrap()
+        };
+        let ids = || {
+            PlaylistRepository::tracks(&c, "list")
+                .unwrap()
+                .into_iter()
+                .map(|t| t.id)
+                .collect::<Vec<_>>()
+        };
+        add(&["a", "b"], false);
+        PlaylistRepository::add_track(&c, "list", "c").unwrap();
+        add(&["d", "e", "c", "d"], false);
+        assert_eq!(ids(), vec!["d", "e", "c", "a", "b"]);
+        add(&["f"], true);
+        assert_eq!(ids(), vec!["d", "e", "c", "a", "b", "f"]);
+        assert!(PlaylistRepository::add_tracks(&c, "list", &["missing".into()], false).is_err());
+        assert_eq!(ids(), vec!["d", "e", "c", "a", "b", "f"]);
+        add(&["a", "d", "a"], false);
+        add(&["e"], true);
+        assert_eq!(ids(), vec!["a", "d", "e", "c", "b", "f"]);
+        PlaylistRepository::add_tracks(&c, FAVORITES_PLAYLIST_ID, &["b".into(), "a".into()], false)
+            .unwrap();
+        PlaylistRepository::add_track(&c, FAVORITES_PLAYLIST_ID, "c").unwrap();
+        assert_eq!(
+            PlaylistRepository::tracks(&c, FAVORITES_PLAYLIST_ID)
+                .unwrap()
+                .into_iter()
+                .map(|t| t.id)
+                .collect::<Vec<_>>(),
+            vec!["c", "b", "a"]
+        );
+        PlaylistRepository::create(&c, "new", "新歌单").unwrap();
+        c.execute("UPDATE playlists SET created_at='2020-01-01 00:00:00',updated_at='2099-01-01 00:00:00' WHERE id='list'",[]).unwrap();
+        assert_eq!(PlaylistRepository::list(&c).unwrap()[1].id, "new");
+    }
+
+    #[test]
+    fn playlist_add_is_idempotent_and_remove_is_scoped() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&connection).unwrap();
+        let track = TrackInput {
+            id: "bilibili:BVTEST00001:1".into(),
+            bvid: "BVTEST00001".into(),
+            aid: Some(1),
+            cid: 1,
+            page: 1,
+            source_title: "source".into(),
+            source_title_context: None,
+            title: "track".into(),
+            artist: None,
+            album: None,
+            cover_url: None,
+            duration_seconds: 100,
+            uploader_id: None,
+            uploader_name: None,
+        };
+        LibraryRepository::upsert(&mut connection, &track).unwrap();
+        PlaylistRepository::create(&connection, "list-a", "清晨").unwrap();
+        PlaylistRepository::add_track(&connection, "list-a", &track.id).unwrap();
+        PlaylistRepository::add_track(&connection, "list-a", &track.id).unwrap();
+        assert_eq!(
+            PlaylistRepository::tracks(&connection, "list-a")
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            PlaylistRepository::get(&connection, "list-a")
+                .unwrap()
+                .track_count,
+            1
+        );
+        PlaylistRepository::remove_track(&connection, "list-a", &track.id).unwrap();
+        assert!(
+            PlaylistRepository::tracks(&connection, "list-a")
+                .unwrap()
+                .is_empty()
+        );
     }
 }

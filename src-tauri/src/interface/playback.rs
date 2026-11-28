@@ -151,6 +151,11 @@ pub async fn track_playback_plan(
     .await
 }
 
+// Only the native mobile resolver calls this variant.
+#[cfg_attr(
+    not(any(target_os = "android", target_os = "ios", target_env = "ohos")),
+    allow(dead_code)
+)]
 pub(crate) async fn compatible_playback_plan(
     database: State<'_, Database>,
     provider: State<'_, BilibiliProvider>,
@@ -170,6 +175,7 @@ pub(crate) async fn compatible_playback_plan(
     .await
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn playback_plan(
     database: State<'_, Database>,
     provider: State<'_, BilibiliProvider>,
@@ -234,19 +240,18 @@ async fn playback_plan(
             .map_err(|_| CommandError::database("数据库正忙"))?;
         crate::interface::media::preferences(&c).map_err(CommandError::database)?
     };
-    if !prefer_online.unwrap_or(false) {
-        if let Some(url) = media_proxy
+    if !prefer_online.unwrap_or(false)
+        && let Some(url) = media_proxy
             .complete_cached_audio(&track_id, quality.audio_id)
             .await
-        {
-            return Ok(PlaybackPlan::direct(
-                media_proxy
-                    .platform_cached_url(url, track.duration_seconds)
-                    .await,
-                loudness_gain_db,
-                Source::Cache,
-            ));
-        }
+    {
+        return Ok(PlaybackPlan::direct(
+            media_proxy
+                .platform_cached_url(url, track.duration_seconds)
+                .await,
+            loudness_gain_db,
+            Source::Cache,
+        ));
     }
     if offline_only {
         return Err(CommandError::new(

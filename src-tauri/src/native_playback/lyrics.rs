@@ -111,11 +111,11 @@ fn restored_lines(lrc: &str) -> Vec<Value> {
         let mut text = String::new();
         while let Some((before, after)) = body.split_once('<') {
             text.push_str(before);
-            if let Some((mark, rest)) = after.split_once('>') {
-                if stamp(mark).is_some() {
-                    body = rest;
-                    continue;
-                }
+            if let Some((mark, rest)) = after.split_once('>')
+                && stamp(mark).is_some()
+            {
+                body = rest;
+                continue;
             }
             text.push('<');
             body = after;

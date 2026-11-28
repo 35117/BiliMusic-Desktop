@@ -356,10 +356,10 @@ pub(super) async fn heads(
             result.insert(actor.clone(), head);
         }
         partial.insert(actor, candidate);
-        if partial.len() % 16 == 0 {
-            if let Ok(body) = serde_json::to_vec(&partial) {
-                net.save_discovery_checkpoint(&fingerprint, body);
-            }
+        if partial.len().is_multiple_of(16)
+            && let Ok(body) = serde_json::to_vec(&partial)
+        {
+            net.save_discovery_checkpoint(&fingerprint, body);
         }
     }
     net.clear_discovery_checkpoint();
@@ -700,22 +700,20 @@ fn capture_edits(
             }
             if d == Domain::Library
                 && let Some(id) = entity.strip_prefix("track:")
+                && !state.observed.snapshot.records.contains_key(&entity)
+                && import_mirrors.remote_track(id)
+                && current.snapshot.records.get(&entity).is_some_and(|r| {
+                    [
+                        "overrideTitle",
+                        "overrideArtist",
+                        "overrideAlbum",
+                        "overrideCover",
+                    ]
+                    .iter()
+                    .all(|k| r.fields.get(*k).is_none_or(serde_json::Value::is_null))
+                })
             {
-                if !state.observed.snapshot.records.contains_key(&entity)
-                    && import_mirrors.remote_track(id)
-                    && current.snapshot.records.get(&entity).is_some_and(|r| {
-                        [
-                            "overrideTitle",
-                            "overrideArtist",
-                            "overrideAlbum",
-                            "overrideCover",
-                        ]
-                        .iter()
-                        .all(|k| r.fields.get(*k).is_none_or(serde_json::Value::is_null))
-                    })
-                {
-                    return false;
-                }
+                return false;
             }
             // The top-200 query is a bounded local VIEW, not an explicit global
             // deletion. An offline device may have just played the aged-out song.
@@ -1023,10 +1021,11 @@ pub async fn sync(
         }
     }
     let remote_heads = heads(&net, &g, &known).await?;
-    if let Some(runtime) = &state {
-        if runtime.joined && remote_heads.is_empty() {
-            return Err("新版云端提交暂不可见，已保留本机数据".into());
-        }
+    if let Some(runtime) = &state
+        && runtime.joined
+        && remote_heads.is_empty()
+    {
+        return Err("新版云端提交暂不可见，已保留本机数据".into());
     }
     let mut remote = if state.is_some() {
         with(db, cfg, |c| docs(c, &target))?

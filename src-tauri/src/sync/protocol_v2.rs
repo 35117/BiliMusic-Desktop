@@ -357,23 +357,20 @@ impl Publication {
         }
         // Only this writer's obsolete commit markers are removed. Immutable data and
         // checkpoints remain available to arbitrarily old/offline readers.
-        if self.head.generation % 16 == 0 {
+        if self.head.generation.is_multiple_of(16) {
             let root = format!("{base}control/{}/", self.head.actor);
             if let Ok((names, _)) = net.list(&root).await {
                 let mut removed = 0;
                 for name in names {
                     if let Some(generation) =
                         name.split('-').next().and_then(|n| n.parse::<u64>().ok())
+                        && generation.saturating_add(8) < self.head.generation
+                        && name.ends_with(".json")
                     {
-                        if generation.saturating_add(8) < self.head.generation
-                            && name.ends_with(".json")
-                        {
-                            if removed >= 16 || net.delete(&format!("{root}{name}")).await.is_err()
-                            {
-                                break;
-                            }
-                            removed += 1;
+                        if removed >= 16 || net.delete(&format!("{root}{name}")).await.is_err() {
+                            break;
                         }
+                        removed += 1;
                     }
                 }
             }
@@ -459,6 +456,9 @@ pub async fn discover(
 
 /// Dependencies missing from one actor are supplied by verified checkpoints from other actors.
 /// Any error leaves the caller's document unchanged; never skip a hole and advance the cursor.
+// The sync engine plans through `load_receive`; this assembled variant is used
+// by the protocol tests.
+#[cfg_attr(not(test), allow(dead_code))]
 pub async fn receive(
     net: &super::v2_net::Client<'_>,
     known: &Document,

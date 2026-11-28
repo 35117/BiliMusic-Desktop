@@ -323,6 +323,7 @@ pub fn batch_match_snapshot(
     snapshot(&c, &track_id, allow_missing.unwrap_or(false))
 }
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn batch_match_commit(
     database: State<'_, Database>,
     track_id: String,

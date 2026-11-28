@@ -139,6 +139,7 @@ pub async fn mobile_export_download(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn download_track(
     app: tauri::AppHandle,
     database: State<'_, Database>,

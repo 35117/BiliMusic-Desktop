@@ -12,7 +12,13 @@ struct Session {
     bytes: Option<Vec<u8>>,
     path: Option<PathBuf>,
 }
+// A plan is built once per update check and never stored in collections; the
+// updater payload is naturally larger than the Android one, and boxing it would
+// only move the allocation.
+#[allow(clippy::large_enum_variant)]
 enum Plan {
+    // Constructed and matched only by the Android installer.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Android(DownloadPackage),
     #[cfg(all(desktop, not(target_env = "ohos")))]
     Desktop(tauri_plugin_updater::Update),

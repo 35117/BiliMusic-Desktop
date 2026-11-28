@@ -110,18 +110,17 @@ pub async fn search_netease(
             .header("Referer", "https://music.163.com/")
             .send()
             .await
+            && let Ok(data) = response.json::<Value>().await
         {
-            if let Ok(data) = response.json::<Value>().await {
-                for song in data["songs"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(netease_song)
-                {
-                    if let Some(item) = songs.iter_mut().find(|s| s.id == song.id) {
-                        item.cover = song.cover;
-                        item.album = song.album;
-                    }
+            for song in data["songs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(netease_song)
+            {
+                if let Some(item) = songs.iter_mut().find(|s| s.id == song.id) {
+                    item.cover = song.cover;
+                    item.album = song.album;
                 }
             }
         }
@@ -283,11 +282,11 @@ fn qq_xml_content(raw: &str) -> Option<String> {
         };
         for attribute in node.attributes() {
             let attribute = attribute.ok()?;
-            if attribute.key.as_ref() == b"LyricContent" {
+            if attribute.key.as_ref() == "LyricContent" {
                 if found.is_some() {
                     return None;
                 }
-                found = Some(std::str::from_utf8(&attribute.value).ok()?.to_owned());
+                found = Some(attribute.value.into_owned());
             }
         }
     }
@@ -397,37 +396,37 @@ fn normalize_qq_lyric(raw: &str) -> Option<String> {
                 .split(',')
                 .map(str::parse::<u64>)
                 .collect::<Result<Vec<_>, _>>();
-            if let Ok(values) = values {
-                if (2..=3).contains(&values.len()) {
-                    let word = &body[pending..begin];
-                    if !word.is_empty() {
-                        let start = values[0];
-                        let stop = start.saturating_add(values[1]);
-                        if start >= ms
-                            && stop
-                                <= ms
-                                    .saturating_add(duration.parse::<u64>().unwrap())
-                                    .saturating_add(500)
-                            && stop > start
-                        {
-                            text.push_str(&format!(
-                                "<{:02}:{:02}.{:03}>{}<{:02}:{:02}.{:03}>",
-                                start / 60000,
-                                (start / 1000) % 60,
-                                start % 1000,
-                                word,
-                                stop / 60000,
-                                (stop / 1000) % 60,
-                                stop % 1000
-                            ));
-                        } else {
-                            text.push_str(word);
-                        }
+            if let Ok(values) = values
+                && (2..=3).contains(&values.len())
+            {
+                let word = &body[pending..begin];
+                if !word.is_empty() {
+                    let start = values[0];
+                    let stop = start.saturating_add(values[1]);
+                    if start >= ms
+                        && stop
+                            <= ms
+                                .saturating_add(duration.parse::<u64>().unwrap())
+                                .saturating_add(500)
+                        && stop > start
+                    {
+                        text.push_str(&format!(
+                            "<{:02}:{:02}.{:03}>{}<{:02}:{:02}.{:03}>",
+                            start / 60000,
+                            (start / 1000) % 60,
+                            start % 1000,
+                            word,
+                            stop / 60000,
+                            (stop / 1000) % 60,
+                            stop % 1000
+                        ));
+                    } else {
+                        text.push_str(word);
                     }
-                    pending = end + 1;
-                    scan = pending;
-                    continue;
                 }
+                pending = end + 1;
+                scan = pending;
+                continue;
             }
             scan = begin + 1;
         }
