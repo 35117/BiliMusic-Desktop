@@ -2,5 +2,5 @@
   "kind": "internal",
   "platforms": ["all"],
   "summary": "本地与 CI 增加 ESLint、oxfmt、npm audit、cargo deny、clippy、ktlint 和 jscpd 静态检查。",
-  "detail": "ESLint 采用各插件推荐预设并修复全部 error；oxfmt 统一格式；Rust 侧用 cargo deny 替代单独的 cargo audit，并以 -D warnings 运行 clippy；Android 原生插件接入 ktlint；jscpd 报告跨语言重复代码（当前约 1%）。"
+  "detail": "ESLint 采用各插件推荐预设并修复全部 error；oxfmt 统一格式；Rust 侧用 cargo deny 替代单独的 cargo audit，并以 -D warnings 运行 clippy；Android 原生插件接入 ktlint；jscpd 报告跨语言重复代码（默认 min-lines 10 时 0.56%，min-lines 5 时约 1.3%）。"
 }

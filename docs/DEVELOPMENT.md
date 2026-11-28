@@ -43,8 +43,9 @@ npm run check:rust:deps
 本机 npm 镜像若不实现 audit 接口，需加 `--registry=https://registry.npmjs.org`。
 
 `npm run cpd` 用 jscpd 按 `.jscpd.json` 检查 TS/JS/CSS/Rust/Kotlin/Swift 的重复代码，
-只报告克隆位置，重复率超过 5% 才返回非零；加 `--min-lines 5` 可以看更细的片段。当前基线约
-1%（主要是 Rust 提供商样板），重构按模块单独进行，不要求为了通过检查而拆散可读代码。
+只报告克隆位置，重复率超过 5% 才返回非零。默认设置（`min-lines 10`）当前基线是
+53 个克隆 / 0.56%（按行）；加 `--min-lines 5` 可以看到 1.3% 左右的细碎片段（主要是
+Rust 提供商样板）。重构按模块单独进行，不要求为了通过检查而拆散可读代码。
 
 iOS 的 Swift 代码目前没有本地 lint 入口：仓库没有 Swift 工具链，SwiftLint/swift-format
 只能在 macOS 上运行，作为后续工作单独接入。
