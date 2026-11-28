@@ -16,11 +16,16 @@ pub struct BindingError {
 
 pub struct ActiveBinding {
     pub action: String,
+    // Only the Windows message pump matches registrations; macOS dispatches
+    // through the captured callback and reads just `action`.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub modifiers: u32,
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub key: u32,
 }
 
 impl ActiveBinding {
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn matches_message(&self, parameter: isize) -> bool {
         self.modifiers == parameter as u32 & 0xf && self.key == (parameter as u32 >> 16) & 0xffff
     }
@@ -33,6 +38,9 @@ pub trait Registrar {
 
 #[derive(Clone, Copy)]
 pub enum Platform {
+    // Selected only by the Windows `replace` helper; macOS builds still need
+    // the variant because the key table and tests cover both platforms.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Windows,
     // Only selected by the macOS module; Windows builds still need the variant
     // because the key table and tests cover both platforms.
@@ -40,6 +48,9 @@ pub enum Platform {
     Mac,
 }
 
+// The Windows entry point; other platforms register through `replace_for`
+// with their own platform, but the tests exercise this one everywhere.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn replace(
     bindings: &[GlobalBinding],
     registrar: &mut impl Registrar,
