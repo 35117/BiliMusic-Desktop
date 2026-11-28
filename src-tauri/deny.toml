@@ -53,8 +53,8 @@ allow = [
 multiple-versions = "warn"
 wildcards = "deny"
 # The Android and iOS player plugins are path dependencies inside this
-# repository; they carry no registry version, so their `version` field is
-# intentionally absent.
+# repository; allow their local paths without treating them as wildcard
+# registry requirements. Their `version` fields mirror the plugin manifests.
 allow-wildcard-paths = true
 
 [sources]
