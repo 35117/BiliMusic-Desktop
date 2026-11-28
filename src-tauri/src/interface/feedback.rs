@@ -792,7 +792,7 @@ mod tests {
                 }
             }),
         );
-        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         let lookup = || {
             tracked_feedback_status(
                 &client,
@@ -810,6 +810,12 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        // Windows cannot delete a directory while the account database file is
+        // open. Stop the serving task first so its router drops its clone of the
+        // database, then drop the remaining handle before cleaning up.
+        server.abort();
+        let _ = server.await;
+        drop(database);
         std::fs::remove_dir_all(directory).unwrap();
     }
 }
