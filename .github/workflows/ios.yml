@@ -9,6 +9,10 @@ on:
   push:
     branches: [main, codex/release-0.3.0]
     paths: ['src/**', 'src-tauri/**', 'native/ios-player/**', 'scripts/ios-*', 'package*', 'tests/**', '.github/workflows/ios.yml']
+  # Swift changes can only be compile-checked on macOS; the lint job does not
+  # type-check, so run the unsigned archive build for plugin changes too.
+  pull_request:
+    paths: ['native/ios-player/**', '.github/workflows/ios.yml']
 permissions:
   contents: read
 concurrency:
