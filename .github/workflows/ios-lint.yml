@@ -1,0 +1,38 @@
+name: ios-lint
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['native/ios-player/**', 'tests/native/long-audio/**', '.swiftlint.yml', '.swift-format', '.github/workflows/ios-lint.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ios-lint-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  swift:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftlint version && swiftformat --version
+      - name: SwiftLint
+        continue-on-error: true
+        run: swiftlint lint --strict --reporter github-actions-logging native/ios-player/ios/Sources tests/native/long-audio
+      - name: SwiftFormat
+        continue-on-error: true
+        run: swiftformat --lint --reporter github-actions-logging native/ios-player/ios/Sources tests/native/long-audio
+      # Temporary: hand the autofixed sources back so they can be committed
+      # without a local Swift toolchain. Removed once the gate is enforced.
+      - name: Collect suggested fixes
+        if: always()
+        run: |
+          swiftformat native/ios-player/ios/Sources tests/native/long-audio || true
+          swiftlint --fix --quiet native/ios-player/ios/Sources tests/native/long-audio || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: swift-lint-fixes
+          path: |
+            native/ios-player/ios/Sources
+            tests/native/long-audio
+          if-no-files-found: ignore
