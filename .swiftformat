@@ -1,0 +1,4 @@
+# SwiftFormat settings for the iOS plugin and the system-player probes.
+# Keep this close to the defaults: the only pinned value is the language
+# version, which SwiftFormat needs to enable version-specific rules.
+--swiftversion 5.5

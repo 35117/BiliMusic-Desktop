@@ -2,7 +2,7 @@ name: ios-lint
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['native/ios-player/**', 'tests/native/long-audio/**', '.swiftlint.yml', '.swift-format', '.github/workflows/ios-lint.yml']
+    paths: ['native/ios-player/**', 'tests/native/long-audio/**', '.swiftlint.yml', '.swiftformat', '.github/workflows/ios-lint.yml']
 permissions:
   contents: read
 concurrency:
@@ -26,12 +26,23 @@ jobs:
           command -v swiftlint >/dev/null || brew install swiftlint
           command -v swiftformat >/dev/null || brew install swiftformat
           swiftlint version && swiftformat --version
-      - name: SwiftLint
-        continue-on-error: true
-        run: swiftlint lint --strict --reporter github-actions-logging native/ios-player/ios/Sources tests/native/long-audio
       - name: SwiftFormat
         continue-on-error: true
-        run: swiftformat --lint --reporter github-actions-logging native/ios-player/ios/Sources tests/native/long-audio
+        run: swiftformat --lint --reporter github-actions-log native/ios-player/ios/Sources tests/native/long-audio
+      - name: SwiftLint
+        continue-on-error: true
+        run: |
+          swiftlint lint --strict --reporter github-actions-logging native/ios-player/ios/Sources tests/native/long-audio || true
+          swiftlint lint --reporter json native/ios-player/ios/Sources tests/native/long-audio > swiftlint.json || true
+          python3 - swiftlint.json <<'PY'
+          import collections, json, sys
+          rules = collections.Counter()
+          for file in json.load(open(sys.argv[1], encoding='utf-8')):
+              for message in file['messages']:
+                  rules[(message['rule_id'], message['severity'])] += 1
+          for (rule, severity), count in rules.most_common():
+              print(f'{count:5d}  {severity:7s}  {rule}')
+          PY
       # Temporary: hand the autofixed sources back so they can be committed
       # without a local Swift toolchain. Removed once the gate is enforced.
       - name: Collect suggested fixes
@@ -46,4 +57,5 @@ jobs:
           path: |
             native/ios-player/ios/Sources
             tests/native/long-audio
+            swiftlint.json
           if-no-files-found: ignore
