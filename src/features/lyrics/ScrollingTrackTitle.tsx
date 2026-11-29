@@ -14,15 +14,7 @@ export function ScrollingTrackTitle({text, enabled, onActivate}: {readonly text:
   const label = onActivate ? `复制视频链接并查看完整歌名：${text}` : `查看完整歌名：${text}`
   return (
     <h1 className="lyrics-track-title" data-scrolling={scrolling || undefined} data-expanded={expanded || undefined}>
-      <button
-        type="button"
-        className="lyrics-title-button"
-        aria-expanded={expanded}
-        aria-label={label}
-        title={onActivate ? `点击复制视频链接并查看完整歌名\n${text}` : text}
-        data-copy-link={onActivate ? 'true' : undefined}
-        onClick={activate}
-      >
+      <button type="button" className="lyrics-title-button" aria-expanded={expanded} aria-label={label} title={onActivate ? `点击复制视频链接并查看完整歌名\n${text}` : text} data-copy-link={onActivate ? 'true' : undefined} onClick={activate}>
         <span ref={viewport} className="lyrics-title-viewport">
           <span ref={track} className="lyrics-title-track">
             <span ref={copy}>{text}</span>
