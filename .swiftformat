@@ -11,3 +11,7 @@
 # the brace line. Keep SwiftLint's rule and let the closure signature stay
 # attached to the call.
 --disable wrapMultilineStatementBraces
+# SwiftLint's default `trailing_comma` rule already owns trailing commas, and
+# the two implementations disagree on some multiline lists: SwiftFormat's fix
+# is reverted by `swiftlint --fix` in the same job. Keep the SwiftLint rule.
+--disable trailingCommas
