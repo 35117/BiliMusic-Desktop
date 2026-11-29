@@ -47,7 +47,9 @@ export function useAutoLyricAlignment(options: Options) {
     try {
       await beforeAlign?.()
       if (!valid()) return
-      const result = await automaticLyricBias(track.source, lines, valid)
+      const duration = usePlayerStore.getState().durationSeconds
+      const durationSeconds = Number.isFinite(duration) && duration > 0 ? duration : track.durationSeconds
+      const result = await automaticLyricBias(track.source, lines, valid, durationSeconds)
       if (!result || !valid()) return
       const saved = await setStoredLyricsBias(track.id, result.biasMs, stored)
       if (!valid()) return
