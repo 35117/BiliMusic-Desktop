@@ -18,8 +18,9 @@
 <p align="center">
   <a href="#下载">下载安装</a> ·
   <a href="#功能">功能介绍</a> ·
-  <a href="https://bilimusic.cn/#changelog">更新日志</a> ·
-  <a href="https://github.com/licpp/BiliMusic-Desktop/issues">问题反馈</a>
+  <a href="#插件">插件市场</a> ·
+  <a href="#反馈">意见反馈</a> ·
+  <a href="CHANGELOG.md">更新日志</a>
 </p>
 
 ![BiliMusic 桌面端界面](docs/screenshots/bilimusic-desktop.png)
@@ -32,27 +33,38 @@
 | --- | --- | --- |
 | macOS | DMG | macOS 12+ · Apple Silicon / Intel |
 | Windows | 安装程序 | Windows 10 / 11 · x64 / ARM64 |
-| Android 手机 / 平板 | APK | Android 8+ · ARM64 |
+| Android 手机 / 平板 | APK | Android 8+ · ARM64 · 系统 WebView 91+ |
 | iOS / iPadOS | 自签 IPA | iOS / iPadOS 15+ · ARM64 |
 | HarmonyOS NEXT | 未签名 HAP 测试包 | HarmonyOS 6.0+ · ARM64 |
-| 车机 / TV | 独立大屏 APK | Android 8+ · ARM64 / ARMv7（32 位）· 触控 / 遥控器 |
+| 车机 / TV | 通用大屏 APK | Android 8+ · ARM64 / ARMv7（32 位）· 系统 WebView 66+ |
 | Linux（测试版） | AppImage / DEB | x64 / ARM64 · 尚未经过完整实机测试 |
 
-[iOS 自签安装](https://bilimusic.cn/ios.html) · [鸿蒙签名与安装](https://bilimusic.cn/harmony.html)
+[iOS 自签安装](https://bilimusic.cn/ios.html) · [鸿蒙签名与安装](https://bilimusic.cn/harmony.html) · [Android 兼容说明](docs/ANDROID.md)
 
-**0.4.6 已发布。** 探索页加入每日推荐、B 站推荐与三家热搜，歌词页优化了滚动和封面加载。[查看更新记录](https://github.com/licpp/BiliMusic-Desktop/releases/tag/v0.4.6)。
+[查看最新正式版与更新说明](https://github.com/licpp/BiliMusic-Desktop/releases/latest)
 
 ## 功能
 
-- **整理自己的音乐库**：搜索 B 站视频与 UP 主，用歌单、收藏和文件夹收好喜欢的内容。电脑端提供画廊视图，支持拖动整理与多选操作。
-- **带上已有歌单**：粘贴网易云、QQ 音乐、酷狗、酷我、咪咕的歌单链接，或导入歌曲列表，自动匹配 B 站视频。支持重试未匹配歌曲、搜索和更换视频，保留原歌单顺序。
-- **每天听点新的**：可选登录网易云音乐推荐源（桌面在应用内打开官方登录页，移动端扫码），读取每日推荐并自动匹配 B 站视频；推荐源可重命名，凭据与缓存只保存在本机，详见 [每日推荐](docs/DAILY_RECOMMENDATION.md)。
-- **补全歌曲资料与歌词**：支持批量自动匹配，手动选择过的结果会保留。逐字歌词、翻译、音译和 B 站字幕按需切换，也可通过 AI 字幕自动校准歌词偏移。
-- **长内容按章节听**：浏览合集分类，展开分 P，隐藏暂时不想听的 BV 或分 P。合集续播会定位上次内容及所属分类，是否恢复时间进度由续播设置决定。
-- **按自己的习惯播放**：队列排序、随机播放、音质切换、离线下载、倍速与断点续播；可选响度均衡，减少不同视频的音量落差。视频、弹幕和全屏播放按需打开。
-- **在设备之间延续**：主动连接坚果云后，按需同步歌单、收藏、歌曲修改、歌词设置和播放记录，汇总同一账号的听歌时长、常听歌曲与热力日历。云同步默认关闭，BiliMusic 云暂未开放。
-- **适合不同的屏幕**：电脑提供桌面歌词、迷你播放器与自定义快捷键；手机和平板支持后台播放与系统媒体控制；车机 / TV 使用独立的大屏界面，兼顾触控和遥控器操作。
-- **在应用内更新**：macOS、Windows、Android 手机 / 平板和大屏版支持检查与下载安装更新；iOS 与鸿蒙提供安装包下载入口。
+- **整理自己的音乐库**　用关键词、BV 号或 B 站链接搜索视频，按歌单、收藏和文件夹整理。歌单支持自定义排序、批量匹配和查重。
+- **带上已有歌单**　导入 B 站收藏夹或已订阅合集，或从网易云、QQ 音乐、酷狗、酷我、咪咕的歌单链接、歌曲列表和 Spotify 导出文件匹配 B 站音源。桌面端支持扫描本地音乐文件夹，按歌曲信息匹配。
+- **补全歌曲资料与歌词**　批量匹配封面与歌词，查看逐字歌词、翻译、音译和 B 站字幕。使用 AI 字幕辅助校准歌词偏移。
+- **长内容按章节听**　优先显示 B 站原生章节，也可从带时间点的评论导入并编辑章节。合集支持展开分 P、隐藏条目和继续播放。
+- **按自己的习惯播放**　拖动队列顺序，切换音质、倍速和随机播放，下载后可离线听。支持响度均衡、断点续播、视频、弹幕和全屏播放。
+- **在设备之间延续**　配置坚果云 WebDAV 后，按需同步歌单、收藏、歌曲修改、歌词设置和播放记录。也可汇总同一账号的听歌时长、常听歌曲与热力日历。云同步默认关闭。
+- **适合不同的屏幕**　电脑提供桌面歌词、迷你播放器和自定义快捷键。手机和平板支持后台播放和系统媒体控制。车机 / TV 使用适合触控和遥控器的大屏界面。
+- **在应用内更新**　macOS、Windows 和安卓版本可在应用内检查更新，查看更新说明后确认下载。iOS 和鸿蒙提供对应安装包的下载入口。
+
+## 插件
+
+打开应用的「设置 → 插件」，按需搜索、安装和管理插件。启用每日推荐、B 站推荐以及 B 站、QQ 音乐、网易云音乐热搜后，可在探索页使用。外观插件可调整应用的强调色。
+
+- 在 [官网插件市场](https://bilimusic.cn/plugins) 浏览插件介绍、作者主页、下载量与评分。安装后可在应用内评分。
+- 社区作者可投稿声明式主题。声明格式、本机预览和安装测试见 [插件开发指南](docs/PLUGINS.md)，审核与投稿在 [BiliMusic-Plugins 仓库](https://github.com/licpp/BiliMusic-Plugins) 进行。
+- 应用在官网目录不可达时会尝试 [Gitee 插件目录镜像](https://gitee.com/yoaker/BiliMusic-Plugins)。网易云音乐每日推荐的账号配置见 [每日推荐](docs/DAILY_RECOMMENDATION.md)。
+
+## 反馈
+
+请在应用的「我的 → 关于 BiliMusic → 意见反馈」提交问题或建议。车机 / TV 可在「设置 → 意见反馈」打开。登录 B 站后可附上截图和诊断信息，在提交设备的「我的反馈」中查看非匿名反馈的进度、回复和补充入口。 [诊断记录说明](docs/DIAGNOSTICS.md)
 
 ## 使用声明
 
@@ -69,16 +81,14 @@ BiliMusic 是独立开源项目，与哔哩哔哩及其他内容平台无隶属�
 
 ## 开发与贡献
 
-BiliMusic 使用 **React、TypeScript、Rust、Tauri 与 SQLite**，各端共享业务逻辑，分别对接系统播放器和桌面能力。
+BiliMusic 使用 **React、TypeScript、Rust、Tauri 与 SQLite**。本地开发需要 Node.js 22+、Rust stable，以及目标平台的 Tauri 构建环境。
 
 ```sh
 npm ci
 npm run tauri dev
 ```
 
-各平台环境、构建和测试步骤见 [开发指南](docs/DEVELOPMENT.md)。欢迎提交 [Issue](https://github.com/licpp/BiliMusic-Desktop/issues) 与 [Pull Request](https://github.com/licpp/BiliMusic-Desktop/pulls)。
-
-创建主题和向插件目录投稿见 [插件开发](docs/PLUGINS.md)。
+各平台环境、构建和测试步骤见 [开发指南](docs/DEVELOPMENT.md)。欢迎在 [GitHub Issues](https://github.com/licpp/BiliMusic-Desktop/issues) 讨论代码与开发问题，或提交 [Pull Request](https://github.com/licpp/BiliMusic-Desktop/pulls)。
 
 ## 开源许可
 

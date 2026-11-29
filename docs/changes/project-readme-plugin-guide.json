@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "更新 GitHub 首页的下载、功能、插件与反馈指引。",
+  "detail": "补充插件投稿仓库、Gitee 目录镜像、Android WebView 基线与应用内反馈路径。最新版本通过发布页获取，并校正每日推荐文档的入口。"
+}
