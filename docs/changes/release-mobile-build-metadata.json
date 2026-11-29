@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["android", "android-large", "ios"],
+  "summary": "发布前同步 Android 和 iOS 的原生构建号。",
+  "detail": "将提交中的原生配置与打包时的版本生成结果对齐，覆盖手机、平板、车机和 iOS 的升级检查。"
+}
