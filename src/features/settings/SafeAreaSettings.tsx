@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Crop, GripHorizontal, GripVertical, RotateCcw } from 'lucide-react'
 import { isMobile } from '../../services/platform'
 import {
-  applySafeAreaTweak, clampSafeArea, readSafeAreaTweak, safeAreaSides, writeSafeAreaTweak,
+  applySafeAreaTweak, clampSafeArea, readSafeAreaTweak, safeAreaKeyDelta, safeAreaSides, writeSafeAreaTweak,
   zeroSafeAreaTweak, type SafeAreaSide, type SafeAreaTweak,
 } from '../../services/safeArea'
 import './safe-area-settings.css'
@@ -96,10 +96,10 @@ function SafeAreaEditor({ initial, onClose, onSave }: { initial: SafeAreaTweak; 
   }
 
   const keys = (side: SafeAreaSide, event: React.KeyboardEvent<HTMLDivElement>) => {
-    const direction = event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowDown' || event.key === 'ArrowLeft' ? -1 : 0
-    if (!direction) return
+    const delta = safeAreaKeyDelta(side, event.key, event.shiftKey)
+    if (!delta) return
     event.preventDefault()
-    adjust(side, direction * (event.shiftKey ? 10 : 1))
+    adjust(side, delta)
   }
 
   return createPortal(

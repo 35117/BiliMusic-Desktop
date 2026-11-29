@@ -16,6 +16,25 @@ export type SafeAreaTweak = Record<SafeAreaSide, number>
 
 export const zeroSafeAreaTweak = (): SafeAreaTweak => ({ top: 0, right: 0, bottom: 0, left: 0 })
 
+/** Which arrow moves an edge inward (towards the content) on each side. */
+const inwardKey: Record<SafeAreaSide, string> = {
+  top: 'ArrowDown',
+  right: 'ArrowLeft',
+  bottom: 'ArrowUp',
+  left: 'ArrowRight',
+}
+
+/**
+ * Arrow-key step for an edge handle: the arrow pointing inward grows the
+ * offset, the opposite one shrinks it, and the cross-axis arrows do nothing.
+ * Shift multiplies the step by ten.
+ */
+export function safeAreaKeyDelta(side: SafeAreaSide, key: string, shift = false): number {
+  const vertical = side === 'top' || side === 'bottom'
+  if (!(vertical ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']).includes(key)) return 0
+  return (key === inwardKey[side] ? 1 : -1) * (shift ? 10 : 1)
+}
+
 export function clampSafeArea(value: unknown): number {
   const number = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(number)) return 0

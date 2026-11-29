@@ -9,7 +9,7 @@ const module = { exports: {} }
 new Function('require', 'module', 'exports', output.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports)
 const {
   SAFE_AREA_LIMIT, SAFE_AREA_STORAGE_KEY, applySafeAreaTweak, clampSafeArea,
-  normalizeSafeAreaTweak, readSafeAreaTweak, writeSafeAreaTweak, zeroSafeAreaTweak,
+  normalizeSafeAreaTweak, readSafeAreaTweak, safeAreaKeyDelta, writeSafeAreaTweak, zeroSafeAreaTweak,
 } = module.exports
 
 function memoryStorage(initial = {}) {
@@ -75,6 +75,24 @@ test('applySafeAreaTweak writes only the additive CSS variables', () => {
   // The native variables stay untouched so platform writers remain the source
   // of truth and a later inset update is not overwritten by this setting.
   assert.ok(![...properties.keys()].some(name => name.includes('native')))
+})
+
+test('arrow keys grow the offset when they point inward', () => {
+  // top grows downwards, right grows leftwards, bottom upwards, left rightwards.
+  assert.equal(safeAreaKeyDelta('top', 'ArrowDown'), 1)
+  assert.equal(safeAreaKeyDelta('top', 'ArrowUp'), -1)
+  assert.equal(safeAreaKeyDelta('right', 'ArrowLeft'), 1)
+  assert.equal(safeAreaKeyDelta('right', 'ArrowRight'), -1)
+  assert.equal(safeAreaKeyDelta('bottom', 'ArrowUp'), 1)
+  assert.equal(safeAreaKeyDelta('bottom', 'ArrowDown'), -1)
+  assert.equal(safeAreaKeyDelta('left', 'ArrowRight'), 1)
+  assert.equal(safeAreaKeyDelta('left', 'ArrowLeft'), -1)
+  assert.equal(safeAreaKeyDelta('top', 'ArrowDown', true), 10)
+  assert.equal(safeAreaKeyDelta('left', 'ArrowLeft', true), -10)
+  // Cross-axis keys and unrelated keys leave the value alone.
+  assert.equal(safeAreaKeyDelta('top', 'ArrowLeft'), 0)
+  assert.equal(safeAreaKeyDelta('right', 'ArrowDown'), 0)
+  assert.equal(safeAreaKeyDelta('bottom', 'Enter'), 0)
 })
 
 test('the composed variables keep the platform inset and add the tweak', () => {
