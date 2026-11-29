@@ -22,6 +22,20 @@ function clean(lines: readonly LyricLine[]): TextLine[] {
     .sort((a, b) => a.time - b.time)
 }
 
+function captionTimeline(lines: readonly LyricLine[], durationSeconds: number) {
+  const captions = clean(lines)
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return captions
+  const durationMs = durationSeconds * 1000
+  const inRange = captions.filter(line => line.time <= durationMs)
+  const hourMs = 3_600_000
+  // Some subtitle exports start at 01:00:00. Rebase only when the whole
+  // subtitle timeline fits a short video after removing that timecode origin.
+  if (!inRange.length && durationMs < hourMs && captions.length && captions[0].time >= hourMs && captions[captions.length - 1].time <= hourMs + durationMs) {
+    return captions.map(line => ({...line, time: line.time - hourMs}))
+  }
+  return inRange
+}
+
 // Adjacent groups handle a sentence split differently by the lyric and ASR
 // providers. Never concatenate across an instrumental break or removed credits.
 function blocks(lines: TextLine[], maxGap = 7000) {
@@ -123,9 +137,9 @@ function conflictingChain(anchors: Anchor[], chain: Anchor[], biasMs: number) {
 
 /** Estimate an absolute offset from the original lyric time axis, never from
  * the current bias. Text/timestamps are read-only, including word timing. */
-export function alignLyricTiming(lyrics: readonly LyricLine[], captions: readonly LyricLine[]): LyricAlignment {
+export function alignLyricTiming(lyrics: readonly LyricLine[], captions: readonly LyricLine[], durationSeconds = 0): LyricAlignment {
   const left = clean(lyrics),
-    right = clean(captions)
+    right = captionTimeline(captions, durationSeconds)
   if (left.length < 3 || right.length < 3 || left.length > 600 || right.length > 2000 || new Set(left.map(line => line.text)).size < 2) return {ok: false, reason: 'insufficient'}
   const lyricBlocks = blocks(left, 12000),
     captionBlocks = blocks(right)

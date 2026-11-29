@@ -4,7 +4,7 @@ import {alignLyricTiming, type LyricAlignment} from '../../domain/lyricAlignment
 import {lyricSubtitleLanguages} from '../../domain/subtitleLanguage'
 import {getSubtitles, getSubtitleLines} from '../../services/mediaSources'
 
-export async function automaticLyricBias(source: TrackSource, lines: readonly LyricLine[], valid: () => boolean) {
+export async function automaticLyricBias(source: TrackSource, lines: readonly LyricLine[], valid: () => boolean, durationSeconds = 0) {
   if (source.provider !== 'bilibili' || !source.bvid || source.cid <= 0) throw new Error('这首歌暂时无法获取 AI 字幕')
   if (!valid()) return null
   const choices = await getSubtitles(source.bvid, source.cid)
@@ -35,11 +35,11 @@ export async function automaticLyricBias(source: TrackSource, lines: readonly Ly
       continue
     }
     if (!valid()) return null
-    const result = alignLyricTiming(lines, captions)
+    const result = alignLyricTiming(lines, captions, durationSeconds)
     if (result.ok) return result
     if (!failure || failure === 'insufficient') failure = result.reason
     if (!translatedMatch && translatedLanguages.has(choice.languageKey)) {
-      const alternate = alignLyricTiming(translated, captions)
+      const alternate = alignLyricTiming(translated, captions, durationSeconds)
       if (alternate.ok) translatedMatch = alternate
     }
     // All original-language candidates have now been tried. A translation

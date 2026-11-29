@@ -17,6 +17,21 @@ test('absolute positive/negative offsets ignore prior bias and preserve word tim
     assert.equal(JSON.stringify(input), before)
   }
 })
+test('a complete subtitle track on a one-hour timecode uses the short video clock', () => {
+  const captions = shifted(3_599_900)
+  const original = structuredClone(captions)
+  const result = alignLyricTiming(lyrics, captions, 255)
+  assert.equal(result.biasMs, -100)
+  assert.deepEqual(captions, original)
+})
+
+test('video bounds discard invalid subtitle timestamps but allow genuine long offsets', () => {
+  const valid = shifted(2500)
+  const outOfBounds = shifted(600_000)
+  assert.equal(alignLyricTiming(lyrics, [...valid, ...outOfBounds], 255).biasMs, 2500)
+  assert.equal(alignLyricTiming(lyrics, outOfBounds, 255).ok, false)
+  assert.equal(alignLyricTiming(lyrics, shifted(3_599_900), 3800).biasMs, 3_599_900)
+})
 test('typos, punctuation, dialogue and missing lines do not dictate alignment', () => {
   const captions = shifted(4200)
     .filter((_, i) => i !== 2 && i !== 5)

@@ -5,7 +5,7 @@ import {createRequire} from 'node:module'
 const mocks = {
   react: 'export const useRef=(v)=>globalThis.alignFixture.react.useRef(v);export const useState=(v)=>globalThis.alignFixture.react.useState(v);export const useEffect=(f,d)=>globalThis.alignFixture.react.useEffect(f,d);',
   account: 'export const accountEpoch=()=>globalThis.alignFixture.epoch;',
-  player: 'export const usePlayerStore={getState:()=>({current:globalThis.alignFixture.playback})};',
+  player: 'export const usePlayerStore={getState:()=>({current:globalThis.alignFixture.playback, durationSeconds:globalThis.alignFixture.duration})};',
   api: 'export const commandErrorMessage=String;export const setStoredLyricsBias=(...a)=>globalThis.alignFixture.save(...a);',
   alignment: 'export const automaticLyricBias=(...a)=>globalThis.alignFixture.calculate(...a);'
 }
@@ -85,7 +85,7 @@ function setup() {
       }
     }
   }
-  f.options = {track: {id: 'a', source: {provider: 'bilibili', bvid: 'BV1', cid: 1}}, stored: {trackId: 'a', writeToken: 'choice-A', biasMs: 0}, lines: [], enabled: true, onAligned: saved => f.applied.push(saved)}
+  f.options = {track: {id: 'a', durationSeconds: 255, source: {provider: 'bilibili', bvid: 'BV1', cid: 1}}, stored: {trackId: 'a', writeToken: 'choice-A', biasMs: 0}, lines: [], enabled: true, onAligned: saved => f.applied.push(saved)}
   f.render = () => {
     cursor = 0
     const h = m.exports.useAutoLyricAlignment(f.options)
@@ -122,6 +122,19 @@ test('automatic offset saves once with the expected lyric snapshot and ignores r
   assert.equal(f.applied[0].biasMs, 2500)
   assert.equal(f.render().busy, false)
   f.unmount()
+})
+test('automatic alignment uses the playable duration and falls back to the track duration', async () => {
+  for (const [duration, expected] of [[253.5, 253.5], [0, 255], [Infinity, 255]]) {
+    const f = setup()
+    f.duration = duration
+    f.calculate = async (_source, _lines, _valid, durationSeconds) => {
+      assert.equal(durationSeconds, expected)
+      return {ok: true, biasMs: -100}
+    }
+    await f.render().run()
+    assert.equal(f.writes[0]?.value, -100)
+    f.unmount()
+  }
 })
 test('account, lyric, manual bias and playback ABA changes never apply stale results', async () => {
   for (const change of [

@@ -80,6 +80,8 @@ test('timed Chinese lyric translations can align when the video only supplies Ch
   globalThis.aiFixture = {list: async () => [choice('ai-zh', 'zh')], lines: async () => captions}
   const translated = english.map((line, i) => ({...line, translation: lyrics[i].text}))
   assert.equal((await automaticLyricBias(source, translated, () => true)).biasMs, 2500)
+  aiFixture.lines = async () => lyrics.map(line => ({...line, timeMs: line.timeMs + 3_599_900}))
+  assert.equal((await automaticLyricBias(source, translated, () => true, 255)).biasMs, -100)
   await assert.rejects(
     automaticLyricBias(source, english, () => true),
     /手动微调/
