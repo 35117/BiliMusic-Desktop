@@ -23,6 +23,7 @@
 
 .safe-area-handle {
   position: absolute;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -41,9 +42,16 @@
   cursor: grab;
   user-select: none;
   touch-action: none;
+  transition: opacity .18s ease;
 }
 .safe-area-handle:active { cursor: grabbing; }
 .safe-area-handle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+/* Handles stay above the panel so they can always be dragged; when one covers
+   the panel it fades out until hovered or focused. */
+.safe-area-handle-overlapping { opacity: .55; }
+.safe-area-handle-overlapping:hover,
+.safe-area-handle-overlapping:focus-visible,
+.safe-area-handle-overlapping:active { opacity: 1; }
 .safe-area-handle svg { width: 16px; height: 16px; color: var(--cyan); }
 .safe-area-handle-top { top: var(--safe-area-top); left: 50%; transform: translate(-50%, 10px); }
 .safe-area-handle-bottom { bottom: var(--safe-area-bottom); left: 50%; transform: translate(-50%, -10px); }
@@ -52,6 +60,7 @@
 
 .safe-area-panel {
   position: absolute;
+  z-index: 1;
   left: 50%;
   bottom: calc(var(--safe-area-bottom) + 26px);
   transform: translateX(-50%);

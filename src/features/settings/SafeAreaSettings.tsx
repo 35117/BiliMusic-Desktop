@@ -33,9 +33,12 @@ export function SafeAreaSettings() {
 
 function SafeAreaEditor({ initial, onClose, onSave }: { initial: SafeAreaTweak; onClose: () => void; onSave: (next: SafeAreaTweak) => void }) {
   const [tweak, setTweak] = useState(initial)
+  const [overlaps, setOverlaps] = useState<Record<SafeAreaSide, boolean>>({ top: false, right: false, bottom: false, left: false })
   const tweakRef = useRef(initial)
   const finished = useRef(false)
   const topHandle = useRef<HTMLDivElement>(null)
+  const handleRefs = useRef<Partial<Record<SafeAreaSide, HTMLDivElement | null>>>({})
+  const panelRef = useRef<HTMLDivElement>(null)
 
   const update = (next: SafeAreaTweak) => {
     const applied = applySafeAreaTweak(next)
@@ -95,6 +98,32 @@ function SafeAreaEditor({ initial, onClose, onSave }: { initial: SafeAreaTweak; 
     handle.addEventListener('pointercancel', end)
   }
 
+  // The handles sit at the real edges, so on a phone the bottom one lands over
+  // the panel. They still paint above it (the handle must stay draggable), and
+  // an overlapping handle becomes translucent so the values and buttons stay
+  // readable. Re-measure whenever an offset moves a handle or the layout does.
+  useEffect(() => {
+    const measure = () => {
+      const panel = panelRef.current?.getBoundingClientRect()
+      if (!panel) return
+      const next = { top: false, right: false, bottom: false, left: false }
+      for (const side of safeAreaSides) {
+        const rect = handleRefs.current[side]?.getBoundingClientRect()
+        if (!rect) continue
+        next[side] = rect.left < panel.right && rect.right > panel.left && rect.top < panel.bottom && rect.bottom > panel.top
+      }
+      setOverlaps(current => safeAreaSides.every(side => current[side] === next[side]) ? current : next)
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined
+    if (observer && panelRef.current) observer.observe(panelRef.current)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [tweak])
+
   const keys = (side: SafeAreaSide, event: React.KeyboardEvent<HTMLDivElement>) => {
     const delta = safeAreaKeyDelta(side, event.key, event.shiftKey)
     if (!delta) return
@@ -107,8 +136,11 @@ function SafeAreaEditor({ initial, onClose, onSave }: { initial: SafeAreaTweak; 
       <div className="safe-area-frame" aria-hidden="true"/>
       {safeAreaSides.map(side => <div
         key={side}
-        ref={side === 'top' ? topHandle : undefined}
-        className={`safe-area-handle safe-area-handle-${side}`}
+        ref={element => {
+          handleRefs.current[side] = element
+          if (side === 'top') topHandle.current = element
+        }}
+        className={`safe-area-handle safe-area-handle-${side}${overlaps[side] ? ' safe-area-handle-overlapping' : ''}`}
         data-safe-area-side={side}
         role="slider"
         tabIndex={0}
@@ -124,7 +156,7 @@ function SafeAreaEditor({ initial, onClose, onSave }: { initial: SafeAreaTweak; 
         {side === 'top' || side === 'bottom' ? <GripHorizontal aria-hidden="true"/> : <GripVertical aria-hidden="true"/>}
         <span>{sideLabels[side]} {tweak[side]}</span>
       </div>)}
-      <div className="safe-area-panel">
+      <div className="safe-area-panel" ref={panelRef}>
         <div className="safe-area-heading">
           <strong id="safe-area-title">异形屏适配</strong>
           <small>在系统安全区之上再加一段距离，0 表示只跟随系统。</small>
