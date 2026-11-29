@@ -149,8 +149,8 @@ test('fitting titles remain static and width changes restart or remove motion', 
     assert.equal(f.fixture.scrolling, false)
     assert.equal(f.queue.size, 0)
     assert.equal(f.track.style.transform, '')
-    assert.equal(f.fixture.element.props.title, '完整歌名用于滚动测试')
-    assert.equal(f.fixture.element.props.children.props.children[1].props['aria-hidden'], 'true')
+    assert.equal(f.fixture.element.props.children.props['aria-label'], '查看完整歌名：完整歌名用于滚动测试')
+    assert.equal(f.fixture.element.props.children.props.children[0].props.children.props.children[1].props['aria-hidden'], 'true')
   } finally {
     f.finish()
   }

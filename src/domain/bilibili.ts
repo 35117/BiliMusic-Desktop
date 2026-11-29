@@ -1,3 +1,9 @@
+/** A web link that opens the exact part of a Bilibili video. */
+export function bilibiliVideoLink(video: {bvid: string; page?: number}): string {
+  const page = Number.isFinite(video.page) && Number(video.page) > 0 ? Math.trunc(Number(video.page)) : 1
+  return `https://www.bilibili.com/video/${video.bvid}?p=${page}`
+}
+
 export type BiliSearchItem = {publishedAt?: number; bvid: string; title: string; uploaderName: string; uploaderId: number; coverUrl: string; durationSeconds: number; playCount: number; description: string}
 export type BiliSearchPage = {items: BiliSearchItem[]; page: number; pageSize: number; total: number}
 export type BiliFeedPage = {items: BiliSearchItem[]; nextPage: number | null}
