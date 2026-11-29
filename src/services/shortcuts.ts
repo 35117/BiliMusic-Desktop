@@ -7,8 +7,7 @@ const storageKey = 'bilimusic-shortcuts-v1'
 // The older opt-in covered playback only. Enabling this setting also allows
 // system-wide window shortcuts, so require a fresh choice and preserve bindings.
 const globalKey = 'bilimusic-global-shortcuts-v2'
-// Space is an app-wide playback key by default. The opt-out keeps native Space
-// activation on focused controls for users who rely on it.
+// Mouse-focused actions yield Space to the window shortcut by default.
 const spaceInterceptKey = 'bilimusic-space-intercept-v1'
 function initial() {
   try {

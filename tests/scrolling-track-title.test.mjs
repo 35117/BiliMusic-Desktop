@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
 const output = await build({
-  stdin: {contents: `export {ScrollingTrackTitle} from './src/features/lyrics/ScrollingTrackTitle';export {marqueeMotion,marqueeOffset,animateMarquee} from './src/shared/marquee'`, resolveDir: process.cwd()},
+  stdin: {contents: `export {ScrollingTrackTitle} from './src/features/lyrics/ScrollingTrackTitle';export {marqueeMotion,marqueeOffset,animateMarquee} from './src/shared/marquee';export {bilibiliVideoLink} from './src/domain/bilibili'`, resolveDir: process.cwd()},
   bundle: true,
   write: false,
   format: 'cjs',
@@ -14,7 +14,14 @@ const output = await build({
       setup(b) {
         b.onResolve({filter: /^react(?:\/jsx-runtime)?$/}, ({path}) => ({path, namespace: 'mock'}))
         b.onLoad({filter: /.*/, namespace: 'mock'}, ({path}) => ({
-          contents: path === 'react/jsx-runtime' ? 'export const jsx=(type,props)=>({type,props});export const jsxs=jsx;' : 'export const useRef=()=>globalThis.titleFixture.ref();export const useState=()=>[false,v=>globalThis.titleFixture.scrolling=v];export const useEffect=f=>{globalThis.titleFixture.cleanup=f()};'
+          contents:
+            path === 'react/jsx-runtime'
+              ? 'export const jsx=(type,props)=>({type,props});export const jsxs=jsx;'
+              : `export const useRef=value=>globalThis.titleFixture.ref(value)
+               export const useState=value=>globalThis.titleFixture.state(value)
+               export const useEffect=(effect,deps)=>globalThis.titleFixture.effect(effect,deps)
+               export const useLayoutEffect=useEffect
+               export const useId=()=>':track-title:'`
         }))
       }
     }
@@ -22,7 +29,7 @@ const output = await build({
 })
 const m = {exports: {}}
 new Function('require', 'module', 'exports', output.outputFiles[0].text)(createRequire(import.meta.url), m, m.exports)
-const {marqueeMotion, marqueeOffset, animateMarquee, ScrollingTrackTitle} = m.exports
+const {marqueeMotion, marqueeOffset, animateMarquee, ScrollingTrackTitle, bilibiliVideoLink} = m.exports
 
 test('loop preserves first/last word holds, constant speed and the seamless copy boundary', () => {
   for (const viewport of [80, 120, 200, 358])
@@ -55,7 +62,7 @@ test('loop preserves first/last word holds, constant speed and the seamless copy
   ])
     assert.equal(marqueeMotion(a, b), null)
 })
-function setup({width = 150, textWidth = 500, hidden = false, reduced = false, enabled = true, render = true} = {}) {
+function setup({width = 150, textWidth = 500, hidden = false, reduced = false, enabled = true, render = true, copyLink, isCurrent} = {}) {
   const names = ['window', 'document', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame']
   const previous = Object.fromEntries(names.map(k => [k, globalThis[k]]))
   const heading = {clientWidth: width},
@@ -84,8 +91,34 @@ function setup({width = 150, textWidth = 500, hidden = false, reduced = false, e
     }
   }
   const track = {style}
-  const f = (globalThis.titleFixture = {scrolling: false, cleanup: null, refIndex: 0, resize: null})
-  f.ref = () => ({current: [heading, track, original][f.refIndex++]})
+  const refs = [heading, track, original].map(current => ({current})),
+    states = [],
+    effects = []
+  const f = (globalThis.titleFixture = {
+    get scrolling() {
+      return states[2]
+    }
+  })
+  let refIndex, stateIndex, effectIndex
+  f.ref = current => (refs[refIndex++] ??= {current})
+  f.state = initial => {
+    const index = stateIndex++
+    if (!(index in states)) states[index] = initial
+    return [states[index], value => (states[index] = typeof value === 'function' ? value(states[index]) : value)]
+  }
+  f.effect = (run, deps) => {
+    const index = effectIndex++,
+      previous = effects[index]
+    if (previous?.deps?.every((value, at) => Object.is(value, deps?.[at]))) return
+    previous?.cleanup?.()
+    effects[index] = {deps, cleanup: run()}
+  }
+  f.cleanup = () => effects.splice(0).forEach(({cleanup}) => cleanup?.())
+  f.render = () => {
+    refIndex = stateIndex = effectIndex = 0
+    f.element = ScrollingTrackTitle({text: '完整歌名用于滚动测试', enabled, copyLink, isCurrent})
+    return f.element
+  }
   globalThis.window = win
   globalThis.document = doc
   globalThis.requestAnimationFrame = fn => {
@@ -103,7 +136,7 @@ function setup({width = 150, textWidth = 500, hidden = false, reduced = false, e
       f.disconnected = true
     }
   }
-  if (render) f.element = ScrollingTrackTitle({text: '完整歌名用于滚动测试', enabled})
+  if (render) f.render()
   return {
     heading,
     media,
@@ -149,8 +182,51 @@ test('fitting titles remain static and width changes restart or remove motion', 
     assert.equal(f.fixture.scrolling, false)
     assert.equal(f.queue.size, 0)
     assert.equal(f.track.style.transform, '')
-    assert.equal(f.fixture.element.props.children.props['aria-label'], '查看完整歌名：完整歌名用于滚动测试')
-    assert.equal(f.fixture.element.props.children.props.children[0].props.children.props.children[1].props['aria-hidden'], 'true')
+    const button = f.fixture.element.props.children[0].props.children
+    assert.equal(button.props['aria-label'], '查看完整歌名：完整歌名用于滚动测试')
+    assert.equal(button.props['data-playback-space-pointer'], true)
+    assert.equal(button.props.children[0].props.children.props.children[1].props['aria-hidden'], 'true')
+  } finally {
+    f.finish()
+  }
+})
+
+test('video links preserve the exact Bilibili part and reject invalid identifiers', () => {
+  const bvid = 'BV1v5wyzBESJ',
+    base = `https://www.bilibili.com/video/${bvid}?p=`
+  assert.equal(bilibiliVideoLink({bvid, page: 4}), base + '4')
+  assert.equal(bilibiliVideoLink({bvid: 'bv' + bvid.slice(2), page: 2}), base + '2')
+  for (const page of [undefined, 0, 0.7, -1, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) assert.equal(bilibiliVideoLink({bvid, page}), base + '1')
+  for (const invalid of ['', 'not-a-bv', `${bvid}/foo`, `${bvid}?p=8`]) assert.equal(bilibiliVideoLink({bvid: invalid, page: 2}), undefined)
+})
+
+test('opening copies the video link once, closing does not copy, and older replies stay hidden', async () => {
+  const pending = []
+  let current = true
+  const f = setup({copyLink: () => new Promise(resolve => pending.push(resolve)), isCurrent: () => current})
+  const toggle = () => f.fixture.element.props.children[0].props.children.props.onClick()
+  const reveal = () => f.fixture.render().props.children[1]
+  try {
+    toggle()
+    assert.equal(pending.length, 1)
+    assert.equal(reveal().props.children[0].props.children, '完整歌名用于滚动测试')
+    toggle()
+    assert.equal(reveal(), false)
+    assert.equal(pending.length, 1)
+    toggle()
+    pending[0]()
+    await Promise.resolve()
+    assert.equal(reveal().props.children[1].props.children, '')
+    pending[1]()
+    await Promise.resolve()
+    assert.equal(reveal().props.children[1].props.children, '已复制视频链接')
+    toggle()
+    reveal()
+    toggle()
+    current = false
+    pending[2]()
+    await Promise.resolve()
+    assert.equal(reveal().props.children[1].props.children, '')
   } finally {
     f.finish()
   }

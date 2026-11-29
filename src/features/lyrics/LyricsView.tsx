@@ -45,7 +45,7 @@ import {PlayingVideoReplacement} from '../library/PlayingVideoReplacement'
 import {TouchOptions} from '../../shared/TouchOptions'
 import {ActionMenu} from '../../shared/ActionMenu'
 import {chooseTrackPlaylist} from '../library/trackActionStore'
-import {playbackClock, playbackRates, reloadCurrentAudioSource, usePlayerStore} from '../player/playerStore'
+import {logicalPlaybackIdentity, playbackClock, playbackRates, reloadCurrentAudioSource, usePlayerStore} from '../player/playerStore'
 import {commandErrorMessage, getDanmaku, getStoredLyrics, enrichStoredLyricLines, setStoredLyricsBias} from '../../services/desktopApi'
 import {LyricBiasConflict, lyricsWereCleared, type LyricLine, type StoredLyrics} from '../../domain/lyrics'
 import {hasTimedLyrics, lyricSupplementModes, nextLyricSupplement, type LyricSupplement} from '../../domain/lrc'
@@ -108,22 +108,13 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const [editing, setEditing] = useState<Track | null>(null)
   const [replacingVideo, setReplacingVideo] = useState<Track | null>(null)
   const current = usePlayerStore(state => state.current)
-  const [titleNotice, setTitleNotice] = useState('')
-  const titleNoticeTimer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(titleNoticeTimer.current), [])
-  const copyVideoLink = () => {
-    if (!current?.source.bvid) return
-    const epoch = accountEpoch()
-    const notify = (message: string) => {
-      if (epoch !== accountEpoch()) return
-      setTitleNotice(message)
-      window.clearTimeout(titleNoticeTimer.current)
-      titleNoticeTimer.current = window.setTimeout(() => setTitleNotice(''), 2400)
-    }
-    void copyText(bilibiliVideoLink(current.source)).then(
-      () => notify('已复制视频链接'),
-      () => notify('复制失败，请重试')
-    )
+  const titlePlayback = usePlayerStore(() => logicalPlaybackIdentity())
+  const titleEpoch = accountEpoch()
+  const titleAvailable = open && !inert && !fullscreenRequested
+  const titleLink = current && bilibiliVideoLink(current.source)
+  const titleIsCurrent = () => {
+    const active = usePlayerStore.getState().current
+    return titleAvailable && accountEpoch() === titleEpoch && logicalPlaybackIdentity() === titlePlayback && active?.source.cid === current?.source.cid && Boolean(active && bilibiliVideoLink(active.source) === titleLink)
   }
   const bvid = current?.source.provider === 'bilibili' ? current.source.bvid : ''
   const videoDetail = useSourceTitleMetadata(current)
@@ -1067,7 +1058,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
         <div className="lyrics-track-meta">
           <div className="lyrics-meta-heading">
             <span className="eyebrow coral">NOW PLAYING</span>
-            <ScrollingTrackTitle text={current.title} enabled={isMobile} onActivate={current.source.bvid ? copyVideoLink : undefined} />
+            <ScrollingTrackTitle key={`${titleEpoch}:${titlePlayback}:${current.id}:${titleLink}:${titleAvailable}`} text={current.title} enabled={isMobile} copyLink={titleLink ? () => copyText(titleLink) : undefined} isCurrent={titleIsCurrent} />
           </div>
           <div className="lyrics-meta-copy">
             <div className="lyrics-record-meta">
@@ -1301,11 +1292,6 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
               知道了
             </button>
           )}
-        </div>
-      )}
-      {titleNotice && (
-        <div className="lyrics-toast lyrics-copy-toast" role="status">
-          {titleNotice}
         </div>
       )}
       {open && chooserOpen && (

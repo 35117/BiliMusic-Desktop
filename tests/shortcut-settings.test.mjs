@@ -67,7 +67,7 @@ function render({keys = bindings(), spaceIntercept = true, desktop = true} = {})
   return html
 }
 
-const switchPattern = checked => new RegExp(`拦截空格操作</strong><small>按空格不会误触按钮等交互控件</small></div><button[^>]*aria-checked="${checked}"`)
+const switchPattern = checked => new RegExp(`<button(?=[^>]*aria-checked="${checked}")(?=[^>]*aria-labelledby="space-intercept-label")[^>]*>`)
 
 test('the Space interception switch appears with a plain Space binding and reflects its opt-out', () => {
   const on = render()
@@ -77,8 +77,13 @@ test('the Space interception switch appears with a plain Space binding and refle
   assert.match(off, switchPattern('false'))
 })
 
-test('the Space interception switch stays hidden without a plain Space binding or on unsupported systems', () => {
+test('the Space interception switch stays hidden without a plain Space binding', () => {
   assert.doesNotMatch(render({keys: bindings({toggle: key('KeyJ')})}), /拦截空格操作/)
   assert.doesNotMatch(render({keys: bindings({toggle: key('Space', {ctrl: true})})}), /拦截空格操作/)
-  assert.doesNotMatch(render({desktop: false}), /拦截空格操作/)
+})
+
+test('Linux can disable Space interception without native global shortcuts', () => {
+  const linux = render({desktop: false, spaceIntercept: false})
+  assert.match(linux, switchPattern('false'))
+  assert.doesNotMatch(linux, /id="global-shortcuts-label"/)
 })

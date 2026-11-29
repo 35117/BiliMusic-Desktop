@@ -1,7 +1,10 @@
+const bvidPattern = /^BV[0-9a-z]{8,14}$/i
+
 /** A web link that opens the exact part of a Bilibili video. */
-export function bilibiliVideoLink(video: {bvid: string; page?: number}): string {
-  const page = Number.isFinite(video.page) && Number(video.page) > 0 ? Math.trunc(Number(video.page)) : 1
-  return `https://www.bilibili.com/video/${video.bvid}?p=${page}`
+export function bilibiliVideoLink(video: {bvid: string; page?: number}): string | undefined {
+  if (!bvidPattern.test(video.bvid)) return undefined
+  const page = video.page ?? 1
+  return `https://www.bilibili.com/video/BV${video.bvid.slice(2)}?p=${Number.isSafeInteger(page) && page > 0 ? page : 1}`
 }
 
 export type BiliSearchItem = {publishedAt?: number; bvid: string; title: string; uploaderName: string; uploaderId: number; coverUrl: string; durationSeconds: number; playCount: number; description: string}
@@ -10,7 +13,7 @@ export type BiliFeedPage = {items: BiliSearchItem[]; nextPage: number | null}
 
 export function isVideoSearchInput(input: string): boolean {
   const value = input.trim()
-  return /^BV[0-9a-z]{8,14}$/i.test(value) || /^(?:https?:\/\/)?(?:(?:www|m)\.)?bilibili\.com\/video\/BV[0-9a-z]{8,14}\/?(?:[?#]\S*)?$/i.test(value) || /^(?:https?:\/\/)?b23\.tv\/\S+$/i.test(value)
+  return bvidPattern.test(value) || /^(?:https?:\/\/)?(?:(?:www|m)\.)?bilibili\.com\/video\/BV[0-9a-z]{8,14}\/?(?:[?#]\S*)?$/i.test(value) || /^(?:https?:\/\/)?b23\.tv\/\S+$/i.test(value)
 }
 
 export type BiliVideoPart = {cid: number; page: number; title: string; durationSeconds: number; coverUrl: string; firstFrameUrl?: string}
