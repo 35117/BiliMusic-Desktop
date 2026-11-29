@@ -139,8 +139,8 @@ final class Probe: UIResponder, UIWindowSceneDelegate {
             }
         player.rate = 1
         record("start")
-        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) {
-            [weak self] _ in guard let self, !self.finished else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            guard let self, !self.finished else { return }
             self.record("sample")
             if self.mode != "end", self.player.currentTime().seconds > 0.15,
                self.seekTarget == 0 || self.seekComplete && self.player.currentTime().seconds > self.seekTarget + 0.15 {

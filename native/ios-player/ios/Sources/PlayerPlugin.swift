@@ -568,8 +568,8 @@ class PlayerPlugin: Plugin {
                 applyOutput(smooth: true)
             }
             if args.seamless == true, state.id == args.id, player.currentItem != nil {
-                switchSource(url, gainDb: args.loudnessGainDb ?? 0) {
-                    message in if let message {
+                switchSource(url, gainDb: args.loudnessGainDb ?? 0) { message in
+                    if let message {
                         invoke.reject(message)
                     } else {
                         invoke.resolve()
@@ -861,10 +861,8 @@ class PlayerPlugin: Plugin {
                 "prefersHomeIndicatorAutoHidden",
                 NSNumber(value: enabled || previous.homeHidden)
             )
-        ] {
-            if controller.responds(to: NSSelectorFromString(selector)) {
-                controller.setValue(value, forKey: key)
-            }
+        ] where controller.responds(to: NSSelectorFromString(selector)) {
+            controller.setValue(value, forKey: key)
         }
         if !enabled {
             fullscreenState = nil
@@ -2207,8 +2205,7 @@ class PlayerPlugin: Plugin {
         }
         bind(center.playCommand) { [weak self] in self?.resume() }
         bind(center.pauseCommand) { [weak self] in self?.pause() }
-        bind(center.togglePlayPauseCommand) {
-            [weak self] in guard let self = self else { return }
+        bind(center.togglePlayPauseCommand) { [weak self] in guard let self = self else { return }
             if self.desiredPlaying {
                 self.pause()
             } else {

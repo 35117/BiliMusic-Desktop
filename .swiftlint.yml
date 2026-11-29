@@ -1,0 +1,24 @@
+# SwiftLint runs from .github/workflows/ios-lint.yml. There is no Swift
+# toolchain on the development machines this repo is checked out on, so CI is
+# the only entry point; run it locally on macOS with
+# `swiftlint lint --strict native/ios-player/ios/Sources tests/native/long-audio`.
+#
+# The default rule set is used as-is. The four limits below are a ratchet
+# around the single Tauri plugin object in
+# native/ios-player/ios/Sources/PlayerPlugin.swift: its command handlers and
+# audio state machine are long, and splitting the file into extensions would
+# turn every `private` member into module-wide state. The values equal the
+# current worst offenders, so any further growth fails; lower them whenever a
+# file or function shrinks.
+file_length:
+  warning: 2300
+  error: 2500
+type_body_length:
+  warning: 2000
+  error: 2200
+function_body_length:
+  warning: 120
+  error: 160
+cyclomatic_complexity:
+  warning: 27
+  error: 35
