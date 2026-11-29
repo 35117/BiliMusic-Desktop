@@ -1,5 +1,8 @@
 {
   "kind": "internal",
-  "platforms": ["all"],
-  "summary": "修复主分支 lint 正则误报与 Android 测试代码的 ktlint 格式错误。"
+  "platforms": [
+    "all"
+  ],
+  "summary": "修复主分支 lint 正则误报与 Android 测试代码的 ktlint 格式错误。",
+  "pr": 42
 }
