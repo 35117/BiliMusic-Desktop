@@ -1,4 +1,8 @@
 # SwiftFormat settings for the iOS plugin and the system-player probes.
-# Keep this close to the defaults: the only pinned value is the language
-# version, which SwiftFormat needs to enable version-specific rules.
+# Keep this close to the defaults: the language version enables the
+# version-specific rules, `semicolons never` splits the compact probe
+# statements onto their own lines, and the width matches SwiftLint's
+# `line_length` warning threshold.
 --swiftversion 5.5
+--semicolons never
+--maxwidth 120

@@ -36,10 +36,10 @@ jobs:
           swiftlint lint --reporter json native/ios-player/ios/Sources tests/native/long-audio > swiftlint.json || true
           python3 - swiftlint.json <<'PY'
           import collections, json, sys
-          rules = collections.Counter()
-          for file in json.load(open(sys.argv[1], encoding='utf-8')):
-              for message in file['messages']:
-                  rules[(message['rule_id'], message['severity'])] += 1
+          violations = json.load(open(sys.argv[1], encoding='utf-8'))
+          if isinstance(violations, dict):
+              violations = [v for f in violations.values() for v in f.get('violations', [])]
+          rules = collections.Counter((v['rule_id'], v['severity']) for v in violations)
           for (rule, severity), count in rules.most_common():
               print(f'{count:5d}  {severity:7s}  {rule}')
           PY
