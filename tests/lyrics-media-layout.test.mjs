@@ -10,7 +10,7 @@ const {QueryClient, QueryClientProvider} = createRequire(import.meta.url)('@tans
 const mocks = {
   platform: `export const isMobile=globalThis.mediaLayout.mobile,isIOS=false,isOHOS=false,isAndroid=isMobile,isLargeScreen=false;`,
   useCompactLayout: `export const useCompactLayout=()=>globalThis.mediaLayout.compact;export const useTabletWidth=()=>!globalThis.mediaLayout.compact;`,
-  playerStore: `export const usePlayerStore=selector=>selector(globalThis.mediaLayout.state);export const playbackClock=()=>0,playbackRates=[1],reloadCurrentAudioSource=()=>{};`,
+  playerStore: `export const usePlayerStore=selector=>selector(globalThis.mediaLayout.state);export const logicalPlaybackIdentity=()=>'',playbackClock=()=>0,playbackRates=[1],reloadCurrentAudioSource=()=>{};`,
   floatingLyrics: `export const useFloatingLyrics=selector=>selector({error:''});`,
   useBiliSubtitles: `export const useBiliSubtitles=()=>({choices:[],toggle(){},active:false,preferred:false});`,
   useAutoLyricAlignment: `export const useAutoLyricAlignment=()=>({busy:false,message:'',failed:false});`,

@@ -1,0 +1,7 @@
+{
+  "kind": "changed",
+  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "linux-x64-deb", "linux-x64-appimage", "linux-arm64-deb", "linux-arm64-appimage"],
+  "summary": "桌面端新增“拦截空格操作”，默认开启。鼠标点击歌曲、歌词或普通按钮后，仍可用空格控制播放或使用为其设置的快捷键。",
+  "detail": "存在纯空格绑定时可在自定义快捷键中关闭。键盘聚焦的按钮、表单控件、播放暂停按钮、媒体控件、菜单和模态框保留原有操作。",
+  "pr": 41
+}

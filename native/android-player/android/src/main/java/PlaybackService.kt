@@ -1608,7 +1608,10 @@ class PlaybackService : MediaSessionService() {
 
     internal fun hasResumeTarget() = player != null || nativeTrack != null || resolvingNative
 
-    private fun finishResumeCheckpoint(request: Long, position: Double?) {
+    private fun finishResumeCheckpoint(
+        request: Long,
+        position: Double?,
+    ) {
         if (request != resumeCheckpointRequest) return
         val reply = resumeCheckpointReply ?: return
         resumeCheckpointReply = null
@@ -1723,7 +1726,9 @@ class PlaybackService : MediaSessionService() {
                 pause()
             }
 
-            "resume-user" -> resumeByUser()
+            "resume-user" -> {
+                resumeByUser()
+            }
 
             "resume" -> {
                 resumeCheckpointReply = null

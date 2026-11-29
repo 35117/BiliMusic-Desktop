@@ -220,7 +220,7 @@ test('the lyric backdrop reaches the top while lyrics and queue controls clear t
   assert.match(css, /--desktop-titlebar-height:\s*30px/)
   assert.match(css, /^\.desktop-titlebar \{[^}]*background:\s*transparent/m)
   assert.match(css, /\.desktop-titlebar \+ \.app-shell\s*\{\s*padding-top:\s*var\(--desktop-titlebar-height\)/)
-  assert.match(css, /\.app-shell > :is\(\.queue-drawer, \.sidebar-resize-handle\),\s*[^{}]+\{\s*top:\s*var\(--desktop-titlebar-height\)/)
+  assert.match(css, /\.app-shell > :is\(\.queue-drawer, \.sidebar-resize-handle\),[^{}]*\{\s*top:\s*var\(--desktop-titlebar-height\)/)
   assert.match(css, /\.desktop-lyrics-surface > \.lyrics-view\s*\{\s*top:\s*var\(--desktop-titlebar-height\)/)
   assert.doesNotMatch(css, /\.desktop-lyrics-surface\s*\{[^}]*top:/)
   const motion = await readFile('src/styles/interaction-motion.css', 'utf8')

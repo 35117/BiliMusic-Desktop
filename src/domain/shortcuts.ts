@@ -106,6 +106,14 @@ export function resolveShortcut(event: KeyEvent, bindings: ShortcutBindings): Sh
   const key = shortcutFromEvent(event)
   return shortcutActions.find(item => sameShortcut(bindings[item.id], key))?.id
 }
+// The Space interception switch is only meaningful while a plain Space binding
+// exists. Modifier combinations such as Ctrl + Space are unrelated.
+export function hasPlainSpaceBinding(bindings: ShortcutBindings) {
+  return shortcutActions.some(({id}) => {
+    const key = bindings[id]
+    return key?.code === 'Space' && !key.ctrl && !key.meta && !key.alt && !key.shift
+  })
+}
 export function shortcutLabel(key: Shortcut | null, mac = false) {
   if (!key) return '未设置'
   const names: Record<string, string> = {

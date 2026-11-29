@@ -228,11 +228,25 @@
 
 /* Metadata is secondary to the lyric stage, including exceptionally long names. */
 .lyrics-meta-heading { min-width:0; }
+.lyrics-title-area { position:relative;min-width:0; }
 .lyrics-title-repeat { display:none; }
-.lyrics-track-title[data-scrolling] { text-overflow:clip;mask-image:linear-gradient(to right,#000 calc(100% - 9px),transparent); }
+.lyrics-track-title { display:flex;min-width:0; }
+.lyrics-title-button { display:flex;align-items:center;gap:4px;flex:1;min-width:0;margin:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;line-height:inherit;text-align:left;cursor:pointer; }
+.lyrics-title-button:focus-visible { outline:2px solid var(--cyan);outline-offset:3px;border-radius:8px; }
+.lyrics-title-viewport { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.lyrics-title-chevron { display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:6px;color:var(--muted);opacity:.6;transition:color 180ms ease,background-color 180ms ease,opacity 180ms ease; }
+.lyrics-title-button:hover .lyrics-title-chevron,.lyrics-title-button:focus-visible .lyrics-title-chevron { color:var(--cyan);background:var(--line);opacity:1; }
+.lyrics-title-chevron svg { transition:transform 180ms ease; }
+.lyrics-track-title[data-scrolling] .lyrics-title-viewport { text-overflow:clip;mask-image:linear-gradient(to right,#000 calc(100% - 9px),transparent); }
 .lyrics-track-title[data-scrolling] .lyrics-title-track { display:inline-flex;gap:32px;white-space:nowrap;will-change:transform; }
 .lyrics-track-title[data-scrolling] .lyrics-title-track>span { flex:none; }
 .lyrics-track-title[data-scrolling] .lyrics-title-repeat { display:inline; }
+.lyrics-track-title[data-expanded] .lyrics-title-chevron svg { transform:rotate(180deg); }
+.lyrics-title-reveal { position:absolute;z-index:3;inset:auto 0 calc(100% + 8px);padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel-raised);color:var(--ink);box-shadow:0 6px 20px rgb(0 0 0 / .15); }
+.lyrics-title-full { max-height:min(9rem,26vh);overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;touch-action:pan-y;padding:2px;line-height:1.45;font-size:13px;font-weight:600;user-select:text;-webkit-user-select:text; }
+.lyrics-title-full:focus-visible { outline:2px solid var(--cyan);outline-offset:1px;border-radius:5px; }
+.lyrics-title-notice { margin-top:7px;color:var(--muted);font-size:12px;line-height:1.4; }
+.lyrics-title-notice:empty { margin-top:0; }
 .lyrics-meta-copy { min-width:0;max-width:100%; }
 .lyrics-uploader { display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .lyrics-season-link { display:flex;align-items:center;min-width:0;max-width:100%; }
@@ -242,6 +256,7 @@
 :root[data-layout="mobile"] .lyrics-meta-heading { grid-column:1/-1;grid-row:1;margin-right:40px; }
 :root[data-layout="mobile"] .lyrics-meta-copy { grid-column:1;grid-row:2;display:grid;gap:2px;overflow:hidden; }
 :root[data-layout="mobile"] .lyrics-meta-heading h1 { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;-webkit-line-clamp:unset;margin:0; }
+:root[data-layout="mobile"] .lyrics-meta-heading h1.lyrics-track-title { display:flex;overflow:visible;text-overflow:clip;white-space:normal; }
 :root[data-layout="mobile"] .lyrics-meta-actions { grid-column:2;grid-row:2;align-self:center;display:flex;flex-wrap:nowrap;align-items:center;gap:2px; }
 :root[data-layout="mobile"] .lyrics-meta-actions>button { flex:0 0 36px;width:36px; }
 .lyrics-source-meta:empty { display:none; }

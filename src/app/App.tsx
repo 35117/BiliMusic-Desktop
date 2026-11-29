@@ -842,7 +842,7 @@ export function App() {
             <button data-playback-space-pointer aria-label="上一首" onClick={() => void previous()}>
               <SkipBack size={19} fill="currentColor" />
             </button>
-            <button data-playback-space-pointer aria-label={status === 'playing' || status === 'buffering' || status === 'resolving' ? '暂停' : '播放'} className="play-toggle" onClick={() => void toggle()}>
+            <button data-playback-space-pointer data-playback-toggle aria-label={status === 'playing' || status === 'buffering' || status === 'resolving' ? '暂停' : '播放'} className="play-toggle" onClick={() => void toggle()}>
               {status === 'playing' || status === 'buffering' || status === 'resolving' ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
             </button>
             <button data-playback-space-pointer aria-label="下一首" onClick={() => void next()}>
@@ -1169,6 +1169,7 @@ export function App() {
                   </div>
                   <button
                     className="primary-action"
+                    data-playback-toggle
                     onClick={() => {
                       if (current) void toggle()
                       else if (homeTracks.data?.[0]) void usePlayerStore.getState().playFromList(homeTracks.data, homeTracks.data[0].id)

@@ -132,11 +132,12 @@ class BackgroundPlaybackTest {
                 .put("repeatMode", "off")
                 .toString()
         PlaybackService.resolveListener = { request, payload ->
-            val destination = when (payload.optString("kind")) {
-                "lyrics" -> lyricRequests
-                "resume-checkpoint" -> checkpointRequests
-                else -> requests
-            }
+            val destination =
+                when (payload.optString("kind")) {
+                    "lyrics" -> lyricRequests
+                    "resume-checkpoint" -> checkpointRequests
+                    else -> requests
+                }
             destination.add(request to payload)
         }
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(url), ShadowMediaPlayer.MediaInfo(120_000, 0))

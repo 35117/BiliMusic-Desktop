@@ -8,6 +8,8 @@ import {ChapterDirectory} from '../chapters/ChapterDirectory'
 import type {PlaybackChapters} from '../chapters/usePlaybackChapters'
 import {ScrollingTrackTitle} from './ScrollingTrackTitle'
 import {knownArtist} from '../../domain/sourceTitle'
+import {bilibiliVideoLink} from '../../domain/bilibili'
+import {copyText} from '../../shared/copyText'
 import {useSourceTitleMetadata} from '../player/useSourceTitleMetadata'
 import {accountQueryKey} from '../../services/queryKeys'
 import {chooseDownload} from '../downloads/downloadRequest'
@@ -43,7 +45,7 @@ import {PlayingVideoReplacement} from '../library/PlayingVideoReplacement'
 import {TouchOptions} from '../../shared/TouchOptions'
 import {ActionMenu} from '../../shared/ActionMenu'
 import {chooseTrackPlaylist} from '../library/trackActionStore'
-import {playbackClock, playbackRates, reloadCurrentAudioSource, usePlayerStore} from '../player/playerStore'
+import {logicalPlaybackIdentity, playbackClock, playbackRates, reloadCurrentAudioSource, usePlayerStore} from '../player/playerStore'
 import {commandErrorMessage, getDanmaku, getStoredLyrics, enrichStoredLyricLines, setStoredLyricsBias} from '../../services/desktopApi'
 import {LyricBiasConflict, lyricsWereCleared, type LyricLine, type StoredLyrics} from '../../domain/lyrics'
 import {hasTimedLyrics, lyricSupplementModes, nextLyricSupplement, type LyricSupplement} from '../../domain/lrc'
@@ -106,6 +108,14 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const [editing, setEditing] = useState<Track | null>(null)
   const [replacingVideo, setReplacingVideo] = useState<Track | null>(null)
   const current = usePlayerStore(state => state.current)
+  const titlePlayback = usePlayerStore(() => logicalPlaybackIdentity())
+  const titleEpoch = accountEpoch()
+  const titleAvailable = open && !inert && !fullscreenRequested
+  const titleLink = current && bilibiliVideoLink(current.source)
+  const titleIsCurrent = () => {
+    const active = usePlayerStore.getState().current
+    return titleAvailable && accountEpoch() === titleEpoch && logicalPlaybackIdentity() === titlePlayback && active?.source.cid === current?.source.cid && Boolean(active && bilibiliVideoLink(active.source) === titleLink)
+  }
   const bvid = current?.source.provider === 'bilibili' ? current.source.bvid : ''
   const videoDetail = useSourceTitleMetadata(current)
   const season = videoDetail?.season || current?.sourceTitleContext?.season
@@ -1021,7 +1031,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
           {videoTools}
           {mobileFullscreen && (
             <div className="video-fullscreen-transport" data-controls-hidden={controlsHidden || undefined} onPointerDown={revealControls}>
-              <button aria-label={status === 'playing' ? '暂停' : '播放'} onClick={() => void usePlayerStore.getState().toggle()}>
+              <button data-playback-toggle aria-label={status === 'playing' ? '暂停' : '播放'} onClick={() => void usePlayerStore.getState().toggle()}>
                 {status === 'playing' ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
               </button>
               <span>{formatDuration(progressSeconds, duration >= 3600)}</span>
@@ -1048,7 +1058,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
         <div className="lyrics-track-meta">
           <div className="lyrics-meta-heading">
             <span className="eyebrow coral">NOW PLAYING</span>
-            <ScrollingTrackTitle text={current.title} enabled={isMobile} />
+            <ScrollingTrackTitle key={`${titleEpoch}:${titlePlayback}:${current.id}:${titleLink}:${titleAvailable}`} text={current.title} enabled={isMobile} copyLink={titleLink ? () => copyText(titleLink) : undefined} isCurrent={titleIsCurrent} />
           </div>
           <div className="lyrics-meta-copy">
             <div className="lyrics-record-meta">

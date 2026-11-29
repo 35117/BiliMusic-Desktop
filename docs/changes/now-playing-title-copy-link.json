@@ -1,0 +1,7 @@
+{
+  "kind": "added",
+  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "android", "ios", "ohos", "linux-x64-deb", "linux-x64-appimage", "linux-arm64-deb", "linux-arm64-appimage"],
+  "summary": "点击正在播放的歌名可展开完整名称，并复制指向当前视频和分 P 的 B 站链接。",
+  "detail": "在普通版歌词页显示歌名时，点按歌名可在浮层查看完整标题，并复制当前分 P 的 B 站链接。再次点按可收起浮层，歌词区布局保持稳定。",
+  "pr": 40
+}
