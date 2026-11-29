@@ -56,11 +56,9 @@
 
 ## 插件
 
-打开应用的「设置 → 插件」，按需搜索、安装和管理插件。启用每日推荐、B 站推荐以及 B 站、QQ 音乐、网易云音乐热搜后，可在探索页使用。外观插件可调整应用的强调色。
+BiliMusic 支持按需安装扩展，可在应用的「设置 → 插件」中发现和管理插件。欢迎社区开发与投稿。
 
-- 在 [官网插件市场](https://bilimusic.cn/plugins) 浏览插件介绍、作者主页、下载量与评分。安装后可在应用内评分。
-- 社区作者可投稿声明式主题。声明格式、本机预览和安装测试见 [插件开发指南](docs/PLUGINS.md)，审核与投稿在 [BiliMusic-Plugins 仓库](https://github.com/licpp/BiliMusic-Plugins) 进行。
-- 应用在官网目录不可达时会尝试 [Gitee 插件目录镜像](https://gitee.com/yoaker/BiliMusic-Plugins)。网易云音乐每日推荐的账号配置见 [每日推荐](docs/DAILY_RECOMMENDATION.md)。
+[官网插件市场](https://bilimusic.cn/plugins) · [插件开发指南](docs/PLUGINS.md) · [插件投稿仓库](https://github.com/licpp/BiliMusic-Plugins)
 
 ## 反馈
 

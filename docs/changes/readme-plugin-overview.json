@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "精简 README 的插件介绍，保留市场、开发与投稿入口。"
+}
