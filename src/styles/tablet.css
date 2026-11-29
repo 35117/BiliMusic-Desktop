@@ -3,7 +3,7 @@
 
 /* Keep the browse layout in place while the fixed lyrics backdrop fades above it. */
 :root[data-android-tablet-insets] .app-shell {
-  padding-top: var(--native-safe-top, 0px);
+  padding-top: var(--safe-area-top);
 }
 
 /* Keep the home playback card on one row in both tablet layouts. */
@@ -240,10 +240,10 @@
    ========================================================================== */
 @media (min-width: 961px) {
   :root[data-layout="mobile"] .app-shell {
-    --tablet-dock-height: calc(88px + var(--native-safe-bottom, env(safe-area-inset-bottom, 0px)));
+    --tablet-dock-height: calc(88px + var(--safe-area-bottom));
   }
   :root[data-layout="mobile"][data-ohos-edge-to-edge] .app-shell {
-    --tablet-dock-height: calc(80px + var(--native-safe-bottom, 0px));
+    --tablet-dock-height: calc(80px + var(--safe-area-bottom));
   }
   :root[data-layout="mobile"] .app-shell,
   :root[data-layout="mobile"] .app-shell.queue-visible,
@@ -251,14 +251,16 @@
     grid-template-columns: 76px var(--library-width, 236px) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) var(--tablet-dock-height);
   }
+  :root[data-layout="mobile"] .app-shell:not(.lyrics-immersive) {
+    padding-inline: var(--safe-area-left) var(--safe-area-right);
+  }
   :root[data-layout="mobile"]:not([data-video-fullscreen]) .app-shell.lyrics-immersive.frame-browser .lyrics-view {
     bottom: var(--tablet-dock-height);
   }
 
   /* Touch-friendly left navigation rail */
   :root[data-layout="mobile"] .rail {
-    padding-top: max(18px, var(--native-safe-top, env(safe-area-inset-top, 0px)));
-    padding-left: var(--native-safe-left, env(safe-area-inset-left, 0px));
+    padding-top: max(18px, var(--safe-area-top));
   }
   :root[data-layout="mobile"] .brand-mark {
     width: 44px;
@@ -281,7 +283,7 @@
 
   /* Touch-friendly sidebar library without hover-only hidden controls */
   :root[data-layout="mobile"] .library-panel {
-    padding: max(22px, var(--native-safe-top, env(safe-area-inset-top, 0px))) 14px 16px;
+    padding: max(22px, var(--safe-area-top)) 14px 16px;
   }
   :root[data-layout="mobile"] .library-panel .library-brand h1 {
     margin: 0 6px 20px;
@@ -313,8 +315,7 @@
 
   /* Touch-sized topbar & stage safe areas — left-aligned desktop-grade visual flow */
   :root[data-layout="mobile"] .content-stage {
-    padding-top: var(--native-safe-top, env(safe-area-inset-top, 0px));
-    padding-right: var(--native-safe-right, env(safe-area-inset-right, 0px));
+    padding-top: var(--safe-area-top);
   }
   :root[data-android-tablet-insets] .app-shell > .content-stage { padding-top: 0; }
   :root[data-android-tablet-insets] .app-shell > .rail { padding-top: 18px; }
@@ -447,7 +448,10 @@
   /* Touch-sized bottom playback dock */
   :root[data-layout="mobile"] .player-dock,
   :root[data-layout="mobile"] .app-shell.lyrics-immersive.frame-browser > .player-dock {
-    padding: 0 max(22px, var(--native-safe-right, env(safe-area-inset-right, 0px))) var(--native-safe-bottom, env(safe-area-inset-bottom, 0px)) max(22px, var(--native-safe-left, env(safe-area-inset-left, 0px)));
+    padding: 0 max(22px, var(--safe-area-right)) var(--safe-area-bottom) max(22px, var(--safe-area-left));
+  }
+  :root[data-layout="mobile"] .app-shell:not(.lyrics-immersive) > .player-dock {
+    margin-inline: calc(-1 * var(--safe-area-left)) calc(-1 * var(--safe-area-right));
   }
   :root[data-layout="mobile"] .app-shell.lyrics-immersive.frame-browser > .player-dock {
     border-top: 1px solid transparent;
@@ -490,9 +494,9 @@
 
   /* Floating rounded right-side queue panel on tablet landscape */
   :root[data-layout="mobile"] .queue-drawer:not(.queue-sheet) {
-    top: max(12px, var(--native-safe-top, env(safe-area-inset-top, 0px)));
-    right: max(12px, var(--native-safe-right, env(safe-area-inset-right, 0px)));
-    bottom: calc(100px + var(--native-safe-bottom, env(safe-area-inset-bottom, 0px)));
+    top: max(12px, var(--safe-area-top));
+    right: max(12px, var(--safe-area-right));
+    bottom: calc(100px + var(--safe-area-bottom));
     width: min(350px, 38vw);
     border: 1px solid var(--line);
     border-radius: 20px;

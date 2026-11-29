@@ -114,6 +114,6 @@
 }
 @media (max-width: 960px) {
   .collection-dialog.chapter-editor-dialog.collection-dialog-mobile-sheet { width: 100%; }
-  .comments-sheet .comments-chapter-page .chapter-edit-form { padding-bottom: calc(12px + var(--native-safe-bottom, env(safe-area-inset-bottom, 0px))); }
+  .comments-sheet .comments-chapter-page .chapter-edit-form { padding-bottom: calc(12px + var(--safe-area-bottom,var(--native-safe-bottom,env(safe-area-inset-bottom,0px)))); }
   :root[data-layout="mobile"][data-keyboard-open] .comments-sheet .comments-chapter-page .chapter-edit-form { padding-bottom: 12px; }
 }

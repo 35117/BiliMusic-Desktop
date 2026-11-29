@@ -14,7 +14,6 @@ struct NormalWindow {
     y: i32,
     maximized: bool,
     fullscreen: bool,
-    decorated: bool,
     resizable: bool,
     always_on_top: bool,
 }
@@ -55,7 +54,6 @@ fn capture(window: &WebviewWindow) -> tauri::Result<NormalWindow> {
         y: position.y,
         maximized: window.is_maximized()?,
         fullscreen: window.is_fullscreen()?,
-        decorated: window.is_decorated()?,
         resizable: window.is_resizable()?,
         always_on_top: window.is_always_on_top()?,
     })
@@ -64,7 +62,16 @@ fn restore(window: &WebviewWindow, normal: &NormalWindow) -> tauri::Result<()> {
     shape(window, false)?;
     window.set_max_size(None::<LogicalSize<f64>>)?;
     window.set_min_size(Some(LogicalSize::new(NORMAL_MIN.0, NORMAL_MIN.1)))?;
-    window.set_decorations(normal.decorated)?;
+    let app = window.app_handle();
+    if let Some(config) = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|config| config.label == window.label())
+    {
+        window.set_decorations(config.decorations)?;
+    }
     window.set_resizable(normal.resizable)?;
     window.set_always_on_top(normal.always_on_top)?;
     window.set_size(PhysicalSize::new(normal.width, normal.height))?;

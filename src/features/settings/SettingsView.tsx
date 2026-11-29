@@ -17,6 +17,7 @@ import {isMobile, isIOS, isOHOS, isAndroid} from '../../services/platform'
 import {AndroidDownloadDestinationField} from '../downloads/AndroidDownloadDestination'
 import {Cloud, Download, FolderOpen, HardDrive, LoaderCircle, Moon, Sun} from 'lucide-react'
 import {SettingsDisclosure} from './SettingsDisclosure'
+import {SafeAreaSettings} from './SafeAreaSettings'
 import {systemThemeSupported, useThemeStore} from '../../services/theme'
 import {ThemeSystemIcon} from '../../shared/ThemeSystemIcon'
 import {useEffect, useState} from 'react'
@@ -91,6 +92,7 @@ export function SettingsView({embedded = false, onOpenDownloads, onOpenExtension
               )}
             </div>
           </div>
+          <SafeAreaSettings />
         </div>
       </section>
       <section className="settings-group" aria-labelledby="settings-features">

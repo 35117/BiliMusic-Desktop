@@ -63,7 +63,11 @@ export function ActionMenu({
       const {width, height} = element.getBoundingClientRect()
       const root = document.documentElement
       const insets = root.hasAttribute('data-ohos-edge-to-edge') ? getComputedStyle(root) : undefined
-      const clearance = (side: 'top' | 'right' | 'bottom' | 'left') => Math.max(8, Number.parseFloat(insets?.getPropertyValue(`--native-safe-${side}`) || '0'))
+      const clearance = (side: 'top' | 'right' | 'bottom' | 'left') => {
+        const native = Number.parseFloat(insets?.getPropertyValue(`--native-safe-${side}`) || '0') || 0
+        const tweak = Number.parseFloat(root.style.getPropertyValue(`--safe-tweak-${side}`)) || 0
+        return Math.max(8, native + tweak)
+      }
       const maxTop = window.innerHeight - height - clearance('bottom')
       const above = position.anchorTop === undefined ? position.top : position.anchorTop - height - 6
       const top = position.top <= maxTop ? position.top : above

@@ -103,7 +103,7 @@
 }
 @media(min-width:1100px) {
   :root[data-layout="mobile"]:not([data-video-fullscreen]) .app-shell.lyrics-immersive.queue-visible .lyrics-view {
-    right:calc(300px + var(--native-safe-right,env(safe-area-inset-right,0px)));
+    right:calc(300px + var(--safe-area-right));
   }
 }
 @media(max-width:960px) and (min-width:600px) and (max-height:530px) and (orientation:landscape) {
@@ -318,7 +318,7 @@
 :root[data-layout="mobile"] .listening-statistics-page .mobile-page-content-expanded { padding:0;overflow:hidden; }
 .listening-statistics-page .listening-statistics { height:100%; }
 .listening-statistics-page .swipe-pages > .listening-period { width:calc(100% - 40px);margin:18px 20px 20px; }
-.listening-statistics-page .swipe-pane-content { padding:0 20px max(24px,var(--native-safe-bottom,env(safe-area-inset-bottom,0px))); }
+.listening-statistics-page .swipe-pane-content { padding:0 20px max(24px,var(--safe-area-bottom)); }
 
 .stage-route-frame { height:100%;min-height:0; }
 :root[data-layout="mobile"] .content-stage { position:relative;overflow:hidden;overflow:clip; }

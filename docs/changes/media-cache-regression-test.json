@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "让离线缓存回归测试在音频尾段落盘后再模拟重启。",
+  "pr": 37
+}

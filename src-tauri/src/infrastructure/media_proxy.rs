@@ -2535,6 +2535,16 @@ mod tests {
             &payload[payload.len() - 23..]
         );
         assert_eq!(hits.load(Ordering::SeqCst), 3);
+        // The streaming response can finish before the last block is on disk.
+        let variant = cache.find("test:42", 0).unwrap();
+        let last_block = (payload.len() as u64 - 1) / CHUNK_SIZE;
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while cache.read(&variant.key, last_block).is_none() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the requested tail is cached before the offline restart");
         upstream.abort();
         let _ = upstream.await;
         drop(proxy);
