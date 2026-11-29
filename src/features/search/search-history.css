@@ -97,7 +97,7 @@
 .collection-dialog.collection-dialog-mobile-sheet.search-history-dialog { width: 100%; }
 .collection-dialog-sheet-layer > .collection-dialog.collection-dialog-mobile-sheet.search-history-dialog {
   max-height: 72vh;
-  max-height: min(72dvh, calc(var(--visible-height, 100dvh) - max(48px, var(--native-safe-top, env(safe-area-inset-top, 0px)))));
+  max-height: min(72dvh, calc(var(--visible-height, 100dvh) - max(48px, var(--safe-area-top))));
   overflow: hidden;
 }
 [data-layout="mobile"] .search-history-strip button,

@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom'
 import { useCompactLayout } from './useCompactLayout'
 import { MoreHorizontal, X } from 'lucide-react'
 import { isMobile } from '../services/platform'
+import { readSafeAreaTweak } from '../services/safeArea'
 
 export function ActionMenu({ panelClassName = '', label = '更多操作', panel = false, sheet = false, touchSheet = false, floating = false, disabled, icon, contextPosition, onOpenChange, children }: { panelClassName?: string; label?: string; panel?: boolean; sheet?: boolean; touchSheet?: boolean; floating?: boolean; disabled?: boolean; icon?: ReactNode; contextPosition?: {left:number;top:number;nonce:number}; onOpenChange?: (open: boolean) => void; children: (close: () => void) => ReactNode }) {
   const compact=useCompactLayout()
@@ -34,7 +35,11 @@ export function ActionMenu({ panelClassName = '', label = '更多操作', panel 
       const { width, height } = element.getBoundingClientRect()
       const root = document.documentElement
       const insets = root.hasAttribute('data-ohos-edge-to-edge') ? getComputedStyle(root) : undefined
-      const clearance = (side: 'top' | 'right' | 'bottom' | 'left') => Math.max(8, Number.parseFloat(insets?.getPropertyValue(`--native-safe-${side}`) || '0'))
+      // The raw native value is a resolved px string; --safe-area-* is a calc()
+      // and getPropertyValue would return the expression, so add the user's
+      // odd-screen offset here instead of parsing the composed variable.
+      const tweak = readSafeAreaTweak()
+      const clearance = (side: 'top' | 'right' | 'bottom' | 'left') => Math.max(8, (Number.parseFloat(insets?.getPropertyValue(`--native-safe-${side}`) || '0') || 0) + tweak[side])
       const maxTop = window.innerHeight - height - clearance('bottom')
       const above = position.anchorTop === undefined ? position.top : position.anchorTop - height - 6
       const top = position.top <= maxTop ? position.top : above

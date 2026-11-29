@@ -140,7 +140,7 @@ test('desktop lyrics use the same transport spacing as the main dock',()=>{
 test('Android tablet browsing keeps its top inset during the lyrics fade',()=>{
  const css=readFileSync(new URL('../src/styles/tablet.css',import.meta.url),'utf8')
  const shell=':root[data-android-tablet-insets] .app-shell'
- assert.ok(css.includes(`${shell} {\n  padding-top: var(--native-safe-top, 0px);`))
+ assert.ok(css.includes(`${shell} {\n  padding-top: var(--safe-area-top);`))
  assert.ok(css.includes(`${shell} > .content-stage { padding-top: 0; }`))
  assert.ok(css.includes(`${shell} > .rail { padding-top: 18px; }`))
  assert.ok(css.includes(`${shell} > .library-panel { padding-top: 22px; }`))
@@ -158,16 +158,16 @@ test('mobile chapter sheets use the resting comments height and respect the safe
  const chapters=readFileSync(new URL('../src/features/chapters/chapters.css',import.meta.url),'utf8')
  const comments=readFileSync(new URL('../src/styles/components/comments.css',import.meta.url),'utf8')
  const rule=chapters.match(/:root\[data-layout="mobile"\] \.dialog-backdrop \.collection-dialog:is\(\.chapter-sheet,\.chapter-editor-dialog\)\s*\{([^}]+)\}/)?.[1] ?? ''
- assert.match(rule,/--chapter-sheet-safe-height:[^;]*--native-safe-top[^;]*--visible-top/)
+ assert.match(rule,/--chapter-sheet-safe-height:[^;]*--safe-area-top[^;]*--visible-top/)
  assert.match(rule,/max-height:min\(var\(--bottom-sheet-resting-height\),var\(--chapter-sheet-safe-height\)\)/)
  assert.match(comments,/height:var\(--comments-collapsed-height,var\(--bottom-sheet-resting-height\)\)/)
  assert.match(comments,/\[data-chapter-editor\]\s*\{ height:var\(--bottom-sheet-resting-height\)/)
 })
 
-test('the replacement sheet caps its resting and keyboard heights below the native safe area', () => {
+test('the replacement sheet caps its resting and keyboard heights below the device safe area', () => {
  const css = readFileSync(new URL('../src/styles/components/import-matching.css', import.meta.url), 'utf8')
  const rule = css.match(/^\.collection-dialog-sheet-layer > \.collection-dialog\.replacement-dialog\.collection-dialog-mobile-sheet\s*\{([^}]+)\}/m)?.[1] ?? ''
- assert.match(rule, /--replacement-safe-height:[^;]*--native-safe-top[^;]*--visible-top/)
+ assert.match(rule, /--replacement-safe-height:[^;]*--safe-area-top[^;]*--visible-top/)
  assert.match(rule, /max-height:min\(var\(--bottom-sheet-resting-height,[^;]+var\(--replacement-safe-height\)/)
  assert.match(css, /\[data-keyboard-open\][^{}]*\.replacement-dialog\.collection-dialog-mobile-sheet\s*\{[^}]*max-height:var\(--replacement-safe-height\)/)
 })
