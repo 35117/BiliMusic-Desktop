@@ -12,11 +12,15 @@ struct InterruptionResume {
     }
 
     mutating func begin(wasPlaying: Bool) {
-        revision &+= 1; pending = pending || wasPlaying
+        revision &+= 1
+        pending = pending || wasPlaying
     }
 
     mutating func cancel() {
-        revision &+= 1; pending = false; heardOtherAudio = false; quietSamples = 0
+        revision &+= 1
+        pending = false
+        heardOtherAudio = false
+        quietSamples = 0
     }
 
     /// A media app can omit the end event. While iOS allows background work,
@@ -24,7 +28,9 @@ struct InterruptionResume {
     mutating func competingAudioEnded(isPlaying: Bool) -> Bool {
         guard pending else { return false }
         if isPlaying {
-            heardOtherAudio = true; quietSamples = 0; return false
+            heardOtherAudio = true
+            quietSamples = 0
+            return false
         }
         guard heardOtherAudio else { return false }
         quietSamples += 1

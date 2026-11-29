@@ -10,11 +10,13 @@ struct OutputGain {
     private var began: Double = 0
     mutating func configure(_ value: Bool, _ version: Double) -> Bool {
         guard version.isFinite, version >= revision else { return false }
-        enabled = value; revision = version; return true
+        enabled = value
+        revision = version
+        return true
     }
 
-    mutating func plan(_ db: Double) {
-        gainDb = db.isFinite ? min(6, max(-80, db)) : 0
+    mutating func plan(_ decibels: Double) {
+        gainDb = decibels.isFinite ? min(6, max(-80, decibels)) : 0
     }
 
     func current(_ now: Double) -> Double {
@@ -22,7 +24,10 @@ struct OutputGain {
     }
 
     mutating func transition(_ now: Double, smooth: Bool) {
-        let next = enabled ? gainDb : 0; from = smooth ? current(now) : next; target = next; began = now
+        let next = enabled ? gainDb : 0
+        from = smooth ? current(now) : next
+        target = next
+        began = now
     }
 
     func active(_ now: Double) -> Bool {

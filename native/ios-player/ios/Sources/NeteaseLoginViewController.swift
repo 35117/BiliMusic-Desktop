@@ -52,7 +52,11 @@ final class NeteaseLoginViewController: UIViewController, WKNavigationDelegate, 
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "网易云音乐"
-        navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(cancel))
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            barButtonSystemItem: .close,
+            target: self,
+            action: #selector(cancel)
+        )
         let loading = UIActivityIndicatorView(style: .medium)
         loading.startAnimating()
         navigationItem.rightBarButtonItem = UIBarButtonItem(customView: loading)
@@ -108,7 +112,8 @@ final class NeteaseLoginViewController: UIViewController, WKNavigationDelegate, 
 
     func webView(_: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        decisionHandler(navigationResponse.isForMainFrame && !Self.allowsNavigation(navigationResponse.response.url) ? .cancel : .allow)
+        decisionHandler(navigationResponse.isForMainFrame && !Self
+            .allowsNavigation(navigationResponse.response.url) ? .cancel : .allow)
     }
 
     func webView(_ webView: WKWebView, createWebViewWith _: WKWebViewConfiguration,
@@ -144,7 +149,8 @@ final class NeteaseLoginViewController: UIViewController, WKNavigationDelegate, 
                 let eligibleDomain = domain == "music.163.com" || domain == ".music.163.com" || domain == ".163.com"
                 return eligibleDomain && cookie.path == "/" && (cookie.expiresDate.map { $0 > Date() } ?? true)
             }
-            guard let login = officialCookies.first(where: { $0.name == "MUSIC_U" && !$0.value.isEmpty }) else { return }
+            guard let login = officialCookies.first(where: { $0.name == "MUSIC_U" && !$0.value.isEmpty })
+            else { return }
             let csrf = officialCookies.first(where: { $0.name == "__csrf" })?.value ?? ""
             self.finish(.authorized(.init(musicU: login.value, csrf: csrf)))
         }

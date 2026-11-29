@@ -8,9 +8,18 @@ import UIKit
 import WebKit
 
 struct PlayArgs: Decodable {
-    let url: String; let id: String; let position: Double?; let volume: Double?; let playing: Bool?; let rate: Double?; let collectionRef: String?; let seamless: Bool?
+    let url: String
+    let id: String
+    let position: Double?
+    let volume: Double?
+    let playing: Bool?
+    let rate: Double?
+    let collectionRef: String?
+    let seamless: Bool?
     let track: QueueTrack?
-    let loudnessGainDb: Double?; let loudnessEnabled: Bool?; let loudnessRevision: Double?
+    let loudnessGainDb: Double?
+    let loudnessEnabled: Bool?
+    let loudnessRevision: Double?
     let upgradeUrl: String?
     let automaticResume: AutomaticResumePolicy?
     let diagnosticId: String?
@@ -19,7 +28,10 @@ struct PlayArgs: Decodable {
 
 struct ControlArgs: Decodable {
     let settingsRevision: Double?
-    let action: String; let value: Double?; let id: String?; let collectionRef: String?
+    let action: String
+    let value: Double?
+    let id: String?
+    let collectionRef: String?
     let track: QueueTrack?
     /// Theme actions send the preference (`light`, `dark`, `system`) so the
     /// native window can be handed back to the OS instead of pinned to a colour.
@@ -28,44 +40,75 @@ struct ControlArgs: Decodable {
 
 struct QueueArgs: Decodable {
     let offlineOnly: Bool?
-    let accountSession: String?; let version: Int64?; let owner: String?
+    let accountSession: String?
+    let version: Int64?
+    let owner: String?
     let entryOrigins: [String: [String]]?
     let entryOrder: [String]?
-    let tracks: [QueueTrack]; let repeatMode: String; let shuffled: Bool; let autoResume: Bool?
-    let resumeThresholdSeconds: Double?; let collectionPlayback: Bool?
+    let tracks: [QueueTrack]
+    let repeatMode: String
+    let shuffled: Bool
+    let autoResume: Bool?
+    let resumeThresholdSeconds: Double?
+    let collectionPlayback: Bool?
 }
 
 struct SecretArgs: Decodable {
-    let key: String; let value: String?; let remove: Bool?
+    let key: String
+    let value: String?
+    let remove: Bool?
 }
 
 struct ExportArgs: Decodable { let path: String }
-struct ListenerArgs: Decodable { let event: String; let handler: Channel }
-struct RemoveListenerArgs: Decodable { let event: String; let channelId: UInt64 }
+struct ListenerArgs: Decodable { let event: String
+    let handler: Channel
+}
+
+struct RemoveListenerArgs: Decodable { let event: String
+    let channelId: UInt64
+}
+
 struct ResolveRequest: Encodable {
     let diagnosticId: String?
     let initialErrorCode: String?
     let offlineOnly: Bool
     let visibilityScopes: [String]
     let accountSession: String?
-    let profile: String; let track: QueueTrack; let restart: Bool; let autoResume: Bool
-    let resumeThresholdSeconds: Double; let collectionPlayback: Bool
-    let refresh: Bool; let position: Double?
-    let subtitles: Bool; let subtitleLanguage: String; let subtitleRevision: Int
+    let profile: String
+    let track: QueueTrack
+    let restart: Bool
+    let autoResume: Bool
+    let resumeThresholdSeconds: Double
+    let collectionPlayback: Bool
+    let refresh: Bool
+    let position: Double?
+    let subtitles: Bool
+    let subtitleLanguage: String
+    let subtitleRevision: Int
 }
 
 struct ResolvedTrack: Decodable {
     let skip: Bool?
     let loudnessGainDb: Double?
-    let url: String?; let track: QueueTrack?; let error: String?; let errorCode: String?
+    let url: String?
+    let track: QueueTrack?
+    let error: String?
+    let errorCode: String?
     let upgradeUrl: String?
     let automaticResume: AutomaticResumePolicy?
-    let position: Double?; let entryId: String?; let parts: [QueueTrack]?; let lyrics: NativeSavedLyrics?
-    let kind: String?; let id: String?; let timeline: NativeSavedLyrics?; let subtitleRevision: Int?; let accountSession: String?
+    let position: Double?
+    let entryId: String?
+    let parts: [QueueTrack]?
+    let lyrics: NativeSavedLyrics?
+    let kind: String?
+    let id: String?
+    let timeline: NativeSavedLyrics?
+    let subtitleRevision: Int?
+    let accountSession: String?
 }
 
 @_silgen_name("bilimusic_ios_diagnostic_exit")
-private func diagnosticExit(_ kind: Int32, _ at: UInt64)
+private func diagnosticExit(_ kind: Int32, _ timestamp: UInt64)
 
 @available(iOS 14.0, *)
 private final class PlaybackMetricSubscriber: NSObject, MXMetricManagerSubscriber {
@@ -106,13 +149,21 @@ func didResolve(_ request: Int64, _ json: UnsafePointer<CChar>) {
 }
 
 class PlayerPlugin: Plugin {
+    /// The window style restored when the fullscreen player exits.
+    private struct FullscreenState {
+        let orientation: UIInterfaceOrientation
+        let mask: UIInterfaceOrientationMask
+        let statusHidden: Bool
+        let homeHidden: Bool
+    }
+
     private var mediaSourceInvalidated = false
     private var sleepWork: DispatchWorkItem?
     private var sleepEndsAt: TimeInterval = 0
     private var sleepDeadline: Double = 0
     private var sleepDuration: Double = 0
     private var sleepExpired = false
-    private var fullscreenState: (orientation: UIInterfaceOrientation, mask: UIInterfaceOrientationMask, statusHidden: Bool, homeHidden: Bool)?
+    private var fullscreenState: FullscreenState?
     private var listeningAt = ProcessInfo.processInfo.systemUptime
     private var listeningActive = false
     private var listeningID: String?
@@ -130,7 +181,8 @@ class PlayerPlugin: Plugin {
     private var outputGain = OutputGain()
     private var outputRamp: DispatchWorkItem?
     private func applyOutput(smooth: Bool = false) {
-        outputRamp?.cancel(); outputRamp = nil
+        outputRamp?.cancel()
+        outputRamp = nil
         outputGain.transition(ProcessInfo.processInfo.systemUptime * 1000, smooth: smooth)
         let media = player
         func tick() {
@@ -138,8 +190,11 @@ class PlayerPlugin: Plugin {
             let now = ProcessInfo.processInfo.systemUptime * 1000
             media.volume = self.outputGain.level(self.userVolume, now)
             if self.outputGain.active(now) {
-                let work = DispatchWorkItem { [weak self] in guard self != nil else { return }; tick() }
-                self.outputRamp = work; DispatchQueue.main.asyncAfter(deadline: .now() + 0.02, execute: work)
+                let work = DispatchWorkItem { [weak self] in guard self != nil else { return }
+                    tick()
+                }
+                self.outputRamp = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.02, execute: work)
             } else {
                 self.outputRamp = nil
             }
@@ -230,25 +285,43 @@ class PlayerPlugin: Plugin {
         for event in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
             notifications.append(center.addObserver(forName: event, object: nil, queue: .main) { [weak self] note in
                 guard let view = self?.webview, let window = view.window,
-                      let screenFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+                      let screenFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+                else { return }
                 let frame = view.convert(window.convert(screenFrame, from: window.screen.coordinateSpace), from: window)
                 let overlap = frame.maxY >= view.bounds.maxY - 1 ? max(0, view.bounds.maxY - frame.minY) : 0
-                view.evaluateJavaScript("document.documentElement.style.setProperty('--native-keyboard','\(overlap)px'); document.documentElement.style.setProperty('--native-layout-height','\(view.bounds.height)px'); window.dispatchEvent(new Event('bilimusic-keyboard'));")
+                let script = """
+                document.documentElement.style.setProperty('--native-keyboard','\(overlap)px');
+                document.documentElement.style.setProperty('--native-layout-height','\(view.bounds.height)px');
+                window.dispatchEvent(new Event('bilimusic-keyboard'));
+                """
+                view.evaluateJavaScript(script)
             })
         }
-        notifications.append(center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] note in
-            guard let self = self, let item = note.object as? AVPlayerItem, item === self.player.currentItem else { return }
-            self.advance(1, ended: true)
-        })
-        notifications.append(center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: nil, queue: .main) { [weak self] note in
-            guard let self = self, let item = note.object as? AVPlayerItem, item === self.player.currentItem else { return }
-            self.playbackFailed()
-        })
+        notifications
+            .append(center
+                .addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] note in
+                    guard let self = self, let item = note.object as? AVPlayerItem,
+                          item === self.player.currentItem else { return }
+                    self.advance(1, ended: true)
+                })
+        notifications
+            .append(center
+                .addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: nil,
+                             queue: .main) { [weak self] note in
+                    guard let self = self, let item = note.object as? AVPlayerItem,
+                          item === self.player.currentItem else { return }
+                    self.playbackFailed()
+                })
         observeAudioInterruptions(center)
-        notifications.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+        notifications.append(center.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
             guard let self else { return }
             self.refreshAudioRoute()
-            if (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+            if (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) == AVAudioSession.RouteChangeReason
+                .oldDeviceUnavailable.rawValue {
                 self.pause()
             }
             if self.desiredPlaying {
@@ -256,14 +329,27 @@ class PlayerPlugin: Plugin {
             }
             self.nowPlaying()
         })
-        notifications.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.returnedToForeground() })
-        notifications.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        notifications.append(center.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in self?.returnedToForeground() })
+        notifications.append(center.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
             guard let self else { return }
             self.backgroundedAt = ProcessInfo.processInfo.systemUptime
             self.backgroundPlaybackWanted = self.desiredPlaying
-            self.accountListening(flush: true); self.savePosition(force: true)
+            self.accountListening(flush: true)
+            self.savePosition(force: true)
         })
-        notifications.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+        notifications.append(center.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
             self?.holdForInterruptionEnd()
             self?.parkMediaIfIdle()
         })
@@ -291,14 +377,21 @@ class PlayerPlugin: Plugin {
                 self.refresh()
             }
         }
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] _ in self?.refresh() }
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.5, preferredTimescale: 600),
+            queue: .main
+        ) { [weak self] _ in self?.refresh() }
     }
 
     private func cancelSourceSwitch(_ message: String? = "音质切换已取消") {
         sourceSwitchRevision &+= 1
-        sourceTimeout?.cancel(); sourceTimeout = nil; sourceStatus = nil; sourcePlayerStatus = nil
+        sourceTimeout?.cancel()
+        sourceTimeout = nil
+        sourceStatus = nil
+        sourcePlayerStatus = nil
         let candidate = sourceCandidate, reply = sourceReply
-        sourceCandidate = nil; sourceReply = nil
+        sourceCandidate = nil
+        sourceReply = nil
         candidate?.cancelPendingPrerolls()
         candidate?.pause()
         candidate?.replaceCurrentItem(with: nil)
@@ -308,23 +401,36 @@ class PlayerPlugin: Plugin {
     private func switchSource(_ url: URL, gainDb: Double? = nil, completion: @escaping (String?) -> Void) {
         pendingUpgrade = nil
         cancelSourceSwitch()
-        let request = generation, id = state.id, original = player, seek = seekRevision, sourceRevision = sourceSwitchRevision
+        let request = generation, id = state.id, original = player, seek = seekRevision,
+            sourceRevision = sourceSwitchRevision
         let candidate = standbyPlayer
-        candidate.volume = 0; candidate.isMuted = true; candidate.automaticallyWaitsToMinimizeStalling = true
+        candidate.volume = 0
+        candidate.isMuted = true
+        candidate.automaticallyWaitsToMinimizeStalling = true
         let item = AVPlayerItem(url: url)
         item.preferredForwardBufferDuration = 2
         candidate.replaceCurrentItem(with: item)
-        sourceCandidate = candidate; sourceReply = completion
-        let timeout = DispatchWorkItem { [weak self, weak candidate] in guard let self, self.sourceSwitchRevision == sourceRevision, self.sourceCandidate === candidate else { return }; self.cancelSourceSwitch("新音源准备超时，已保留原音质") }
-        sourceTimeout = timeout; DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: timeout)
+        sourceCandidate = candidate
+        sourceReply = completion
+        let timeout = DispatchWorkItem { [weak self, weak candidate] in
+            guard let self, self.sourceSwitchRevision == sourceRevision,
+                  self.sourceCandidate === candidate else { return }
+            self.cancelSourceSwitch("新音源准备超时，已保留原音质")
+        }
+        sourceTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: timeout)
         var preparing = false
         let prepare = { [weak self, weak candidate, weak item] in
             // Initial KVO callbacks may be synchronous. Queue work until both
             // observations have been retained and revalidate the source on main.
             DispatchQueue.main.async {
-                guard let self, let candidate, let item, self.sourceSwitchRevision == sourceRevision, self.sourceCandidate === candidate else { return }
+                guard let self, let candidate, let item, self.sourceSwitchRevision == sourceRevision,
+                      self.sourceCandidate === candidate else { return }
                 guard self.generation == request, self.state.id == id, self.player === original,
-                      self.seekRevision == seek else { self.cancelSourceSwitch(); return }
+                      self.seekRevision == seek
+                else { self.cancelSourceSwitch()
+                    return
+                }
                 if item.status == .failed || candidate.status == .failed {
                     self.cancelSourceSwitch("新音源无法播放，已保留原音质")
                     return
@@ -333,10 +439,15 @@ class PlayerPlugin: Plugin {
                 preparing = true
                 let currentPosition = original.currentTime().seconds
                 let position = currentPosition.isFinite ? currentPosition : self.state.position
-                candidate.seek(to: CMTime(seconds: max(0, position), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak candidate] ok in
+                candidate.seek(
+                    to: CMTime(seconds: max(0, position), preferredTimescale: 600),
+                    toleranceBefore: .zero,
+                    toleranceAfter: .zero
+                ) { [weak self, weak candidate] completed in
                     self?.onMain { [weak self, weak candidate] in
-                        guard let self, let candidate, self.sourceSwitchRevision == sourceRevision, self.sourceCandidate === candidate else { return }
-                        guard ok, self.generation == request, self.seekRevision == seek,
+                        guard let self, let candidate, self.sourceSwitchRevision == sourceRevision,
+                              self.sourceCandidate === candidate else { return }
+                        guard completed, self.generation == request, self.seekRevision == seek,
                               self.player === original, candidate.status == .readyToPlay, candidate.rate == 0
                         else {
                             self.cancelSourceSwitch("新音源准备失败，已保留原音质")
@@ -344,12 +455,17 @@ class PlayerPlugin: Plugin {
                         }
                         candidate.preroll(atRate: self.playbackRate) { [weak self, weak candidate] ready in
                             self?.onMain { [weak self, weak candidate] in
-                                guard let self, let candidate, self.sourceSwitchRevision == sourceRevision, self.sourceCandidate === candidate else { return }
-                                guard ready, self.generation == request, self.seekRevision == seek, self.player === original else {
+                                guard let self, let candidate, self.sourceSwitchRevision == sourceRevision,
+                                      self.sourceCandidate === candidate else { return }
+                                guard ready, self.generation == request, self.seekRevision == seek,
+                                      self.player === original
+                                else {
                                     self.cancelSourceSwitch("音质切换已取消，已保留原音质")
                                     return
                                 }
-                                guard candidate.status == .readyToPlay, let item = candidate.currentItem, item.status == .readyToPlay else {
+                                guard candidate.status == .readyToPlay, let item = candidate.currentItem,
+                                      item.status == .readyToPlay
+                                else {
                                     self.cancelSourceSwitch("新音源不可用，已保留原音质")
                                     return
                                 }
@@ -366,9 +482,11 @@ class PlayerPlugin: Plugin {
                                     let position = original.currentTime()
                                     if position.seconds.isFinite,
                                        abs(position.seconds - candidate.currentTime().seconds) > 0.25 {
-                                        candidate.seek(to: position, toleranceBefore: .zero, toleranceAfter: .zero) { ready in
-                                            self.onMain { alignAndHandoff(ready) }
-                                        }
+                                        candidate
+                                            .seek(to: position, toleranceBefore: .zero,
+                                                  toleranceAfter: .zero) { ready in
+                                                self.onMain { alignAndHandoff(ready) }
+                                            }
                                         return
                                     }
                                     self.handoffSource(item, from: candidate, gainDb: gainDb)
@@ -389,19 +507,31 @@ class PlayerPlugin: Plugin {
         cancelPlaybackWatchdog()
         let original = player
         if let observer = timeObserver {
-            original.removeTimeObserver(observer); timeObserver = nil
+            original.removeTimeObserver(observer)
+            timeObserver = nil
         }
-        timeStatus = nil; itemStatus = nil; sourceStatus = nil; sourcePlayerStatus = nil
-        sourceTimeout?.cancel(); sourceTimeout = nil; sourceCandidate = nil
-        let reply = sourceReply; sourceReply = nil
+        timeStatus = nil
+        itemStatus = nil
+        sourceStatus = nil
+        sourcePlayerStatus = nil
+        sourceTimeout?.cancel()
+        sourceTimeout = nil
+        sourceCandidate = nil
+        let reply = sourceReply
+        sourceReply = nil
         // The session binds both playback slots up front. Removing players from
         // a manually published session can throw an iOS 27 MediaPlayer KVO
         // exception, while an AVPlayerItem cannot be moved to another player.
         original.pause()
         original.replaceCurrentItem(with: nil)
-        player = candidate; standbyPlayer = original
-        generation += 1; state.revision = generation; seekPending = false
-        initialSeekPending = false; lastMediaPosition = -1; hasMediaAdvanced = false
+        player = candidate
+        standbyPlayer = original
+        generation += 1
+        state.revision = generation
+        seekPending = false
+        initialSeekPending = false
+        lastMediaPosition = -1
+        hasMediaAdvanced = false
         let request = generation
         observePlayer()
         itemStatus = item.observe(\.status, options: [.new]) { [weak self] item, _ in
@@ -415,18 +545,25 @@ class PlayerPlugin: Plugin {
         if let gainDb {
             outputGain.plan(gainDb)
         }
-        applyOutput(); candidate.isMuted = false
+        applyOutput()
+        candidate.isMuted = false
         if desiredPlaying {
-            candidate.rate = playbackRate; watchPlayback()
+            candidate.rate = playbackRate
+            watchPlayback()
         }
-        refresh(); nowPlaying()
+        refresh()
+        nowPlaying()
         reply?(nil)
     }
 
     @objc func play(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(PlayArgs.self)
         onMain { [self] in
-            guard let url = localMediaURL(args.url), args.position?.isFinite != false, args.volume?.isFinite != false else { invoke.reject("无效的本机音频地址"); return }
+            guard let url = localMediaURL(args.url), args.position?.isFinite != false,
+                  args.volume?.isFinite != false
+            else { invoke.reject("无效的本机音频地址")
+                return
+            }
             if outputGain.configure(args.loudnessEnabled ?? false, args.loudnessRevision ?? 0) {
                 applyOutput(smooth: true)
             }
@@ -437,20 +574,28 @@ class PlayerPlugin: Plugin {
                     } else {
                         invoke.resolve()
                     }
-                }; return
+                }
+                return
             }
             cancelSourceSwitch()
             accountListening(flush: true)
-            guard state.id == args.id else { invoke.reject("歌曲已切换"); return }
+            guard state.id == args.id else { invoke.reject("歌曲已切换")
+                return
+            }
             beginPlaybackDiagnostic(args.diagnosticId)
             savePosition(force: true)
             playbackAccount = args.accountSession ?? queueSession
             collectionRef = args.collectionRef
             cancelPlaybackWatchdog()
             backgroundPlaybackWanted = false
-            recoveryAttempted = false; pausedAt = nil
+            recoveryAttempted = false
+            pausedAt = nil
             playbackRate = Float(min(2, max(0.75, args.rate ?? 1)))
-            generation += 1; seekPending = false; hasMediaAdvanced = false; lastMediaPosition = -1; state.revision = generation
+            generation += 1
+            seekPending = false
+            hasMediaAdvanced = false
+            lastMediaPosition = -1
+            state.revision = generation
             if shuffled {
                 shuffleDeck.observe(shuffleItems(), args.id)
             }
@@ -461,7 +606,15 @@ class PlayerPlugin: Plugin {
             state.duration = state.track?.durationSeconds ?? 0
             userVolume = Float(min(1, max(0, args.volume ?? 1)))
             outputGain.plan(args.loudnessGainDb ?? 0)
-            do { try start(url, at: max(0, args.position ?? 0), autoplay: args.playing ?? true, upgrade: args.upgradeUrl.flatMap(localMediaURL), automaticResume: args.automaticResume); invoke.resolve() } catch {
+            do { try start(
+                url,
+                at: max(0, args.position ?? 0),
+                autoplay: args.playing ?? true,
+                upgrade: args.upgradeUrl.flatMap(localMediaURL),
+                automaticResume: args.automaticResume
+            )
+            invoke.resolve()
+            } catch {
                 let code = mediaErrorCode(error as NSError)
                 fail("无法启动音频，请重新播放", code: code)
                 invoke.reject("无法启动音频，请重新播放", code: code)
@@ -474,16 +627,24 @@ class PlayerPlugin: Plugin {
         onMain { [self] in
             let owner = args.owner ?? "legacy"
             if retiredQueueOwners.contains(owner) {
-                invoke.resolve(); return
+                invoke.resolve()
+                return
             }
             let version = args.version ?? (owner == queueOwner ? queueVersion + 1 : 1)
-            guard owner != queueOwner || version > queueVersion else { invoke.resolve(); return }
-            guard args.tracks.count <= 10000, ["off", "one", "all"].contains(args.repeatMode) else { invoke.reject("无效的播放队列"); return }
+            guard owner != queueOwner || version > queueVersion else { invoke.resolve()
+                return
+            }
+            guard args.tracks.count <= 10000,
+                  ["off", "one", "all"].contains(args.repeatMode)
+            else { invoke.reject("无效的播放队列")
+                return
+            }
             let replacedOwner = owner != queueOwner || queueSession != args.accountSession
             if owner != queueOwner {
                 if !queueOwner.isEmpty {
                     retiredQueueOwners.insert(queueOwner)
-                }; queueOwner = owner
+                }
+                queueOwner = owner
             }
             if queueSession != args.accountSession {
                 expandedEntries = [:]
@@ -491,9 +652,11 @@ class PlayerPlugin: Plugin {
             if queueSession != args.accountSession || shuffled != args.shuffled {
                 shuffleDeck.reset()
             }
-            queueVersion = version; queueSession = args.accountSession
+            queueVersion = version
+            queueSession = args.accountSession
             var seen = Set<String>()
-            expandedEntries = expandedEntries.filter { key, _ in args.tracks.contains { $0.id == key && $0.resolveParts == true } }
+            expandedEntries = expandedEntries
+                .filter { key, _ in args.tracks.contains { $0.id == key && $0.resolveParts == true } }
             tracks = args.tracks.flatMap { track in
                 if track.resolveParts == true, let parts = expandedEntries[track.id] {
                     return parts
@@ -503,7 +666,9 @@ class PlayerPlugin: Plugin {
             if nativeResolutionPending, replacedOwner || !tracks.contains(where: { $0.id == state.id }) {
                 pause()
             }
-            repeatMode = args.repeatMode; shuffled = args.shuffled; autoResume = args.autoResume ?? true
+            repeatMode = args.repeatMode
+            shuffled = args.shuffled
+            autoResume = args.autoResume ?? true
             resumeThresholdSeconds = args.resumeThresholdSeconds ?? 0
             entryOrigins = args.entryOrigins ?? [:]
             offlineOnly = args.offlineOnly ?? false
@@ -515,7 +680,8 @@ class PlayerPlugin: Plugin {
             }
             collectionPlayback = args.collectionPlayback ?? false
             if let track = tracks.first(where: { $0.id == state.id }) {
-                state.track = track; prepareArtwork(for: track)
+                state.track = track
+                prepareArtwork(for: track)
             }
             nowPlaying()
             invoke.resolve()
@@ -527,22 +693,42 @@ class PlayerPlugin: Plugin {
         onMain { [self] in
             switch args.action {
             case "prepare":
-                pendingUpgrade = nil; cancelSourceSwitch(); cancelInterruptionResume()
-                playbackRecovery.prepare(policy: nil); recoveryResumePolicy = nil
+                pendingUpgrade = nil
+                cancelSourceSwitch()
+                cancelInterruptionResume()
+                playbackRecovery.prepare(policy: nil)
+                recoveryResumePolicy = nil
                 cancelPlaybackWatchdog()
                 backgroundPlaybackWanted = false
-                recoveryAttempted = false; pausedAt = nil
+                recoveryAttempted = false
+                pausedAt = nil
                 savePosition(force: true)
                 accountListening(flush: true)
                 listeningSession = UUID().uuidString
-                guard let raw = currentProfile() else { invoke.reject("无法读取当前播放账号，请重新播放", code: "profile_unavailable"); return }
-                profile = String(cString: raw); freeProfile(raw)
+                guard let raw = currentProfile() else {
+                    invoke.reject("无法读取当前播放账号，请重新播放", code: "profile_unavailable")
+                    return
+                }
+                profile = String(cString: raw)
+                freeProfile(raw)
                 playbackAccount = nil
-                generation += 1; seekPending = false; hasMediaAdvanced = false; lastMediaPosition = -1; desiredPlaying = false; itemStatus = nil
-                player.pause(); player.replaceCurrentItem(with: nil)
+                generation += 1
+                seekPending = false
+                hasMediaAdvanced = false
+                lastMediaPosition = -1
+                desiredPlaying = false
+                itemStatus = nil
+                player.pause()
+                player.replaceCurrentItem(with: nil)
                 endBackgroundTask()
                 let track = args.track?.id == args.id ? args.track : nil
-                state = PlayerSnapshot(id: args.id, status: "buffering", duration: track?.durationSeconds ?? 0, track: track, revision: generation)
+                state = PlayerSnapshot(
+                    id: args.id,
+                    status: "buffering",
+                    duration: track?.durationSeconds ?? 0,
+                    track: track,
+                    revision: generation
+                )
                 prepareArtwork(for: track)
                 publish()
             case "collection":
@@ -553,13 +739,22 @@ class PlayerPlugin: Plugin {
                 }
             case "stop": stop()
             case "sleepStart":
-                guard state.id != nil, let seconds = args.value, (60 ... 10800).contains(seconds) else { invoke.reject("请先开始播放并选择定时时长"); return }
+                guard state.id != nil, let seconds = args.value,
+                      (60 ... 10800).contains(seconds)
+                else { invoke.reject("请先开始播放并选择定时时长")
+                    return
+                }
                 scheduleSleep(seconds)
-            case "sleepCancel": clearSleep(); publish()
-            case "sleepDismiss": sleepExpired = false; publish()
+            case "sleepCancel": clearSleep()
+                publish()
+            case "sleepDismiss": sleepExpired = false
+                publish()
             case "sleepRepeat":
-                guard sleepExpired, sleepDuration > 0 else { invoke.resolve(); return }
-                scheduleSleep(sleepDuration); resume()
+                guard sleepExpired, sleepDuration > 0 else { invoke.resolve()
+                    return
+                }
+                scheduleSleep(sleepDuration)
+                resume()
             case "next": advance(1)
             case "previous": advance(-1)
             case "pause": pause()
@@ -577,7 +772,8 @@ class PlayerPlugin: Plugin {
             case "loudness": if outputGain.configure((args.value ?? 0) > 0, args.settingsRevision ?? 0) {
                     applyOutput(smooth: true)
                 }
-            case "volume": userVolume = Float(min(1, max(0, args.value ?? Double(userVolume)))); applyOutput()
+            case "volume": userVolume = Float(min(1, max(0, args.value ?? Double(userVolume))))
+                applyOutput()
             case "theme":
                 let preference = args.theme ?? (args.value == 1 ? "light" : "dark")
                 let normalized = ["light", "dark", "system"].contains(preference) ? preference : "dark"
@@ -585,7 +781,8 @@ class PlayerPlugin: Plugin {
                 applyWindowTheme(preference: normalized)
             case "immersive": break
             case "videoFullscreen": setVideoFullscreen(args.value == 1)
-            default: invoke.reject("不支持的播放操作"); return
+            default: invoke.reject("不支持的播放操作")
+                return
             }
             invoke.resolve()
         }
@@ -629,7 +826,8 @@ class PlayerPlugin: Plugin {
     }
 
     private func setVideoFullscreen(_ enabled: Bool) {
-        guard let window = webview?.window, let scene = window.windowScene, let controller = window.rootViewController else { return }
+        guard let window = webview?.window, let scene = window.windowScene,
+              let controller = window.rootViewController else { return }
         if enabled, fullscreenState != nil {
             return
         }
@@ -637,17 +835,32 @@ class PlayerPlugin: Plugin {
             return
         }
         if enabled {
-            fullscreenState = (scene.interfaceOrientation, controller.supportedInterfaceOrientations, controller.prefersStatusBarHidden, controller.prefersHomeIndicatorAutoHidden)
+            fullscreenState = FullscreenState(
+                orientation: scene.interfaceOrientation,
+                mask: controller.supportedInterfaceOrientations,
+                statusHidden: controller.prefersStatusBarHidden,
+                homeHidden: controller.prefersHomeIndicatorAutoHidden
+            )
         }
         guard let previous = fullscreenState else { return }
-        let orientation = enabled ? (scene.interfaceOrientation.isLandscape ? scene.interfaceOrientation : .landscapeRight) : previous.orientation
+        let orientation = enabled ?
+            (scene.interfaceOrientation.isLandscape ? scene.interfaceOrientation : .landscapeRight) : previous
+            .orientation
         let supported = enabled ? UIInterfaceOrientationMask.landscape : previous.mask
         // These setters belong to the vendored Tao view controller. Check them
         // before using KVC; no UIDevice private orientation API is involved.
         for (selector, key, value) in [
-            ("setSupportedInterfaceOrientations:", "supportedInterfaceOrientations", NSNumber(value: supported.rawValue)),
+            (
+                "setSupportedInterfaceOrientations:",
+                "supportedInterfaceOrientations",
+                NSNumber(value: supported.rawValue)
+            ),
             ("setPrefersStatusBarHidden:", "prefersStatusBarHidden", NSNumber(value: enabled || previous.statusHidden)),
-            ("setPrefersHomeIndicatorAutoHidden:", "prefersHomeIndicatorAutoHidden", NSNumber(value: enabled || previous.homeHidden))
+            (
+                "setPrefersHomeIndicatorAutoHidden:",
+                "prefersHomeIndicatorAutoHidden",
+                NSNumber(value: enabled || previous.homeHidden)
+            )
         ] {
             if controller.responds(to: NSSelectorFromString(selector)) {
                 controller.setValue(value, forKey: key)
@@ -677,12 +890,16 @@ class PlayerPlugin: Plugin {
         let args = try invoke.parseArgs(ExportArgs.self)
         onMain { [self] in
             guard var presenter = webview?.window?.rootViewController else {
-                invoke.reject("无法打开分享面板"); return
+                invoke.reject("无法打开分享面板")
+                return
             }
             while let presented = presenter.presentedViewController {
                 presenter = presented
             }
-            let share = UIActivityViewController(activityItems: [URL(fileURLWithPath: args.path)], applicationActivities: nil)
+            let share = UIActivityViewController(
+                activityItems: [URL(fileURLWithPath: args.path)],
+                applicationActivities: nil
+            )
             if let popover = share.popoverPresentationController, let view = presenter.view {
                 popover.sourceView = view
                 popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
@@ -695,15 +912,19 @@ class PlayerPlugin: Plugin {
     /// The official login session is passed only to the Rust recommendation provider.
     @objc func netease_web_login(_ invoke: Invoke) {
         onMain { [self] in
-            guard neteaseLogin == nil else { invoke.reject("网易云登录页已打开"); return }
+            guard neteaseLogin == nil else { invoke.reject("网易云登录页已打开")
+                return
+            }
             guard var presenter = webview?.window?.rootViewController else {
-                invoke.reject("无法打开网易云登录页"); return
+                invoke.reject("无法打开网易云登录页")
+                return
             }
             while let presented = presenter.presentedViewController {
                 presenter = presented
             }
             guard presenter.viewIfLoaded?.window != nil, !presenter.isBeingDismissed else {
-                invoke.reject("请重新打开网易云登录页"); return
+                invoke.reject("请重新打开网易云登录页")
+                return
             }
             let login = NeteaseLoginViewController { [weak self] outcome in
                 self?.neteaseLogin = nil
@@ -731,10 +952,20 @@ class PlayerPlugin: Plugin {
 
     @objc func lyrics(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(LyricsArgs.self)
-        guard args.data.utf8.count <= 48 * 1024 * 1024, let data = args.data.data(using: .utf8), let request = try? JSONDecoder().decode(NativeLyricsRequest.self, from: data) else { invoke.reject("歌词内容无效"); return }
+        guard args.data.utf8.count <= 48 * 1024 * 1024, let data = args.data.data(using: .utf8),
+              let request = try? JSONDecoder().decode(
+                  NativeLyricsRequest.self,
+                  from: data
+              )
+        else { invoke.reject("歌词内容无效")
+            return
+        }
         onMain { [self] in
             if request.action == "subtitle-preference" {
-                notificationLyrics.setSubtitlePreference(enabled: request.enabled == true, language: request.language ?? "")
+                notificationLyrics.setSubtitlePreference(
+                    enabled: request.enabled == true,
+                    language: request.language ?? ""
+                )
                 nowPlaying()
             } else if request.action == "update" {
                 notificationLyrics.update(request)
@@ -745,18 +976,26 @@ class PlayerPlugin: Plugin {
     }
 
     @objc func snapshot(_ invoke: Invoke) {
-        onMain { [self] in refresh(); invoke.resolve(state) }
+        onMain { [self] in refresh()
+            invoke.resolve(state)
+        }
     }
 
     @objc func register_listener(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(ListenerArgs.self)
-        guard args.event == "state" else { invoke.reject("不支持的播放事件"); return }
-        onMain { [self] in listeners[args.handler.id] = args.handler; invoke.resolve() }
+        guard args.event == "state" else { invoke.reject("不支持的播放事件")
+            return
+        }
+        onMain { [self] in listeners[args.handler.id] = args.handler
+            invoke.resolve()
+        }
     }
 
     @objc func remove_listener(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(RemoveListenerArgs.self)
-        onMain { [self] in listeners.removeValue(forKey: args.channelId); invoke.resolve() }
+        onMain { [self] in listeners.removeValue(forKey: args.channelId)
+            invoke.resolve()
+        }
     }
 
     private func onMain(_ work: @escaping () -> Void) {
@@ -781,31 +1020,58 @@ class PlayerPlugin: Plugin {
 
     @objc func secret(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(SecretArgs.self)
-        guard args.key.range(of: "^sync-[0-9]+-(cloud|webdav)$", options: .regularExpression) != nil else { invoke.reject("无效的凭据标识"); return }
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "app.bilimusic.sync", kSecAttrAccount as String: args.key]
+        guard args.key.range(of: "^sync-[0-9]+-(cloud|webdav)$", options: .regularExpression) != nil
+        else { invoke.reject("无效的凭据标识")
+            return
+        }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "app.bilimusic.sync",
+            kSecAttrAccount as String: args.key
+        ]
         if args.remove == true {
             let status = SecItemDelete(query as CFDictionary)
-            guard status == errSecSuccess || status == errSecItemNotFound else { invoke.reject("无法删除同步凭据"); return }
-            invoke.resolve(); return
+            guard status == errSecSuccess || status == errSecItemNotFound else {
+                invoke.reject("无法删除同步凭据")
+                return
+            }
+            invoke.resolve()
+            return
         }
         if let value = args.value {
-            let attrs: [String: Any] = [kSecValueData as String: Data(value.utf8), kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+            let attrs: [String: Any] = [
+                kSecValueData as String: Data(value.utf8),
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            ]
             let status = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)
             if status == errSecItemNotFound {
-                var create = query; attrs.forEach { create[$0.key] = $0.value }
-                guard SecItemAdd(create as CFDictionary, nil) == errSecSuccess else { invoke.reject("无法保存同步凭据"); return }
+                var create = query
+                attrs.forEach { create[$0.key] = $0.value }
+                guard SecItemAdd(create as CFDictionary, nil) == errSecSuccess else {
+                    invoke.reject("无法保存同步凭据")
+                    return
+                }
             } else if status != errSecSuccess {
-                invoke.reject("无法保存同步凭据"); return
+                invoke.reject("无法保存同步凭据")
+                return
             }
-            invoke.resolve(); return
+            invoke.resolve()
+            return
         }
-        var read = query; read[kSecReturnData as String] = true; read[kSecMatchLimit as String] = kSecMatchLimitOne
+        var read = query
+        read[kSecReturnData as String] = true
+        read[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         let status = SecItemCopyMatching(read as CFDictionary, &result)
         if status == errSecItemNotFound {
-            invoke.resolve(["value": nil] as JsonObject); return
+            invoke.resolve(["value": nil] as JsonObject)
+            return
         }
-        guard status == errSecSuccess, let data = result as? Data, let value = String(data: data, encoding: .utf8) else { invoke.reject("无法读取同步凭据，请重新连接"); return }
+        guard status == errSecSuccess, let data = result as? Data,
+              let value = String(data: data, encoding: .utf8)
+        else { invoke.reject("无法读取同步凭据，请重新连接")
+            return
+        }
         invoke.resolve(["value": value])
     }
 
@@ -825,20 +1091,37 @@ class PlayerPlugin: Plugin {
         carAudioRoute = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
     }
 
-    private func start(_ url: URL, at position: Double = 0, autoplay: Bool = true, upgrade: URL? = nil, automaticResume: AutomaticResumePolicy? = nil) throws {
+    private func start(
+        _ url: URL,
+        at position: Double = 0,
+        autoplay: Bool = true,
+        upgrade: URL? = nil,
+        automaticResume: AutomaticResumePolicy? = nil
+    ) throws {
         playbackRecovery.prepare(policy: automaticResume)
         cancelSourceSwitch()
-        pendingUpgrade = upgrade; upgradeAfterPosition = position + 0.75
+        pendingUpgrade = upgrade
+        upgradeAfterPosition = position + 0.75
         cancelPlaybackWatchdog()
         didFinishTrack = false
         positionSavedAt = ProcessInfo.processInfo.systemUptime - 15
         accountListening(flush: true)
-        try activate(); desiredPlaying = autoplay
-        state.error = nil; state.errorCode = nil; state.stopped = false; state.status = autoplay ? "buffering" : "paused"; state.position = 0; startPosition = position; initialSeekPending = position > 0
+        try activate()
+        desiredPlaying = autoplay
+        state.error = nil
+        state.errorCode = nil
+        state.stopped = false
+        state.status = autoplay ? "buffering" : "paused"
+        state.position = 0
+        startPosition = position
+        initialSeekPending = position > 0
         mediaSourceInvalidated = false
         NSLog("BiliMusic audio start: host=%@ port=%ld position=%.3f", url.host ?? "", url.port ?? 0, position)
-        let item = AVPlayerItem(url: url); item.preferredForwardBufferDuration = 2
-        itemStatus = nil; player.replaceCurrentItem(with: item); applyOutput()
+        let item = AVPlayerItem(url: url)
+        item.preferredForwardBufferDuration = 2
+        itemStatus = nil
+        player.replaceCurrentItem(with: item)
+        applyOutput()
         let request = generation
         var positioned = false
         itemStatus = item.observe(\.status, options: [.new, .initial]) { [weak self] item, _ in
@@ -851,7 +1134,11 @@ class PlayerPlugin: Plugin {
                         var underlying = error
                         for _ in 0 ..< 4 {
                             if let failedURL = underlying.userInfo[NSURLErrorFailingURLErrorKey] as? URL {
-                                NSLog("BiliMusic failing endpoint: host=%@ port=%ld", failedURL.host ?? "", failedURL.port ?? 0)
+                                NSLog(
+                                    "BiliMusic failing endpoint: host=%@ port=%ld",
+                                    failedURL.host ?? "",
+                                    failedURL.port ?? 0
+                                )
                             }
                             guard let next = underlying.userInfo[NSUnderlyingErrorKey] as? NSError else { break }
                             NSLog("BiliMusic underlying audio error: %@ (%ld)", next.domain, next.code)
@@ -862,26 +1149,40 @@ class PlayerPlugin: Plugin {
                     return
                 }
                 if item.status == .readyToPlay {
-                    guard !positioned else { return }; positioned = true
+                    guard !positioned else { return }
+                    positioned = true
                     let duration = item.duration.seconds
                     if duration.isFinite, duration > 0 {
                         self.state.duration = duration
                     }
                     let position: Double
-                    do { position = try playbackStartPosition(self.startPosition, duration: duration, policy: automaticResume) } catch { self.fail(error.localizedDescription, code: "duration_unavailable"); return }
+                    do { position = try playbackStartPosition(
+                        self.startPosition,
+                        duration: duration,
+                        policy: automaticResume
+                    ) } catch { self.fail(error.localizedDescription, code: "duration_unavailable")
+                        return
+                    }
                     self.playbackRecovery.chosePosition()
-                    self.startPosition = 0; self.state.position = position
+                    self.startPosition = 0
+                    self.state.position = position
                     self.initialSeekPending = position > 0
                     self.upgradeAfterPosition = position + 0.75
                     if position > 0 {
                         self.state.position = position
-                        self.player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: CMTime(seconds: 0.1, preferredTimescale: 600), toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600)) { [weak self] completed in
+                        self.player.seek(
+                            to: CMTime(seconds: position, preferredTimescale: 600),
+                            toleranceBefore: CMTime(seconds: 0.1, preferredTimescale: 600),
+                            toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600)
+                        ) { [weak self] completed in
                             self?.onMain { [weak self] in
-                                guard let self, self.generation == request, item === self.player.currentItem else { return }
+                                guard let self, self.generation == request,
+                                      item === self.player.currentItem else { return }
                                 self.initialSeekPending = false
                                 self.playbackRecovery.completedSeek(completed)
                                 if !completed {
-                                    self.playbackFailed(); return
+                                    self.playbackFailed()
+                                    return
                                 }
                                 if self.desiredPlaying {
                                     self.player.rate = self.playbackRate
@@ -905,13 +1206,18 @@ class PlayerPlugin: Plugin {
             player.rate = playbackRate
         } else {
             player.pause()
-        }; accountListening(); publish()
+        }
+        accountListening()
+        publish()
     }
 
     private func clearSleep() {
         sleepWork?.cancel()
         sleepWork = nil
-        sleepEndsAt = 0; sleepDeadline = 0; sleepDuration = 0; sleepExpired = false
+        sleepEndsAt = 0
+        sleepDeadline = 0
+        sleepDuration = 0
+        sleepExpired = false
     }
 
     private func scheduleSleep(_ seconds: Double) {
@@ -928,10 +1234,14 @@ class PlayerPlugin: Plugin {
     @discardableResult
     private func expireSleepIfNeeded() -> Bool {
         guard sleepEndsAt > 0,
-              ProcessInfo.processInfo.systemUptime >= sleepEndsAt || Date().timeIntervalSince1970 * 1000 >= sleepDeadline
+              ProcessInfo.processInfo.systemUptime >= sleepEndsAt || Date()
+                  .timeIntervalSince1970 * 1000 >= sleepDeadline
         else { return false }
-        sleepWork?.cancel(); sleepWork = nil
-        sleepEndsAt = 0; sleepDeadline = 0; sleepExpired = true
+        sleepWork?.cancel()
+        sleepWork = nil
+        sleepEndsAt = 0
+        sleepDeadline = 0
+        sleepExpired = true
         pause()
         return true
     }
@@ -950,9 +1260,16 @@ class PlayerPlugin: Plugin {
         }
         desiredPlaying = false
         if state.stopped {
-            generation += 1; seekPending = false; hasMediaAdvanced = false; lastMediaPosition = -1; state.revision = generation
+            generation += 1
+            seekPending = false
+            hasMediaAdvanced = false
+            lastMediaPosition = -1
+            state.revision = generation
         }
-        player.pause(); state.status = "paused"; endBackgroundTask(); publish()
+        player.pause()
+        state.status = "paused"
+        endBackgroundTask()
+        publish()
         parkMediaIfIdle()
     }
 
@@ -978,13 +1295,15 @@ class PlayerPlugin: Plugin {
         backgroundPlaybackWanted = false
         let stale = pausedAt.map { Date().timeIntervalSince1970 - $0 >= 120 } ?? false
         pausedAt = nil
-        if mediaSourceInvalidated || player.currentItem?.status == .failed || state.error != nil || stale || playbackRecovery.seekFailed, recoverCurrentPlayback() {
+        if mediaSourceInvalidated || player.currentItem?.status == .failed || state
+            .error != nil || stale || playbackRecovery.seekFailed, recoverCurrentPlayback() {
             return
         }
         guard player.currentItem != nil else {
             if let track = state.track ?? tracks.first(where: { $0.id == state.id }) {
                 resolve(track)
-            }; return
+            }
+            return
         }
         do {
             if !audioSessionActive {
@@ -994,15 +1313,24 @@ class PlayerPlugin: Plugin {
             if state.duration > 0, position.isFinite, position >= state.duration - 0.25 {
                 seek(0)
             }
-            desiredPlaying = true; player.rate = playbackRate; watchPlayback(); refresh()
+            desiredPlaying = true
+            player.rate = playbackRate
+            watchPlayback()
+            refresh()
         } catch { fail("无法恢复播放") }
     }
 
     @discardableResult
     private func recoverCurrentPlayback() -> Bool {
-        guard !recoveryAttempted, let track = state.track ?? tracks.first(where: { $0.id == state.id }) else { return false }
+        guard !recoveryAttempted,
+              let track = state.track ?? tracks.first(where: { $0.id == state.id }) else { return false }
         let current = player.currentTime().seconds
-        let position = playbackRecovery.position(current: current, saved: state.position, requested: startPosition, initialPending: initialSeekPending || seekPending)
+        let position = playbackRecovery.position(
+            current: current,
+            saved: state.position,
+            requested: startPosition,
+            initialPending: initialSeekPending || seekPending
+        )
         recoveryResumePolicy = playbackRecovery.automaticResume
         recoveryAttempted = true
         resolve(track, refresh: true, position: position)
@@ -1029,7 +1357,10 @@ class PlayerPlugin: Plugin {
             return
         }
         if player.currentItem?.status == .failed {
-            fail("音频加载失败，请重新播放", code: player.currentItem?.error.map { mediaErrorCode($0 as NSError) } ?? "audio_prepare_failed")
+            fail(
+                "音频加载失败，请重新播放",
+                code: player.currentItem?.error.map { mediaErrorCode($0 as NSError) } ?? "audio_prepare_failed"
+            )
         } else {
             fail("音频缓冲超时，请检查网络后重试", code: "audio_stalled")
         }
@@ -1047,7 +1378,9 @@ class PlayerPlugin: Plugin {
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.generation == request else { return }
             self.playbackWatchdog = nil
-            guard self.desiredPlaying, self.player.timeControlStatus != .playing || ProcessInfo.processInfo.systemUptime - self.lastMediaAdvanceAt >= 1.5 else { return }
+            guard self.desiredPlaying,
+                  self.player.timeControlStatus != .playing || ProcessInfo.processInfo.systemUptime - self
+                      .lastMediaAdvanceAt >= 1.5 else { return }
             self.playbackFailed()
         }
         playbackWatchdog = work
@@ -1062,7 +1395,9 @@ class PlayerPlugin: Plugin {
     private var publishSequence: Int64 = 0
     private func seek(_ seconds: Double, completion: (() -> Void)? = nil) {
         accountListening(flush: true)
-        guard seconds.isFinite else { completion?(); return }
+        guard seconds.isFinite else { completion?()
+            return
+        }
         didFinishTrack = false
         let target = max(0, min(seconds, state.duration > 0 ? state.duration : seconds))
         seekRevision += 1
@@ -1073,41 +1408,66 @@ class PlayerPlugin: Plugin {
         state.advancing = false
         let revision = seekRevision
         let item = player.currentItem
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] completed in
-            guard let self else { completion?(); return }
+        player.seek(
+            to: CMTime(seconds: target, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        ) { [weak self] completed in
+            guard let self else { completion?()
+                return
+            }
             self.onMain { [weak self] in
                 defer { completion?() }
                 guard let self, self.seekRevision == revision, self.player.currentItem === item else { return }
                 self.seekPending = false
                 self.playbackRecovery.completedSeek(completed)
-                guard completed else { self.playbackFailed(); return }
+                guard completed else { self.playbackFailed()
+                    return
+                }
                 self.lastMediaAdvanceAt = ProcessInfo.processInfo.systemUptime
                 self.lastMediaPosition = self.player.currentTime().seconds
                 self.savePosition(force: true)
                 self.refresh()
             }
         }
-        state.position = target; publish()
+        state.position = target
+        publish()
     }
 
     private func stop() {
         nativeResolutionPending = false
-        pendingUpgrade = nil; cancelSourceSwitch()
-        notificationLyrics.clear(); lastNowPlayingLyric = nil
+        pendingUpgrade = nil
+        cancelSourceSwitch()
+        notificationLyrics.clear()
+        lastNowPlayingLyric = nil
         cancelPlaybackWatchdog()
         backgroundPlaybackWanted = false
         backgroundedAt = nil
-        pausedAt = nil; recoveryAttempted = false
+        pausedAt = nil
+        recoveryAttempted = false
         clearSleep()
         savePosition(force: true)
         accountListening(flush: true)
         cancelInterruptionResume()
-        playbackRecovery.prepare(policy: nil); recoveryResumePolicy = nil
-        generation += 1; seekPending = false; hasMediaAdvanced = false; lastMediaPosition = -1; desiredPlaying = false; itemStatus = nil
-        player.pause(); player.replaceCurrentItem(with: nil)
+        playbackRecovery.prepare(policy: nil)
+        recoveryResumePolicy = nil
+        generation += 1
+        seekPending = false
+        hasMediaAdvanced = false
+        lastMediaPosition = -1
+        desiredPlaying = false
+        itemStatus = nil
+        player.pause()
+        player.replaceCurrentItem(with: nil)
         shuffleDeck.reset()
-        state = PlayerSnapshot(revision: generation); tracks = []; expandedEntries = [:]; endBackgroundTask()
-        artworkTask?.cancel(); artworkTask = nil; artworkURL = nil; artwork = nil
+        state = PlayerSnapshot(revision: generation)
+        tracks = []
+        expandedEntries = [:]
+        endBackgroundTask()
+        artworkTask?.cancel()
+        artworkTask = nil
+        artworkURL = nil
+        artwork = nil
         systemMedia.info.nowPlayingInfo = nil
         updateRemoteTrackCommands()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -1123,7 +1483,13 @@ class PlayerPlugin: Plugin {
             guard let underlying = cause.userInfo[NSUnderlyingErrorKey] as? NSError else { break }
             cause = underlying
         }
-        let domains = [NSURLErrorDomain, NSOSStatusErrorDomain, NSPOSIXErrorDomain, AVFoundationErrorDomain, "CoreMediaErrorDomain"]
+        let domains = [
+            NSURLErrorDomain,
+            NSOSStatusErrorDomain,
+            NSPOSIXErrorDomain,
+            AVFoundationErrorDomain,
+            "CoreMediaErrorDomain"
+        ]
         let domain = domains.contains(cause.domain) ? cause.domain : "other"
         return "ios_media:\(domain):\(cause.code)"
     }
@@ -1167,15 +1533,26 @@ class PlayerPlugin: Plugin {
 
     private func fail(_ message: String, code: String? = nil) {
         nativeResolutionPending = false
-        pendingUpgrade = nil; cancelSourceSwitch()
+        pendingUpgrade = nil
+        cancelSourceSwitch()
         cancelPlaybackWatchdog()
         accountListening(flush: true)
         cancelInterruptionResume()
-        playbackDiagnostic(nativeResolutionPending ? "source" : (diagnosticPlaying ? "control" : "start"), "failed", code: code)
+        playbackDiagnostic(
+            nativeResolutionPending ? "source" : (diagnosticPlaying ? "control" : "start"),
+            "failed",
+            code: code
+        )
         if recoveryAttempted, !diagnosticPlaying {
             playbackDiagnostic("recovery", "failed", code: code)
         }
-        desiredPlaying = false; player.pause(); state.status = "error"; state.error = message; state.errorCode = code; endBackgroundTask(); publish()
+        desiredPlaying = false
+        player.pause()
+        state.status = "error"
+        state.error = message
+        state.errorCode = code
+        endBackgroundTask()
+        publish()
     }
 
     private func accountListening(flush: Bool = false) {
@@ -1185,17 +1562,26 @@ class PlayerPlugin: Plugin {
         }
         listeningAt = now
         if flush || listeningID != state.id || listeningAccount != playbackAccount || listeningSeconds >= 15 {
-            if let id = listeningID, let account = listeningAccount, listeningSeconds > 0, let data = try? JSONSerialization.data(withJSONObject: ["accountSession": account, "id": id, "seconds": min(300, listeningSeconds), "observedAt": Int64(Date().timeIntervalSince1970 * 1000), "sessionId": listeningSession]), let json = String(data: data, encoding: .utf8) {
+            if let id = listeningID, let account = listeningAccount, listeningSeconds > 0,
+               let data = try? JSONSerialization.data(withJSONObject: [
+                   "accountSession": account,
+                   "id": id,
+                   "seconds": min(300, listeningSeconds),
+                   "observedAt": Int64(Date().timeIntervalSince1970 * 1000),
+                   "sessionId": listeningSession
+               ]), let json = String(data: data, encoding: .utf8) {
                 json.withCString { recordNativeListening($0) }
             }
             listeningSeconds = 0
         }
-        listeningID = state.id; listeningAccount = playbackAccount
+        listeningID = state.id
+        listeningAccount = playbackAccount
         listeningActive = player.timeControlStatus == .playing
     }
 
     private func savePosition(force: Bool = false, completed: Bool = false) {
-        guard let id = state.id, let account = playbackAccount, player.currentItem?.status == .readyToPlay, !initialSeekPending, !seekPending, !playbackRecovery.seekFailed else { return }
+        guard let id = state.id, let account = playbackAccount, player.currentItem?.status == .readyToPlay,
+              !initialSeekPending, !seekPending, !playbackRecovery.seekFailed else { return }
         let now = ProcessInfo.processInfo.systemUptime
         if !force && now - positionSavedAt < 15 {
             return
@@ -1203,7 +1589,8 @@ class PlayerPlugin: Plugin {
         let position = player.currentTime().seconds
         guard position.isFinite else { return }
         let duration = state.duration
-        let saved = completed || didFinishTrack || position < 1 || (duration > 0 && position >= duration - 1) ? 0 : position
+        let saved = completed || didFinishTrack || position < 1 || (duration > 0 && position >= duration - 1) ? 0 :
+            position
         positionSavedAt = now
         let millis = Int64(Date().timeIntervalSince1970 * 1000)
         var sample: [String: Any] = ["accountSession": account, "id": id, "position": saved, "observedAt": millis]
@@ -1222,23 +1609,28 @@ class PlayerPlugin: Plugin {
         }
         let now = ProcessInfo.processInfo.systemUptime
         let position = player.currentTime().seconds
-        if position.isFinite && lastMediaPosition >= 0 && position > lastMediaPosition + 0.01 && !seekPending && !initialSeekPending {
+        if position
+            .isFinite && lastMediaPosition >= 0 && position > lastMediaPosition + 0.01 && !seekPending &&
+            !initialSeekPending {
             hasMediaAdvanced = true
             lastMediaAdvanceAt = now
         }
         if position.isFinite {
             lastMediaPosition = position
         }
-        state.advancing = hasMediaAdvanced && desiredPlaying && !seekPending && !initialSeekPending && player.timeControlStatus == .playing && now - lastMediaAdvanceAt < 1.5
+        state.advancing = hasMediaAdvanced && desiredPlaying && !seekPending && !initialSeekPending && player
+            .timeControlStatus == .playing && now - lastMediaAdvanceAt < 1.5
         if state.advancing {
-            cancelPlaybackWatchdog(); endBackgroundTask()
+            cancelPlaybackWatchdog()
+            endBackgroundTask()
         } else if desiredPlaying && !state.stopped && state.error == nil {
             // A stream can stall again long after its startup timer was cancelled.
             watchPlayback()
         }
         if let item = player.currentItem {
             let position = player.currentTime().seconds, duration = item.duration.seconds
-            if position.isFinite, !initialSeekPending, !seekPending, !playbackRecovery.seekFailed, item.status != .failed {
+            if position.isFinite, !initialSeekPending, !seekPending, !playbackRecovery.seekFailed,
+               item.status != .failed {
                 state.position = max(0, position)
             }
             if duration.isFinite, duration > 0 {
@@ -1251,7 +1643,8 @@ class PlayerPlugin: Plugin {
                 state.status = desiredPlaying ? (state.advancing ? "playing" : "buffering") : "paused"
             }
         }
-        if state.advancing, state.position >= upgradeAfterPosition, let upgrade = pendingUpgrade, sourceCandidate == nil {
+        if state.advancing, state.position >= upgradeAfterPosition, let upgrade = pendingUpgrade,
+           sourceCandidate == nil {
             pendingUpgrade = nil
             switchSource(upgrade) { _ in /* Keep the initial stream on failure. */ }
         }
@@ -1294,7 +1687,9 @@ class PlayerPlugin: Plugin {
         // The SDK may register through its inherited camelCase fallback. Those
         // channels belong to Plugin, not to this class's compatibility registry.
         try? trigger("state", data: state)
-        if currentNotificationLyric() != lastNowPlayingLyric || state.id != lastNowPlayingID || state.status != lastNowPlayingStatus || abs(state.position - lastNowPlayingPosition) > 5 || ProcessInfo.processInfo.systemUptime - lastNowPlayingAt > 5 {
+        if currentNotificationLyric() != lastNowPlayingLyric || state.id != lastNowPlayingID || state
+            .status != lastNowPlayingStatus || abs(state.position - lastNowPlayingPosition) > 5 || ProcessInfo
+            .processInfo.systemUptime - lastNowPlayingAt > 5 {
             nowPlaying()
         }
     }
@@ -1321,11 +1716,20 @@ class PlayerPlugin: Plugin {
         lastNowPlayingStatus = state.status
         lastNowPlayingID = id
         lastNowPlayingLyric = currentNotificationLyric()
-        let text = notificationMediaText(title: state.track?.title ?? "BiliMusic", artist: state.track?.artist ?? "歌手未知", lyric: lastNowPlayingLyric)
-        var info: [String: Any] = [MPMediaItemPropertyTitle: text.title, MPMediaItemPropertyArtist: text.artist, MPNowPlayingInfoPropertyExternalContentIdentifier: id,
-                                   MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue, MPNowPlayingInfoPropertyElapsedPlaybackTime: state.position,
-                                   MPNowPlayingInfoPropertyPlaybackRate: state.status == "playing" ? Double(playbackRate) : 0.0,
-                                   MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0]
+        let text = notificationMediaText(
+            title: state.track?.title ?? "BiliMusic",
+            artist: state.track?.artist ?? "歌手未知",
+            lyric: lastNowPlayingLyric
+        )
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: text.title,
+            MPMediaItemPropertyArtist: text.artist,
+            MPNowPlayingInfoPropertyExternalContentIdentifier: id,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: state.position,
+            MPNowPlayingInfoPropertyPlaybackRate: state.status == "playing" ? Double(playbackRate) : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0
+        ]
         if let index = tracks.firstIndex(where: { $0.id == id }) {
             info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = index
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = tracks.count
@@ -1344,13 +1748,24 @@ class PlayerPlugin: Plugin {
 
     private func prepareArtwork(for track: QueueTrack?) {
         let value = track?.coverUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let value, !value.isEmpty, let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
-            artworkTask?.cancel(); artworkTask = nil; artworkURL = nil; artwork = nil; nowPlaying(); return
+        guard let value, !value.isEmpty, let url = URL(string: value),
+              ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+        else {
+            artworkTask?.cancel()
+            artworkTask = nil
+            artworkURL = nil
+            artwork = nil
+            nowPlaying()
+            return
         }
         guard artworkURL != value else { return }
-        artworkTask?.cancel(); artworkTask = nil; artworkURL = value; artwork = nil
+        artworkTask?.cancel()
+        artworkTask = nil
+        artworkURL = value
+        artwork = nil
         if let cached = artworkCache.object(forKey: value as NSString) {
-            installArtwork(cached, url: value); return
+            installArtwork(cached, url: value)
+            return
         }
         var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 12)
         request.setValue("https://www.bilibili.com/", forHTTPHeaderField: "Referer")
@@ -1382,24 +1797,37 @@ class PlayerPlugin: Plugin {
             return
         }
         if restartCurrent && direction < 0 && state.position > 4 {
-            seek(0); return
+            seek(0)
+            return
         }
-        guard !tracks.isEmpty else { pause(); return }
+        guard !tracks.isEmpty else { pause()
+            return
+        }
         let index = tracks.firstIndex { $0.id == state.id } ?? -1
         if ended {
-            didFinishTrack = true; savePosition(force: true, completed: true)
+            didFinishTrack = true
+            savePosition(force: true, completed: true)
         }
         if ended, repeatMode == "one", let track = tracks.first(where: { $0.id == state.id }) {
-            resolve(track, restart: true); return
+            resolve(track, restart: true)
+            return
         }
         if ended && !shuffled && repeatMode == "off" && index == tracks.count - 1 {
-            pause(); return
+            pause()
+            return
         }
         if shuffled {
-            if let id = shuffleDeck.target(shuffleItems(), state.id ?? "", direction), let track = tracks.first(where: { $0.id == id }) {
+            if let id = shuffleDeck.target(shuffleItems(), state.id ?? "", direction),
+               let track = tracks.first(where: { $0.id == id }) {
                 resolve(track)
             }
-        } else if let id = orderedQueueTarget(entryOrder, tracks.map(\.id), state.id ?? "", direction, !ended || repeatMode == "all"), let track = tracks.first(where: { $0.id == id }) {
+        } else if let id = orderedQueueTarget(
+            entryOrder,
+            tracks.map(\.id),
+            state.id ?? "",
+            direction,
+            !ended || repeatMode == "all"
+        ), let track = tracks.first(where: { $0.id == id }) {
             resolve(track)
         } else if ended {
             pause()
@@ -1408,14 +1836,17 @@ class PlayerPlugin: Plugin {
 
     private func resolve(_ track: QueueTrack, restart: Bool = false, refresh: Bool = false, position: Double? = nil) {
         guard playbackAccount == nil || playbackAccount == queueSession else {
-            fail("播放账号已变更，请重新播放", code: "account_changed"); return
+            fail("播放账号已变更，请重新播放", code: "account_changed")
+            return
         }
         let account = playbackAccount ?? queueSession
         cancelInterruptionResume()
         if !refresh {
-            recoveryResumePolicy = nil; playbackRecovery.prepare(policy: nil)
+            recoveryResumePolicy = nil
+            playbackRecovery.prepare(policy: nil)
         }
-        pendingUpgrade = nil; cancelSourceSwitch()
+        pendingUpgrade = nil
+        cancelSourceSwitch()
         cancelPlaybackWatchdog()
         if !refresh {
             recoveryAttempted = false
@@ -1426,17 +1857,31 @@ class PlayerPlugin: Plugin {
         accountListening(flush: true)
         playbackAccount = account
         if !refresh {
-            listeningSession = UUID().uuidString; beginPlaybackDiagnostic(nil)
+            listeningSession = UUID().uuidString
+            beginPlaybackDiagnostic(nil)
         } else {
             diagnosticPlaying = false
             diagnosticPrepared = false
             playbackDiagnostic("recovery", "started")
         }
-        generation += 1; seekPending = false; hasMediaAdvanced = false; lastMediaPosition = -1; state.revision = generation; desiredPlaying = true; itemStatus = nil
-        player.pause(); player.replaceCurrentItem(with: nil)
-        state.id = track.id; state.track = track; state.position = 0; state.duration = track.durationSeconds
+        generation += 1
+        seekPending = false
+        hasMediaAdvanced = false
+        lastMediaPosition = -1
+        state.revision = generation
+        desiredPlaying = true
+        itemStatus = nil
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        state.id = track.id
+        state.track = track
+        state.position = 0
+        state.duration = track.durationSeconds
         prepareArtwork(for: track)
-        state.error = nil; state.errorCode = nil; state.status = "buffering"; state.stopped = true
+        state.error = nil
+        state.errorCode = nil
+        state.status = "buffering"
+        state.stopped = true
         endBackgroundTask()
         let request = generation
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "BiliMusic next track") { [weak self] in
@@ -1445,9 +1890,30 @@ class PlayerPlugin: Plugin {
         }
         nativeResolutionPending = true
         publish()
-        let collection = collectionPlayback || (track.partCount ?? 0) > 1 || track.source.page > 1 || tracks.contains { $0.id != track.id && $0.source.bvid == track.source.bvid }
-        guard let data = try? JSONEncoder().encode(ResolveRequest(diagnosticId: state.diagnosticId, initialErrorCode: diagnosticInitialError, offlineOnly: offlineOnly, visibilityScopes: entryOrigins[track.id] ?? [], accountSession: account, profile: profile, track: track, restart: restart, autoResume: autoResume, resumeThresholdSeconds: resumeThresholdSeconds, collectionPlayback: collection, refresh: refresh, position: position, subtitles: notificationLyrics.subtitlesEnabled, subtitleLanguage: notificationLyrics.subtitleLanguage, subtitleRevision: notificationLyrics.subtitleRevision)),
-              let json = String(data: data, encoding: .utf8) else { fail("无法读取歌曲信息", code: "invalid_input"); return }
+        let collection = collectionPlayback || (track.partCount ?? 0) > 1 || track.source.page > 1 || tracks
+            .contains { $0.id != track.id && $0.source.bvid == track.source.bvid }
+        guard let data = try? JSONEncoder().encode(ResolveRequest(
+                  diagnosticId: state.diagnosticId,
+                  initialErrorCode: diagnosticInitialError,
+                  offlineOnly: offlineOnly,
+                  visibilityScopes: entryOrigins[track.id] ?? [],
+                  accountSession: account,
+                  profile: profile,
+                  track: track,
+                  restart: restart,
+                  autoResume: autoResume,
+                  resumeThresholdSeconds: resumeThresholdSeconds,
+                  collectionPlayback: collection,
+                  refresh: refresh,
+                  position: position,
+                  subtitles: notificationLyrics.subtitlesEnabled,
+                  subtitleLanguage: notificationLyrics.subtitleLanguage,
+                  subtitleRevision: notificationLyrics.subtitleRevision
+              )),
+              let json = String(data: data, encoding: .utf8)
+        else { fail("无法读取歌曲信息", code: "invalid_input")
+            return
+        }
         json.withCString { resolveTrack(generation, $0) }
     }
 
@@ -1460,7 +1926,8 @@ class PlayerPlugin: Plugin {
             return
         }
         if result.kind == "lyrics" {
-            if !nativeResolutionPending, result.accountSession == queueSession, let id = result.id, id == state.id, let timeline = result.timeline {
+            if !nativeResolutionPending, result.accountSession == queueSession, let id = result.id, id == state.id,
+               let timeline = result.timeline {
                 notificationLyrics.seedBackground(timeline, id: id, revision: result.subtitleRevision)
                 nowPlaying()
             }
@@ -1470,18 +1937,24 @@ class PlayerPlugin: Plugin {
         nativeResolutionPending = false
         if result.skip == true, let id = result.entryId {
             let index = tracks.firstIndex(where: { $0.id == id }) ?? 0
-            tracks.removeAll(where: { $0.id == id }); expandedEntries[id] = nil
+            tracks.removeAll(where: { $0.id == id })
+            expandedEntries[id] = nil
             if tracks.isEmpty || index >= tracks.count && repeatMode != "all" {
-                pause(); endBackgroundTask()
+                pause()
+                endBackgroundTask()
             } else {
                 resolve(tracks[index >= tracks.count ? 0 : index])
             }
             return
         }
         if let error = result.error {
-            fail(error, code: result.errorCode ?? "source_unavailable"); return
+            fail(error, code: result.errorCode ?? "source_unavailable")
+            return
         }
-        guard let raw = result.url, let url = localMediaURL(raw) else { fail("无法解析播放地址", code: "invalid_source"); return }
+        guard let raw = result.url, let url = localMediaURL(raw) else {
+            fail("无法解析播放地址", code: "invalid_source")
+            return
+        }
         if let id = result.entryId, let parts = result.parts, !parts.isEmpty,
            let index = tracks.firstIndex(where: { $0.id == id && $0.resolveParts == true }) {
             for part in parts {
@@ -1492,14 +1965,27 @@ class PlayerPlugin: Plugin {
             tracks.replaceSubrange(index ... index, with: parts)
         }
         if let track = result.track {
-            state.id = track.id; state.track = track; state.duration = track.durationSeconds
-            notificationLyrics.seed(NativeLyricsRequest(action: "update", id: track.id, lines: result.lyrics?.lines ?? [], biasMs: result.lyrics?.biasMs ?? 0, subtitles: false))
+            state.id = track.id
+            state.track = track
+            state.duration = track.durationSeconds
+            notificationLyrics.seed(NativeLyricsRequest(
+                action: "update",
+                id: track.id,
+                lines: result.lyrics?.lines ?? [],
+                biasMs: result.lyrics?.biasMs ?? 0,
+                subtitles: false
+            ))
             prepareArtwork(for: track)
         }
         let policy = result.automaticResume ?? recoveryResumePolicy
         recoveryResumePolicy = nil
         outputGain.plan(result.loudnessGainDb ?? 0)
-        do { try start(url, at: result.position ?? 0, upgrade: result.upgradeUrl.flatMap(localMediaURL), automaticResume: policy) } catch { fail("无法启动音频，请重新播放", code: mediaErrorCode(error as NSError)) }
+        do { try start(
+            url,
+            at: result.position ?? 0,
+            upgrade: result.upgradeUrl.flatMap(localMediaURL),
+            automaticResume: policy
+        ) } catch { fail("无法启动音频，请重新播放", code: mediaErrorCode(error as NSError)) }
     }
 
     private func returnedToForeground() {
@@ -1515,10 +2001,14 @@ class PlayerPlugin: Plugin {
             return
         }
         guard state.id != nil, !sleepExpired, pausedAt == nil,
-              desiredPlaying || (wasPlaying && state.status == "error") else { refresh(); return }
+              desiredPlaying || (wasPlaying && state.status == "error")
+        else { refresh()
+            return
+        }
         // Do not replace a source request already being resolved by Rust.
         if state.stopped, state.status == "buffering" {
-            refresh(); return
+            refresh()
+            return
         }
         if player.currentItem?.status == .failed || state.error != nil ||
             (absence >= 2 && player.timeControlStatus != .playing) {
@@ -1534,7 +2024,8 @@ class PlayerPlugin: Plugin {
 
     private func endBackgroundTask() {
         if backgroundTask != .invalid {
-            UIApplication.shared.endBackgroundTask(backgroundTask); backgroundTask = .invalid
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
         }
     }
 
@@ -1550,8 +2041,10 @@ class PlayerPlugin: Plugin {
                   self.queueSession == accountSession, self.queueOwner == queueIdentity,
                   !self.desiredPlaying, !self.expireSleepIfNeeded() else { return }
             let session = AVAudioSession.sharedInstance()
-            guard self.interruptionResume.canRecoverInForeground(token: token,
-                                                                 otherAudioPlaying: session.isOtherAudioPlaying || session.secondaryAudioShouldBeSilencedHint) else { return }
+            guard self.interruptionResume.canRecoverInForeground(
+                token: token,
+                otherAudioPlaying: session.isOtherAudioPlaying || session.secondaryAudioShouldBeSilencedHint
+            ) else { return }
             do {
                 // Calls and other exclusive sessions may still deny activation
                 // even if the audio-playing hint is clear. Do not consume intent
@@ -1567,7 +2060,8 @@ class PlayerPlugin: Plugin {
     }
 
     private func interrupted(_ note: Notification) {
-        guard let value = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: value) else { return }
+        guard let value = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: value) else { return }
         if type == .began {
             playbackDiagnostic("audio-focus", "succeeded", code: "transient_loss")
             // A suspension notification is delivered after the app wakes.
@@ -1575,14 +2069,20 @@ class PlayerPlugin: Plugin {
             let reason = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt ?? 0
             if reason == AVAudioSession.InterruptionReason.appWasSuspended.rawValue {
                 if desiredPlaying, player.timeControlStatus != .playing {
-                    beginAudioInterruption(); reconcileAudioInterruptionOnReturn()
+                    beginAudioInterruption()
+                    reconcileAudioInterruptionOnReturn()
                 }
                 return
             }
             beginAudioInterruption(otherMedia: reason == AVAudioSession.InterruptionReason.default.rawValue)
         } else {
-            let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
-            playbackDiagnostic("audio-focus", "succeeded", code: options.contains(.shouldResume) ? "gain" : "action_denied")
+            let options = AVAudioSession
+                .InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            playbackDiagnostic(
+                "audio-focus",
+                "succeeded",
+                code: options.contains(.shouldResume) ? "gain" : "action_denied"
+            )
             finishAudioInterruption(allowed: options.contains(.shouldResume))
         }
     }
@@ -1600,9 +2100,10 @@ class PlayerPlugin: Plugin {
               !interruptionResume.mayParkMedia, interruptionTask == .invalid else { return }
         // Keep the process available for short interruptions using the system's
         // bounded task allowance. The resume intent survives task expiration.
-        interruptionTask = UIApplication.shared.beginBackgroundTask(withName: "BiliMusic audio interruption") { [weak self] in
-            self?.endInterruptionTask()
-        }
+        interruptionTask = UIApplication.shared
+            .beginBackgroundTask(withName: "BiliMusic audio interruption") { [weak self] in
+                self?.endInterruptionTask()
+            }
         guard interruptionTask != .invalid, interruptedByOtherMedia else { return }
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + .milliseconds(650), repeating: .milliseconds(650), leeway: .milliseconds(100))
@@ -1663,19 +2164,33 @@ class PlayerPlugin: Plugin {
         // Older Xcode SDKs retain the legacy path; runtime deployment stays iOS 15+.
         #if compiler(>=6.4)
             if #available(iOS 27.0, *) {
-                notifications.append(center.addObserver(forName: AVAudioSession.didBecomeInactiveNotification, object: nil, queue: .main) { [weak self] note in
-                    guard let context = note.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext,
-                          context.source == .system else { return }
+                notifications.append(center.addObserver(
+                    forName: AVAudioSession.didBecomeInactiveNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] note in
+                    guard let context = note.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession
+                        .DeactivationContext,
+                        context.source == .system else { return }
                     self?.beginAudioInterruption(otherMedia: context.interruptionContext?.reason == .default)
                 })
-                notifications.append(center.addObserver(forName: AVAudioSession.resumptionRecommendationNotification, object: nil, queue: .main) { [weak self] note in
-                    guard let context = note.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext else { return }
+                notifications.append(center.addObserver(
+                    forName: AVAudioSession.resumptionRecommendationNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] note in
+                    guard let context = note.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession
+                        .ResumptionContext else { return }
                     self?.finishAudioInterruption(allowed: context.recommendation == .shouldResume)
                 })
                 return
             }
         #endif
-        notifications.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in self?.interrupted(note) })
+        notifications.append(center.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in self?.interrupted(note) })
     }
 
     private func bindRemoteCommands() {
@@ -1686,12 +2201,15 @@ class PlayerPlugin: Plugin {
         let center = systemMedia.commands
         func bind(_ command: MPRemoteCommand, _ work: @escaping () -> Void) {
             command.isEnabled = true
-            remoteTargets.append((command, command.addTarget { _ in DispatchQueue.main.async(execute: work); return .success }))
+            remoteTargets.append((command, command.addTarget { _ in DispatchQueue.main.async(execute: work)
+                return .success
+            }))
         }
         bind(center.playCommand) { [weak self] in self?.resume() }
         bind(center.pauseCommand) { [weak self] in self?.pause() }
         bind(center.togglePlayPauseCommand) {
-            [weak self] in guard let self = self else { return }; if self.desiredPlaying {
+            [weak self] in guard let self = self else { return }
+            if self.desiredPlaying {
                 self.pause()
             } else {
                 self.resume()
@@ -1702,10 +2220,14 @@ class PlayerPlugin: Plugin {
         center.skipForwardCommand.isEnabled = false
         center.skipBackwardCommand.isEnabled = false
         center.changePlaybackPositionCommand.isEnabled = true
-        remoteTargets.append((center.changePlaybackPositionCommand, center.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            DispatchQueue.main.async { self?.seek(event.positionTime) }; return .success
-        }))
+        remoteTargets.append((
+            center.changePlaybackPositionCommand,
+            center.changePlaybackPositionCommand.addTarget { [weak self] event in
+                guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+                DispatchQueue.main.async { self?.seek(event.positionTime) }
+                return .success
+            }
+        ))
         updateRemoteTrackCommands()
     }
 

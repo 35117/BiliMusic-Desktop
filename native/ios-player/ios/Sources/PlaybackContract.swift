@@ -1,18 +1,39 @@
 import Foundation
 
 struct Source: Codable {
-    let provider: String; let bvid: String; let cid: Int64; let page: Int
-    let aid: Int64?; let uploaderId: Int64?; let uploaderName: String?
+    let provider: String
+    let bvid: String
+    let cid: Int64
+    let page: Int
+    let aid: Int64?
+    let uploaderId: Int64?
+    let uploaderName: String?
 }
 
 struct QueueTrack: Codable {
-    let id: String; let source: Source
-    var title: String; var artist: String?; var album: String?; var coverUrl: String?
-    var displayTitle: String?; var chapterContext: Bool?; var publishedAt: Int64?; var playCount: Int64?
-    var durationSeconds: Double; var liked: Bool?; var resolveParts: Bool?; var videoTitle: String?; var partCount: Int?
+    let id: String
+    let source: Source
+    var title: String
+    var artist: String?
+    var album: String?
+    var coverUrl: String?
+    var displayTitle: String?
+    var chapterContext: Bool?
+    var publishedAt: Int64?
+    var playCount: Int64?
+    var durationSeconds: Double
+    var liked: Bool?
+    var resolveParts: Bool?
+    var videoTitle: String?
+    var partCount: Int?
 }
 
-struct PlaybackCapabilities: Encodable { var autonomousQueue = false; var seamlessSourceSwitch = true; var nativeSleepTimer = true; var snapshotRebind = true }
+struct PlaybackCapabilities: Encodable { var autonomousQueue = false
+    var seamlessSourceSwitch = true
+    var nativeSleepTimer = true
+    var snapshotRebind = true
+}
+
 struct PlayerSnapshot: Encodable {
     var capabilities = PlaybackCapabilities()
     var engineInstanceId = ""

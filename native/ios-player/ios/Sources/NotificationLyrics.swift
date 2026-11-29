@@ -1,17 +1,25 @@
 import Foundation
 
 struct NativeLyricLine: Decodable {
-    let timeMs: Double; let endTimeMs: Double?; let text: String
+    let timeMs: Double
+    let endTimeMs: Double?
+    let text: String
 }
 
 struct NativeLyricsRequest: Decodable {
     var enabled: Bool?
-    let action: String; let id: String?; let lines: [NativeLyricLine]?; let biasMs: Double?; let subtitles: Bool?
+    let action: String
+    let id: String?
+    let lines: [NativeLyricLine]?
+    let biasMs: Double?
+    let subtitles: Bool?
     var language: String?
 }
 
 struct NativeSavedLyrics: Decodable {
-    let lines: [NativeLyricLine]; let biasMs: Double; let subtitles: Bool
+    let lines: [NativeLyricLine]
+    let biasMs: Double
+    let subtitles: Bool
 
     private enum CodingKeys: String, CodingKey { case lines, biasMs, subtitles }
 
@@ -25,8 +33,11 @@ struct NativeSavedLyrics: Decodable {
 
 struct LyricsArgs: Decodable { let data: String }
 struct LyricsCapability: Encodable {
-    var supported = true; var enabled = true
-    var fontSizeSupported = false; var lockSupported = false; var colorSupported = false
+    var supported = true
+    var enabled = true
+    var fontSizeSupported = false
+    var lockSupported = false
+    var colorSupported = false
 }
 
 /// The native audio clock keeps notification lyrics advancing while WebKit is
@@ -46,12 +57,15 @@ final class NotificationLyrics {
     }
 
     func clear() {
-        request = nil; saved = nil
+        request = nil
+        saved = nil
     }
 
     func setSubtitlePreference(enabled: Bool, language: String) {
         guard enabled != subtitlesEnabled || language != subtitleLanguage else { return }
-        subtitlesEnabled = enabled; subtitleLanguage = language; subtitleRevision += 1
+        subtitlesEnabled = enabled
+        subtitleLanguage = language
+        subtitleRevision += 1
         if request?.subtitles == true {
             request = nil
         }
@@ -62,7 +76,13 @@ final class NotificationLyrics {
 
     func seedBackground(_ value: NativeSavedLyrics, id: String, revision: Int?) {
         guard revision == subtitleRevision, !value.subtitles || subtitlesEnabled else { return }
-        seed(NativeLyricsRequest(action: "update", id: id, lines: value.lines, biasMs: value.biasMs, subtitles: value.subtitles))
+        seed(NativeLyricsRequest(
+            action: "update",
+            id: id,
+            lines: value.lines,
+            biasMs: value.biasMs,
+            subtitles: value.subtitles
+        ))
     }
 
     func line(for trackID: String?, at position: Double, carAudio: Bool = false) -> String? {
@@ -72,7 +92,8 @@ final class NotificationLyrics {
         let time = position * 1000 - (request.biasMs ?? 0)
         var low = 0, high = lines.count
         while low < high {
-            let mid = (low + high) / 2; if lines[mid].timeMs <= time {
+            let mid = (low + high) / 2
+            if lines[mid].timeMs <= time {
                 low = mid + 1
             } else {
                 high = mid
@@ -84,7 +105,11 @@ final class NotificationLyrics {
         if request.subtitles == true, let end = current.endTimeMs, position * 1000 - (request.biasMs ?? 0) >= end {
             return nil
         }
-        let text = current.text.replacingOccurrences(of: "[♪♫♬♩🎵🎶]", with: "", options: .regularExpression).components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        let decorations = "[♪♫♬♩🎵🎶]"
+        let cleaned = current.text.replacingOccurrences(of: decorations, with: "", options: .regularExpression)
+        let text = cleaned.components(separatedBy: .newlines)
+            .joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
     }
 }

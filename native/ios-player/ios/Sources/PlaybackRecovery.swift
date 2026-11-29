@@ -6,7 +6,8 @@ struct PlaybackRecovery {
     private(set) var seekFailed = false
 
     mutating func prepare(policy: AutomaticResumePolicy?) {
-        automaticResume = policy; seekFailed = false
+        automaticResume = policy
+        seekFailed = false
     }
 
     mutating func chosePosition() {
