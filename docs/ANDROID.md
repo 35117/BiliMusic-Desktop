@@ -13,7 +13,7 @@ Android 8.0（API 26）及以上，提供 ARM64 APK。启动还需要基于 Chro
 
 ## 本地构建
 
-参考 [Tauri Android 环境要求](https://v2.tauri.app/start/prerequisites/#android)，安装 JDK 17、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018，并设置 `JAVA_HOME`、`ANDROID_HOME`、`NDK_HOME`。Tauri 2.12 生成的应用使用 SDK 37。接受 Android SDK 许可后，由 Gradle 在首次构建时补齐应用所需的 SDK。Android 原生插件仍使用 SDK 36。
+参考 [Tauri Android 环境要求](https://v2.tauri.app/start/prerequisites/#android)，安装 JDK 17、Android SDK 36 和 37.0、Build Tools 36.0.0、NDK 27.2.12479018，并设置 `JAVA_HOME`、`ANDROID_HOME`、`NDK_HOME`。Tauri 2.12 生成的应用使用 `platforms;android-37.0`，Android 原生插件使用 `platforms;android-36`。
 
 macOS 可以使用项目内的环境入口，自动查找用户目录下的 JDK 17 和 Android SDK，仅为本次命令设置环境，不修改全局 Java：
 

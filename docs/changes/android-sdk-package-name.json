@@ -1,0 +1,7 @@
+{
+  "kind": "internal",
+  "platforms": ["android", "android-large", "android-large-armv7"],
+  "summary": "修正 Android SDK 37.0 的构建包名。",
+  "detail": "CI 和本机预检使用 Tauri 2.12 应用模板所需的 platforms;android-37.0，并保留原生插件所需的 SDK 36。",
+  "pr": 38
+}
