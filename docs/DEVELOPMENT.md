@@ -26,6 +26,7 @@ npm run lint
 npm run format:check
 npm run audit:deps
 npm run cpd
+npm run ohos:lint
 npm run test:rust
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
 npm run check:rust:lint
@@ -57,6 +58,18 @@ npm run android:init
 cd src-tauri/gen/android
 ./gradlew :tauri-plugin-android-player:ktlintCheck
 ```
+
+HarmonyOS 的 ArkTS 代码用 DevEco Studio 自带的 Code Linter 检查（不需要先构建 HAP）：
+
+```bash
+npm run ohos:lint
+```
+
+脚本会把 `native/ohos-player/ohos`、`platforms/ohos/EntryAbility.ets` 和共享的
+`src/domain/shuffle.ts` 复制到一个临时工程骨架里，用 `platforms/ohos/code-linter.json5`
+的推荐规则集（性能、正确性、安全、跨设备）检查，发现任何问题都返回非零。工具链默认从
+`D:/OHOS/DevEco Studio`、`/Applications/DevEco-Studio.app/Contents` 或 `DEVECO_HOME`
+查找；没有 DevEco Studio 时打印提示并跳过。
 
 联网提供商测试默认跳过，可用 `npm run test:rust -- -- --ignored` 单独执行。它们受平台风控与服务可用性影响，不作为普通 CI 的通过条件。
 

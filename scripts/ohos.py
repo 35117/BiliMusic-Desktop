@@ -157,6 +157,7 @@ def prepare_hap():
         shutil.copy2(HAP_ICON, media / 'app_icon.png')
     ets = entry / 'src/main/ets/entryability'
     shutil.copy2(ROOT / 'platforms/ohos/EntryAbility.ets', ets / 'EntryAbility.ets')
+    shutil.copy2(ROOT / 'platforms/ohos/code-linter.json5', project / 'code-linter.json5')
     shutil.copy2(ROOT / 'native/ohos-player/ohos/PlayerPlugin.ets', ets / 'PlayerPlugin.ets')
     (ets / 'NativeQueue.ets').write_text((ROOT / 'native/ohos-player/ohos/NativeQueue.ets').read_text().replace('../../../src/domain/shuffle', './Shuffle'))
     shutil.copy2(ROOT / 'src/domain/shuffle.ts', ets / 'Shuffle.ets')

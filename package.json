@@ -31,6 +31,7 @@
     "ohos:tools": "node scripts/ohos.mjs tools",
     "ohos:prepare": "node scripts/ohos.mjs prepare",
     "ohos:check": "node scripts/ohos.mjs check",
+    "ohos:lint": "node scripts/ohos-lint.mjs",
     "ohos:init": "node scripts/ohos.mjs init",
     "ohos:build": "node scripts/ohos.mjs build",
     "dev:large-screen": "vite --mode large-screen",
