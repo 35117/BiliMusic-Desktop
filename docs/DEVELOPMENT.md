@@ -48,8 +48,11 @@ npm run check:rust:deps
 53 个克隆 / 0.56%（按行）；加 `--min-lines 5` 可以看到 1.3% 左右的细碎片段（主要是
 Rust 提供商样板）。重构按模块单独进行，不要求为了通过检查而拆散可读代码。
 
-iOS 的 Swift 代码目前没有本地 lint 入口：仓库没有 Swift 工具链，SwiftLint/swift-format
-只能在 macOS 上运行，作为后续工作单独接入。
+iOS 的 Swift 代码由 SwiftLint 和 SwiftFormat 检查，配置见 `.swiftlint.yml` 和
+`.swiftformat`。两者只能在 macOS 上运行，本机没有 Swift 工具链，因此由 `ios-lint`
+工作流执行；SwiftLint 使用默认规则集，只为 `PlayerPlugin.swift` 这个单一插件对象
+放开了文件/类型/函数长度与圈复杂度的上限（数值等于当前最大值，继续增长会失败）。
+修改 `native/ios-player` 时还会触发 iOS 无签名归档构建，用来编译验证 Swift 改动。
 
 Android 原生插件的 Kotlin 代码用 ktlint 官方规则检查，在生成工程后运行：
 
