@@ -58,7 +58,7 @@
 
 .action-menu-panel.action-menu-sheet[data-touch-sheet] {
   width: min(100%, 560px); margin-inline: auto; max-height: 84dvh; padding-top: 0;
-  padding-bottom: calc(16px + max(env(safe-area-inset-bottom), var(--native-safe-bottom, 0px)));
+  padding-bottom: calc(16px + max(env(safe-area-inset-bottom), var(--safe-area-bottom)));
   overscroll-behavior: contain; transform:translateY(var(--panel-drag-y,0px)); animation: touch-sheet-enter 180ms ease-out; transition: transform 160ms ease-out;
 }
 .action-menu-panel.action-menu-sheet[data-panel-dragging] { animation: none; transition: none; }
@@ -98,7 +98,7 @@
 
 .playback-rate-entry small { margin-inline-start: auto; color: var(--cyan); font-variant-numeric: tabular-nums; }
 .collection-dialog.playback-rate-dialog {
-  width: min(calc(100% - 24px), 460px); margin: 0 auto max(12px, env(safe-area-inset-bottom), var(--native-safe-bottom, 0px));
+  width: min(calc(100% - 24px), 460px); margin: 0 auto max(12px, env(safe-area-inset-bottom), var(--safe-area-bottom));
   padding: 14px 18px 18px; border-radius: 20px; animation: touch-sheet-enter 180ms ease-out;
 }
 .playback-rate-dialog header { margin-bottom: 0; }
@@ -122,7 +122,7 @@
   color: var(--cyan); background: var(--playing-row-surface); border-color: var(--cyan); font-weight: 600;
 }
 
-.action-menu-panel.mobile-playback-settings[data-touch-sheet] { padding-inline:16px;padding-bottom:calc(12px + var(--native-safe-bottom,env(safe-area-inset-bottom,0px))); }
+.action-menu-panel.mobile-playback-settings[data-touch-sheet] { padding-inline:16px;padding-bottom:calc(12px + var(--safe-area-bottom)); }
 .mobile-playback-settings .touch-sheet-header > div { padding:0 0 8px; }
 .mobile-playback-settings .touch-sheet-header strong { font-size:17px; }
 .action-menu-panel.mobile-playback-settings > button,

@@ -59,7 +59,7 @@
 }
 .collection-dialog.chapter-sheet { display:flex;flex-direction:column; }
 :root[data-layout="mobile"] .dialog-backdrop .collection-dialog:is(.chapter-sheet,.chapter-editor-dialog) {
-  --chapter-sheet-safe-height:calc(100% - max(0px,calc(var(--native-safe-top,env(safe-area-inset-top,0px)) - var(--visible-top,0px))) - 8px);
+  --chapter-sheet-safe-height:calc(100% - max(0px,calc(var(--safe-area-top) - var(--visible-top,0px))) - 8px);
   max-height:min(var(--bottom-sheet-resting-height),var(--chapter-sheet-safe-height));
 }
 :root[data-layout="mobile"][data-keyboard-open] .dialog-backdrop .collection-dialog.chapter-editor-dialog {

@@ -1,0 +1,117 @@
+/* 异形屏适配：设置卡片与全屏把手编辑器。 */
+
+.safe-area-entry small { font-variant-numeric: tabular-nums; }
+
+.safe-area-editor {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  overflow: hidden;
+  background: rgba(3, 10, 15, .4);
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.safe-area-frame {
+  position: absolute;
+  inset: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom) var(--safe-area-left);
+  border: 1px dashed color-mix(in srgb, var(--cyan) 70%, transparent);
+  border-radius: 18px;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--cyan) 18%, transparent), inset 0 0 42px color-mix(in srgb, var(--cyan) 8%, transparent);
+}
+
+.safe-area-handle {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 74px;
+  height: 38px;
+  padding: 0 12px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--cyan) 46%, var(--line));
+  border-radius: 999px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .42);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.safe-area-handle:active { cursor: grabbing; }
+.safe-area-handle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.safe-area-handle svg { width: 16px; height: 16px; color: var(--cyan); }
+.safe-area-handle-top { top: var(--safe-area-top); left: 50%; transform: translate(-50%, 10px); }
+.safe-area-handle-bottom { bottom: var(--safe-area-bottom); left: 50%; transform: translate(-50%, -10px); }
+.safe-area-handle-left { left: var(--safe-area-left); top: 50%; transform: translate(10px, -50%); }
+.safe-area-handle-right { right: var(--safe-area-right); top: 50%; transform: translate(-10px, -50%); }
+
+.safe-area-panel {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-area-bottom) + 26px);
+  transform: translateX(-50%);
+  display: grid;
+  gap: 12px;
+  width: min(92vw, 460px);
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .5);
+  touch-action: auto;
+}
+
+.safe-area-heading { display: grid; gap: 4px; }
+.safe-area-heading strong { font-size: 14px; }
+.safe-area-heading small { color: var(--muted); font-size: 11px; line-height: 1.5; }
+
+.safe-area-values {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.safe-area-values span {
+  display: grid;
+  gap: 2px;
+  padding: 8px 4px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--cyan) 6%, transparent);
+  border-radius: 9px;
+  font-size: 10px;
+  text-align: center;
+}
+.safe-area-values b { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+
+.safe-area-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.safe-area-actions button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  color: var(--ink);
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.safe-area-actions button:first-child { margin-right: auto; color: var(--muted); }
+.safe-area-actions button:hover { border-color: color-mix(in srgb, var(--cyan) 40%, var(--line)); }
+.safe-area-actions button.primary { color: #04131a; background: var(--cyan); border-color: transparent; font-weight: 600; }
+.safe-area-actions svg { width: 14px; height: 14px; }
+
+:root[data-theme="light"] .safe-area-editor { background: rgba(28, 42, 58, .28); }
+:root[data-theme="light"] .safe-area-handle,
+:root[data-theme="light"] .safe-area-panel { box-shadow: 0 18px 44px rgba(32, 51, 70, .22); }
+
+@media (max-width: 480px) {
+  .safe-area-handle { min-width: 64px; height: 36px; padding: 0 10px; }
+  .safe-area-panel { padding: 14px; bottom: calc(var(--safe-area-bottom) + 22px); }
+}
