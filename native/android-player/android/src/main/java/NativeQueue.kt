@@ -20,6 +20,7 @@ internal class NativeQueue {
     private var shuffled = false
     private var autoResume = true
     private var threshold = 0.0
+    fun checkpointThreshold() = if (autoResume) threshold else -1.0
     private var origins = JSONObject()
     private var entryOrder: List<String> = emptyList()
     var offlineOnly = false

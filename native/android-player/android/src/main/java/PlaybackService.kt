@@ -75,6 +75,7 @@ class PlaybackService : MediaSessionService() {
         val queue: NativeQueue,
         val track: JSONObject,
         val position: Double,
+        val positionObservedAt: Long,
         val rate: Float,
         val volume: Float,
         val gain: OutputGain,
@@ -185,6 +186,11 @@ class PlaybackService : MediaSessionService() {
     private var listeningSeconds = 0.0
     private var collectionRef: String? = null
     private var positionSavedAt = 0L
+    private var positionObservedAt = 0L
+    private var observedPosition = 0.0
+    private var userPositionSeek = false
+    private var resumeCheckpointRequest = 0L
+    private var resumeCheckpointReply: ((Double?) -> Unit)? = null
     private var didFinishTrack = false
     private var queue = NativeQueue()
     private val systemQueue = SystemPlaybackQueue()
@@ -339,7 +345,7 @@ class PlaybackService : MediaSessionService() {
         when (action) {
             "previous" -> if (hasOtherTracks()) advance(-1, restartCurrent = false)
             "next" -> if (hasOtherTracks()) advance(1)
-            "resume" -> if (status != "playing" && status != "buffering") control("resume")
+            "resume" -> if (status != "playing" && status != "buffering") control("resume-user")
             else -> control(action)
         }
     }
@@ -351,6 +357,7 @@ class PlaybackService : MediaSessionService() {
         position: Double? = null,
         compatibleAudio: Boolean = false,
     ) {
+        resumeCheckpointReply = null
         focusResume.cancel()
         resumeDuringResolution = if (refresh && !prepared) initialResumePolicy else null
         if (!refresh) initialResumePolicy = null
@@ -445,6 +452,10 @@ class PlaybackService : MediaSessionService() {
         request: Long,
         result: JSONObject,
     ) {
+        if (result.optString("kind") == "resume-checkpoint") {
+            finishResumeCheckpoint(request, if (result.isNull("position")) null else result.optDouble("position"))
+            return
+        }
         if (result.optString("kind") == "lyrics") {
             if (player == null || !lyricRequests.take(request, lyricSession(), currentProfile(), queue.accountSession)) return
             result.optJSONObject("timeline")?.let { timeline ->
@@ -558,22 +569,29 @@ class PlaybackService : MediaSessionService() {
         return true
     }
 
-    private fun savePosition(force: Boolean = false) {
+    private fun savePosition(
+        force: Boolean = false,
+        observed: Boolean = false,
+    ) {
         val account = listeningAccount ?: return
         val media = player ?: return
         if (!prepared || seeking || id.isEmpty()) return
         val now = SystemClock.elapsedRealtime()
         if (!force && now - positionSavedAt < 15_000) return
-        val position = runCatching { media.currentPosition / 1000.0 }.getOrNull() ?: return
-        val duration = runCatching { media.duration / 1000.0 }.getOrDefault(0.0)
-        val saved = if (didFinishTrack || position < 1.0 || (duration > 0 && position >= duration - 1.0)) 0.0 else position
+        if (observed || (status == "playing" && media.isPlaying)) {
+            val position = runCatching { media.currentPosition / 1000.0 }.getOrNull() ?: return
+            val duration = runCatching { media.duration / 1000.0 }.getOrDefault(0.0)
+            observedPosition = if (didFinishTrack || position < 1.0 || (duration > 0 && position >= duration - 1.0)) 0.0 else position
+            positionObservedAt = System.currentTimeMillis()
+        }
+        if (positionObservedAt == 0L) return
         positionSavedAt = now
         listeningListener?.invoke(
             JSObject()
                 .put("accountSession", account)
                 .put("trackId", id)
-                .put("position", saved)
-                .put("observedAt", System.currentTimeMillis())
+                .put("position", observedPosition)
+                .put("observedAt", positionObservedAt)
                 .put("collectionRef", collectionRef),
         )
     }
@@ -863,6 +881,7 @@ class PlaybackService : MediaSessionService() {
 
             "prepare" -> {
                 pausedPlayback = null
+                resumeCheckpointReply = null
                 mediaButtons.cancel()
                 playbackRevision += 1
                 cancelResolution()
@@ -894,6 +913,8 @@ class PlaybackService : MediaSessionService() {
                 metadataDuration = intent.getDoubleExtra("durationSeconds", 0.0)
                 lastPosition = 0.0
                 lastDuration = 0.0
+                positionObservedAt = 0L
+                userPositionSeek = false
                 queue.observe(id)
                 nativeTrack = queue.find(id)
                 prepareArtwork(intent.getStringExtra("coverUrl"))
@@ -920,7 +941,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun resumePausedPlayback(startId: Int) {
         // A play request from the UI, or another system delivery, can win the race.
-        if (hasResumeTarget()) return
+        if (hasResumeTarget() || resumeCheckpointReply != null) return
         val resume = pausedPlayback
         pausedPlayback = null
         if (resume == null || resolveListener == null || resume.profile != currentProfile() ||
@@ -938,8 +959,19 @@ class PlaybackService : MediaSessionService() {
         listeningAccount = queue.accountSession.takeIf { it.isNotEmpty() }
         diagnosticAccount = queue.accountSession
         android.util.Log.i("BiliMusicPlayback", "restarting paused playback from media button")
-        resolveTrack(queue.find(resume.track.getString("id")) ?: resume.track, refresh = true, position = resume.position)
-        diagnostic("media-key", "started", "service_restart")
+        startPlaybackForeground()
+        val track = queue.find(resume.track.getString("id")) ?: resume.track
+        val account = queue.accountSession
+        val nativeGeneration = nativeRequest
+        queryResumeCheckpoint(track.getString("id"), resume.positionObservedAt, track.optDouble("durationSeconds", 0.0)) { position ->
+            if (nativeRequest != nativeGeneration) return@queryResumeCheckpoint
+            if (resume.profile != currentProfile() || account != queue.accountSession) {
+                stopRejectedMediaButtonStart(startId)
+                return@queryResumeCheckpoint
+            }
+            resolveTrack(track, refresh = true, position = position ?: resume.position)
+            diagnostic("media-key", "started", "service_restart")
+        }
     }
 
     private fun stopRejectedMediaButtonStart(startId: Int) {
@@ -971,6 +1003,9 @@ class PlaybackService : MediaSessionService() {
         cancelSourceSwitch()
         savePosition(force = true)
         accountListening(true)
+        resumeCheckpointReply = null
+        positionObservedAt = 0L
+        userPositionSeek = false
         if (!intent.getBooleanExtra("nativeRecovery", false) &&
             (id != intent.getStringExtra("id") || intent.getDoubleExtra("position", 0.0) < 1.0)
         ) {
@@ -1095,8 +1130,10 @@ class PlaybackService : MediaSessionService() {
             if (player !== it) return@setOnSeekCompleteListener
             seeking = false
             listeningPosition = null
+            val userSeek = userPositionSeek
+            userPositionSeek = false
+            if (userSeek) savePosition(force = true, observed = true)
             if (status == "buffering" && hasAudioFocus && !it.isPlaying && !startReadyMedia(it)) return@setOnSeekCompleteListener
-            savePosition(force = true)
             if (mediaLyric() != displayedLyric) {
                 updateMetadata()
                 publish()
@@ -1107,7 +1144,7 @@ class PlaybackService : MediaSessionService() {
         media.setOnCompletionListener {
             if (player !== it) return@setOnCompletionListener
             didFinishTrack = true
-            savePosition(force = true)
+            savePosition(force = true, observed = true)
             accountListening(true)
             if (!expireSleepIfNeeded()) advance(1, ended = true)
             handler.postDelayed({
@@ -1370,6 +1407,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun pause() {
+        resumeCheckpointReply = null
         if (!focusResume.pending) cancelResolution()
         savePosition(force = true)
         accountListening(true)
@@ -1570,15 +1608,84 @@ class PlaybackService : MediaSessionService() {
 
     internal fun hasResumeTarget() = player != null || nativeTrack != null || resolvingNative
 
+    private fun finishResumeCheckpoint(request: Long, position: Double?) {
+        if (request != resumeCheckpointRequest) return
+        val reply = resumeCheckpointReply ?: return
+        resumeCheckpointReply = null
+        reply(position?.takeIf { it.isFinite() })
+    }
+
+    private fun queryResumeCheckpoint(
+        trackId: String,
+        after: Long,
+        duration: Double,
+        reply: (Double?) -> Unit,
+    ) {
+        val resolver = resolveListener
+        val account = queue.accountSession
+        val threshold = queue.checkpointThreshold()
+        if (resolver == null || account.isEmpty() || after <= 0 || threshold < 0) {
+            reply(null)
+            return
+        }
+        val request = resolutionRequests.incrementAndGet()
+        resumeCheckpointRequest = request
+        resumeCheckpointReply = reply
+        val payload =
+            JSONObject()
+                .put("kind", "resume-checkpoint")
+                .put("trackId", trackId)
+                .put("accountSession", account)
+                .put("after", after)
+                .put("duration", duration)
+                .put("threshold", threshold)
+        handler.postDelayed({ finishResumeCheckpoint(request, null) }, 300)
+        runCatching { resolver(request, payload) }.onFailure { finishResumeCheckpoint(request, null) }
+    }
+
+    private fun resumeByUser() {
+        if (expireSleepIfNeeded() || status == "playing" || status == "buffering" || resumeCheckpointReply != null) return
+        val media = player
+        if (!prepared || media == null || seeking || sourceCandidate != null) {
+            control("resume")
+            return
+        }
+        val track = id
+        val revision = playbackRevision
+        val seek = seekRevision
+        val owner = queue.owner
+        val account = queue.accountSession
+        val profile = currentProfile()
+        queryResumeCheckpoint(track, positionObservedAt, lastDuration) { position ->
+            if (player !== media || id != track || revision != playbackRevision || seek != seekRevision ||
+                queue.owner != owner || account != queue.accountSession ||
+                profile != currentProfile() || sourceCandidate != null || status != "paused" || expireSleepIfNeeded()
+            ) {
+                if (player === media && status == "paused") publish()
+                return@queryResumeCheckpoint
+            }
+            if (position != null && queue.checkpointThreshold() >= 0) {
+                runCatching {
+                    media.seekTo((position * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
+                    lastPosition = position
+                    seeking = true
+                    listeningPosition = null
+                }
+            }
+            control("resume")
+        }
+    }
+
     fun control(
         action: String,
         value: Double = 0.0,
     ) {
         when (action) {
-            "next", "previous", "toggle", "resume", "pause", "stop" -> mediaButtons.cancel()
+            "next", "previous", "toggle", "resume", "resume-user", "pause", "stop" -> mediaButtons.cancel()
         }
         if (action == "toggle") {
-            control(if (status == "playing" || status == "buffering") "pause" else "resume")
+            val pausing = status == "playing" || status == "buffering" || resumeCheckpointReply != null
+            control(if (pausing) "pause" else "resume-user")
             return
         }
         when (action) {
@@ -1616,7 +1723,10 @@ class PlaybackService : MediaSessionService() {
                 pause()
             }
 
+            "resume-user" -> resumeByUser()
+
             "resume" -> {
+                resumeCheckpointReply = null
                 if (expireSleepIfNeeded() || status == "playing" || status == "buffering") return
                 if (!hasResumeTarget()) {
                     emitAction("resume")
@@ -1629,16 +1739,20 @@ class PlaybackService : MediaSessionService() {
             }
 
             "seek" -> {
+                val resumePending = resumeCheckpointReply != null
+                resumeCheckpointReply = null
                 if (prepared) {
                     didFinishTrack = false
                     accountListening(true)
                     seeking = true
+                    userPositionSeek = true
                     resetPlaybackWatchdog()
                     seekRevision += 1
                     lastPosition = value.coerceAtLeast(0.0).coerceAtMost(if (lastDuration > 0) lastDuration else value.coerceAtLeast(0.0))
                     player?.seekTo((value.coerceAtLeast(0.0) * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
                     publish()
                 }
+                if (resumePending && prepared) control("resume")
             }
 
             "rate" -> {
@@ -1660,6 +1774,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             "stop" -> {
+                resumeCheckpointReply = null
                 pausedPlayback = null
                 cancelResolution()
                 pendingUpgradeUrl = null
@@ -1733,6 +1848,7 @@ class PlaybackService : MediaSessionService() {
                 .put("id", id)
                 .put("status", status)
                 .put("position", lastPosition)
+                .put("positionObservedAt", positionObservedAt)
                 .put("track", nativeTrack)
                 .put("expandedEntries", queue.expanded)
                 .put("recoveryAttempted", recoveryAttempted)
@@ -2021,12 +2137,14 @@ class PlaybackService : MediaSessionService() {
                     queue,
                     track,
                     if (didFinishTrack) 0.0 else lastPosition,
+                    positionObservedAt,
                     playbackRate,
                     volume,
                     outputGain,
                 )
         }
         mediaButtons.cancel()
+        resumeCheckpointReply = null
         outputRamp?.let { handler.removeCallbacks(it) }
         outputRamp = null
         cancelResolution()

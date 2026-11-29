@@ -22,6 +22,13 @@ pub fn initialize(app: tauri::AppHandle) {
                 return Ok(());
             }
             tauri::async_runtime::spawn(async move {
+                if request.payload["kind"] == "resume-checkpoint" {
+                    let result =
+                        crate::interface::playback::native_resume_checkpoint(&app, request.payload);
+                    let _ =
+                        tauri_plugin_android_player::resolved(&app, request.request, &result).await;
+                    return;
+                }
                 if request.payload["kind"] == "lyrics" {
                     let timeline = tokio::time::timeout(
                         std::time::Duration::from_secs(12),

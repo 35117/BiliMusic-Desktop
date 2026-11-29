@@ -2,7 +2,7 @@ use super::error::CommandError;
 use crate::infrastructure::database::Database;
 use crate::infrastructure::media_proxy::MediaProxy;
 use crate::infrastructure::providers::bilibili::BilibiliProvider;
-use crate::infrastructure::repositories::library::LibraryRepository;
+use crate::infrastructure::repositories::library::{LibraryRepository, PlaybackCheckpoint};
 use crate::infrastructure::repositories::loudness::LoudnessRepository;
 use serde::Serialize;
 use tauri::State;
@@ -57,6 +57,113 @@ pub fn playback_position(
         }
     }
     LibraryRepository::playback_position(&connection, &track_id).map_err(CommandError::database)
+}
+
+#[tauri::command]
+pub fn playback_checkpoint(
+    database: State<'_, Database>,
+    track_id: String,
+    scope: String,
+) -> Result<Option<PlaybackCheckpoint>, CommandError> {
+    scoped_checkpoint(&database, &track_id, &scope)
+}
+
+fn scoped_checkpoint(
+    database: &Database,
+    track_id: &str,
+    scope: &str,
+) -> Result<Option<PlaybackCheckpoint>, CommandError> {
+    let connection = database
+        .0
+        .try_lock()
+        .map_err(|_| CommandError::database("数据库正忙"))?;
+    if !super::media::playback_account_matches(&connection, scope)
+        .map_err(CommandError::database)?
+    {
+        return Ok(None);
+    }
+    LibraryRepository::playback_checkpoint(&connection, track_id).map_err(CommandError::database)
+}
+
+#[cfg(any(test, target_os = "android", target_os = "ios", target_env = "ohos"))]
+fn newer_resume_position(
+    checkpoint: Option<(f64, i64)>,
+    after: i64,
+    duration: f64,
+    threshold: f64,
+) -> Option<f64> {
+    let (seconds, observed_at) = checkpoint?;
+    (after > 0
+        && observed_at > after
+        && threshold >= 0.0
+        && (threshold == 0.0 || duration >= threshold)
+        && seconds.is_finite()
+        && seconds >= 0.0
+        && (seconds == 0.0 || seconds >= 1.0 && (duration <= 0.0 || seconds < duration - 1.0)))
+        .then_some(seconds)
+}
+
+#[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
+pub(crate) fn native_resume_checkpoint(
+    app: &tauri::AppHandle,
+    payload: serde_json::Value,
+) -> serde_json::Value {
+    use serde::Deserialize;
+    use tauri::Manager;
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Request {
+        track_id: String,
+        account_session: String,
+        after: i64,
+        duration: f64,
+        threshold: f64,
+    }
+    let position = serde_json::from_value::<Request>(payload)
+        .ok()
+        .and_then(|r| {
+            let checkpoint =
+                scoped_checkpoint(&app.state::<Database>(), &r.track_id, &r.account_session)
+                    .ok()
+                    .flatten()
+                    .map(|checkpoint| (checkpoint.seconds, checkpoint.observed_at));
+            newer_resume_position(checkpoint, r.after, r.duration, r.threshold)
+        });
+    serde_json::json!({"kind":"resume-checkpoint","position":position})
+}
+
+#[cfg(test)]
+mod resume_checkpoint_tests {
+    use super::newer_resume_position;
+
+    #[test]
+    fn handoff_compares_observation_times_and_keeps_explicit_restart() {
+        assert_eq!(
+            newer_resume_position(Some((70.0, 30)), 20, 180.0, 0.0),
+            Some(70.0)
+        );
+        assert_eq!(
+            newer_resume_position(Some((0.0, 30)), 20, 180.0, 0.0),
+            Some(0.0)
+        );
+        assert_eq!(
+            newer_resume_position(Some((12.0, 20)), 20, 180.0, 0.0),
+            None
+        );
+        assert_eq!(
+            newer_resume_position(Some((12.0, 30)), 20, 180.0, -1.0),
+            None
+        );
+        assert_eq!(
+            newer_resume_position(Some((12.0, 30)), 20, 180.0, 240.0),
+            None
+        );
+        assert_eq!(
+            newer_resume_position(Some((179.0, 30)), 20, 180.0, 0.0),
+            None
+        );
+        assert_eq!(newer_resume_position(Some((12.0, 30)), 0, 180.0, 0.0), None);
+    }
 }
 
 #[derive(Serialize)]

@@ -13,7 +13,7 @@ import {UpdateSettings} from './UpdateSettings'
 import {PlaybackCacheSettings} from './PlaybackCacheSettings'
 import {ResumeSettings} from './ResumeSettings'
 import {SyncSettings} from '../sync/SyncSettings'
-import {isMobile, isIOS, isOHOS, isAndroid} from '../../services/platform'
+import {isMobile, isIOS, isOHOS, isAndroid, supportsSafeAreaTweak} from '../../services/platform'
 import {AndroidDownloadDestinationField} from '../downloads/AndroidDownloadDestination'
 import {Cloud, Download, FolderOpen, HardDrive, LoaderCircle, Moon, Sun} from 'lucide-react'
 import {SettingsDisclosure} from './SettingsDisclosure'
@@ -92,7 +92,7 @@ export function SettingsView({embedded = false, onOpenDownloads, onOpenExtension
               )}
             </div>
           </div>
-          <SafeAreaSettings />
+          {supportsSafeAreaTweak && <SafeAreaSettings />}
         </div>
       </section>
       <section className="settings-group" aria-labelledby="settings-features">

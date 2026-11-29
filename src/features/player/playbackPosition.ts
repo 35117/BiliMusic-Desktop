@@ -1,11 +1,17 @@
 import {invoke, isTauri} from '@tauri-apps/api/core'
 
+export type PlaybackCheckpoint = {seconds: number; observedAt: number}
+
 export async function readPlaybackPosition(id: string) {
   return isTauri() ? invoke<number>('playback_position', {trackId: id}) : 0
 }
 
 export function playbackPositionScope() {
   return isTauri() ? invoke<string>('listening_scope').catch(() => undefined) : Promise.resolve(undefined)
+}
+
+export async function readPlaybackCheckpoint(id: string, scope: string | undefined) {
+  return scope === undefined ? null : invoke<PlaybackCheckpoint | null>('playback_checkpoint', {trackId: id, scope}).catch(() => null)
 }
 
 export async function writePlaybackPosition(id: string, seconds: number, observedAt: number, scope: string | undefined, collectionRef?: string) {

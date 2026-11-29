@@ -11,7 +11,7 @@ import {installStartupDiagnostics} from './services/diagnostics'
 import {createRoot} from 'react-dom/client'
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query'
 import {App} from './app/App'
-import {isAndroid, isIOS, isOHOS, isMobile} from './services/platform'
+import {isAndroid, isIOS, isOHOS, isMobile, supportsSafeAreaTweak} from './services/platform'
 import {installOHOSWindowInsets} from './services/immersiveWindow'
 import {applySafeAreaTweak, readSafeAreaTweak} from './services/safeArea'
 import {installOverlayBack} from './shared/overlayStack'
@@ -29,7 +29,7 @@ document.documentElement.dataset.platform = isOHOS ? 'ohos' : isIOS ? 'ios' : is
 document.documentElement.dataset.layout = isMobile ? 'mobile' : 'desktop'
 // Apply the saved odd-screen offsets before the first paint so the shell does
 // not jump after mount.
-if (isMobile) applySafeAreaTweak(readSafeAreaTweak())
+if (supportsSafeAreaTweak) applySafeAreaTweak(readSafeAreaTweak())
 installMobileGestures()
 installMobileKeyboard()
 installOverlayBack()
@@ -115,6 +115,5 @@ import './features/comments/chapterEditor.css'
 
 import './features/settings/diagnostics.css'
 
-// Desktop-only chrome; imported last so the frameless layout offsets win over
-// the full-viewport rules in global.css and immersive.css.
+// Reserve the desktop window controls' space after applying the page layouts.
 import './styles/desktop-titlebar.css'

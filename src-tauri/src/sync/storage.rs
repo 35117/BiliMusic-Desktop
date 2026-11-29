@@ -1,5 +1,7 @@
 use super::model::*;
-use crate::infrastructure::repositories::track_cleanup;
+use crate::infrastructure::repositories::track_cleanup::{
+    self, LOCAL_TRACK_REFERENCE, SAVED_TRACK_REFERENCE,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
@@ -43,6 +45,102 @@ pub(super) fn bind_cloud_baseline(c: &Connection, target: &str) -> Result<(), St
     c.execute("INSERT OR IGNORE INTO sync_target_base(target,json) SELECT ?1,b.json FROM sync_base b JOIN sync_legacy_binding l ON l.provider=b.provider WHERE b.provider='cloud' AND l.target=?1",[target]).map_err(|e|e.to_string())?;
     tx.commit().map_err(|e| e.to_string())
 }
+
+fn retained_track_reference() -> String {
+    format!(
+        "EXISTS(SELECT 1 FROM tracks t JOIN source_items s ON s.id=t.source_item_id
+            WHERE t.id=?1 AND s.provider='bilibili' AND s.cid>0
+              AND t.id='bilibili:'||s.bvid||':'||s.cid
+              AND NOT EXISTS(SELECT 1 FROM local_audio WHERE track_id=t.id)
+              AND {SAVED_TRACK_REFERENCE})"
+    )
+}
+
+pub(super) fn has_retained_track_reference(c: &Connection, id: &str) -> Result<bool, String> {
+    c.prepare_cached(&format!("SELECT {}", retained_track_reference()))
+        .and_then(|mut query| query.query_row([id], |row| row.get(0)))
+        .map_err(|error| error.to_string())
+}
+
+/// Capture checkpoints for explicitly removed history supplied by the WebDAV
+/// engine. A retained track uses its existing resume field without a history row.
+pub(super) fn retained_track_checkpoints(
+    c: &Connection,
+    ids: &[String],
+) -> Result<Vec<(String, String)>, String> {
+    let mut query = c
+        .prepare_cached(&format!(
+            "SELECT seconds,observed_at FROM playback_positions WHERE track_id=?1
+                AND NOT EXISTS(SELECT 1 FROM play_history WHERE track_id=?1)
+                AND {}",
+            retained_track_reference()
+        ))
+        .map_err(|error| error.to_string())?;
+    let mut checkpoints = Vec::new();
+    for id in ids {
+        let stored: Option<(f64, i64)> = query
+            .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()
+            .map_err(|error| error.to_string())?;
+        if let Some((seconds, observed)) = stored
+            && (0.0..=604800.0).contains(&seconds)
+            && (1..=9_007_199_254_740_991).contains(&observed)
+        {
+            checkpoints.push((
+                id.clone(),
+                format!("{observed}:{}", (seconds * 1000.0).round() as i64),
+            ));
+        }
+    }
+    Ok(checkpoints)
+}
+
+/// Apply position data to retained library entries without re-creating history.
+/// Called after the same transaction projects changes to the library references.
+pub(super) fn apply_retained_track_checkpoints(
+    c: &Connection,
+    checkpoints: &[(String, String)],
+) -> Result<(), String> {
+    let mut save = c
+        .prepare_cached(&format!(
+            "INSERT INTO playback_positions(track_id,seconds,observed_at)
+                SELECT ?1,?2,?3 WHERE {}
+                ON CONFLICT(track_id) DO UPDATE SET seconds=excluded.seconds,observed_at=excluded.observed_at
+                WHERE excluded.observed_at >= playback_positions.observed_at",
+            retained_track_reference()
+        ))
+        .map_err(|error| error.to_string())?;
+    for (id, checkpoint) in checkpoints {
+        if let Some((observed, ms)) = parse_track_position(checkpoint) {
+            save.execute(params![id, ms as f64 / 1000.0, observed])
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// Clear only positions superseded by explicit deletion. A fresh play can be
+/// projected in the same exchange as the deletion, so ignore history presence.
+pub(super) fn clear_track_checkpoints_before(
+    c: &Connection,
+    cutoffs: &[(String, String)],
+) -> Result<(), String> {
+    let mut clear = c
+        .prepare_cached(&format!(
+            "DELETE FROM playback_positions WHERE track_id=?1
+                AND observed_at<=CAST(ROUND(unixepoch(?2,'subsec')*1000) AS INTEGER)
+                AND NOT EXISTS(SELECT 1 FROM tracks t WHERE t.id=?1
+                    AND ({SAVED_TRACK_REFERENCE} OR {LOCAL_TRACK_REFERENCE}))"
+        ))
+        .map_err(|error| error.to_string())?;
+    for (id, cutoff) in cutoffs {
+        clear
+            .execute(params![id, cutoff])
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
 pub fn export(c: &Connection, uid: &str, history: bool) -> Result<Snapshot, String> {
     crate::infrastructure::repositories::imported_entries::init(c).map_err(|e| e.to_string())?;
     let mut s = Snapshot::empty(uid);
@@ -541,6 +639,93 @@ pub fn apply_with_inferred_tracks(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::infrastructure::repositories::library::{LibraryRepository, PlaybackCheckpoint};
+
+    #[test]
+    fn retained_track_checkpoints_use_exact_refs_and_keep_history_hidden() {
+        let c = Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&c).unwrap();
+        let ids = [
+            "bilibili:BV123:1".to_owned(),
+            "bilibili:BV123:2".to_owned(),
+            "bilibili:BV123:3".to_owned(),
+        ];
+        for (index, id) in ids.iter().enumerate() {
+            c.execute(
+                "INSERT INTO source_items(id,provider,bvid,cid,uploader_id) VALUES(?1,'bilibili','BV123',?2,42)",
+                params![id, index + 1],
+            ).unwrap();
+            c.execute(
+                "INSERT INTO tracks(id,source_item_id,title) VALUES(?1,?1,'Example')",
+                [id],
+            )
+            .unwrap();
+        }
+        c.execute_batch(
+            "INSERT INTO collections(bvid) VALUES('up:42');
+             INSERT INTO collection_progress(reference,bvid,cid,position_ms,observed_at)
+               VALUES('season:42:7','BV123',1,3000,50);
+             INSERT INTO downloads(id,track_id,target_path,status) VALUES('local','bilibili:BV123:3','local.m4a','completed');",
+        ).unwrap();
+        assert!(has_retained_track_reference(&c, &ids[0]).unwrap());
+        assert!(!has_retained_track_reference(&c, &ids[1]).unwrap());
+        assert!(!has_retained_track_reference(&c, &ids[2]).unwrap());
+        for id in &ids {
+            LibraryRepository::save_playback_position(&c, id, 42.0, 100).unwrap();
+        }
+        assert_eq!(
+            retained_track_checkpoints(&c, &ids).unwrap(),
+            [(ids[0].clone(), "100:42000".to_owned())]
+        );
+        apply_retained_track_checkpoints(
+            &c,
+            &ids.iter()
+                .map(|id| (id.clone(), "150:57000".into()))
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        assert_eq!(
+            LibraryRepository::playback_checkpoint(&c, &ids[0]).unwrap(),
+            Some(PlaybackCheckpoint {
+                seconds: 57.0,
+                observed_at: 150
+            })
+        );
+        assert_eq!(
+            LibraryRepository::playback_checkpoint(&c, &ids[1]).unwrap(),
+            None
+        );
+        assert_eq!(
+            LibraryRepository::playback_position(&c, &ids[2]).unwrap(),
+            42.0
+        );
+        assert!(LibraryRepository::recent(&c, 200).unwrap().is_empty());
+    }
+
+    #[test]
+    fn explicit_deletion_cutoff_clears_old_position_even_when_a_replay_is_already_present() {
+        let c = Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&c).unwrap();
+        let id = "bilibili:BV123:1".to_owned();
+        c.execute_batch(
+            "INSERT INTO source_items(id,provider,bvid,cid) VALUES('bilibili:BV123:1','bilibili','BV123',1);
+             INSERT INTO tracks(id,source_item_id,title) VALUES('bilibili:BV123:1','bilibili:BV123:1','Example');
+             INSERT INTO play_history(track_id,played_at) VALUES('bilibili:BV123:1','1970-01-01 00:00:00.251');",
+        ).unwrap();
+        let cutoff = [(id.clone(), "1970-01-01 00:00:00.250".into())];
+        LibraryRepository::save_playback_position(&c, &id, 80.0, 251).unwrap();
+        clear_track_checkpoints_before(&c, &cutoff).unwrap();
+        assert_eq!(LibraryRepository::playback_position(&c, &id).unwrap(), 80.0);
+        c.execute("DELETE FROM playback_positions", []).unwrap();
+        LibraryRepository::save_playback_position(&c, &id, 42.0, 250).unwrap();
+        clear_track_checkpoints_before(&c, &cutoff).unwrap();
+        assert_eq!(
+            LibraryRepository::playback_checkpoint(&c, &id).unwrap(),
+            None
+        );
+        assert_eq!(LibraryRepository::recent(&c, 200).unwrap().len(), 1);
+    }
+
     #[test]
     fn target_baselines_do_not_follow_provider_reconnections() {
         let c = Connection::open_in_memory().unwrap();

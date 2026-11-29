@@ -57,6 +57,7 @@ class BackgroundPlaybackTest {
     private lateinit var profile: File
     private val requests = mutableListOf<Pair<Long, JSONObject>>()
     private val lyricRequests = mutableListOf<Pair<Long, JSONObject>>()
+    private val checkpointRequests = mutableListOf<Pair<Long, JSONObject>>()
     private val url = "http://127.0.0.1:1234/token/test"
 
     private fun track(id: String) =
@@ -131,7 +132,11 @@ class BackgroundPlaybackTest {
                 .put("repeatMode", "off")
                 .toString()
         PlaybackService.resolveListener = { request, payload ->
-            val destination = if (payload.optString("kind") == "lyrics") lyricRequests else requests
+            val destination = when (payload.optString("kind")) {
+                "lyrics" -> lyricRequests
+                "resume-checkpoint" -> checkpointRequests
+                else -> requests
+            }
             destination.add(request to payload)
         }
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(url), ShadowMediaPlayer.MediaInfo(120_000, 0))
@@ -865,19 +870,25 @@ class BackgroundPlaybackTest {
             service.onStartCommand(start, 0, 1)
             service.onStartCommand(start, 0, 2)
 
+            assertEquals(1, requests.size)
+            val checkpoint = checkpointRequests.single()
+            assertEquals("2", checkpoint.second.getString("trackId"))
+            assertTrue(checkpoint.second.getLong("after") > 0)
+            service.resolved(checkpoint.first, JSONObject().put("kind", "resume-checkpoint").put("position", 70.0))
+            idle()
             assertEquals(2, requests.size)
             val request = requests.last()
             assertNotEquals(oldRequest.first, request.first)
             assertEquals("2", request.second.getJSONObject("track").getString("id"))
             assertEquals("test-account-session", request.second.getString("accountSession"))
             assertTrue(request.second.getBoolean("refresh"))
-            assertEquals(25.0, request.second.getDouble("position"), .1)
+            assertEquals(70.0, request.second.getDouble("position"), .1)
             reply(oldRequest)
             assertEquals("buffering", service.snapshot().getString("status"))
             reply(request)
 
             assertEquals("playing", service.snapshot().getString("status"))
-            assertEquals(25.0, service.snapshot().getDouble("position"), .1)
+            assertEquals(70.0, service.snapshot().getDouble("position"), .1)
             service.control("next")
             assertEquals(
                 "3",
@@ -890,6 +901,37 @@ class BackgroundPlaybackTest {
         } finally {
             if (PlaybackService.instance == null) service = Robolectric.buildService(PlaybackService::class.java).create().get()
         }
+    }
+
+    @Test fun notificationResumeUsesTheNewerPositionUnlessTheUserPausesFirst() {
+        val queue = JSONObject(checkNotNull(PlaybackService.queueData)).put("accountSession", "test-account-session")
+        service.updateQueue(queue.toString())
+        load()
+        val media = player()
+        service.control("seek", 18.0)
+        idle()
+        service.control("pause")
+        val pausedAt = service.snapshot().getLong("positionObservedAt")
+        val play = Intent(service, PlaybackService::class.java).setAction("resume")
+
+        service.onStartCommand(play, 0, 2)
+        val first = checkpointRequests.single()
+        assertEquals(pausedAt, first.second.getLong("after"))
+        service.control("pause")
+        service.resolved(first.first, JSONObject().put("kind", "resume-checkpoint").put("position", 70.0))
+        idle()
+        assertEquals("paused", service.snapshot().getString("status"))
+        assertEquals(18.0, service.snapshot().getDouble("position"), .1)
+        assertEquals(pausedAt, service.snapshot().getLong("positionObservedAt"))
+
+        service.onStartCommand(play, 0, 3)
+        val second = checkpointRequests.last()
+        assertNotEquals(first.first, second.first)
+        service.resolved(second.first, JSONObject().put("kind", "resume-checkpoint").put("position", 70.0))
+        idle()
+        assertSame(media, player())
+        assertEquals("playing", service.snapshot().getString("status"))
+        assertEquals(70.0, service.snapshot().getDouble("position"), .1)
     }
 
     @Test fun headsetReceiverTargetsThisServiceAndConsumesKeyUpOnce() {

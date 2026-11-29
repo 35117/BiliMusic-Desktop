@@ -32,6 +32,7 @@ test('OHOS build marker takes precedence over Android UA; ordinary four-platform
       const p = evaluate(output)
       assert.equal(p.isOHOS ? 'ohos' : p.isAndroid ? 'android' : p.isIOS ? 'ios' : 'desktop', expected)
       assert.equal(p.isMobile, expected !== 'desktop')
+      assert.equal(p.supportsSafeAreaTweak, expected === 'android' || expected === 'ohos')
     }
   } finally {
     globalThis.isTauri = originalTauri

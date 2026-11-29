@@ -74,6 +74,17 @@ pub fn bilimusic_ohos_listening(payload: String) {
     tauri_plugin_ohos_player::publish_listening(payload);
 }
 
+#[napi_derive_ohos::napi]
+pub fn bilimusic_ohos_resume_checkpoint(payload: String) -> String {
+    APP.lock()
+        .ok()
+        .and_then(|handle| handle.clone())
+        .zip(serde_json::from_str(&payload).ok())
+        .map(|(app, payload)| crate::interface::playback::native_resume_checkpoint(&app, payload))
+        .unwrap_or(serde_json::Value::Null)
+        .to_string()
+}
+
 static RESOLVE_REQUEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 #[napi_derive_ohos::napi]
 pub fn bilimusic_ohos_cancel_resolve() {

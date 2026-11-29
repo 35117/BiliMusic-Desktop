@@ -32,6 +32,7 @@ const output = await build({
               ? `
       export const isTauri = () => true;
       export const invoke = async (command,args) => command === 'listening_scope' ? 'scope'
+        : command === 'playback_checkpoint' ? globalThis.testApi.readCheckpoint?.(args) ?? null
         : args.seconds === undefined ? globalThis.testApi.readPosition ? globalThis.testApi.readPosition(args.trackId) : globalThis.testApi.positions.get(args.trackId) || 0 : globalThis.testApi.writes.push(args);
     `
               : `
@@ -768,6 +769,101 @@ test('reopening and reselecting use the same local checkpoint instead of the per
     assert.equal(audio[0].currentTime, saved)
     listeners.pagehide()
   }
+})
+
+test('continuing paused playback adopts a newer synced checkpoint before playing and preserves the observation on exit', async t => {
+  let now = 1_800_000_000_000
+  t.mock.method(Date, 'now', () => now)
+  const {store, audio, listeners, module} = setup()
+  const current = track('1')
+  await store.getState().play(current, 18)
+  await store.getState().toggle()
+  await module.prepareForApplicationUpdate()
+  const localObservation = testApi.writes.at(-1).observedAt
+
+  now += 30_000
+  const checkpoint = {seconds: 70, observedAt: now}
+  testApi.readCheckpoint = ({trackId, scope}) => {
+    assert.deepEqual([trackId, scope], [current.id, 'scope'])
+    return checkpoint
+  }
+  now += 30_000
+  listeners.blur()
+  await module.prepareForApplicationUpdate()
+  assert.equal(audio[0].currentTime, 18)
+  assert.equal(testApi.writes.at(-1).observedAt, localObservation)
+  testApi.writes.length = 0
+
+  await store.getState().toggle()
+  assert.equal(audio[0].currentTime, 70)
+  assert.equal(audio.length, 1)
+  assert.equal(audio[0].plays, 2)
+  await module.prepareForApplicationUpdate()
+  assert.equal(testApi.writes.at(-1).observedAt, checkpoint.observedAt)
+  assert.ok(testApi.writes.every(write => write.seconds === 70))
+  listeners.pagehide()
+})
+
+test('warm resume observes checkpoint freshness, legitimate zero, and the duration threshold', async t => {
+  const now = 1_800_000_000_000
+  t.mock.method(Date, 'now', () => now)
+  for (const [checkpoint, threshold, expected] of [
+    [{seconds: 85, observedAt: now - 1}, 0, 18],
+    [{seconds: 85, observedAt: now}, 0, 18],
+    [{seconds: 4, observedAt: now + 1}, 0, 4],
+    [{seconds: 0, observedAt: now + 1}, 0, 0],
+    [{seconds: 85, observedAt: now + 1}, 180, 18],
+    [{seconds: 85, observedAt: now + 1}, null, 18]
+  ]) {
+    const {store, audio, module, listeners} = setup()
+    const current = track('1')
+    await store.getState().play(current, 18)
+    await store.getState().toggle()
+    store.getState().setResumeThreshold(threshold)
+    testApi.readCheckpoint = () => checkpoint
+    await store.getState().playFromList([current], current.id)
+    assert.equal(audio[0].currentTime, expected)
+    listeners.pagehide()
+    await module.prepareForApplicationUpdate()
+  }
+})
+
+test('a seek or a second press supersedes a pending warm checkpoint lookup', async () => {
+  const {store, audio, listeners, module} = setup()
+  const current = track('1')
+  await store.getState().play(current, 18)
+  await store.getState().toggle()
+  const checkpoint = {seconds: 85, observedAt: Date.now() + 1000}
+  const lookup = deferred(),
+    entered = deferred()
+  testApi.readCheckpoint = () => {
+    entered.resolve()
+    return lookup.promise
+  }
+  const resume = store.getState().toggle()
+  await entered.promise
+  store.getState().seek(33)
+  audio[0].callbacks.seeked()
+  lookup.resolve(checkpoint)
+  await resume
+  assert.equal(audio[0].currentTime, 33)
+  await store.getState().toggle()
+
+  const another = deferred(),
+    requested = deferred()
+  testApi.readCheckpoint = () => {
+    requested.resolve()
+    return another.promise
+  }
+  const pending = store.getState().toggle()
+  await requested.promise
+  await store.getState().toggle()
+  another.resolve(checkpoint)
+  await pending
+  assert.equal(audio[0].currentTime, 33)
+  assert.equal(store.getState().status, 'paused')
+  listeners.pagehide()
+  await module.prepareForApplicationUpdate()
 })
 
 test('automatic resume waits for metadata and initial seek before starting audio', async () => {

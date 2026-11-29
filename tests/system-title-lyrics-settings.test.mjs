@@ -7,7 +7,7 @@ import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 const stubComponents = ['WindowCloseSettings', 'ShortcutSettings', 'FloatingLyricsSettings', 'UpdateSettings', 'PlaybackCacheSettings', 'ResumeSettings', 'LoudnessSettings', 'SyncSettings', 'AndroidDownloadDestinationField', 'SettingsDisclosure']
 const mocks = {
-  platform: `export const isIOS=globalThis.titleLyricsTestPlatform==='ios';export const isAndroid=globalThis.titleLyricsTestPlatform==='android';export const isOHOS=globalThis.titleLyricsTestPlatform==='ohos';export const isMobile=isIOS||isAndroid||isOHOS;export const isLargeScreen=false;`,
+  platform: `export const isIOS=globalThis.titleLyricsTestPlatform==='ios';export const isAndroid=globalThis.titleLyricsTestPlatform==='android';export const isOHOS=globalThis.titleLyricsTestPlatform==='ohos';export const isMobile=isIOS||isAndroid||isOHOS;export const isLargeScreen=false;export const supportsSafeAreaTweak=isAndroid||isOHOS;`,
   query: 'export const useQuery=()=>({});',
   keys: 'export const accountQueryKey=(...args)=>args;',
   theme: "export const useThemeStore=select=>select({theme:'light',preference:'light',setTheme(){}});export const systemThemeSupported=()=>globalThis.themeSystemSupported!==false;",
@@ -59,6 +59,7 @@ test('iOS settings omit system title lyrics even when the old preference is enab
       new Function('require', 'module', 'exports', output.outputFiles[0].text)(createRequire(import.meta.url), m, m.exports)
       const html = renderToStaticMarkup(React.createElement(m.exports.SettingsView))
       assert.equal(html.includes('系统标题歌词'), platform === 'android' || platform === 'ohos', platform)
+      assert.equal(html.includes('异形屏适配'), platform === 'android' || platform === 'ohos', platform)
       if (platform === 'android' || platform === 'ohos') assert.match(html, /aria-checked="true"/)
     }
   } finally {

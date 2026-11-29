@@ -8,7 +8,7 @@ const mock = {
   ios: 'export const iosListenerAge=()=>0;export const playIOSAudio=async()=>{};export const restartIOSAudioObservation=async()=>{};export const syncIOSQueue=async()=>{};',
   android: 'export const syncAndroidQueue=async()=>{};',
   api: 'export const inDesktopShell=true;export const getTrackPlaybackUrl=async()=>"url";export const getTrackPlaybackPlan=async()=>{await globalThis.fixture.plan?.();return {url:"url"}};export const recordPlayedTrack=async track=>track;export const getVideoParts=async()=>({parts:[]});',
-  positions: 'export const playbackPositionScope=async()=>undefined;export const readPlaybackPosition=async()=>globalThis.fixture.checkpoint??0;export const writePlaybackPosition=async()=>{};export const usablePlaybackPosition=p=>p;',
+  positions: 'export const playbackPositionScope=async()=>undefined;export const readPlaybackPosition=async()=>globalThis.fixture.checkpoint??0;export const readPlaybackCheckpoint=async()=>null;export const writePlaybackPosition=async()=>{};export const usablePlaybackPosition=p=>p;',
   media: 'export const videoDetailFromTrack=()=>({parts:[]});',
   pages: 'export const getVideoPages=async()=>[];',
   demo: 'export const demoTracks=[];'
@@ -58,7 +58,7 @@ test('old playback failure cannot roll back a newer play; clicking a paused curr
   store.setState({status: 'paused'})
   let rejectResume
   fixture.control = action =>
-    action === 'resume'
+    action === 'resume-user'
       ? new Promise((_resolve, reject) => {
           rejectResume = reject
         })
@@ -86,7 +86,7 @@ test('A to B to A rejects a failed transport from the first A', async () => {
   store.setState({status: 'paused'})
   let reject
   fixture.control = action =>
-    action === 'resume'
+    action === 'resume-user'
       ? new Promise((_resolve, _reject) => {
           reject = _reject
         })
@@ -123,7 +123,7 @@ test('new pause supersedes pending resume without progress or queue updates canc
   store.setState({status: 'paused'})
   let reject
   fixture.control = action =>
-    action === 'resume'
+    action === 'resume-user'
       ? new Promise((_resolve, _reject) => {
           reject = _reject
         })
