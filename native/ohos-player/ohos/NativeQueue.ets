@@ -26,6 +26,7 @@ export class NativeQueue {
   private shuffled: boolean = false;
   private autoResume: boolean = true;
   private threshold: number = 0;
+  checkpointThreshold(): number { return this.autoResume ? this.threshold : -1; }
   private collection: boolean = false;
   update(args: QueueUpdate): boolean {
     if (!Array.isArray(args.tracks) || args.tracks.length > 10000 || !['off','one','all'].includes(args.repeatMode) || !args.accountSession || !args.owner || !Number.isSafeInteger(args.version) || args.version <= 0) throw new Error('无效的播放队列');

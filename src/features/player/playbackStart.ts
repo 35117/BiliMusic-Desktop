@@ -26,6 +26,7 @@ export async function preparePlaybackStart(element: HTMLAudioElement, choose: (d
       changed()
     })
   await wait('loadedmetadata', () => element.readyState >= 1 && (!needsDuration || (Number.isFinite(element.duration) && element.duration > 0)))
+  if (!valid()) throw new Error('播放已取消')
   const position = Math.max(0, choose(element.duration))
   if (Math.abs(element.currentTime - position) > 0.1) {
     element.currentTime = position

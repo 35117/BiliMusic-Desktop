@@ -442,7 +442,7 @@ fn valid_playlist_id(id: &str) -> bool {
     // Imported playlists retain this identity when matching is resumed or reviewed.
     uuid::Uuid::parse_str(id.strip_prefix("import:").unwrap_or(id)).is_ok()
 }
-fn valid_history_time(time: &str) -> bool {
+pub(super) fn valid_history_time(time: &str) -> bool {
     matches!(time.len(), 19 | 23)
         && time.bytes().enumerate().all(|(i, b)| match i {
             4 | 7 => b == b'-',

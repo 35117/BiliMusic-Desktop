@@ -1507,3 +1507,97 @@ test('Harmony coalesces playback-state updates while AVSession is slow', async (
     await h.plugin.destroy()
   }
 })
+
+async function checkpointScenario(h) {
+  const [track] = nativeTracks
+  await h.command('observe_listening')
+  await h.command('queue', mirror([track], 'off', 1, {autoResume: true, resumeThresholdSeconds: 0}))
+  await h.command('play', {...track, url: 'http://127.0.0.1:1234/media', position: 18})
+  h.plugin.accountListening(true)
+  await h.command('control', {action: 'pause'})
+  assert.equal(h.player.currentTime, 18_000)
+  const queries = []
+  h.mock.native.bilimusicOhosResumeCheckpoint = raw => {
+    queries.push(JSON.parse(raw))
+    return JSON.stringify({position: 70})
+  }
+  return queries
+}
+
+test('Harmony checks a fresh sync position on explicit play from the media card', async () => {
+  const h = setup()
+  try {
+    const queries = await checkpointScenario(h)
+    await h.command('control', {action: 'resume'})
+    assert.equal(h.player.currentTime, 18_000)
+    assert.deepEqual(queries, [])
+    await h.command('control', {action: 'pause'})
+    h.mediaControls.get('play')()
+    await drain()
+    assert.equal(h.player.currentTime, 70_000)
+    assert.equal(h.player.state, 'playing')
+    assert.equal(queries[0].accountSession, 'opaque-account')
+    assert.equal(queries[0].after, h.samples.at(-1).observedAt)
+    assert.equal(h.mock.resolveRequests.length, 0)
+  } finally {
+    await h.plugin.destroy()
+  }
+})
+
+test('Harmony seek intent preempts a delayed resume seek and ignores its late callback', async () => {
+  const h = setup()
+  try {
+    await checkpointScenario(h)
+    const seeks = []
+    h.player.seek = ms => seeks.push(ms)
+    h.mediaControls.get('play')()
+    await drain()
+    assert.deepEqual(seeks, [70_000])
+    h.mediaControls.get('seek')(25_000)
+    await drain()
+    assert.deepEqual(seeks, [70_000, 25_000])
+    h.player.currentTime = 70_000
+    h.player.callbacks.seekDone[0](70_000)
+    assert.equal(h.plugin.pendingSeek, 25_000)
+    assert.equal(h.samples.filter(s => s.position === 70).length, 0)
+    h.player.currentTime = 24_998
+    h.player.callbacks.seekDone[0](25_000)
+    assert.equal(h.player.state, 'paused')
+    assert.equal(h.samples.at(-1).position, 24.998)
+  } finally {
+    await h.plugin.destroy()
+  }
+})
+
+test('Harmony records clock changes and user seeks but never refreshes a frozen position', async () => {
+  const h = setup()
+  const originalNow = Date.now
+  let now = 20_000
+  Date.now = () => now
+  try {
+    await checkpointScenario(h)
+    assert.equal(h.samples.at(-1).observedAt, 20_000)
+    now += 100_000
+    h.player.currentTime = 70_000
+    h.plugin.accountListening(true)
+    assert.equal(h.samples.at(-1).position, 18)
+    assert.equal(h.samples.at(-1).observedAt, 20_000)
+    await h.command('control', {action: 'seek', value: 18})
+    assert.equal(h.samples.at(-1).observedAt, 120_000)
+    await h.command('control', {action: 'resume'})
+    now += 60_000
+    h.plugin.accountListening()
+    assert.equal(h.samples.at(-1).observedAt, 120_000)
+    h.player.currentTime = h.player.duration
+    h.player.emit('completed')
+    const completion = h.samples.at(-1)
+    assert.equal(completion.position, 0)
+    assert.equal(completion.observedAt, 180_000)
+    now += 140_000
+    h.plugin.accountListening(true)
+    assert.deepEqual(h.samples.at(-1), completion)
+  } finally {
+    await h.plugin.destroy()
+    Date.now = originalNow
+  }
+})

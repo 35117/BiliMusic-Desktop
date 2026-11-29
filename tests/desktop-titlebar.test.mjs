@@ -205,11 +205,26 @@ test('the shell drops the system header and grants every command the titlebar us
   assert.deepEqual(fullscreen.permissions, ['core:window:allow-is-fullscreen', 'core:window:allow-set-fullscreen'])
 })
 
-test('the lyrics surface and its backdrop begin below the titlebar', async () => {
-  const css = await readFile('src/styles/desktop-titlebar.css', 'utf8')
-  assert.match(css, /\.desktop-titlebar \+ \.app-shell :is\(\.desktop-lyrics-surface, \.lyrics-view, \.queue-drawer\)\s*\{[^}]*top:\s*var\(--desktop-titlebar-height\)/)
+test('the compact window controls leave the browsing toolbar in the content stage', async () => {
   const titlebar = await readFile('src/shared/DesktopTitleBar.tsx', 'utf8')
-  assert.match(titlebar, /className="desktop-titlebar-brand"[^>]+inert=\{inert \|\| undefined\}/)
+  assert.match(titlebar, /className="desktop-titlebar-drag" data-tauri-drag-region/)
+  assert.match(titlebar, /className="desktop-window-controls"/)
+  assert.doesNotMatch(titlebar, /SearchField|AccountControl|brand|<img/)
+  const shell = await readFile('src/app/App.tsx', 'utf8')
+  assert.match(shell, /<DesktopTitleBar \/>/)
+  assert.match(shell, /className="stage-route-frame"[\s\S]*?<form className=\{`topbar[\s\S]*?<SearchField[\s\S]*?<AccountControl/)
+})
+
+test('the lyric backdrop reaches the top while lyrics and queue controls clear the titlebar', async () => {
+  const css = await readFile('src/styles/desktop-titlebar.css', 'utf8')
+  assert.match(css, /--desktop-titlebar-height:\s*30px/)
+  assert.match(css, /^\.desktop-titlebar \{[^}]*background:\s*transparent/m)
+  assert.match(css, /\.desktop-titlebar \+ \.app-shell\s*\{\s*padding-top:\s*var\(--desktop-titlebar-height\)/)
+  assert.match(css, /\.app-shell > :is\(\.queue-drawer, \.sidebar-resize-handle\),\s*[^{}]+\{\s*top:\s*var\(--desktop-titlebar-height\)/)
+  assert.match(css, /\.desktop-lyrics-surface > \.lyrics-view\s*\{\s*top:\s*var\(--desktop-titlebar-height\)/)
+  assert.doesNotMatch(css, /\.desktop-lyrics-surface\s*\{[^}]*top:/)
+  const motion = await readFile('src/styles/interaction-motion.css', 'utf8')
+  assert.match(motion, /\.desktop-lyrics-surface\s*\{[^}]*inset:\s*0/)
 })
 
 test('mini player restore keeps the configured decorations during upgrade', async () => {

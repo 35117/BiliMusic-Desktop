@@ -185,6 +185,8 @@ struct Runtime {
     observed: View,
     contexts: BTreeMap<Domain, BTreeMap<String, Register>>,
     needs_seed: BTreeSet<Domain>,
+    #[serde(default)]
+    retained_history_resumes: BTreeMap<String, Option<String>>,
 }
 pub(super) fn get<T: DeserializeOwned>(
     c: &Connection,
@@ -664,6 +666,37 @@ fn enqueue(
     }
     outbox::mutate_in_transaction(c, target, d, lease, context, |_| Ok(((), changes)))
 }
+
+fn collect_retained_resume_edits(
+    c: &Connection,
+    state: &Runtime,
+    changes: &mut Facts,
+) -> Result<(), String> {
+    let Some(progress) = state.contexts.get(&Domain::Progress) else {
+        return Ok(());
+    };
+    let tracks = projection::hidden_history_tracks(progress);
+    let retained = storage::retained_track_checkpoints(c, &tracks)?;
+    for (id, checkpoint) in retained {
+        let last_local = state
+            .retained_history_resumes
+            .get(&id)
+            .and_then(Option::as_ref);
+        if last_local != Some(&checkpoint)
+            && projection::hidden_history_resume(progress, &id)
+                .and_then(super::model::parse_track_position)
+                .map(|p| p.0)
+                < super::model::parse_track_position(&checkpoint).map(|p| p.0)
+        {
+            changes.insert(
+                causal::key(&format!("history:{id}"), "resume"),
+                Cell::Value(checkpoint.into()),
+            );
+        }
+    }
+    Ok(())
+}
+
 fn capture_edits(
     c: &Connection,
     cfg: &Config,
@@ -682,6 +715,24 @@ fn capture_edits(
     } else {
         Facts::new()
     };
+    if cfg.history {
+        // A new history without a checkpoint must supersede a resume from a deleted
+        // playback. An unchanged PLAY event can still send a resume without reopening it.
+        let progress = state.contexts.get(&Domain::Progress);
+        for (entity, record) in &current.snapshot.records {
+            if record.kind == "history"
+                && !state.observed.snapshot.records.contains_key(entity)
+                && progress.is_some_and(|registers| {
+                    projection::history_resume(registers, super::model::text(record, "trackId"))
+                        .is_some()
+                })
+            {
+                let resume = causal::key(entity, "resume");
+                progress_changes.entry(resume).or_insert(Cell::Missing);
+            }
+        }
+        collect_retained_resume_edits(c, state, &mut progress_changes)?;
+    }
     for d in LIBRARY_DOMAINS {
         if d == Domain::Progress && !cfg.history {
             continue;
@@ -903,15 +954,27 @@ pub(super) fn remove_history_cloud(
         }
         let removed = super::history_delete::remove_rows(&tx, ids)?;
         if !entities.is_empty() {
+            let now: String = tx
+                .query_row("SELECT strftime('%Y-%m-%d %H:%M:%f','now')", [], |r| {
+                    r.get(0)
+                })
+                .map_err(err)?;
+            let mut changes = Facts::new();
+            for (entity, played_at) in &entities {
+                changes.insert(causal::key(entity, "__present"), Cell::Value(false.into()));
+                changes.insert(
+                    projection::history_cutoff_key(entity),
+                    Cell::Value(played_at.max(&now).clone().into()),
+                );
+                let id = entity.strip_prefix("history:").ok_or("播放记录键无效")?;
+                runtime.retained_history_resumes.insert(id.to_owned(), None);
+            }
             enqueue(
                 &tx,
                 target,
                 Domain::Progress,
                 &mut lease,
-                entities
-                    .keys()
-                    .map(|entity| (causal::key(entity, "__present"), Cell::Value(false.into())))
-                    .collect(),
+                changes,
                 runtime.contexts.get(&Domain::Progress),
             )?;
             if let Some(batch) = outbox::pending(&tx, target, Domain::Progress)?.last() {
@@ -1072,6 +1135,7 @@ pub async fn sync(
             } else {
                 BTreeSet::new()
             },
+            retained_history_resumes: BTreeMap::new(),
         };
         let lease = lease(db, &target, &runtime)?;
         with(db, cfg, |c| {
@@ -1189,7 +1253,8 @@ pub async fn sync(
         // A legacy track tombstone can coexist with a live reference. The
         // derived identity in the snapshot does not undo that causal fact.
         deleted.retain(|entity| {
-            !entity.starts_with("track:") || !snapshot.records.contains_key(entity)
+            !(entity.starts_with("track:") || entity.starts_with("history:"))
+                || !snapshot.records.contains_key(entity)
         });
         let p = upgrade_merge::prepare_automatic(
             &g.scope(Domain::Library),
@@ -1324,6 +1389,43 @@ pub async fn sync(
             .iter()
             .map(|(d, doc)| (*d, doc.registers.clone()))
             .collect();
+        if cfg.history {
+            let progress = &all[&Domain::Progress].registers;
+            let hidden = projection::hidden_history_tracks(progress);
+            let retained: BTreeMap<_, _> = storage::retained_track_checkpoints(c, &hidden)?
+                .into_iter()
+                .map(|(id, checkpoint)| (id, Some(checkpoint)))
+                .collect();
+            let mut cleared = Facts::new();
+            for id in hidden {
+                // Let merged library membership protect checkpoints from a delete on
+                // a device that has not yet received the surviving reference.
+                if state.retained_history_resumes.contains_key(&id)
+                    && !retained.contains_key(&id)
+                    && !storage::has_retained_track_reference(c, &id)?
+                    && projection::hidden_history_resume(progress, &id).is_some()
+                {
+                    cleared.insert(
+                        causal::key(&format!("history:{id}"), "resume"),
+                        Cell::Missing,
+                    );
+                }
+            }
+            let changed = !cleared.is_empty();
+            enqueue(
+                c,
+                &target,
+                Domain::Progress,
+                &mut lease,
+                cleared,
+                Some(progress),
+            )?;
+            if changed && let Some(batch) = outbox::pending(c, &target, Domain::Progress)?.last() {
+                let context = state.contexts.entry(Domain::Progress).or_default();
+                context.extend(batch.registers.clone());
+            }
+            state.retained_history_resumes = retained;
+        }
         put(c, &target, "runtime", &state)?;
         let mut saved = super::config_from_connection(c)?.unwrap_or_else(|| cfg.clone());
         saved.initialized = true;
@@ -2262,7 +2364,10 @@ mod tests {
         let b = device(&cfg);
         change(
             &a,
-            "INSERT INTO source_items(id,provider,bvid,cid) VALUES('bilibili:BV123:1','bilibili','BV123',1); INSERT INTO tracks(id,source_item_id,title) VALUES('bilibili:BV123:1','bilibili:BV123:1','Track'); INSERT INTO play_history(track_id) VALUES('bilibili:BV123:1');",
+            "INSERT INTO source_items(id,provider,bvid,cid) VALUES('bilibili:BV123:1','bilibili','BV123',1);
+             INSERT INTO tracks(id,source_item_id,title) VALUES('bilibili:BV123:1','bilibili:BV123:1','Track');
+             INSERT INTO play_history(track_id) VALUES('bilibili:BV123:1');
+             INSERT INTO playback_positions VALUES('bilibili:BV123:1',30,300);",
         );
         run(&a, &cfg, &secret).await;
         run(&b, &cfg, &secret).await;
@@ -2291,6 +2396,156 @@ mod tests {
         };
         assert_eq!(histories(&a), 1);
         assert_eq!(histories(&b), 1);
+        for db in [&a, &b] {
+            assert_eq!(recent_resume(db, ID), 0.0);
+        }
+        for db in [a, b] {
+            std::fs::remove_dir_all(db.1).unwrap();
+        }
+        server.abort();
+    }
+
+    fn recent_resume(db: &Database, id: &str) -> f64 {
+        use crate::infrastructure::repositories::library::LibraryRepository;
+        LibraryRepository::playback_position(&db.0.lock().unwrap(), id).unwrap()
+    }
+
+    #[tokio::test]
+    async fn retained_resume_stays_shared_without_reviving_deleted_recent_history() {
+        use crate::infrastructure::repositories::library::LibraryRepository;
+        const ID: &str = "bilibili:BV123:1";
+        let (mut cfg, secret, _, server) = super::super::test_dav::server().await;
+        cfg.history = true;
+        let a = device(&cfg);
+        let b = device(&cfg);
+        change(
+            &a,
+            "INSERT INTO source_items(id,provider,bvid,cid) VALUES('bilibili:BV123:1','bilibili','BV123',1);
+             INSERT INTO tracks(id,source_item_id,title) VALUES('bilibili:BV123:1','bilibili:BV123:1','Track');
+             INSERT INTO play_history(track_id) VALUES('bilibili:BV123:1');
+             INSERT INTO playback_positions VALUES('bilibili:BV123:1',30,300);",
+        );
+        run(&a, &cfg, &secret).await;
+        run(&b, &cfg, &secret).await;
+        assert_eq!(recent_resume(&b, ID), 30.0);
+        // B's favorite has reached the vault, but A hasn't received it yet.
+        LibraryRepository::set_favorite(&b.0.lock().unwrap(), ID, true).unwrap();
+        run(&b, &cfg, &secret).await;
+        let session = {
+            let c = a.0.lock().unwrap();
+            LibraryRepository::save_playback_position(&c, ID, 90.0, 900).unwrap();
+            crate::infrastructure::database::account_session(&c).unwrap()
+        };
+        let target = target(&cfg, &secret);
+        remove_history_cloud(&a, &cfg, &target, &[ID.into()], &session).unwrap();
+        run(&a, &cfg, &secret).await;
+        run(&b, &cfg, &secret).await;
+        assert_eq!(recent_resume(&b, ID), 90.0);
+        LibraryRepository::save_playback_position(&b.0.lock().unwrap(), ID, 120.0, 1200).unwrap();
+        run(&b, &cfg, &secret).await;
+        run(&a, &cfg, &secret).await;
+        assert_eq!(recent_resume(&a, ID), 120.0);
+        for db in [&a, &b] {
+            assert_eq!(
+                db.0.lock()
+                    .unwrap()
+                    .query_row("SELECT COUNT(*) FROM play_history", [], |r| r
+                        .get::<_, i64>(0))
+                    .unwrap(),
+                0
+            );
+        }
+        LibraryRepository::set_favorite(&b.0.lock().unwrap(), ID, false).unwrap();
+        run(&b, &cfg, &secret).await;
+        run(&a, &cfg, &secret).await;
+        LibraryRepository::set_favorite(&a.0.lock().unwrap(), ID, true).unwrap();
+        run(&a, &cfg, &secret).await;
+        run(&b, &cfg, &secret).await;
+        assert_eq!(recent_resume(&a, ID), 0.0);
+        assert_eq!(recent_resume(&b, ID), 0.0);
+        for db in [a, b] {
+            std::fs::remove_dir_all(db.1).unwrap();
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn real_replay_from_unaware_device_survives_deletion_in_either_exchange_order() {
+        const ID: &str = "bilibili:BV123:1";
+        for delete_first in [false, true] {
+            let (mut cfg, secret, _, server) = super::super::test_dav::server().await;
+            cfg.history = true;
+            let a = device(&cfg);
+            let b = device(&cfg);
+            change(
+            &a,
+            "INSERT INTO source_items(id,provider,bvid,cid) VALUES('bilibili:BV123:1','bilibili','BV123',1);
+             INSERT INTO tracks(id,source_item_id,title) VALUES('bilibili:BV123:1','bilibili:BV123:1','Track');
+             INSERT INTO play_history(track_id,played_at) VALUES('bilibili:BV123:1','2020-01-01 00:00:00.000');
+             INSERT INTO playback_positions VALUES('bilibili:BV123:1',30,300);",
+        );
+            run(&a, &cfg, &secret).await;
+            run(&b, &cfg, &secret).await;
+            let session =
+                crate::infrastructure::database::account_session(&a.0.lock().unwrap()).unwrap();
+            remove_history_cloud(&a, &cfg, &target(&cfg, &secret), &[ID.into()], &session).unwrap();
+            change(
+                &b,
+                "INSERT INTO play_history(track_id,played_at)
+               VALUES('bilibili:BV123:1',strftime('%Y-%m-%d %H:%M:%f','now','+1 minute'));
+             UPDATE playback_positions SET seconds=90,
+               observed_at=CAST(ROUND(unixepoch('now','subsec','+1 minute') * 1000) AS INTEGER)
+               WHERE track_id='bilibili:BV123:1';",
+            );
+            let order = if delete_first {
+                [&a, &b, &a]
+            } else {
+                [&b, &a, &b]
+            };
+            for db in order {
+                assert!(run(db, &cfg, &secret).await.conflicts.is_empty());
+            }
+            for db in [&a, &b] {
+                assert_eq!(recent_resume(db, ID), 90.0);
+            }
+            for db in [a, b] {
+                std::fs::remove_dir_all(db.1).unwrap();
+            }
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn replay_after_observing_deletion_keeps_its_own_checkpoint_with_clock_skew() {
+        const ID: &str = "bilibili:BV123:1";
+        let (mut cfg, secret, _, server) = super::super::test_dav::server().await;
+        cfg.history = true;
+        let a = device(&cfg);
+        let b = device(&cfg);
+        change(
+            &a,
+            "INSERT INTO source_items(id,provider,bvid,cid) VALUES('bilibili:BV123:1','bilibili','BV123',1);
+             INSERT INTO tracks(id,source_item_id,title) VALUES('bilibili:BV123:1','bilibili:BV123:1','Track');
+             INSERT INTO play_history(track_id) VALUES('bilibili:BV123:1');
+             INSERT INTO playback_positions VALUES('bilibili:BV123:1',30,300);",
+        );
+        run(&a, &cfg, &secret).await;
+        run(&b, &cfg, &secret).await;
+        let session =
+            crate::infrastructure::database::account_session(&a.0.lock().unwrap()).unwrap();
+        remove_history_cloud(&a, &cfg, &target(&cfg, &secret), &[ID.into()], &session).unwrap();
+        run(&a, &cfg, &secret).await;
+        run(&b, &cfg, &secret).await;
+        assert_eq!(recent_resume(&b, ID), 0.0);
+        change(
+            &b,
+            "INSERT INTO play_history(track_id,played_at) VALUES('bilibili:BV123:1','2020-01-01 00:00:00.000');
+             INSERT INTO playback_positions VALUES('bilibili:BV123:1',90,1577836800010);",
+        );
+        run(&b, &cfg, &secret).await;
+        run(&a, &cfg, &secret).await;
+        assert_eq!(recent_resume(&a, ID), 90.0);
+        assert_eq!(recent_resume(&b, ID), 90.0);
         for db in [a, b] {
             std::fs::remove_dir_all(db.1).unwrap();
         }

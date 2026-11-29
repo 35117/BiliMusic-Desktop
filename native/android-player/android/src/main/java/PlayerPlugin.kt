@@ -665,7 +665,8 @@ class PlayerPlugin(
                 activity.window.decorView.setBackgroundColor(android.graphics.Color.parseColor(if (light) "#f4f6fa" else "#071019"))
             } else {
                 val service = PlaybackService.instance
-                if (args.action == "resume" && service?.hasResumeTarget() != true) {
+                val wantsResume = args.action == "resume" || args.action == "resume-user"
+                if (wantsResume && service?.hasResumeTarget() != true) {
                     invoke.reject("原生播放器尚未就绪", "native_not_ready")
                     return@runOnUiThread
                 }
@@ -680,7 +681,7 @@ class PlayerPlugin(
                 } else {
                     try {
                         service?.control(args.action, args.value)
-                        if (args.action == "resume" && service != null) playbackNotificationPermission?.requestForPlayback()
+                        if (wantsResume && service != null) playbackNotificationPermission?.requestForPlayback()
                     } catch (_: IllegalArgumentException) {
                         invoke.reject("当前无法调整播放器设置，请重试")
                         return@runOnUiThread

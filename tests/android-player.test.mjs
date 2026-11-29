@@ -23,6 +23,7 @@ const output = await build({
         b.onResolve({filter: /services\/desktopApi$/}, () => ({path: 'api', namespace: 'mock'}))
         b.onResolve({filter: /services\/platform$/}, () => ({path: 'platform', namespace: 'mock'}))
         b.onResolve({filter: /\.\/androidAudio$/}, () => ({path: 'audio', namespace: 'mock'}))
+        b.onResolve({filter: /^@tauri-apps\/api\/core$/}, args => (/(?:^|[\\/])playbackPosition\.ts$/.test(args.importer) ? {path: 'position-api', namespace: 'mock'} : undefined))
         b.onLoad({filter: /.*/, namespace: 'mock'}, ({path}) => ({
           contents:
             path === 'api'
@@ -35,7 +36,10 @@ const output = await build({
     `
               : path === 'platform'
                 ? 'export const isOHOS = false; export const isAndroid = true; export const isMobile = true; export const isIOS = false'
-                : `
+                : path === 'position-api'
+                  ? `export const isTauri = () => true;
+      export const invoke = async (command,args) => command === 'listening_scope' ? 'account-A1' : command === 'playback_checkpoint' ? globalThis.nativeTest.readCheckpoint?.(args) ?? null : 0;`
+                  : `
       export const syncAndroidQueue = async (...args) => { globalThis.nativeTest.queues.push(args); return 'account-A1' };
       export const setAndroidCollection = async () => {};
       export const observeAndroidAudio = cb => { globalThis.nativeTest.event = state => { globalThis.nativeTest.state = state; cb(state) }; return Promise.resolve() };
@@ -85,7 +89,7 @@ test('Android resumes the same queue entry from its paused position after the na
   nativeTest.event({id: track.id, status: 'playing', position: 34})
   nativeTest.event({id: track.id, status: 'paused', position: 35})
   nativeTest.control = async action => {
-    if (action === 'resume') throw {code: 'native_not_ready'}
+    if (action === 'resume-user') throw {code: 'native_not_ready'}
   }
   nativeTest.state = {stopped: true}
   const statuses = []
@@ -130,7 +134,25 @@ test('Android retains the paused position when returning to the app detects the 
 
   assert.equal(nativeTest.plays.length, 2)
   assert.equal(nativeTest.plays[1][2], 35)
-  assert.ok(!nativeTest.controls.some(([action]) => action === 'resume'))
+  assert.ok(!nativeTest.controls.some(([action]) => action === 'resume-user'))
+})
+
+test('Android paused service fallback uses the latest checkpoint even after foreground detects its exit', async () => {
+  const store = setup()
+  await store.getState().play(track)
+  nativeTest.event({id: track.id, status: 'playing', position: 34})
+  nativeTest.event({id: track.id, status: 'paused', position: 35, positionObservedAt: 100})
+  nativeTest.state = {stopped: true}
+  nativeTest.listeners.focus()
+  await new Promise(resolve => setImmediate(resolve))
+  nativeTest.readCheckpoint = ({trackId, scope}) => {
+    assert.deepEqual([trackId, scope], [track.id, 'account-A1'])
+    return {seconds: 72, observedAt: 200}
+  }
+
+  await store.getState().toggle()
+
+  assert.equal(nativeTest.plays.at(-1)[2], 72)
 })
 
 test('Android preserves a confirmed playback state when a pending foreground probe fails', async () => {
@@ -170,7 +192,7 @@ test('Android can cancel a pending resume before a stale service error returns',
   nativeTest.event({id: track.id, status: 'paused', position: 34})
   let rejectResume
   nativeTest.control = action =>
-    action === 'resume'
+    action === 'resume-user'
       ? new Promise((_resolve, reject) => {
           rejectResume = reject
         })
@@ -179,7 +201,7 @@ test('Android can cancel a pending resume before a stale service error returns',
   await store.getState().toggle()
   rejectResume({code: 'native_not_ready'})
   await resuming
-  assert.deepEqual(nativeTest.controls.slice(-2), [['resume'], ['pause']])
+  assert.deepEqual(nativeTest.controls.slice(-2), [['resume-user'], ['pause']])
   assert.equal(store.getState().status, 'paused')
   assert.equal(store.getState().error, null)
   assert.equal(nativeTest.plays.length, 1)

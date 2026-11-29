@@ -41,12 +41,29 @@ pub extern "C" fn bilimusic_ios_profile() -> *mut c_char {
         .unwrap_or(std::ptr::null_mut())
 }
 
-/// Releases a string allocated by bilimusic_ios_profile, exactly once.
+/// Releases a string allocated by the iOS bridge, exactly once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bilimusic_ios_free(raw: *mut c_char) {
     if !raw.is_null() {
         drop(unsafe { CString::from_raw(raw) });
     }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bilimusic_ios_resume_checkpoint(raw: *const c_char) -> *mut c_char {
+    if raw.is_null() {
+        return std::ptr::null_mut();
+    }
+    APP.get()
+        .zip(serde_json::from_slice(unsafe { CStr::from_ptr(raw) }.to_bytes()).ok())
+        .and_then(|(app, payload)| {
+            CString::new(
+                crate::interface::playback::native_resume_checkpoint(app, payload).to_string(),
+            )
+            .ok()
+        })
+        .map(CString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
 }
 
 /// Swift owns the input C string; copy it synchronously before starting asynchronous work.

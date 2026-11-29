@@ -1,7 +1,6 @@
 import {useLayoutEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 import {Crop, GripHorizontal, GripVertical, RotateCcw} from 'lucide-react'
-import {isMobile} from '../../services/platform'
 import {isTopOverlay, lockAppForPortal} from '../../shared/overlayStack'
 import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {applySafeAreaTweak, clampSafeArea, readSafeAreaTweak, SAFE_AREA_LIMIT, safeAreaKeyDelta, safeAreaSides, writeSafeAreaTweak, zeroSafeAreaTweak, type SafeAreaSide, type SafeAreaTweak} from '../../services/safeArea'
@@ -13,7 +12,6 @@ const inwardHint: Record<SafeAreaSide, string> = {top: '向下拖', right: '向�
 export function SafeAreaSettings() {
   const [saved, setSaved] = useState<SafeAreaTweak>(() => readSafeAreaTweak())
   const [open, setOpen] = useState(false)
-  if (!isMobile) return null
   const adjusted = safeAreaSides.some(side => saved[side] > 0)
   return (
     <>

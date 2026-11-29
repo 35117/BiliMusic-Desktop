@@ -141,7 +141,21 @@ private func currentProfile() -> UnsafeMutablePointer<CChar>?
 private func freeProfile(_ value: UnsafeMutablePointer<CChar>)
 @_silgen_name("bilimusic_ios_listen")
 private func recordNativeListening(_ json: UnsafePointer<CChar>)
+@_silgen_name("bilimusic_ios_resume_checkpoint")
+private func readResumeCheckpoint(_ json: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?
 private weak var activePlayer: PlayerPlugin?
+
+private struct ResumeCheckpointRequest: Encodable {
+    let trackId: String
+    let accountSession: String
+    let after: Int64
+    let duration: Double
+    let threshold: Double
+}
+
+private struct ResumeCheckpointReply: Decodable {
+    let position: Double?
+}
 
 /// Copy the Rust result before returning; the pointer is valid only during this call.
 @_cdecl("bilimusic_ios_resolved")
@@ -227,6 +241,10 @@ class PlayerPlugin: Plugin {
     private var expandedEntries: [String: [QueueTrack]] = [:]
     private var collectionRef: String?
     private var positionSavedAt: TimeInterval = 0
+    private var positionObservedAt: Int64 = 0
+    private var observedPosition: Double = 0
+    private var resumeRevision = 0
+    private var resumeSeekPending = false
     private var didFinishTrack = false
     private var listeners: [UInt64: Channel] = [:]
     private var repeatMode = "off"
@@ -698,6 +716,7 @@ class PlayerPlugin: Plugin {
         onMain { [self] in
             switch args.action {
             case "prepare":
+                cancelResumeSeek()
                 pendingUpgrade = nil
                 cancelSourceSwitch()
                 cancelInterruptionResume()
@@ -718,6 +737,7 @@ class PlayerPlugin: Plugin {
                 freeProfile(raw)
                 playbackAccount = nil
                 generation += 1
+                positionObservedAt = 0
                 seekPending = false
                 hasMediaAdvanced = false
                 lastMediaPosition = -1
@@ -764,6 +784,7 @@ class PlayerPlugin: Plugin {
             case "previous": advance(-1)
             case "pause": pause()
             case "resume": resume()
+            case "resume-user": resume(userRequested: true)
             case "seek": seek(args.value ?? 0)
             case "rate":
                 if let value = args.value, value.isFinite, (0.75 ... 2).contains(value) {
@@ -1134,6 +1155,8 @@ class PlayerPlugin: Plugin {
         cancelPlaybackWatchdog()
         didFinishTrack = false
         positionSavedAt = ProcessInfo.processInfo.systemUptime - 15
+        positionObservedAt = 0
+        cancelResumeSeek()
         accountListening(flush: true)
         try activate()
         desiredPlaying = autoplay
@@ -1276,6 +1299,7 @@ class PlayerPlugin: Plugin {
     }
 
     private func pause(interrupted: Bool = false) {
+        cancelResumeSeek()
         nativeResolutionPending = false
         cancelPlaybackWatchdog()
         backgroundPlaybackWanted = false
@@ -1311,7 +1335,24 @@ class PlayerPlugin: Plugin {
         mediaLifecycle(true)
     }
 
-    private func resume(audioSessionActive: Bool = false) {
+    private func newerResumePosition() -> Double? {
+        guard autoResume, positionObservedAt > 0, let trackId = state.id,
+              let account = playbackAccount, account == queueSession else { return nil }
+        let request = ResumeCheckpointRequest(
+            trackId: trackId,
+            accountSession: account,
+            after: positionObservedAt,
+            duration: state.duration,
+            threshold: resumeThresholdSeconds
+        )
+        guard let data = try? JSONEncoder().encode(request),
+              let json = String(data: data, encoding: .utf8),
+              let raw = json.withCString({ readResumeCheckpoint($0) }) else { return nil }
+        defer { freeProfile(raw) }
+        return (try? JSONDecoder().decode(ResumeCheckpointReply.self, from: Data(String(cString: raw).utf8)))?.position
+    }
+
+    private func resume(audioSessionActive: Bool = false, userRequested: Bool = false) {
         interruptionResume.cancel()
         defer { endInterruptionTask() }
         if expireSleepIfNeeded() {
@@ -1320,17 +1361,43 @@ class PlayerPlugin: Plugin {
         if desiredPlaying, state.status == "buffering", state.stopped {
             return
         }
+        if resumeSeekPending {
+            return
+        }
+        let checkpoint = userRequested && !desiredPlaying && !initialSeekPending &&
+            !seekPending && sourceCandidate == nil ? newerResumePosition() : nil
         recoveryAttempted = false
         backgroundPlaybackWanted = false
         let stale = pausedAt.map { Date().timeIntervalSince1970 - $0 >= 120 } ?? false
         pausedAt = nil
         if mediaSourceInvalidated || player.currentItem?.status == .failed || state
-            .error != nil || stale || playbackRecovery.seekFailed, recoverCurrentPlayback() {
+            .error != nil || stale || playbackRecovery.seekFailed, recoverCurrentPlayback(at: checkpoint) {
             return
         }
         guard player.currentItem != nil else {
             if let track = state.track ?? tracks.first(where: { $0.id == state.id }) {
-                resolve(track)
+                resolve(track, position: checkpoint)
+            }
+            return
+        }
+        if let checkpoint, abs(checkpoint - player.currentTime().seconds) > 0.05 {
+            let item = player.currentItem, account = queueSession, owner = queueOwner
+            let generation = generation, source = sourceSwitchRevision
+            resumeRevision += 1
+            let revision = resumeRevision, expectedSeek = seekRevision + 1
+            resumeSeekPending = true
+            state.status = "buffering"
+            seek(checkpoint, observesUserPosition: false) { [weak self] in
+                guard let self, self.resumeRevision == revision else { return }
+                self.resumeSeekPending = false
+                guard self.generation == generation, self.sourceSwitchRevision == source,
+                      self.seekRevision == expectedSeek, self.player.currentItem === item,
+                      self.queueSession == account, self.queueOwner == owner,
+                      self.playbackAccount == account, !self.playbackRecovery.seekFailed else {
+                    self.refresh()
+                    return
+                }
+                self.resume()
             }
             return
         }
@@ -1350,17 +1417,17 @@ class PlayerPlugin: Plugin {
     }
 
     @discardableResult
-    private func recoverCurrentPlayback() -> Bool {
+    private func recoverCurrentPlayback(at checkpoint: Double? = nil) -> Bool {
         guard !recoveryAttempted,
               let track = state.track ?? tracks.first(where: { $0.id == state.id }) else { return false }
         let current = player.currentTime().seconds
-        let position = playbackRecovery.position(
+        let position = checkpoint ?? playbackRecovery.position(
             current: current,
             saved: state.position,
             requested: startPosition,
             initialPending: initialSeekPending || seekPending
         )
-        recoveryResumePolicy = playbackRecovery.automaticResume
+        recoveryResumePolicy = checkpoint == nil ? playbackRecovery.automaticResume : nil
         recoveryAttempted = true
         resolve(track, refresh: true, position: position)
         return true
@@ -1422,7 +1489,17 @@ class PlayerPlugin: Plugin {
     private var lastMediaPosition: Double = -1
     private var lastMediaAdvanceAt = ProcessInfo.processInfo.systemUptime
     private var publishSequence: Int64 = 0
-    private func seek(_ seconds: Double, completion: (() -> Void)? = nil) {
+    private func cancelResumeSeek() {
+        resumeRevision += 1
+        resumeSeekPending = false
+    }
+
+    private func seek(_ seconds: Double, observesUserPosition: Bool = true, completion: (() -> Void)? = nil) {
+        let resumeAfterSeek = observesUserPosition && resumeSeekPending
+        if observesUserPosition {
+            cancelResumeSeek()
+        }
+        let resumeRevision = resumeRevision
         accountListening(flush: true)
         guard seconds.isFinite else { completion?()
             return
@@ -1455,7 +1532,12 @@ class PlayerPlugin: Plugin {
                 }
                 self.lastMediaAdvanceAt = ProcessInfo.processInfo.systemUptime
                 self.lastMediaPosition = self.player.currentTime().seconds
-                self.savePosition(force: true)
+                if observesUserPosition {
+                    self.savePosition(force: true, observed: true)
+                }
+                if resumeAfterSeek, self.resumeRevision == resumeRevision {
+                    self.resume()
+                }
                 self.refresh()
             }
         }
@@ -1464,6 +1546,7 @@ class PlayerPlugin: Plugin {
     }
 
     private func stop() {
+        cancelResumeSeek()
         nativeResolutionPending = false
         pendingUpgrade = nil
         cancelSourceSwitch()
@@ -1608,21 +1691,29 @@ class PlayerPlugin: Plugin {
         listeningActive = player.timeControlStatus == .playing
     }
 
-    private func savePosition(force: Bool = false, completed: Bool = false) {
+    private func savePosition(force: Bool = false, completed: Bool = false, observed: Bool = false) {
         guard let id = state.id, let account = playbackAccount, player.currentItem?.status == .readyToPlay,
               !initialSeekPending, !seekPending, !playbackRecovery.seekFailed else { return }
         let now = ProcessInfo.processInfo.systemUptime
         if !force && now - positionSavedAt < 15 {
             return
         }
-        let position = player.currentTime().seconds
-        guard position.isFinite else { return }
-        let duration = state.duration
-        let saved = completed || didFinishTrack || position < 1 || (duration > 0 && position >= duration - 1) ? 0 :
-            position
+        if completed || observed || player.timeControlStatus == .playing {
+            let position = player.currentTime().seconds
+            guard position.isFinite else { return }
+            let duration = state.duration
+            observedPosition = completed || didFinishTrack || position < 1 ||
+                (duration > 0 && position >= duration - 1) ? 0 : position
+            positionObservedAt = Int64(Date().timeIntervalSince1970 * 1000)
+        }
+        guard positionObservedAt > 0 else { return }
         positionSavedAt = now
-        let millis = Int64(Date().timeIntervalSince1970 * 1000)
-        var sample: [String: Any] = ["accountSession": account, "id": id, "position": saved, "observedAt": millis]
+        var sample: [String: Any] = [
+            "accountSession": account,
+            "id": id,
+            "position": observedPosition,
+            "observedAt": positionObservedAt
+        ]
         if let collectionRef {
             sample["collectionRef"] = collectionRef
         }
@@ -1669,7 +1760,8 @@ class PlayerPlugin: Plugin {
                 savePosition()
             }
             if state.error == nil {
-                state.status = desiredPlaying ? (state.advancing ? "playing" : "buffering") : "paused"
+                state.status = state
+                    .advancing ? "playing" : (desiredPlaying || resumeSeekPending ? "buffering" : "paused")
             }
         }
         if state.advancing, state.position >= upgradeAfterPosition, let upgrade = pendingUpgrade,
@@ -1869,6 +1961,7 @@ class PlayerPlugin: Plugin {
             return
         }
         let account = playbackAccount ?? queueSession
+        cancelResumeSeek()
         cancelInterruptionResume()
         if !refresh {
             recoveryResumePolicy = nil
@@ -2234,13 +2327,13 @@ class PlayerPlugin: Plugin {
                 return .success
             }))
         }
-        bind(center.playCommand) { [weak self] in self?.resume() }
+        bind(center.playCommand) { [weak self] in self?.resume(userRequested: true) }
         bind(center.pauseCommand) { [weak self] in self?.pause() }
         bind(center.togglePlayPauseCommand) { [weak self] in guard let self = self else { return }
-            if self.desiredPlaying {
+            if self.desiredPlaying || self.resumeSeekPending {
                 self.pause()
             } else {
-                self.resume()
+                self.resume(userRequested: true)
             }
         }
         bind(center.nextTrackCommand) { [weak self] in self?.skipTrackFromSystem(1) }

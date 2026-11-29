@@ -1,29 +1,40 @@
 use rusqlite::Connection;
 
+// The enclosing query binds `t` to the exact track. A followed creator alone does
+// not retain every upload. Only its exact saved collection checkpoint does.
+pub(crate) const SAVED_TRACK_REFERENCE: &str = "(
+    EXISTS(SELECT 1 FROM favorites WHERE track_id=t.id)
+    OR EXISTS(SELECT 1 FROM playlist_items WHERE track_id=t.id)
+    OR EXISTS(
+        SELECT 1 FROM source_items s WHERE s.id=t.source_item_id AND s.provider='bilibili' AND (
+            EXISTS(SELECT 1 FROM collections WHERE bvid=s.bvid)
+            OR EXISTS(SELECT 1 FROM collection_progress p JOIN collections col
+                ON col.bvid=p.reference OR col.bvid=p.creator_ref
+                WHERE p.bvid=s.bvid AND p.cid=s.cid)
+            OR EXISTS(SELECT 1 FROM source_title_cache st JOIN collections col
+                ON col.bvid='season:'||json_extract(st.season_json,'$.uploaderId')||':'||json_extract(st.season_json,'$.id')
+                WHERE st.track_id=t.id)
+            OR EXISTS(SELECT 1 FROM linked_bili_folders f, json_each(f.videos_json) v
+                WHERE json_extract(v.value,'$.bvid')=s.bvid)
+        ))
+)";
+
+pub(crate) const LOCAL_TRACK_REFERENCE: &str = "(
+    EXISTS(SELECT 1 FROM local_audio WHERE track_id=t.id)
+    OR EXISTS(SELECT 1 FROM downloads WHERE track_id=t.id)
+)";
+
 /// Drop local song edits only for tracks that just lost a library reference.
 /// Call within the same transaction as the removal, after installing any replacements.
 pub fn collect_unreferenced(c: &Connection, ids: &[String]) -> rusqlite::Result<()> {
     if ids.is_empty() {
         return Ok(());
     }
-    let mut referenced = c.prepare(
-        "SELECT EXISTS(SELECT 1 FROM favorites WHERE track_id=?1)
-             OR EXISTS(SELECT 1 FROM playlist_items WHERE track_id=?1)
-             OR EXISTS(SELECT 1 FROM play_history WHERE track_id=?1)
-             OR EXISTS(SELECT 1 FROM local_audio WHERE track_id=?1)
-             OR EXISTS(SELECT 1 FROM downloads WHERE track_id=?1)
-             OR EXISTS(
-                 SELECT 1 FROM tracks t JOIN source_items s ON s.id=t.source_item_id
-                 WHERE t.id=?1 AND s.provider='bilibili' AND (
-                     EXISTS(SELECT 1 FROM collections WHERE bvid=s.bvid)
-                     OR EXISTS(SELECT 1 FROM collection_progress p WHERE p.bvid=s.bvid AND p.cid=s.cid)
-                     OR EXISTS(SELECT 1 FROM source_title_cache st JOIN collections col
-                         ON col.bvid='season:'||json_extract(st.season_json,'$.uploaderId')||':'||json_extract(st.season_json,'$.id')
-                         WHERE st.track_id=t.id)
-                     OR EXISTS(SELECT 1 FROM linked_bili_folders f, json_each(f.videos_json) v
-                         WHERE json_extract(v.value,'$.bvid')=s.bvid)
-                 ))",
-    )?;
+    let mut referenced = c.prepare_cached(&format!(
+        "SELECT EXISTS(SELECT 1 FROM tracks t WHERE t.id=?1 AND (
+            EXISTS(SELECT 1 FROM play_history WHERE track_id=t.id)
+            OR {SAVED_TRACK_REFERENCE} OR {LOCAL_TRACK_REFERENCE}))"
+    ))?;
     let mut metadata = c.prepare("DELETE FROM metadata_overrides WHERE track_id=?1")?;
     let mut lyrics = c.prepare("DELETE FROM lyrics WHERE track_id=?1")?;
     let mut positions = c.prepare("DELETE FROM playback_positions WHERE track_id=?1")?;

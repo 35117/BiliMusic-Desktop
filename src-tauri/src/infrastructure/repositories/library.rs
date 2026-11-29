@@ -1,3 +1,4 @@
+use super::track_cleanup::{LOCAL_TRACK_REFERENCE, SAVED_TRACK_REFERENCE};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +51,13 @@ pub struct MetadataPatch {
     pub artist: Option<String>,
     pub album: Option<String>,
     pub cover_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackCheckpoint {
+    pub seconds: f64,
+    pub observed_at: i64,
 }
 
 pub struct LibraryRepository;
@@ -143,14 +151,25 @@ impl LibraryRepository {
     }
 
     pub fn playback_position(connection: &Connection, id: &str) -> rusqlite::Result<f64> {
-        Ok(connection
+        Ok(Self::playback_checkpoint(connection, id)?.map_or(0.0, |checkpoint| checkpoint.seconds))
+    }
+
+    pub fn playback_checkpoint(
+        connection: &Connection,
+        id: &str,
+    ) -> rusqlite::Result<Option<PlaybackCheckpoint>> {
+        connection
             .query_row(
-                "SELECT seconds FROM playback_positions WHERE track_id=?1",
+                "SELECT seconds,observed_at FROM playback_positions WHERE track_id=?1",
                 [id],
-                |r| r.get(0),
+                |row| {
+                    Ok(PlaybackCheckpoint {
+                        seconds: row.get(0)?,
+                        observed_at: row.get(1)?,
+                    })
+                },
             )
-            .optional()?
-            .unwrap_or(0.0))
+            .optional()
     }
 
     pub fn save_playback_position(
@@ -162,13 +181,18 @@ impl LibraryRepository {
         if !seconds.is_finite() || seconds < 0.0 || observed_at <= 0 {
             return Ok(());
         }
-        connection.execute(
-            "INSERT INTO playback_positions(track_id,seconds,observed_at)
-             SELECT ?1,?2,?3 WHERE ?1 IN (SELECT track_id FROM play_history GROUP BY track_id ORDER BY MAX(played_at) DESC, MAX(id) DESC LIMIT 200)
-             ON CONFLICT(track_id) DO UPDATE SET seconds=excluded.seconds, observed_at=excluded.observed_at
-             WHERE excluded.observed_at >= playback_positions.observed_at",
-            params![id, seconds, observed_at],
-        )?;
+        // An ongoing playback can still update a retained song after its recent
+        // row is deleted. This write does not create a new play-history row.
+        connection
+            .prepare_cached(&format!(
+                "INSERT INTO playback_positions(track_id,seconds,observed_at)
+                 SELECT ?1,?2,?3 WHERE EXISTS (SELECT 1 FROM tracks t WHERE t.id=?1 AND (
+                   t.id IN (SELECT track_id FROM play_history GROUP BY track_id ORDER BY MAX(played_at) DESC,MAX(id) DESC LIMIT 200)
+                   OR {SAVED_TRACK_REFERENCE} OR {LOCAL_TRACK_REFERENCE}))
+                 ON CONFLICT(track_id) DO UPDATE SET seconds=excluded.seconds, observed_at=excluded.observed_at
+                 WHERE excluded.observed_at >= playback_positions.observed_at"
+            ))?
+            .execute(params![id, seconds, observed_at])?;
         Ok(())
     }
 

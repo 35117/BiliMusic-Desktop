@@ -27,6 +27,7 @@ export type NativeAudioState = {
   id?: string
   status?: 'playing' | 'paused' | 'buffering' | 'error'
   position?: number
+  positionObservedAt?: number
   rate?: number
   duration?: number
   error?: string
@@ -47,5 +48,5 @@ export function normalizeNativeSnapshot(state: NativeAudioState): PlayerSnapshot
   }
 }
 
-export type NativeControlAction = 'loudness' | 'pause' | 'resume' | 'stop' | 'next' | 'previous' | 'seek' | 'rate' | 'volume' | 'sleepStart' | 'sleepRepeat' | 'sleepDismiss' | 'sleepCancel' | 'videoFullscreen' | 'keyboard' | 'keepAwake' | 'largeScreen'
+export type NativeControlAction = 'loudness' | 'pause' | 'resume' | 'resume-user' | 'stop' | 'next' | 'previous' | 'seek' | 'rate' | 'volume' | 'sleepStart' | 'sleepRepeat' | 'sleepDismiss' | 'sleepCancel' | 'videoFullscreen' | 'keyboard' | 'keepAwake' | 'largeScreen'
 export type ControlCommand = {action: NativeControlAction; value?: number}
