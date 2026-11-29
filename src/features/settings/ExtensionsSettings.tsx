@@ -32,7 +32,7 @@ export function ExtensionSettingsEntry({onOpen}: {readonly onOpen: () => void}) 
   )
 }
 
-export function ExtensionsSettings({pluginId, onOpenPlugin, onPreviewOpen}: {pluginId?: string; onOpenPlugin: (id: string, origin: HTMLButtonElement) => void; onPreviewOpen?: () => void}) {
+export function ExtensionsSettings({pluginId, onOpenPlugin, onPreviewOpen}: Readonly<{pluginId?: string; onOpenPlugin: (id: string, origin: HTMLButtonElement) => void; onPreviewOpen?: () => void}>) {
   const snapshot = usePluginStore(state => state.snapshot)
   const stats = usePluginStore(state => state.stats)
   const busy = usePluginStore(state => state.busy)
@@ -216,7 +216,7 @@ function installedStatus(installed?: InstalledPlugin) {
   return installed.enabled ? '已启用' : '已停用'
 }
 
-function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legacy, onPreviewOpen}: {entry: PluginEntry; installed?: InstalledPlugin; snapshot?: PluginSnapshot; stats?: PluginStats; busy?: string; error?: string; legacy?: (typeof EXTENSIONS)[number]; onPreviewOpen?: () => void}) {
+function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legacy, onPreviewOpen}: Readonly<{entry: PluginEntry; installed?: InstalledPlugin; snapshot?: PluginSnapshot; stats?: PluginStats; busy?: string; error?: string; legacy?: (typeof EXTENSIONS)[number]; onPreviewOpen?: () => void}>) {
   const [confirmRemove, setConfirmRemove] = useState(false)
   const actions = useRef<HTMLDivElement>(null)
   const published = snapshot?.catalog?.plugins.find(plugin => plugin.id === entry.id)
@@ -269,12 +269,14 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legac
             type="button"
             data-focus={`plugin-install-${entry.id}`}
             disabled={Boolean(busy)}
-            onClick={async event => {
+            onClick={event => {
               const previous = event.currentTarget
-              if (!(await install(entry.id, target.version))) return
-              const old = EXTENSIONS.find(extension => officialPluginId(extension.id) === entry.id)
-              if (old) useExtensionPreferences.getState().setEnabled(old.id, false)
-              focusAfterAction(previous)
+              void install(entry.id, target.version).then(installed => {
+                if (!installed) return
+                const old = EXTENSIONS.find(extension => officialPluginId(extension.id) === entry.id)
+                if (old) useExtensionPreferences.getState().setEnabled(old.id, false)
+                focusAfterAction(previous)
+              })
             }}
           >
             {busy === entry.id ? (repair ? '重新安装中…' : installed ? '更新中…' : '安装中…') : installed?.revoked ? '恢复可用版本' : repair ? '重新安装' : installed ? '更新' : reviewPermissions ? '确认安装' : '安装'}
@@ -290,16 +292,17 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legac
               className="plugin-danger"
               data-focus={`plugin-remove-${entry.id}`}
               disabled={Boolean(busy)}
-              onClick={async event => {
+              onClick={event => {
                 if (!confirmRemove) {
                   setConfirmRemove(true)
                   return
                 }
                 const previous = event.currentTarget
-                if (await uninstall(entry.id)) {
+                void uninstall(entry.id).then(removed => {
+                  if (!removed) return
                   setConfirmRemove(false)
                   focusAfterAction(previous)
-                }
+                })
               }}
             >
               {confirmRemove ? '确认卸载' : '卸载'}
@@ -329,7 +332,7 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legac
   )
 }
 
-function PluginEmpty({children, action}: {children: ReactNode; action?: ReactNode}) {
+function PluginEmpty({children, action}: Readonly<{children: ReactNode; action?: ReactNode}>) {
   return (
     <div className="plugin-empty">
       <Puzzle size={24} aria-hidden="true" />

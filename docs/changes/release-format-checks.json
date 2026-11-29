@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "修正发布后的源码格式和静态检查问题。",
+  "detail": "校正插件界面的属性声明和事件处理、测试辅助代码及 Android Kotlin 格式，保持现有功能行为。"
+}

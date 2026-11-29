@@ -19,7 +19,7 @@ const icons = {
   'bilimusic.qq': Music2,
   'bilimusic.netease': Music2
 } as const
-export function PluginCommunityLine({id, stats}: {id: string; stats: PluginStats}) {
+export function PluginCommunityLine({id, stats}: Readonly<{id: string; stats: PluginStats}>) {
   const rating = stats.ratings[id]
   const downloads = formatPlayCount(stats.counts[id] ?? 0)
   const average = rating?.count ? rating.average.toFixed(1) : undefined
@@ -45,7 +45,7 @@ export function PluginCommunityLine({id, stats}: {id: string; stats: PluginStats
   )
 }
 
-export function PluginRatingSelector({name, score, disabled, pending, onRate}: {name: string; score: number; disabled: boolean; pending: boolean; onRate: (score: number) => void}) {
+export function PluginRatingSelector({name, score, disabled, pending, onRate}: Readonly<{name: string; score: number; disabled: boolean; pending: boolean; onRate: (score: number) => void}>) {
   const [hovered, setHovered] = useState(0)
   return (
     <section className="plugin-section plugin-rating">
@@ -76,7 +76,7 @@ export function PluginRatingSelector({name, score, disabled, pending, onRate}: {
   )
 }
 
-export function PluginDetails({entry, release, platform}: {entry: PluginEntry; release?: PluginRelease; platform?: PluginPlatform}) {
+export function PluginDetails({entry, release, platform}: Readonly<{entry: PluginEntry; release?: PluginRelease; platform?: PluginPlatform}>) {
   return (
     <>
       {(entry.screenshots?.length ?? 0) > 0 && (
@@ -137,7 +137,7 @@ export function PluginDetails({entry, release, platform}: {entry: PluginEntry; r
   )
 }
 
-export function PluginIcon({entry}: {entry: PluginEntry}) {
+export function PluginIcon({entry}: Readonly<{entry: PluginEntry}>) {
   const Icon = icons[entry.id as keyof typeof icons] ?? (entry.category === 'theme' ? Palette : Puzzle)
   return (
     <span className="plugin-icon" data-category={entry.category}>
@@ -148,7 +148,7 @@ export function PluginIcon({entry}: {entry: PluginEntry}) {
 }
 
 const assetOrigins = ['https://bilimusic.cn/plugin-registry/', 'https://raw.giteeusercontent.com/yoaker/BiliMusic-Plugins/raw/main/plugin-registry/']
-function PluginImage({asset, alt}: {asset: string; alt: string}) {
+function PluginImage({asset, alt}: Readonly<{asset: string; alt: string}>) {
   const [originIndex, setOrigin] = useState(0)
   const origin = assetOrigins[originIndex]
   if (!origin) return null

@@ -7,7 +7,7 @@ export const trustLimit = 4096
 const idSegment = '[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?'
 const publisherPattern = new RegExp(`^${idSegment}$`)
 const pluginPattern = new RegExp(`^${idSegment}\\.${idSegment}$`)
-const versionPattern = /^(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})$/
+const versionPattern = /^(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})$/
 const providers = {
   'bilimusic.bili': ['rankedList', 'bilibili'],
   'bilimusic.qq': ['rankedList', 'qq'],

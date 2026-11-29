@@ -29,8 +29,7 @@ class PlayerSystemThemeTest {
         val mapper = ObjectMapper()
         val channel =
             object : StdConverter<Long, Channel>() {
-                override fun convert(id: Long): Channel =
-                    Channel(id, { themes.add(JSONObject(it).getString("theme")) }, mapper)
+                override fun convert(id: Long): Channel = Channel(id, { themes.add(JSONObject(it).getString("theme")) }, mapper)
             }
         mapper.registerModule(SimpleModule().addDeserializer(Channel::class.java, StdDelegatingDeserializer(channel)))
         val invoke = Invoke(1, "register_listener", 2, 3, { _, _ -> }, """{"event":"system-theme","handler":4}""", mapper)

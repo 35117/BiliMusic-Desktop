@@ -166,7 +166,10 @@ test('desktop keeps its existing media-stage toolbar without the phone-only acti
 
 test('desktop and mobile enable the lyrics title marquee while the title is visible', async () => {
   const desktopRender = await renderer(false)
-  for (const [render, compact] of [[desktopRender, false], [mobileRender, true]]) {
+  for (const [render, compact] of [
+    [desktopRender, false],
+    [mobileRender, true]
+  ]) {
     assert.match(render(compact, 'cover'), /data-marquee-enabled="true"/)
     assert.doesNotMatch(render(compact, 'video', true), /data-marquee-enabled="true"/)
   }

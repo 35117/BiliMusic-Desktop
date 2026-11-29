@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
+import {randomInt} from 'node:crypto'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {dirname, resolve} from 'node:path'
@@ -29,7 +30,7 @@ async function startTestServer(port, env = {}) {
 }
 
 test('static JPEG images return image/jpeg and support ETag 304 caching', async () => {
-  const port = 33180 + Math.floor(Math.random() * 500)
+  const port = randomInt(33180, 33680)
   const proc = await startTestServer(port)
   try {
     const jpg = await fetch(`http://127.0.0.1:${port}/assets/qq-community.jpg`)
@@ -58,7 +59,7 @@ test('static JPEG images return image/jpeg and support ETag 304 caching', async 
 
 test('plugin pages and published files use their respective static routes and cache rules', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'bili-plugin-site-'))
-  const port = 33680 + Math.floor(Math.random() * 500)
+  const port = randomInt(33680, 34180)
   const url = `http://127.0.0.1:${port}`
   const hash = 'a'.repeat(64)
   const packagePath = `packages/demo.sample/1.0.0/${hash}.json`

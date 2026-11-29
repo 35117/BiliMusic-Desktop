@@ -74,10 +74,13 @@ internal fun playbackWindowMargins(
 ): Insets =
     when {
         immersive && !keepSystemInsets -> Insets.NONE
+
         // Let the page and bottom navigation paint behind the system bars.
         // The regular app lays out controls using the reported CSS insets.
         mobileEdition -> Insets.of(bars.left, 0, bars.right, 0)
+
         keepSystemInsets -> Insets.of(bars.left, 0, bars.right, bars.bottom)
+
         else -> bars
     }
 
@@ -686,7 +689,10 @@ class PlayerPlugin(
                 updateSystemBars()
                 activity.window.decorView.setBackgroundColor(android.graphics.Color.parseColor(if (light) "#f4f6fa" else "#071019"))
                 // The first insets callback may run before the HTML document exists.
-                managedWebView?.let { androidx.core.view.ViewCompat.requestApplyInsets(it) }
+                managedWebView?.let {
+                    androidx.core.view.ViewCompat
+                        .requestApplyInsets(it)
+                }
             } else {
                 val service = PlaybackService.instance
                 val wantsResume = args.action == "resume" || args.action == "resume-user"
