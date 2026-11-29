@@ -27,35 +27,6 @@ jobs:
           command -v swiftformat >/dev/null || brew install swiftformat
           swiftlint version && swiftformat --version
       - name: SwiftFormat
-        continue-on-error: true
         run: swiftformat --lint --reporter github-actions-log native/ios-player/ios/Sources tests/native/long-audio
       - name: SwiftLint
-        continue-on-error: true
-        run: |
-          swiftlint lint --strict --reporter github-actions-logging native/ios-player/ios/Sources tests/native/long-audio || true
-          swiftlint lint --reporter json native/ios-player/ios/Sources tests/native/long-audio > swiftlint.json || true
-          python3 - swiftlint.json <<'PY'
-          import collections, json, sys
-          violations = json.load(open(sys.argv[1], encoding='utf-8'))
-          if isinstance(violations, dict):
-              violations = [v for f in violations.values() for v in f.get('violations', [])]
-          rules = collections.Counter((v['rule_id'], v['severity']) for v in violations)
-          for (rule, severity), count in rules.most_common():
-              print(f'{count:5d}  {severity:7s}  {rule}')
-          PY
-      # Temporary: hand the autofixed sources back so they can be committed
-      # without a local Swift toolchain. Removed once the gate is enforced.
-      - name: Collect suggested fixes
-        if: always()
-        run: |
-          swiftformat native/ios-player/ios/Sources tests/native/long-audio || true
-          swiftlint --fix --quiet native/ios-player/ios/Sources tests/native/long-audio || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: swift-lint-fixes
-          path: |
-            native/ios-player/ios/Sources
-            tests/native/long-audio
-            swiftlint.json
-          if-no-files-found: ignore
+        run: swiftlint lint --strict --reporter github-actions-logging native/ios-player/ios/Sources tests/native/long-audio
