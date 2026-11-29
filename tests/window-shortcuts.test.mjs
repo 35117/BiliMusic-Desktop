@@ -25,7 +25,7 @@ const app = await build({
           playerStore: 'export const usePlayerStore={getState:()=>globalThis.windowShortcutPlayer}',
           globalShortcuts: 'export const listenGlobalShortcuts=()=>()=>{};export const syncGlobalShortcuts=()=>{};export const showMainWindow=()=>{}',
           platform: 'export const isMobile=false',
-          shortcuts: 'export const useShortcutStore={getState:()=>({bindings:globalThis.windowShortcutBindings,globalEnabled:false}),subscribe:()=>()=>{}}',
+          shortcuts: 'export const useShortcutStore={getState:()=>({bindings:globalThis.windowShortcutBindings,globalEnabled:false,spaceIntercept:globalThis.windowShortcutSpaceIntercept}),subscribe:()=>()=>{}}',
           installMouseShortcuts: 'export const installMouseShortcuts=()=>()=>{}',
           nativeTextEditing: 'export const suppressBrowserContextMenu=()=>{}',
           overlayStack: 'export const dispatchBack=()=>false'
@@ -45,16 +45,22 @@ const app = await build({
 
 const pointerMarker = '[data-playback-space-pointer]'
 const rangeMarker = 'input[type="range"][data-playback-space-range]'
+const playbackControl = 'audio, video, [data-playback-toggle]'
 
-function fakeTarget({role = '', native = '', pointer = false, range = false, insideMenu = false, editor = false} = {}) {
+function fakeTarget({role = '', native = '', pointer = false, range = false, insideMenu = false, editor = false, playback = false, editable = false, type} = {}) {
+  const tagName = native ? native.toUpperCase() : 'DIV'
   return {
-    isContentEditable: false,
+    tagName,
+    type: type ?? (range ? 'range' : native === 'input' ? 'text' : ''),
+    isContentEditable: editable,
     matches: selector => (selector === rangeMarker && range) || (selector === pointerMarker && pointer),
     closest(selector) {
       if (selector === pointerMarker) return pointer ? this : null
       if (selector === '[data-shortcut-editor]') return editor ? this : null
       if (selector.includes('[role="menu"]')) return insideMenu ? this : null
       if (selector === '.dock-controls,.mini-player-controls') return null
+      if (selector === 'input, textarea') return native === 'input' || native === 'textarea' ? this : null
+      if (selector === playbackControl) return playback || native === 'audio' || native === 'video' ? this : null
       const parts = selector.split(', ')
       return parts.some(part => part === native || part === `[role="${role}"]`) ? this : null
     }
@@ -86,7 +92,7 @@ function keyboard(key, target, extra) {
   }
 }
 
-function install(t, {modal = false, bindings = defaultShortcuts(false)} = {}) {
+function install(t, {modal = false, bindings = defaultShortcuts(false), spaceIntercept = true} = {}) {
   const listeners = new Map()
   const actions = []
   const keyFor = (type, capture = false) => `${type}:${capture}`
@@ -96,6 +102,7 @@ function install(t, {modal = false, bindings = defaultShortcuts(false)} = {}) {
   }
   globalThis.document = {activeElement: null, addEventListener() {}, removeEventListener() {}, querySelector: () => (modal ? {} : null)}
   globalThis.windowShortcutBindings = bindings
+  globalThis.windowShortcutSpaceIntercept = spaceIntercept
   globalThis.windowShortcutPlayer = {progressSeconds: 0, volume: 0.5, toggle: () => actions.push('toggle'), previous: () => actions.push('previous'), next: () => actions.push('next'), seek: () => actions.push('seek'), setVolume: () => actions.push('volume')}
   const stop = instantiate(app).installWindowShortcuts()
   t.after(() => {
@@ -156,7 +163,7 @@ test('playback sliders give Space to playback and keep arrow keys and unrelated 
 })
 
 test('mouse-focused song and lyric controls release Space but keyboard focus activates them', t => {
-  const {actions, pointer, focus, press} = install(t)
+  const {actions, pointer, focus, press} = install(t, {spaceIntercept: false})
   const lyric = fakeTarget({role: 'button', pointer: true})
   const row = fakeTarget({role: 'button', pointer: true})
   const select = activate(actions, 'activate')
@@ -171,7 +178,7 @@ test('mouse-focused song and lyric controls release Space but keyboard focus act
 })
 
 test('the pointer exception clears on another focus and when the window loses focus', t => {
-  const {actions, focus, pointer, press, blur} = install(t)
+  const {actions, focus, pointer, press, blur} = install(t, {spaceIntercept: false})
   const track = fakeTarget({role: 'button', pointer: true})
   pointer(track)
   focus(fakeTarget())
@@ -184,7 +191,7 @@ test('the pointer exception clears on another focus and when the window loses fo
 })
 
 test('buttons, settings switches and both native and ARIA menus keep their Space action', t => {
-  const {actions, pointer, focus, press} = install(t)
+  const {actions, pointer, focus, press} = install(t, {spaceIntercept: false})
   const transport = fakeTarget({native: 'button', pointer: true})
   focus(transport)
   assert.equal(press(' ').defaultPrevented, false)
@@ -218,4 +225,85 @@ test('mouse focus follows the current playback binding and leaves other shortcut
   focus(fakeTarget({native: 'button'}))
   press('ArrowLeft', {extra: {ctrlKey: true}})
   assert.deepEqual(actions, ['activate', 'toggle', 'previous'])
+})
+
+test('Space interception turns focused controls into the playback shortcut', t => {
+  const {actions, focus, press} = install(t)
+  const select = activate(actions, 'activate')
+  const targets = [fakeTarget({native: 'button'}), fakeTarget({native: 'button', role: 'switch'}), fakeTarget({native: 'input', type: 'checkbox'}), fakeTarget({native: 'select'}), fakeTarget({native: 'a'}), fakeTarget({native: 'summary'}), fakeTarget({role: 'button'}), fakeTarget({native: 'input', type: 'file'})]
+  for (const target of targets) {
+    focus(target)
+    const event = press(' ', {onTarget: select})
+    assert.equal(event.defaultPrevented, true)
+    assert.equal(event.stopped, true)
+  }
+  assert.deepEqual(actions, Array(targets.length).fill('toggle'))
+})
+
+test('interception leaves text fields and play/pause controls their native Space', t => {
+  const {actions, focus, press} = install(t)
+  const native = () => actions.push('activate')
+  const targets = [fakeTarget({native: 'input'}), fakeTarget({native: 'input', type: 'search'}), fakeTarget({native: 'textarea'}), fakeTarget({editable: true}), fakeTarget({native: 'button', playback: true}), fakeTarget({native: 'audio'})]
+  for (const target of targets) {
+    focus(target)
+    const event = press(' ', {onTarget: native})
+    assert.equal(event.defaultPrevented, false)
+    assert.equal(event.stopped, false)
+  }
+  assert.deepEqual(actions, Array(targets.length).fill('activate'))
+})
+
+test('held Space intercepts repeats without toggling twice', t => {
+  const {actions, focus, press} = install(t)
+  focus(fakeTarget({native: 'button'}))
+  press(' ', {extra: {repeat: true}, onTarget: activate(actions, 'activate')})
+  press(' ')
+  assert.deepEqual(actions, ['toggle'])
+})
+
+test('interception leaves repeatable volume and seek bindings repeating', t => {
+  const bindings = defaultShortcuts(false)
+  bindings.toggle = null
+  bindings.volumeUp = {code: 'Space', ctrl: false, meta: false, alt: false, shift: false}
+  const {actions, focus, press} = install(t, {bindings})
+  focus(fakeTarget({native: 'button'}))
+  press(' ', {extra: {repeat: true}, onTarget: activate(actions, 'activate')})
+  press(' ')
+  assert.deepEqual(actions, ['volume', 'volume'])
+})
+
+test('controls keep native Space once the Space binding is removed', t => {
+  const bindings = defaultShortcuts(false)
+  bindings.toggle = {code: 'KeyJ', ctrl: false, meta: false, alt: false, shift: false}
+  const {actions, focus, press} = install(t, {bindings})
+  focus(fakeTarget({native: 'button'}))
+  const event = press(' ', {onTarget: () => actions.push('activate')})
+  assert.equal(event.defaultPrevented, false)
+  assert.deepEqual(actions, ['activate'])
+  press('j')
+  assert.deepEqual(actions, ['activate', 'toggle'])
+})
+
+test('interception follows whichever action owns Space', t => {
+  const bindings = defaultShortcuts(false)
+  bindings.toggle = null
+  bindings.next = {code: 'Space', ctrl: false, meta: false, alt: false, shift: false}
+  const {actions, focus, press} = install(t, {bindings})
+  focus(fakeTarget({native: 'button'}))
+  press(' ', {onTarget: activate(actions, 'activate')})
+  assert.deepEqual(actions, ['next'])
+})
+
+test('interception respects menus, shortcut recording and modified Space', t => {
+  const {actions, focus, press} = install(t)
+  const native = () => actions.push('activate')
+  for (const target of [fakeTarget({native: 'button', insideMenu: true}), fakeTarget({native: 'button', editor: true})]) {
+    focus(target)
+    const event = press(' ', {onTarget: native})
+    assert.equal(event.defaultPrevented, false)
+  }
+  focus(fakeTarget({native: 'button'}))
+  const modified = press(' ', {extra: {shiftKey: true}, onTarget: native})
+  assert.equal(modified.defaultPrevented, false)
+  assert.deepEqual(actions, ['activate', 'activate', 'activate'])
 })

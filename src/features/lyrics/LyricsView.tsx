@@ -1040,7 +1040,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
           {videoTools}
           {mobileFullscreen && (
             <div className="video-fullscreen-transport" data-controls-hidden={controlsHidden || undefined} onPointerDown={revealControls}>
-              <button aria-label={status === 'playing' ? '暂停' : '播放'} onClick={() => void usePlayerStore.getState().toggle()}>
+              <button data-playback-toggle aria-label={status === 'playing' ? '暂停' : '播放'} onClick={() => void usePlayerStore.getState().toggle()}>
                 {status === 'playing' ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
               </button>
               <span>{formatDuration(progressSeconds, duration >= 3600)}</span>

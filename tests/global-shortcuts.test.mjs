@@ -189,6 +189,23 @@ test('global mode is a fresh opt-in, preserves local keys and rejects system con
   assert.equal(saved.get('bilimusic-global-shortcuts-v2'), 'true')
   assert.equal(instantiate(storeCode).useShortcutStore.getState().globalEnabled, true)
 })
+test('Space interception is on by default, persists its opt-out and follows storage changes', () => {
+  const saved = new Map(),
+    target = new EventTarget()
+  Object.defineProperty(globalThis, 'navigator', {value: {userAgent: 'Windows NT 10.0'}, configurable: true})
+  globalThis.localStorage = {getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value)}
+  globalThis.window = target
+  const {useShortcutStore} = instantiate(storeCode)
+  assert.equal(useShortcutStore.getState().spaceIntercept, true)
+  assert.equal(useShortcutStore.getState().setSpaceIntercept(false), undefined)
+  assert.equal(saved.get('bilimusic-space-intercept-v1'), 'false')
+  assert.equal(useShortcutStore.getState().spaceIntercept, false)
+  assert.equal(instantiate(storeCode).useShortcutStore.getState().spaceIntercept, false)
+  const event = new Event('storage')
+  Object.assign(event, {key: 'bilimusic-space-intercept-v1', newValue: 'true'})
+  target.dispatchEvent(event)
+  assert.equal(useShortcutStore.getState().spaceIntercept, true)
+})
 test('macOS migrates missing show without discarding existing bindings and allows moving it', () => {
   const saved = new Map(),
     target = new EventTarget()

@@ -13,7 +13,7 @@ test('Mac 和 Windows 快捷键区分切歌、快进与音量，保留其他组�
   assert.equal(playerShortcut({...event, metaKey: true, shiftKey: true}), undefined)
   assert.equal(playerShortcut(event), undefined)
 })
-const {defaultShortcuts, shortcutFromEvent, resolveShortcut, shortcutProblem, shortcutLabel, readShortcuts, globalShortcutBinding} = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`)
+const {defaultShortcuts, shortcutFromEvent, resolveShortcut, shortcutProblem, shortcutLabel, readShortcuts, globalShortcutBinding, hasPlainSpaceBinding} = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`)
 const keyEvent = (code, modifiers = {}) => ({code, key: code.startsWith('Key') ? code.slice(3).toLowerCase() : code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...modifiers})
 test('custom shortcuts support single keys and exact modifier combinations without triggering on composition', () => {
   const bindings = defaultShortcuts(false)
@@ -29,6 +29,16 @@ test('custom shortcuts support single keys and exact modifier combinations witho
   assert.equal(shortcutFromEvent(keyEvent('ShiftLeft', {key: 'Shift'})), undefined)
   assert.equal(shortcutFromEvent(keyEvent('Tab')), undefined)
   assert.equal(shortcutFromEvent(keyEvent('KeyE', {key: 'Dead', altKey: true})), undefined)
+})
+test('the Space interception switch follows plain Space bindings only', () => {
+  const bindings = defaultShortcuts(false)
+  assert.equal(hasPlainSpaceBinding(bindings), true)
+  bindings.toggle = shortcutFromEvent(keyEvent('Space', {ctrlKey: true}))
+  assert.equal(hasPlainSpaceBinding(bindings), false)
+  bindings.toggle = shortcutFromEvent(keyEvent('Space'))
+  assert.equal(hasPlainSpaceBinding(bindings), true)
+  bindings.toggle = null
+  assert.equal(hasPlainSpaceBinding(bindings), false)
 })
 test('shortcut conflicts, reserved keys, clearing and persistence are checked consistently', () => {
   const bindings = defaultShortcuts(true)

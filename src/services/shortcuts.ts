@@ -7,6 +7,9 @@ const storageKey = 'bilimusic-shortcuts-v1'
 // The older opt-in covered playback only. Enabling this setting also allows
 // system-wide window shortcuts, so require a fresh choice and preserve bindings.
 const globalKey = 'bilimusic-global-shortcuts-v2'
+// Space is an app-wide playback key by default. The opt-out keeps native Space
+// activation on focused controls for users who rely on it.
+const spaceInterceptKey = 'bilimusic-space-intercept-v1'
 function initial() {
   try {
     return readShortcuts(localStorage.getItem(storageKey), shortcutMac, shortcutDesktop)
@@ -21,12 +24,28 @@ function initialGlobal() {
     return false
   }
 }
+function initialSpaceIntercept() {
+  try {
+    return localStorage.getItem(spaceInterceptKey) !== 'false'
+  } catch {
+    return true
+  }
+}
 function persist(bindings: ShortcutBindings) {
   localStorage.setItem(storageKey, JSON.stringify({version: 1, bindings}))
 }
-export const useShortcutStore = create<{bindings: ShortcutBindings; globalEnabled: boolean; setGlobalEnabled: (enabled: boolean) => string | undefined; setBinding: (action: ShortcutAction, key: Shortcut | null) => string | undefined; reset: () => string | undefined}>((set, get) => ({
+export const useShortcutStore = create<{
+  bindings: ShortcutBindings
+  globalEnabled: boolean
+  spaceIntercept: boolean
+  setGlobalEnabled: (enabled: boolean) => string | undefined
+  setSpaceIntercept: (enabled: boolean) => string | undefined
+  setBinding: (action: ShortcutAction, key: Shortcut | null) => string | undefined
+  reset: () => string | undefined
+}>((set, get) => ({
   bindings: initial(),
   globalEnabled: initialGlobal(),
+  spaceIntercept: initialSpaceIntercept(),
   setGlobalEnabled: enabled => {
     if (!shortcutDesktop) return '当前系统仅支持窗口内快捷键'
     if (enabled) {
@@ -42,6 +61,14 @@ export const useShortcutStore = create<{bindings: ShortcutBindings; globalEnable
       return '无法保存快捷键，请重试'
     }
     set({globalEnabled: enabled})
+  },
+  setSpaceIntercept: enabled => {
+    try {
+      localStorage.setItem(spaceInterceptKey, String(enabled))
+    } catch {
+      return '无法保存快捷键，请重试'
+    }
+    set({spaceIntercept: enabled})
   },
   setBinding: (action, key) => {
     if (action === 'show' && shortcutDesktop && !get().globalEnabled) return '请先开启全局快捷键'
@@ -70,4 +97,5 @@ export const useShortcutStore = create<{bindings: ShortcutBindings; globalEnable
 window.addEventListener('storage', event => {
   if (event.key === storageKey) useShortcutStore.setState({bindings: readShortcuts(event.newValue, shortcutMac, shortcutDesktop)})
   if (event.key === globalKey) useShortcutStore.setState({globalEnabled: shortcutDesktop && event.newValue === 'true'})
+  if (event.key === spaceInterceptKey) useShortcutStore.setState({spaceIntercept: event.newValue !== 'false'})
 })

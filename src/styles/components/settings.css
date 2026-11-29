@@ -30,6 +30,7 @@
 .shortcut-editor .shortcuts-list { margin:0; }
 .shortcut-editor .shortcuts-list > div { min-height:48px; }
 .shortcut-global-setting { display:flex;align-items:center;gap:18px;padding:4px 0 16px; }
+.shortcut-global-setting.shortcut-space-intercept { border-top:1px solid var(--line);padding-top:14px; }
 .shortcut-global-setting > div { display:grid;gap:5px;min-width:0;flex:1; }
 .shortcut-global-setting strong { font-size:13px;font-weight:600; }
 .shortcut-global-setting small { color:var(--muted);font-size:12px;line-height:1.6;white-space:normal;overflow:visible; }
