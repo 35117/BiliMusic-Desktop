@@ -126,7 +126,12 @@ test('arrow keys grow the offset when they point inward', () => {
 test('the composed variables keep the platform inset, add the tweak and never go negative', () => {
   const css = readFileSync(new URL('../src/styles/safe-area.css', import.meta.url), 'utf8')
   for (const side of ['top', 'right', 'bottom', 'left']) {
-    assert.match(css, new RegExp(`--safe-area-${side}:\\s*max\\(0px,\\s*calc\\(var\\(--native-safe-${side}, env\\(safe-area-inset-${side}, 0px\\)\\) \\+ var\\(--safe-tweak-${side}, 0px\\)\\)\\)`), `styles/safe-area.css must compose and floor ${side}`)
+    const sum = `calc\\(var\\(--native-safe-${side}, env\\(safe-area-inset-${side}, 0px\\)\\) \\+ var\\(--safe-tweak-${side}, 0px\\)\\)`
+    // Old engines (the car edition's Chromium 66) get the unfloored sum; the
+    // odd-screen card is absent there, so the tweak is zero and it cannot go
+    // negative.
+    assert.match(css, new RegExp(`--safe-area-${side}:\\s*${sum}`), `styles/safe-area.css must compose ${side}`)
+    assert.match(css, new RegExp(`@supports \\(width: max\\(0px, 1px\\)\\) \\{[\\s\\S]*--safe-area-${side}:\\s*max\\(0px,\\s*${sum}\\)`), `styles/safe-area.css must floor ${side} where max() exists`)
   }
 })
 
