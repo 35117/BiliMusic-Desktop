@@ -28,7 +28,10 @@ jobs:
           swiftlint version && swiftformat --version
       - name: SwiftFormat
         continue-on-error: true
-        run: swiftformat --lint --reporter github-actions-log native/ios-player/ios/Sources tests/native/long-audio
+        run: |
+          swiftformat --lint --reporter github-actions-log native/ios-player/ios/Sources tests/native/long-audio
+          swiftformat --lint --reporter json native/ios-player/ios/Sources tests/native/long-audio > swiftformat.json || true
+          cat swiftformat.json
       - name: SwiftLint
         continue-on-error: true
         run: swiftlint lint --strict --reporter github-actions-logging native/ios-player/ios/Sources tests/native/long-audio
