@@ -1,18 +1,20 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, CircleCheck, Copy, Globe, Headphones, ImagePlus, LoaderCircle, MessageSquareText, Tv, X } from 'lucide-react'
 import { LargeDialog } from '../../large-screen/LargeDialog'
 import { accountEpoch } from '../../services/accountScope'
 import { formatDiagnosticEnvironment, readDiagnosticEnvironment, type DiagnosticEnvironment } from '../../services/diagnosticEnvironment'
-import { openFeedbackLink, readFeedbackAccount, readFeedbackPolicy, sendFeedback, type FeedbackAccount, type FeedbackCategory, type FeedbackPolicy } from '../../services/feedback'
+import { openFeedbackLink, previewFeedbackDiagnostic, readFeedbackAccount, readFeedbackPolicy, sendFeedback, type FeedbackAccount, type FeedbackCategory, type FeedbackDiagnostic, type FeedbackPolicy } from '../../services/feedback'
 import { FEEDBACK_IMAGE_ACCEPT, FEEDBACK_IMAGE_MAX_COUNT, feedbackClipboardImages, feedbackImagePreview, readFeedbackImages, type FeedbackImage } from '../../services/feedbackImages'
-import { isMobile } from '../../services/platform'
+import { isLargeScreen, isMobile } from '../../services/platform'
 import { commandErrorMessage } from '../../services/userErrors'
 import { CollectionDialog } from '../../shared/CollectionDialog'
 import { copyText } from '../../shared/copyText'
 import { MobilePage } from '../../shared/MobilePage'
 import { currentDisplayVersion } from '../../shared/version'
 import { FeedbackHistory } from './FeedbackHistory'
+import { FeedbackDiagnosticAttachment } from './FeedbackDiagnosticAttachment'
+import { FeedbackEntryContext, useOpenFeedback, type FeedbackEntry } from './feedbackEntry'
 import './feedback-settings.css'
 
 const categories: Record<FeedbackCategory, string> = {
@@ -24,34 +26,69 @@ const categories: Record<FeedbackCategory, string> = {
 type AccountView = FeedbackAccount & { epoch: number }
 const supportGroup = '1132131566'
 
-export function FeedbackSettings({ large = false, onLogin }: { large?: boolean; onLogin?: () => void }) {
-  const [open, setOpen] = useState(false)
-  if (!isTauri()) return null
-  const onClose = () => setOpen(false)
+type FeedbackDraft = FeedbackEntry & { epoch: number }
+
+export function FeedbackProvider({ children, onLogin }: { children: ReactNode; onLogin: () => void }) {
+  const [draft, setDraft] = useState<FeedbackDraft>()
+  const afterLogin = useRef<FeedbackEntry | undefined>(undefined)
+  const open = useCallback((entry: FeedbackEntry = {}) => {
+    if (!isTauri()) return
+    afterLogin.current = undefined
+    setDraft({ ...entry, epoch: accountEpoch() })
+  }, [])
+  useEffect(() => {
+    const onAccountChanged = () => {
+      const entry = afterLogin.current
+      if (!entry) return
+      const epoch = accountEpoch()
+      void readFeedbackAccount().then(account => {
+        if (afterLogin.current !== entry || epoch !== accountEpoch()) return
+        afterLogin.current = undefined
+        if (account) setDraft(current => current ?? { ...entry, epoch })
+      }).catch(() => {
+        if (afterLogin.current === entry && epoch === accountEpoch()) afterLogin.current = undefined
+      })
+    }
+    window.addEventListener('bilimusic-account-changed', onAccountChanged)
+    return () => window.removeEventListener('bilimusic-account-changed', onAccountChanged)
+  }, [])
+  const close = () => setDraft(undefined)
   const title = '意见反馈'
-  const form = open && <FeedbackForm onClose={onClose} onLogin={() => { onClose(); onLogin?.() }}/>
-  return <>
-    <section className="settings-card feedback-settings-entry" aria-label={title}>
-      <div className="settings-icon"><MessageSquareText/></div>
-      <div><strong>{title}</strong><small>报告问题或提出建议</small></div>
-      <button type="button" onClick={() => setOpen(true)}>填写反馈</button>
-    </section>
-    {open && (large
-      ? <LargeDialog title={title} onClose={onClose} className="feedback-dialog">{form}</LargeDialog>
+  const form = draft && <FeedbackForm draft={draft} onClose={close} onLogin={() => {
+    afterLogin.current = { title: draft.title }
+    close()
+    onLogin()
+  }}/>
+  return <FeedbackEntryContext.Provider value={open}>{children}
+    {draft && (isLargeScreen
+      ? <LargeDialog title={title} onClose={close} className="feedback-dialog">{form}</LargeDialog>
       : isMobile
-        ? <MobilePage title={title} onBack={onClose} className="feedback-mobile-page">{form}</MobilePage>
-        : <CollectionDialog title={title} onClose={onClose} className="feedback-dialog">{form}</CollectionDialog>)}
-  </>
+        ? <MobilePage title={title} onBack={close} className="feedback-mobile-page">{form}</MobilePage>
+        : <CollectionDialog title={title} onClose={close} className="feedback-dialog">{form}</CollectionDialog>)}
+  </FeedbackEntryContext.Provider>
 }
 
-function FeedbackForm({ onClose, onLogin }: { onClose: () => void; onLogin: () => void }) {
+export function FeedbackSettings() {
+  const open = useOpenFeedback()
+  if (!isTauri()) return null
+  const title = '意见反馈'
+  return <section className="settings-card feedback-settings-entry" aria-label={title}>
+    <div className="settings-icon"><MessageSquareText/></div>
+    <div><strong>{title}</strong><small>报告问题或提出建议</small></div>
+    <button type="button" onClick={() => open()}>填写反馈</button>
+  </section>
+}
+
+function FeedbackForm({ draft, onClose, onLogin }: { draft: FeedbackDraft; onClose: () => void; onLogin: () => void }) {
   const id = useId()
   const form = useRef<HTMLFormElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const attachmentRead = useRef<symbol | undefined>(undefined)
+  const diagnosticSeed = useRef<FeedbackDraft | undefined>(draft)
+  const diagnosticRead = useRef<symbol | undefined>(undefined)
   const submitting = useRef(false)
   const [category, setCategory] = useState<FeedbackCategory>('bug')
-  const [title, setTitle] = useState('')
+  const [title, setTitle] = useState(draft.title ?? '')
   const [message, setMessage] = useState('')
   const [anonymous, setAnonymous] = useState(false)
   const [view, setView] = useState<'submit' | 'history'>('submit')
@@ -67,6 +104,9 @@ function FeedbackForm({ onClose, onLogin }: { onClose: () => void; onLogin: () =
   const [images, setImages] = useState<FeedbackImage[]>([])
   const [readingImages, setReadingImages] = useState(false)
   const [imageError, setImageError] = useState('')
+  const [diagnostic, setDiagnostic] = useState<FeedbackDiagnostic>()
+  const [diagnosticBusy, setDiagnosticBusy] = useState(false)
+  const [diagnosticError, setDiagnosticError] = useState('')
   const [policy, setPolicy] = useState<FeedbackPolicy>()
   const [policyOpen, setPolicyOpen] = useState(false)
   const [policyError, setPolicyError] = useState(false)
@@ -106,6 +146,11 @@ function FeedbackForm({ onClose, onLogin }: { onClose: () => void; onLogin: () =
       attachmentRead.current = undefined
       setReadingImages(false)
       setImageError('')
+      diagnosticSeed.current = undefined
+      diagnosticRead.current = undefined
+      setDiagnostic(undefined)
+      setDiagnosticBusy(false)
+      setDiagnosticError('')
       setConsent(false)
       setCopyStatus('')
       setError('')
@@ -116,6 +161,7 @@ function FeedbackForm({ onClose, onLogin }: { onClose: () => void; onLogin: () =
     window.addEventListener('bilimusic-account-changed', changed)
     return () => {
       generation++
+      diagnosticRead.current = undefined
       window.removeEventListener('bilimusic-account-changing', reset)
       window.removeEventListener('bilimusic-account-changed', changed)
     }
@@ -155,8 +201,38 @@ function FeedbackForm({ onClose, onLogin }: { onClose: () => void; onLogin: () =
     setConsent(false)
     setAccountError(false)
     setAccount(undefined)
+    diagnosticSeed.current = undefined
+    diagnosticRead.current = undefined
+    setDiagnostic(undefined)
+    setDiagnosticBusy(false)
+    setDiagnosticError('')
     setAccountReload(value => value + 1)
   }
+
+  const selectDiagnostic = useCallback((operation: string) => {
+    if (!account || account.epoch !== accountEpoch() || submitting.current) return
+    const request = Symbol()
+    const current = () => diagnosticRead.current === request && account.epoch === accountEpoch()
+    diagnosticRead.current = request
+    setDiagnosticBusy(true)
+    setDiagnosticError('')
+    void previewFeedbackDiagnostic(account.accountSession, operation).then(snapshot => {
+      if (current()) setDiagnostic(snapshot)
+    }, cause => {
+      if (current()) setDiagnosticError(commandErrorMessage(cause, '无法读取这次诊断，可以选择其他记录'))
+    }).finally(() => {
+      if (!current()) return
+      diagnosticRead.current = undefined
+      setDiagnosticBusy(false)
+    })
+  }, [account])
+
+  useEffect(() => {
+    const seed = diagnosticSeed.current
+    if (!account || !seed?.operation || seed.epoch !== account.epoch) return
+    diagnosticSeed.current = undefined
+    selectDiagnostic(seed.operation)
+  }, [account, selectDiagnostic])
 
   const addImages = useCallback(async (files: File[]) => {
     if (!files.length || submitting.current || attachmentRead.current) return
@@ -199,7 +275,7 @@ function FeedbackForm({ onClose, onLogin }: { onClose: () => void; onLogin: () =
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (submitting.current || attachmentRead.current || !consent || !policy || (attachEnvironment && !environment)) return
+    if (submitting.current || attachmentRead.current || diagnosticRead.current || !consent || !policy || (attachEnvironment && !environment)) return
     const epoch = accountEpoch()
     if (!account || account.epoch !== epoch) {
       confirmAccountAgain()
@@ -225,12 +301,15 @@ function FeedbackForm({ onClose, onLogin }: { onClose: () => void; onLogin: () =
         policyVersion: policy.version, accountSession: account.accountSession, images,
         ...(replyEmail ? { email: replyEmail } : {}),
         ...(attachEnvironment && environment ? { environment } : {}),
+        ...(diagnostic ? { diagnostic } : {}),
       })
       if (epoch !== accountEpoch()) return
       setReceipt({ id: result.id, anonymous })
       setTitle(''); setMessage(''); setEmail(''); setContact('')
       setAnonymous(false); setConsent(false); setCopyStatus('')
       setImages([])
+      setDiagnostic(undefined)
+      setDiagnosticError('')
     } catch (cause) {
       if (epoch !== accountEpoch()) return
       const code = typeof cause === 'object' && cause !== null && 'code' in cause ? cause.code : undefined
@@ -300,6 +379,11 @@ function FeedbackForm({ onClose, onLogin }: { onClose: () => void; onLogin: () =
           <textarea tabIndex={0} value={message} maxLength={5000} onChange={event => setMessage(event.target.value)} rows={4}
             placeholder={category === 'bug' ? '你进行了什么操作？遇到了什么问题？' : '写下你想反馈的内容'}/>
         </label>
+        <FeedbackDiagnosticAttachment diagnostic={diagnostic} busy={diagnosticBusy} error={diagnosticError} onSelect={selectDiagnostic} onRemove={() => {
+          setDiagnostic(undefined)
+          setDiagnosticError('')
+          setError('')
+        }}/>
         <div className="feedback-attachments">
           <div className="feedback-section-heading"><strong>截图</strong><small>{images.length} / {FEEDBACK_IMAGE_MAX_COUNT}</small>
             {!isMobile && images.length < FEEDBACK_IMAGE_MAX_COUNT && <small>可直接粘贴图片</small>}
@@ -374,7 +458,7 @@ function FeedbackForm({ onClose, onLogin }: { onClose: () => void; onLogin: () =
     </fieldset>
     {error && <p className="feedback-error" role="alert">{error}</p>}
     <div className="feedback-actions">
-      <button type="submit" className="collection-primary feedback-primary" disabled={!consent || !policy || sending || readingImages || (attachEnvironment && !environment)}>
+      <button type="submit" className="collection-primary feedback-primary" disabled={!consent || !policy || sending || readingImages || diagnosticBusy || (attachEnvironment && !environment)}>
         {sending && <LoaderCircle className="spin" size={16}/>}
         {sending ? '正在提交…' : '提交反馈'}
       </button>

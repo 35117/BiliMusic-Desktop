@@ -32,31 +32,31 @@ async function readBody(req, limit) {
   return Buffer.concat(chunks, size);
 }
 
-function parseFeedback(text, policyVersion, options) {
+function parseFeedback(text, policyVersion) {
   if (Buffer.byteLength(text) > MAX_TEXT_BYTES) throw new HttpError(413, '反馈内容过长。');
   let body;
   try { body = JSON.parse(text); }
   catch { throw new HttpError(400, '反馈格式不正确。'); }
-  return validateFeedback(body, policyVersion, options);
+  return validateFeedback(body, policyVersion);
 }
 
-export async function readFeedbackLookup(req) {
+export async function readFeedbackLookup(req, limit = 512) {
   if (req.headers['content-type']?.split(';', 1)[0].trim().toLowerCase() !== 'application/json') {
     throw new HttpError(415, '请提交 JSON 格式。');
   }
-  const body = await readBody(req, 512);
+  const body = await readBody(req, limit);
   try { return JSON.parse(body.toString('utf8')); }
   catch { throw new HttpError(400, '反馈查询格式不正确。'); }
 }
 
-export async function readFeedbackSubmission(req, policyVersion, options) {
+export async function readFeedbackSubmission(req, policyVersion) {
   const type = req.headers['content-type'] || '';
   const mediaType = type.split(';', 1)[0].trim().toLowerCase();
   if (mediaType === 'application/json') {
     const body = await readBody(req, MAX_TEXT_BYTES);
-    return { feedback: parseFeedback(body.toString('utf8'), policyVersion, options), images: [] };
+    return { feedback: parseFeedback(body.toString('utf8'), policyVersion), images: [] };
   }
-  if (mediaType !== 'multipart/form-data') throw new HttpError(415, '请通过本站反馈表单提交。');
+  if (mediaType !== 'multipart/form-data') throw new HttpError(415, '请通过 BiliMusic 客户端提交。');
 
   const body = await readBody(req, MAX_UPLOAD_BYTES);
   let form;
@@ -67,7 +67,7 @@ export async function readFeedbackSubmission(req, policyVersion, options) {
   if (typeof input !== 'string' || duplicate !== undefined || [...form.keys()].some(key => key !== 'feedback' && key !== 'images')) {
     throw new HttpError(400, '反馈格式不正确。');
   }
-  const feedback = parseFeedback(input, policyVersion, options);
+  const feedback = parseFeedback(input, policyVersion);
   const images = form.getAll('images');
   if (images.length > MAX_IMAGES) throw new HttpError(400, '最多上传 3 张图片。');
   for (const image of images) {
@@ -117,6 +117,7 @@ export async function initializeFeedbackSubmissions(pool) {
   await pool.query(`ALTER TABLE feedback
     ADD COLUMN IF NOT EXISTS bilibili_uid text CHECK (bilibili_uid ~ '^[1-9][0-9]{0,18}$'),
     ADD COLUMN IF NOT EXISTS environment jsonb CHECK (jsonb_typeof(environment) = 'object'),
+    ADD COLUMN IF NOT EXISTS diagnostic jsonb CHECK (jsonb_typeof(diagnostic) = 'object'),
     ADD COLUMN IF NOT EXISTS contact_email text CHECK (char_length(contact_email) <= 254);
     CREATE INDEX IF NOT EXISTS feedback_bilibili_uid_idx ON feedback(bilibili_uid) WHERE bilibili_uid IS NOT NULL;
     CREATE TABLE IF NOT EXISTS feedback_limits (
@@ -174,9 +175,9 @@ async function takeFeedbackSlot(db, addressHash, submission, retryable = false) 
 
 // Bound requests before reading or decoding attachments. Invalid forms can be corrected
 // using the separate submission allowance, which is recorded with the saved feedback.
-export function admitFeedbackRequest(pool, addressHash, { app = false } = {}) {
+export function admitFeedbackRequest(pool, addressHash) {
   // An app retry can still retrieve a committed receipt when write quota is full.
-  return takeFeedbackSlot(pool, addressHash, false, app);
+  return takeFeedbackSlot(pool, addressHash, false, true);
 }
 
 async function existingTrackedSubmission(db, feedback) {
@@ -196,11 +197,12 @@ export async function saveFeedback(pool, { feedback, images }, policyVersion, ad
   if (existing) return existing;
   const id = randomUUID();
   const insert = `INSERT INTO feedback(id,category,title,message,platform,version,contact,policy_version,
-    bilibili_uid,environment,contact_email,anonymous,tracking_key_hash)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+    bilibili_uid,environment,contact_email,anonymous,tracking_key_hash,diagnostic)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
     ON CONFLICT(tracking_key_hash) DO NOTHING RETURNING id`;
   const fields = [id, feedback.category, feedback.title, feedback.message, feedback.platform, feedback.version, feedback.contact, policyVersion,
-    feedback.bilibiliUid ?? null, feedback.environment ?? null, feedback.email ?? null, feedback.anonymous ?? null, feedback.trackingKeyHash ?? null];
+    feedback.bilibiliUid ?? null, feedback.environment ?? null, feedback.email ?? null, feedback.anonymous ?? null, feedback.trackingKeyHash ?? null,
+    feedback.diagnostic ?? null];
   const normalized = images.length ? await normalizeImages(images) : [];
   const client = await pool.connect();
   try {

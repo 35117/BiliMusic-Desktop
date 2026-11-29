@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "停用官网反馈表单和提交接口，用户通过应用内提交反馈。"
+}

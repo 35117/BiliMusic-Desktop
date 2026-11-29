@@ -17,9 +17,9 @@
   <meta name="twitter:image" content="https://bilimusic.cn/assets/bilibili-feedback.jpg">
   <title>BiliMusic · 收藏好声音，随时接着听</title>
   <link rel="icon" href="/assets/app-icon.png">
-  <link rel="stylesheet" href="/style.css?v=feedback-images-1">
+  <link rel="stylesheet" href="/style.css?v=app-feedback-only-1">
   <link rel="stylesheet" href="/downloads.css?v=0.4.4">
-  <script type="module" src="/app.js?v=feedback-platform-1"></script>
+  <script type="module" src="/app.js?v=app-feedback-only-1"></script>
 </head>
 <body>
   <header class="site-header">
@@ -29,7 +29,6 @@
         <a href="#features">功能</a>
         <a href="#download">下载</a>
         <a href="#changelog">更新日志</a>
-        <a href="#feedback">反馈</a>
         <a class="github-link" href="https://github.com/licpp/BiliMusic-Desktop" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
       </nav>
       <a class="nav-download" href="#download">获取 BiliMusic <span aria-hidden="true">↓</span></a>
@@ -134,8 +133,8 @@
         </a>
       </div>
       <div id="download-stats" class="download-stats" aria-live="polite"><span>正在加载下载统计…</span></div>
-      <p class="download-note">欢迎体验并反馈。请按设备选择平台与架构。大屏版适用于 Android 车机和 TV。Linux 为测试版。iOS 提供需自行签名的 IPA；鸿蒙 NEXT 提供未签名 HAP 测试包，真机需自行签名。<a href="/harmony.html">查看鸿蒙安装说明 ↗</a></p>
-      <details class="download-note download-details"><summary>首次安装与更新说明</summary><p>macOS 使用临时签名，尚未经过 Apple 公证；Windows 尚未取得发布者签名。Android 使用固定签名，可覆盖此前相同签名的安装包（versionCode 10602 及之后）；更早的临时签名包请先备份数据后反馈协助迁移。</p><p>将最新版本拖入“应用程序”并替换旧版。若系统提示开发者未验证，在确认下载来源与 SHA-256 后，可按 Apple 的指引前往“系统设置 → 隐私与安全性”，为 BiliMusic 单独选择“仍要打开”。临时签名不等于 Apple 认证或公证。如果仍提示“已损坏”，请核对版本和校验值后反馈。</p><a href="https://support.apple.com/zh-cn/102445" target="_blank" rel="noopener noreferrer">Apple 官方打开说明 ↗</a></details>
+      <p class="download-note">请按设备选择平台与架构。大屏版适用于 Android 车机和 TV。Linux 为测试版。iOS 提供需自行签名的 IPA；鸿蒙 NEXT 提供未签名 HAP 测试包，真机需自行签名。<a href="/harmony.html">查看鸿蒙安装说明 ↗</a></p>
+      <details class="download-note download-details"><summary>首次安装与更新说明</summary><p>macOS 使用临时签名，尚未经过 Apple 公证；Windows 尚未取得发布者签名。Android 使用固定签名，可覆盖此前相同签名的安装包（versionCode 10602 及之后）；更早的临时签名包请先备份数据再迁移。</p><p>将最新版本拖入“应用程序”并替换旧版。若系统提示开发者未验证，在确认下载来源与 SHA-256 后，可按 Apple 的指引前往“系统设置 → 隐私与安全性”，为 BiliMusic 单独选择“仍要打开”。临时签名不等于 Apple 认证或公证。如果仍提示“已损坏”，请核对版本和校验值。</p><a href="https://support.apple.com/zh-cn/102445" target="_blank" rel="noopener noreferrer">Apple 官方打开说明 ↗</a></details>
       <p class="download-note">下载与使用前请阅读 <button type="button" class="text-button" data-policy>使用声明</button>。第三方媒体内容不随软件分发；开源许可不代表获得内容授权。<a id="release-notes" href="https://github.com/licpp/BiliMusic-Desktop/releases" target="_blank" rel="noopener noreferrer">版本说明与校验清单 ↗</a></p>
     </div></section>
     <section class="release-history-section wrap" id="changelog" aria-labelledby="changelog-heading" hidden>
@@ -146,41 +145,9 @@
         <div id="past-release-changes"></div>
       </details>
     </section>
-    <section class="feedback-section wrap" id="feedback">
-      <div class="feedback-copy"><p class="eyebrow">LET’S MAKE IT BETTER</p><h2>用得不顺手？<br>直接告诉我们。</h2><p>不用注册，也不用研究 GitHub。<br>遇到的问题、想要的功能，都可以在这里说。</p><div class="feedback-tip"><span aria-hidden="true">↗</span><div><b>描述越清楚，越容易解决</b><p>建议写上操作步骤、预期结果与实际表现。<br>请勿包含密码、Cookie 或其他敏感信息。</p></div></div><button id="rights-feedback" type="button" class="quiet-link">版权与权利人反馈 <span aria-hidden="true">→</span></button></div>
-      <form id="feedback-form" method="post" action="/api/v1/feedback">
-        <div class="form-row">
-          <label>反馈类型<select name="category" required><option value="bug">遇到问题</option><option value="suggestion">功能建议</option><option value="copyright">版权与权利反馈</option><option value="other">其他</option></select></label>
-          <label>使用平台<select name="platform" required><option value="macOS">macOS</option><option value="Windows">Windows</option><option value="Linux">Linux</option><option value="Android">Android</option><option value="Android Large Screen">大屏版（车机 / TV）</option><option value="iOS">iOS（自签版）</option><option value="HarmonyOS">HarmonyOS NEXT（测试版）</option><option value="website">网站</option><option value="other">其他</option></select></label>
-        </div>
-        <label>简单说说你的问题<input name="title" required minlength="3" maxlength="120" placeholder="例如：切换视频后一直在加载"></label>
-        <label>详细描述<textarea name="message" required minlength="10" maxlength="5000" rows="5" placeholder="发生了什么？可以怎样重现？如果是版权反馈，请提供涉及的链接、权属依据和具体诉求。"></textarea></label>
-        <fieldset class="feedback-attachments" id="feedback-attachments">
-          <legend>截图 <span>（选填）</span></legend>
-          <div class="feedback-attachments-header">
-            <p id="feedback-attachment-hint">最多 3 张，每张不超过 2 MB，支持 JPG、PNG、WebP。<br>请先遮盖账号、联系方式等个人信息。</p>
-            <button type="button" class="button feedback-image-add" id="add-feedback-images" aria-describedby="feedback-attachment-hint">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.4"/><path d="m3 16 4-4 4 4 4-6 6 7"/></svg>
-              添加图片
-            </button>
-            <input type="file" id="feedback-images" accept="image/jpeg,image/png,image/webp" multiple hidden>
-          </div>
-          <ul class="feedback-image-list" id="feedback-image-list" aria-label="选中的图片" hidden></ul>
-          <p class="feedback-image-status" id="feedback-image-status" role="status"></p>
-        </fieldset>
-        <div class="form-row">
-          <label>软件版本 <span>（选填）</span><input name="version" maxlength="40" placeholder="例如 0.4.3"></label>
-          <label>联系方式 <span>（选填，版权反馈必填）</span><input name="contact" maxlength="200" placeholder="邮箱或其他可联系的方式"></label>
-        </div>
-        <div class="honeypot" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
-        <label class="checkbox-label"><input name="consent" type="checkbox" required><span>我已阅读 <button type="button" class="text-button" data-policy>使用与隐私说明</button>，同意为处理本次反馈保存所填信息及所选图片。</span></label>
-        <div class="form-bottom"><span>仅维护者可见 · 不会自动公开到 GitHub</span><button class="button primary" id="submit-feedback" type="submit">提交反馈 <span aria-hidden="true">↗</span></button></div>
-        <div id="feedback-status" role="status" aria-live="polite"></div>
-      </form>
-    </section>
     <section class="open-source wrap"><span class="open-symbol" aria-hidden="true">{ }</span><div><p class="eyebrow">BUILT IN THE OPEN</p><h2>开源，让每一个想法都有回响。</h2><p>独立开发，持续改进。代码、版本更新与开发讨论，都在 GitHub。</p></div><a class="button" href="https://github.com/licpp/BiliMusic-Desktop" target="_blank" rel="noopener noreferrer">前往 GitHub <span aria-hidden="true">↗</span></a></section>
   </main>
-  <footer class="wrap"><div class="footer-top"><a href="#" class="brand"><img src="/assets/app-icon.png" alt="" width="28" height="28">BiliMusic</a><div><button type="button" class="text-button" data-policy>使用声明与隐私</button><a href="#feedback">联系与反馈</a><a href="https://github.com/licpp/BiliMusic-Desktop" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div></div><p>BiliMusic 为独立开源项目，非哔哩哔哩官方产品。仅用于学习和测试，请于下载后24小时内删除。不提供任何破解内容，不内置、托管或销售媒体资源。第三方内容的权利归相应权利人所有；接口可访问不代表获得内容授权。请遵守适用法律、平台规则与授权范围，支持原创与正版。</p><div class="footer-bottom"><span>© 2026 BiliMusic Contributors · MIT License</span><span>留一点时间，听喜欢的音乐。</span></div></footer>
+  <footer class="wrap"><div class="footer-top"><a href="#" class="brand"><img src="/assets/app-icon.png" alt="" width="28" height="28">BiliMusic</a><div><button type="button" class="text-button" data-policy>使用声明与隐私</button><a href="https://github.com/licpp/BiliMusic-Desktop" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div></div><p>BiliMusic 为独立开源项目，非哔哩哔哩官方产品。仅用于学习和测试，请于下载后24小时内删除。不提供任何破解内容，不内置、托管或销售媒体资源。第三方内容的权利归相应权利人所有；接口可访问不代表获得内容授权。请遵守适用法律、平台规则与授权范围，支持原创与正版。</p><div class="footer-bottom"><span>© 2026 BiliMusic Contributors · MIT License</span><span>留一点时间，听喜欢的音乐。</span></div></footer>
   <dialog id="policy-dialog" aria-labelledby="policy-title"><div class="dialog-heading"><div><p class="eyebrow">PLEASE READ BEFORE USE</p><h2 id="policy-title">使用声明与隐私说明</h2></div><button type="button" class="close-dialog" aria-label="关闭">×</button></div><div id="policy-content" class="policy-content" role="region" aria-label="使用声明正文" tabindex="0"><p>正在加载说明…</p></div><div id="download-consent" hidden><p id="download-availability" role="status"></p><label class="checkbox-label"><input id="download-accepted" type="checkbox"><span>我已阅读并理解以上说明，将在法律、平台规则及授权允许的范围内使用。</span></label><button type="button" id="confirm-download" class="button primary" disabled>同意并下载</button></div><button type="button" id="policy-close" class="button">我知道了</button></dialog>
   <dialog id="qr-dialog" class="qr-dialog" aria-labelledby="qr-dialog-title">
     <div class="dialog-heading">

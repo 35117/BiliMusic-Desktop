@@ -27,7 +27,7 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.diagnostics-dialog button[aria-pressed="true"] {
+.diagnostics-filters button[aria-pressed="true"] {
   background: var(--panel-raised);
   color: var(--cyan);
   border-color: currentColor;
@@ -69,11 +69,16 @@
 .diagnostics-timeline li small:empty { display: none; }
 .diagnostics-timeline li small {
   display: block;
+  overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
 .diagnostics-timeline li[data-outcome="failed"] strong { color: var(--coral, var(--ink)); }
 .diagnostics-timeline p { margin: 14px 0; color: var(--muted); }
 .diagnostics-actions { justify-content: flex-end; }
+.diagnostics-actions .diagnostics-feedback-button {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
 .diagnostics-notice { margin: 8px 0 0; }
 
 

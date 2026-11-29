@@ -1,0 +1,5 @@
+{
+  "kind": "added",
+  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "linux-x64-deb", "linux-x64-appimage", "linux-arm64-deb", "linux-arm64-appimage", "android", "android-large", "android-large-armv7", "ios", "ohos"],
+  "summary": "报错时可直接填写反馈并预览或移除本次诊断。已完成的反馈可确认已解决，也可退回继续处理。"
+}

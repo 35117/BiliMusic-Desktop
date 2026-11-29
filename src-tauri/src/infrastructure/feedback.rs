@@ -1,16 +1,22 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use reqwest::{Client, Request, Response, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize};
+use std::cmp::Reverse;
 use std::time::Duration;
+
+use super::diagnostics::{Outcome, Record};
 
 const SITE: &str = "https://bilimusic.cn";
 const POLICY_PATH: &str = "/api/v1/policy";
 const FEEDBACK_PATH: &str = "/api/v1/app/feedback";
 const STATUS_PATH: &str = "/api/v1/app/feedback/status";
+const RESOLUTION_PATH: &str = "/api/v1/app/feedback/resolution";
 const MAX_RESPONSE_BYTES: usize = 128 * 1024;
 const MAX_TEXT_BYTES: usize = 24_000;
 const MAX_IMAGES: usize = 3;
 const MAX_IMAGE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_DIAGNOSTIC_RECORDS: usize = 20;
+const MAX_DIAGNOSTIC_BYTES: usize = 8 * 1024;
 
 #[derive(Debug)]
 pub enum FeedbackError {
@@ -20,6 +26,7 @@ pub enum FeedbackError {
     NotFound,
     Protocol,
     PolicyChanged,
+    ResolutionStale,
     RateLimited {
         seconds: Option<u64>,
         message: Option<String>,
@@ -62,6 +69,10 @@ pub struct FeedbackStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     completed_at: Option<String>,
     replies: Vec<FeedbackReply>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resolution_check: Option<FeedbackResolutionCheck>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    resolution_history: Vec<FeedbackResolutionHistory>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -70,6 +81,106 @@ struct FeedbackReply {
     id: String,
     body: String,
     created_at: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FeedbackResolutionAnswer {
+    Resolved,
+    Unresolved,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedbackResolutionCheck {
+    completion_revision: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    answer: Option<FeedbackResolutionAnswer>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    answered_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedbackResolutionHistory {
+    completion_revision: String,
+    completed_at: String,
+    answer: FeedbackResolutionAnswer,
+    answered_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FeedbackDiagnostic {
+    schema_version: u32,
+    pub operation: String,
+    pub records: Vec<Record>,
+}
+
+impl FeedbackDiagnostic {
+    pub fn capture(
+        operation: String,
+        records: Vec<Record>,
+        through_at_ms: Option<u64>,
+    ) -> Option<Self> {
+        let mut records = records
+            .into_iter()
+            .filter(|record| through_at_ms.is_none_or(|cutoff| record.at <= cutoff));
+        let mut selected: Vec<_> = records.by_ref().take(MAX_DIAGNOSTIC_RECORDS).collect();
+        if !selected
+            .iter()
+            .any(|record| record.event.outcome == Outcome::Failed)
+        {
+            if let Some(failure) = records.find(|record| record.event.outcome == Outcome::Failed) {
+                selected.pop();
+                selected.push(failure);
+            }
+        }
+        let mut diagnostic = Self {
+            schema_version: 1,
+            operation,
+            records: selected,
+        };
+        while !diagnostic.records.is_empty() {
+            if diagnostic.validate().is_ok() {
+                return Some(diagnostic);
+            }
+            // Keep the newest failed step even when newer follow-up events fill the byte budget.
+            let failure = diagnostic
+                .records
+                .iter()
+                .position(|record| record.event.outcome == Outcome::Failed);
+            let oldest = diagnostic.records.len() - 1;
+            let remove = if Some(oldest) == failure && oldest > 0 {
+                oldest - 1
+            } else {
+                oldest
+            };
+            diagnostic.records.remove(remove);
+        }
+        None
+    }
+
+    pub fn validate(&self) -> Result<(), FeedbackError> {
+        if self.schema_version != 1
+            || self.records.is_empty()
+            || self.records.len() > MAX_DIAGNOSTIC_RECORDS
+            || !self
+                .records
+                .iter()
+                .all(|record| record.event.operation == self.operation)
+            || !self.records.is_sorted_by_key(|record| Reverse(record.at))
+            || serde_json::to_vec(self)
+                .map_err(|_| FeedbackError::Protocol)?
+                .len()
+                > MAX_DIAGNOSTIC_BYTES
+        {
+            return Err(FeedbackError::Invalid("诊断附件无效，请重新选择。"));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
@@ -150,6 +261,8 @@ pub struct FeedbackBody<'a> {
     pub tracking_key_hash: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub environment: Option<&'a FeedbackEnvironment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diagnostic: Option<&'a FeedbackDiagnostic>,
 }
 
 impl FeedbackBody<'_> {
@@ -178,6 +291,9 @@ impl FeedbackBody<'_> {
         }
         if let Some(environment) = self.environment {
             environment.validate()?;
+        }
+        if let Some(diagnostic) = self.diagnostic {
+            diagnostic.validate()?;
         }
         Ok(())
     }
@@ -299,6 +415,53 @@ impl FeedbackClient {
             .send()
             .await
             .map_err(|_| FeedbackError::Network)?;
+        Self::read_status(response).await
+    }
+
+    pub async fn confirm_resolution(
+        &self,
+        tracking_key: &str,
+        completion_revision: &str,
+        answer: FeedbackResolutionAnswer,
+        reason: Option<&str>,
+    ) -> Result<FeedbackStatus, FeedbackError> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Input<'a> {
+            tracking_key: &'a str,
+            completion_revision: &'a str,
+            answer: FeedbackResolutionAnswer,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            reason: Option<&'a str>,
+        }
+
+        let reason = reason.map(str::trim).filter(|text| !text.is_empty());
+        if completion_revision.len() != 27 || !completion_revision.is_ascii() {
+            return Err(FeedbackError::ResolutionStale);
+        }
+        if reason.is_some_and(|text| {
+            !matches!(answer, FeedbackResolutionAnswer::Unresolved)
+                || text.encode_utf16().count() > 500
+                || text.contains('\0')
+        }) {
+            return Err(FeedbackError::Invalid("补充说明最多 500 个字符。"));
+        }
+        let response = self
+            .client
+            .post(self.endpoint(RESOLUTION_PATH))
+            .json(&Input {
+                tracking_key,
+                completion_revision,
+                answer,
+                reason,
+            })
+            .send()
+            .await
+            .map_err(|_| FeedbackError::Network)?;
+        Self::read_status(response).await
+    }
+
+    async fn read_status(response: Response) -> Result<FeedbackStatus, FeedbackError> {
         if response.status() == StatusCode::NOT_FOUND {
             return Err(FeedbackError::NotFound);
         }
@@ -417,6 +580,9 @@ async fn accepted_response(response: Response) -> Result<Response, FeedbackError
         .and_then(|value| value.parse().ok());
     let rejection = read_json::<Rejection>(response).await.ok();
     let code = rejection.as_ref().and_then(|notice| notice.code.as_deref());
+    if status == StatusCode::CONFLICT && code == Some("feedback_resolution_stale") {
+        return Err(FeedbackError::ResolutionStale);
+    }
     if status == StatusCode::CONFLICT || code == Some("feedback_policy_changed") {
         return Err(FeedbackError::PolicyChanged);
     }
@@ -486,6 +652,7 @@ mod tests {
             bilibili_uid: None,
             tracking_key_hash: None,
             environment: None,
+            diagnostic: None,
         }
     }
 
@@ -494,6 +661,53 @@ mod tests {
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         FeedbackClient::for_test(format!("http://{address}"))
+    }
+
+    #[tokio::test]
+    async fn submits_a_resolution_for_one_completion_and_reports_stale_revisions() {
+        const REVISION: &str = "2026-11-29T09:12:11.123456Z";
+        const ANSWERED_AT: &str = "2026-11-29T10:00:00.000Z";
+        let client = mock(Router::new().route(RESOLUTION_PATH,
+            post(|headers: HeaderMap, Json(input): Json<Value>| async move {
+                assert!(!headers.contains_key(header::COOKIE));
+                assert_eq!(input["trackingKey"], "saved-local-key");
+                assert_eq!(input["completionRevision"], REVISION);
+                if input["answer"] == "resolved" {
+                    assert!(input.get("reason").is_none());
+                    return (StatusCode::CONFLICT, Json(json!({"code":"feedback_resolution_stale"})));
+                }
+                assert_eq!(input["answer"], "unresolved");
+                assert_eq!(input["reason"], "还是会卡住");
+                (StatusCode::OK, Json(json!({
+                    "id":ID,"status":"in_progress","createdAt":"2026-11-28T00:00:00.000Z","replies":[],
+                    "resolutionHistory":[{"completionRevision":REVISION,"answer":"unresolved","reason":"还是会卡住",
+                        "completedAt":REVISION,"answeredAt":ANSWERED_AT}]
+                })))
+            }),
+        )).await;
+        let status = client
+            .confirm_resolution(
+                "saved-local-key",
+                REVISION,
+                FeedbackResolutionAnswer::Unresolved,
+                Some(" 还是会卡住 "),
+            )
+            .await
+            .unwrap();
+        let wire = serde_json::to_value(status).unwrap();
+        assert_eq!(wire["resolutionHistory"][0]["reason"], "还是会卡住");
+        assert!(wire.get("resolutionCheck").is_none());
+        assert!(matches!(
+            client
+                .confirm_resolution(
+                    "saved-local-key",
+                    REVISION,
+                    FeedbackResolutionAnswer::Resolved,
+                    None
+                )
+                .await,
+            Err(FeedbackError::ResolutionStale)
+        ));
     }
 
     #[tokio::test]

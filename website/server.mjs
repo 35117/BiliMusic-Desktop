@@ -8,7 +8,7 @@ import { policy } from './policy.mjs';
 import { HttpError } from './validation.mjs';
 import { admitFeedbackRequest, initializeFeedbackSubmissions, readFeedbackLookup, readFeedbackSubmission, saveFeedback } from './feedback-submission.mjs';
 import { createFeedbackAdmin, initializeFeedbackAdmin } from './feedback-admin.mjs';
-import { admitFeedbackLookup, initializeFeedbackTracking, lookupFeedback, removeExpiredFeedback } from './feedback-tracking.mjs';
+import { admitFeedbackLookup, admitFeedbackResolution, confirmFeedbackResolution, initializeFeedbackTracking, lookupFeedback, removeExpiredFeedback } from './feedback-tracking.mjs';
 import { updaterManifest, validateUpdateDownload } from './updater.mjs';
 import { releases, resolveDownload } from './releases.mjs';
 import { apkDownloadPath, apkDownloadPrefix, serveApk } from './apk-downloads.mjs';
@@ -74,6 +74,7 @@ const server = http.createServer(async (req, res) => {
   try {
     // Versioned API leaves room for future account/sync services; retain original paths for existing clients.
     const path = new URL(req.url, 'http://localhost').pathname.replace(/^\/api\/v1(?=\/)/, '/api');
+    if (path === '/api/feedback') return json(404, { message:'页面不存在。' });
     if (await handleFeedbackAdmin(req, res, path, json)) return;
     if (req.method === 'GET' && path === '/api/policy') return json(200, policy);
     if (req.method === 'GET' && path === '/api/health') {
@@ -124,15 +125,20 @@ const server = http.createServer(async (req, res) => {
       await admitFeedbackLookup(pool, clientAddressHash(req));
       return json(200, await lookupFeedback(pool, await readFeedbackLookup(req)));
     }
-    if ((req.method === 'POST' && path === '/api/feedback') || path === '/api/app/feedback') {
+    if (path === '/api/app/feedback/resolution') {
       if (req.method !== 'POST') throw new HttpError(405, '不支持此操作。');
-      const app = path === '/api/app/feedback';
-      if (app && req.headers.origin !== undefined) throw new HttpError(403, '请通过 BiliMusic 客户端提交。');
-      if (!app && req.headers.origin !== origin) throw new HttpError(403, '请通过本站反馈表单提交。');
+      if (req.headers.origin !== undefined) throw new HttpError(403, '请通过 BiliMusic 客户端确认。');
+      if (!pool) throw new HttpError(503, '反馈服务暂未连接，请稍后重试。');
+      await admitFeedbackResolution(pool, clientAddressHash(req));
+      return json(200, await confirmFeedbackResolution(pool, await readFeedbackLookup(req, 4096)));
+    }
+    if (path === '/api/app/feedback') {
+      if (req.method !== 'POST') throw new HttpError(405, '不支持此操作。');
+      if (req.headers.origin !== undefined) throw new HttpError(403, '请通过 BiliMusic 客户端提交。');
       if (!pool) throw new HttpError(503, '反馈服务暂未连接，请稍后重试。');
       const mediaType = req.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
       const upload = mediaType === 'multipart/form-data';
-      if (!upload && mediaType !== 'application/json') throw new HttpError(415, '请通过反馈表单提交。');
+      if (!upload && mediaType !== 'application/json') throw new HttpError(415, '请通过 BiliMusic 客户端提交。');
       if (upload && activeFeedbackUploads >= 2) {
         res.setHeader('Retry-After', '5');
         throw new HttpError(503, '图片上传繁忙，请稍后重试。');
@@ -140,8 +146,8 @@ const server = http.createServer(async (req, res) => {
       if (upload) activeFeedbackUploads += 1;
       try {
         const hash = clientAddressHash(req);
-        await admitFeedbackRequest(pool, hash, { app });
-        const data = await readFeedbackSubmission(req, policy.version, { app });
+        await admitFeedbackRequest(pool, hash);
+        const data = await readFeedbackSubmission(req, policy.version);
         const id = await saveFeedback(pool, data, policy.version, hash);
         return json(201, { id, message:'反馈已收到，谢谢你帮助 BiliMusic 变得更好。' });
       } finally {

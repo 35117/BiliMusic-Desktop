@@ -4,6 +4,7 @@ import { useUpdateStore } from '../services/updates'
 import { useVisibilityRules } from '../services/contentVisibility'
 import { accountQueryKey } from '../services/queryKeys'
 import { CopyPlaybackDiagnostics, PlaybackErrorText } from '../features/player/PlaybackError'
+import { FeedbackProvider } from '../features/settings/FeedbackSettings'
 import { LargeDownloadDialogHost } from './DownloadDialog'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -43,6 +44,10 @@ export function LargeScreenApp() {
   const updateAvailable = useUpdateStore(s => s.result?.status === 'available')
   const [filters, setFilters] = useState<Record<string, string>>({}), [searchKind, setSearchKind] = useState<'video' | 'creator'>('video')
   const [route, setRoute] = useState<Route>({ kind: 'home' }), [tab, setTab] = useState<LibraryTab>('playlists'), [query, setQuery] = useState('')
+  const [feedbackLoginRequested, requestFeedbackLogin] = useState(false)
+  useEffect(() => {
+    if (route.kind === 'settings' && feedbackLoginRequested) requestFeedbackLogin(false)
+  }, [route.kind, feedbackLoginRequested])
   const history = useRef<ReturnPoint[]>([]), main = useRef<HTMLElement>(null), restore = useRef<ReturnPoint | undefined>(undefined), initialFocus = useRef(false)
   const pageMotion = useRef<'back' | 'player' | undefined>(undefined)
   const pageKey = route.kind === 'creator' || route.kind === 'collection' ? `${route.kind}:${route.item.bvid}`
@@ -130,7 +135,10 @@ export function LargeScreenApp() {
   const filterKey = route.kind === 'folder' ? `folder:${route.id}` : activePlaylist ? `playlist:${activePlaylist.id}` : route.kind === 'collection' ? `collection:${route.item.bvid}` : `library:${tab}`
   const filterState: [string, (value: string) => void] = [filters[filterKey] || '', value => setFilters(previous => ({ ...previous, [filterKey]: value }))]
   const active = exploreDetail ? 'search' : extensionsDetail ? 'settings' : ['playlist', 'folder', 'collection', 'creator'].includes(route.kind) ? 'library' : route.kind
-  return <div onSubmitCapture={dismissLargeKeyboard} className={`large-shell${route.kind === 'player' ? ' player-open' : route.kind === 'home' ? ' home-open' : ''}`}>
+  return <FeedbackProvider onLogin={() => {
+    if (route.kind !== 'settings') navigate({ kind: 'settings' })
+    requestFeedbackLogin(true)
+  }}><div onSubmitCapture={dismissLargeKeyboard} className={`large-shell${route.kind === 'player' ? ' player-open' : route.kind === 'home' ? ' home-open' : ''}`}>
     <nav className="large-nav" aria-label="主导航">
       <button className="large-brand" aria-label="BiliMusic首页" onClick={() => navigate({ kind: 'home' })}><img src="/app-icon.png" alt=""/><span>BiliMusic</span></button>
       <div className="large-nav-items">
@@ -164,7 +172,7 @@ export function LargeScreenApp() {
       {route.kind === 'creator' && <LargeCreator route={route} navigate={navigate} replace={setRoute}/>}
       {route.kind === 'search' && <LargeSearch kind={searchKind} setKind={setSearchKind} query={query} setQuery={setQuery} navigate={navigate} onBack={back}/>}
       {route.kind === 'offline' && <LargeOffline/>}
-      {route.kind === 'settings' && <LargeSettings onOpenExtensions={() => navigate({ kind: 'extensions' })}/>}
+      {route.kind === 'settings' && <LargeSettings loginRequested={feedbackLoginRequested} onOpenExtensions={() => navigate({ kind: 'extensions' })}/>}
       {extensionsDetail && <>
         <header className="recommendation-topbar large-recommendation-topbar">
           <button type="button" className="large-icon" aria-label="返回设置" onClick={back}><ArrowLeft/></button>
@@ -191,7 +199,7 @@ export function LargeScreenApp() {
         <button type="button" onClick={() => usePlayerStore.setState({ error: null })}>关闭</button>
       </div>
     </div> : (actionError || message) && <button className="large-toast" role="status" onClick={() => { setActionError(''); setMessage('') }}>{actionError || message}</button>}
-  </div>
+  </div></FeedbackProvider>
 }
 function LargeHome({ navigate, onMore }: { navigate: (r: Route) => void; onMore: (t: Track) => void }) {
   const recent = useQuery({ queryKey: accountQueryKey('home-recent'), queryFn: listRecentTracks }), playlists = useQuery({ queryKey: accountQueryKey('playlists'), queryFn: listPlaylists }), client = useQueryClient()

@@ -34,6 +34,7 @@ import { SleepTimer } from '../features/player/SleepTimer'
 import { PlaybackModeButton } from '../features/player/PlaybackModeButton'
 import { PlaylistsView } from '../features/library/PlaylistsView'
 import { MyView } from '../features/settings/MyView'
+import { FeedbackProvider } from '../features/settings/FeedbackSettings'
 import { hydrateVisibleTracks } from '../features/sync/librarySync'
 import { LyricsBackdrop } from '../features/lyrics/LyricsBackdrop'
 import { setImmersiveWindow } from '../services/immersiveWindow'
@@ -212,6 +213,7 @@ export function App() {
     return () => window.removeEventListener('bilimusic-account-changing', clear)
   }, [])
   const [activeNav, setActiveNav] = useState('此刻')
+  const [feedbackLoginRequested, requestFeedbackLogin] = useState(false)
   const [libraryTab, setLibraryTab] = useState<'saved' | 'recent' | 'downloads'>('saved')
   const [query, setQuery] = useState('')
   const [submittedQuery, setSubmittedQuery] = useState('')
@@ -315,6 +317,9 @@ export function App() {
   const exploreDetail = recommendationActive || biliFeedActive
   const creatorsActive = !selectedCollection && activeNav === '关注'
   const settingsActive = !selectedCollection && activeNav === '我的'
+  useEffect(() => {
+    if (settingsActive && feedbackLoginRequested) requestFeedbackLogin(false)
+  }, [settingsActive, feedbackLoginRequested])
   const extensionsActive = !selectedCollection && activeNav === '扩展'
   const detailActive = !!selectedCollection || libraryDetail
   const pageAccount = accountEpoch()
@@ -469,7 +474,7 @@ export function App() {
     return()=>{delete document.documentElement.dataset.miniPlayer}
   },[miniMode])
   const changeMiniMode=async(enabled:boolean,lyrics=false,queue=false)=>{
-    if(miniChanging.current||!windowReady)return
+    if(miniChanging.current||!windowReady)return false
     miniChanging.current=true;setMiniBusy(true);setActionError('')
     try{
       if(enabled)miniRestoreLyrics.current=lyricsOpen
@@ -480,7 +485,8 @@ export function App() {
         setLyricsOpen(lyrics||(!queue&&miniRestoreLyrics.current))
         if(queue)usePlayerStore.setState({queueOpen:true})
       }
-    }catch(cause){setActionError(commandErrorMessage(cause))}
+      return active === enabled
+    }catch(cause){setActionError(commandErrorMessage(cause));return false}
     finally{miniChanging.current=false;setMiniBusy(false)}
   }
 
@@ -692,7 +698,12 @@ export function App() {
   }
 
   return (
-    <><div hidden={miniMode} className={`app-shell ${queueOpen ? 'queue-visible' : ''} ${desktopLyrics ? 'desktop-lyrics-present' : immersivePresent && !compactPlayer ? 'lyrics-immersive frame-browser' : ''}`}>
+    <FeedbackProvider onLogin={() => {
+      resetCollection()
+      setLyricsOpen(false)
+      setActiveNav('我的')
+      requestFeedbackLogin(true)
+    }}><div hidden={miniMode} className={`app-shell ${queueOpen ? 'queue-visible' : ''} ${desktopLyrics ? 'desktop-lyrics-present' : immersivePresent && !compactPlayer ? 'lyrics-immersive frame-browser' : ''}`}>
       {isMobile && immersivePresent && !compactPlayer && <LyricsBackdrop cover={current?.coverUrl} className="immersive-backdrop" open={lyricsOpen} />}
       <aside inert={browseInert || queueSheet && queueOpen} className="rail" aria-label="主导航">
         <button className="brand-mark" aria-label="BiliMusic 首页" onClick={() => { resetCollection(); setActiveNav('此刻') }}>
@@ -850,7 +861,7 @@ export function App() {
           <CreatorsView followed onOpen={openCollection} onOpenFolder={openCreatorFolder}/>
         </RetainedStagePage>
         <div className="stage-scroll" ref={settingsScroll} hidden={!settingsActive}>
-          {settingsActive && <MyView onOpenDownloads={() => { setLibraryTab('downloads'); setActiveNav('音乐库') }} onOpenExtensions={openExtensions}/>}
+          {settingsActive && <MyView loginRequested={feedbackLoginRequested} onOpenDownloads={() => { setLibraryTab('downloads'); setActiveNav('音乐库') }} onOpenExtensions={openExtensions}/>}
         </div>
         {extensionsActive && <div className="stage-scroll"><ExtensionsSettings onPreviewOpen={openDailyPreview}/></div>}
         </div>
@@ -927,6 +938,6 @@ export function App() {
       <TrackActionsHost />
       <HighlightRing target={recommendationEntry} active={spotlightActive}/>
     </div>{miniMode&&<MiniPlayer busy={miniBusy} onRestore={(lyrics,queue)=>void changeMiniMode(false,lyrics,queue)} onFavorite={()=>void toggleCurrentFavorite()} favoritePending={favoritePending} onError={cause=>setActionError(commandErrorMessage(cause))}/>}
-    {miniMode&&(actionError||playbackError)&&<div className="mini-player-error" role="alert"><span>{actionError||playbackError?.message}</span>{playbackError && !actionError && <CopyPlaybackDiagnostics issue={playbackError} track={current}/>}<button onClick={()=>{setActionError('');usePlayerStore.setState({error:null})}} aria-label="关闭提示"><X size={12}/></button></div>}</>
+    {miniMode&&(actionError||playbackError)&&<div className="mini-player-error" role="alert"><span>{actionError||playbackError?.message}</span>{playbackError && !actionError && <CopyPlaybackDiagnostics issue={playbackError} track={current} beforeFeedback={() => changeMiniMode(false)}/>}<button onClick={()=>{setActionError('');usePlayerStore.setState({error:null})}} aria-label="关闭提示"><X size={12}/></button></div>}</FeedbackProvider>
   )
 }

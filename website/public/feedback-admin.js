@@ -18,7 +18,8 @@ const imageDialog = $('#admin-image-dialog');
 const largeImage = $('#admin-large-image');
 const compactView = matchMedia('(max-width: 720px)');
 const dates = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' });
-const statuses = { new: '待处理', in_progress: '处理中', resolved: '已解决', closed: '已关闭' };
+const statuses = { new: '待处理', in_progress: '处理中', resolved: '已完成', closed: '已关闭' };
+const resolutionLabels = { resolved: '用户已确认解决', unresolved: '用户反馈未解决' };
 const categories = { bug: '遇到问题', suggestion: '功能建议', copyright: '版权与权利反馈', other: '其他' };
 const editable = ['title', 'category', 'message', 'status'];
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -27,6 +28,12 @@ const byStatus = ['all', ...Object.keys(statuses)];
 const environmentLabels = {
   system: '系统', systemBuild: '系统构建', deviceModel: '设备型号', architecture: '应用架构',
   webview: 'WebView', webviewPackage: 'WebView 包', apiLevel: '系统 API', largeScreen: '应用形态',
+};
+const diagnosticAreas = { playback: '播放', video: '视频', sync: '同步', download: '下载', startup: '启动' };
+const diagnosticOutcomes = { started: '开始', succeeded: '成功', failed: '失败', skipped: '跳过', cancelled: '取消' };
+const diagnosticFields = {
+  code: '错误码', initialCode: '初始错误码', bvid: 'BV', cid: 'CID', source: '来源', origin: '入口', engine: '播放器',
+  elapsedMs: '耗时（毫秒）', codec: '编码', actualQuality: '实际音质', requestedQuality: '请求音质', http: 'HTTP', bytes: '字节数', domain: '范围',
 };
 
 let selectedId = '';
@@ -123,6 +130,7 @@ function showLogin() {
   $('#admin-original-fields').replaceChildren();
   $('#admin-note-list').replaceChildren();
   $('#admin-reply-list').replaceChildren();
+  renderResolutions();
   for (const id of ['#admin-record-id', '#admin-record-platform', '#admin-record-contact', '#admin-record-time']) $(id).textContent = '';
   renderSubmissionDetails({});
   $('#admin-record-time').removeAttribute('datetime');
@@ -186,6 +194,11 @@ function renderList(items) {
     const timestamp = node('time', 'admin-list-activity', dateText(date));
     timestamp.dateTime = date || '';
     meta.append(status, category, node('span', 'admin-list-platform', feedbackPlatform(item)), timestamp);
+    if (resolutionLabels[item.user_resolution]) {
+      const resolution = node('span', 'admin-list-resolution', resolutionLabels[item.user_resolution]);
+      resolution.dataset.answer = item.user_resolution;
+      meta.append(resolution);
+    }
     const indicators = [item.image_count && `${item.image_count} 张图`, item.note_count && `${item.note_count} 条备注`].filter(Boolean);
     if (indicators.length) meta.append(node('span', 'admin-list-attachments', indicators.join(' · ')));
     button.append(node('span', 'admin-list-title', item.title), meta);
@@ -237,6 +250,25 @@ function renderMessages(kind, entries = []) {
     meta.append(time);
     row.append(meta, node('p', 'admin-note-body', note.body));
     history.append(row);
+  }
+}
+
+function renderResolutions(entries = []) {
+  const list = $('#admin-resolution-list');
+  list.replaceChildren();
+  $('#admin-resolutions').hidden = entries.length === 0;
+  for (const entry of entries) {
+    const row = node('li', 'admin-note admin-resolution');
+    row.dataset.answer = entry.answer;
+    const meta = node('div', 'admin-note-meta');
+    const time = node('time', '', dateText(entry.answeredAt));
+    time.dateTime = entry.answeredAt;
+    meta.append(node('span', 'admin-resolution-label', resolutionLabels[entry.answer]), time);
+    const completed = node('time', 'admin-resolution-completed', `本轮完成于 ${dateText(entry.completedAt)}`);
+    completed.dateTime = entry.completedAt;
+    row.append(meta, completed);
+    if (entry.reason) row.append(node('p', 'admin-note-body', entry.reason));
+    list.append(row);
   }
 }
 
@@ -309,6 +341,32 @@ function renderSubmissionDetails(item) {
     values.append(row);
   }
   $('#admin-environment').hidden = !values.childElementCount;
+  renderDiagnostics(item.diagnostic);
+}
+
+function renderDiagnostics(diagnostic) {
+  const details = $('#admin-diagnostic');
+  const list = $('#admin-diagnostic-list');
+  const records = diagnostic?.records ?? [];
+  details.hidden = records.length === 0;
+  details.open = false;
+  list.replaceChildren();
+  $('#admin-diagnostic-operation').textContent = diagnostic?.operation ?? '';
+  $('#admin-diagnostic-count').textContent = records.length ? `· ${records.length} 条` : '';
+  for (const { at, build, event } of records) {
+    const row = node('li', 'admin-note');
+    const meta = node('div', 'admin-note-meta');
+    const label = [diagnosticAreas[event.area], event.step, diagnosticOutcomes[event.outcome]].filter(Boolean).join(' · ');
+    const time = node('time', '', dateText(at));
+    time.dateTime = new Date(at).toISOString();
+    meta.append(node('span', 'admin-diagnostic-stage', label), time);
+    row.append(meta);
+    const context = Object.entries(diagnosticFields).flatMap(([field, name]) =>
+      event[field] == null ? [] : [`${name} ${event[field]}`]);
+    if (build) context.unshift(`版本 ${build}`);
+    if (context.length) row.append(node('p', 'admin-note-body', context.join(' · ')));
+    list.append(row);
+  }
 }
 
 function isEdited() {
@@ -351,7 +409,7 @@ function updateReplyButton() {
 
 function editConflict() {
   reloadDetailButton.hidden = false;
-  message('#admin-save-message', '同事已更新这条反馈。你的草稿仍保留在表单中。', 'error');
+  message('#admin-save-message', '这条反馈已更新。你的草稿仍保留在表单中。', 'error');
   updateSaveButton();
 }
 
@@ -381,13 +439,14 @@ function renderDetail(item) {
   statusTime.hidden = !item.status_changed_at;
   statusTime.dateTime = item.status_changed_at || '';
   statusTime.textContent = item.status_changed_at
-    ? `${item.status === 'closed' || item.status === 'resolved' ? '结案于' : '状态更新于'} ${dateText(item.status_changed_at)}`
+    ? `${item.status === 'resolved' ? '完成于' : item.status === 'closed' ? '关闭于' : '状态更新于'} ${dateText(item.status_changed_at)}`
     : '';
   for (const field of editable) detailForm.elements[field].value = item[field];
   detailForm.elements.reply.value = '';
   renderOriginal(item);
   renderImages(item);
   renderMessages('note', item.notes);
+  renderResolutions(item.resolutions);
   $('#admin-replies').hidden = !item.tracked;
   renderMessages('reply', item.replies);
   showDetailPanels(true);

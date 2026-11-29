@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { feedbackCategories, feedbackPlatforms, HttpError, isBilibiliUid, isFeedbackEmail } from './validation.mjs';
-import { feedbackStatuses as statuses, feedbackStatusTimestamp } from './feedback-tracking.mjs';
+import { feedbackResolutionHistory, feedbackStatuses as statuses, feedbackStatusTimestamp } from './feedback-tracking.mjs';
 
 const deriveKey = promisify(scrypt);
 const scryptOptions = { N: 2 ** 14, r: 8, p: 5 };
@@ -123,7 +123,7 @@ async function listFeedback(pool, params) {
     throw new HttpError(400, '筛选条件不正确。');
   }
   const { rows: [result] } = await pool.query(`WITH filtered AS (
-    SELECT id,category,title,platform,version,status,created_at,updated_at,last_user_reply_at FROM feedback
+    SELECT id,category,title,platform,version,status,created_at,status_changed_at,updated_at,last_user_reply_at FROM feedback
     WHERE ($2::text IS NULL OR category = $2) AND ($6::text IS NULL OR platform = $6)
     AND ($7::text IS NULL OR bilibili_uid = $7)
     AND ($8::text IS NULL OR lower(contact_email) = lower($8) OR lower(contact) = lower($8))
@@ -136,7 +136,12 @@ async function listFeedback(pool, params) {
     ORDER BY ${order} LIMIT $4 OFFSET $5
   ), visible AS (
     SELECT page.*, (SELECT count(*)::integer FROM feedback_images img WHERE img.feedback_id=page.id) AS image_count,
-      (SELECT count(*)::integer FROM feedback_admin_notes note WHERE note.feedback_id=page.id) AS note_count FROM page
+      (SELECT count(*)::integer FROM feedback_admin_notes note WHERE note.feedback_id=page.id) AS note_count,
+      CASE WHEN page.status='in_progress' AND latest.answer='unresolved'
+        OR page.status='resolved' AND latest.completed_at=COALESCE(page.status_changed_at,page.created_at)
+        THEN latest.answer END AS user_resolution
+    FROM page LEFT JOIN LATERAL (SELECT answer,completed_at FROM feedback_resolution_answers
+      WHERE feedback_id=page.id ORDER BY completed_at DESC LIMIT 1) latest ON true
   ), totals AS (
     SELECT count(*) FILTER (WHERE $1::text IS NULL OR status = $1)::integer AS total,
       jsonb_build_object('all',count(*)::integer,'new',count(*) FILTER (WHERE status='new')::integer,
@@ -150,10 +155,11 @@ async function listFeedback(pool, params) {
 }
 
 const detailFields = `f.id,f.category,f.title,f.message,f.platform,f.version,f.contact,f.contact_email,f.policy_version,
-  f.status,f.status_changed_at,f.bilibili_uid,f.environment,f.anonymous,
+  f.status,f.status_changed_at,f.bilibili_uid,f.environment,f.diagnostic,f.anonymous,
   (f.tracking_key_hash IS NOT NULL AND f.anonymous=false) AS tracked,
   f.created_at,to_char(f.updated_at AT TIME ZONE 'UTC','${utcTimestamp}') AS updated_at,
   f.original_category,f.original_title,f.original_message,
+  ${feedbackResolutionHistory} AS resolutions,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',img.id,'mime_type',img.mime_type,'byte_size',img.byte_size)
     ORDER BY img.position,img.id) FROM feedback_images img WHERE img.feedback_id=f.id),'[]'::jsonb) AS images,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',note.id,'author',note.author,'body',note.body,
@@ -190,7 +196,7 @@ async function getFeedbackRecord(pool, id, edit) {
           (!compareVersion || actual.updated_at === expected)) {
         throw new HttpError(400, '关闭这条反馈时，请填写反馈人可见的原因。', 'feedback_close_reply_required');
       }
-      throw new HttpError(409, '这条反馈已被其他管理员修改，请重新加载后再保存。');
+      throw new HttpError(409, '这条反馈已更新，请重新加载后再保存。');
     }
   }
   throw new HttpError(404, '没有找到这条反馈。');

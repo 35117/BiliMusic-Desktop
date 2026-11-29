@@ -4,7 +4,9 @@
 
 环境报告包含完整应用版本、版本构建号、平台、系统版本与构建、架构、WebView 版本，以及系统可提供的设备型号和 API 级别。设备环境可独立复制，包含的内容与播放历史无关。
 
-事件最多在本机保留 48 小时，占用不超过 512 KiB。曲目相关事件受账号会话隔离。报告使用允许列表，记录 BV、CID、媒体编码、音质、阶段、耗时和分类错误码等字段。原始媒体地址、Cookie、账号凭据、下载路径、歌词、异常堆栈不进入报告。报告需要用户主动复制或保存。
+事件最多在本机保留 48 小时，占用不超过 512 KiB。曲目相关事件受账号会话隔离。报告使用允许列表，记录 BV、CID、媒体编码、音质、阶段、耗时和分类错误码等字段。原始媒体地址、Cookie、账号凭据、下载路径、歌词、异常堆栈不进入报告。
+
+播放或视频报错可点「反馈此问题」，单次诊断详情可点「用这次诊断反馈」。填写反馈时也可手动添加一条诊断。附件最多 20 条事件、8 KiB，可预览或移除，提交时随反馈发送。
 
 ## 回归矩阵
 
@@ -20,6 +22,7 @@
 | 启动阶段或 WebView 出现异常 | 下次启动可见中断阶段；Android 11+ 退出原因、iOS MetricKit 诊断与 Windows WebView2 进程错误分别验证 |
 | 快速打开及关闭、切浅色和深色、手机窄屏及车机矮屏 | 查看记录、复制设备环境、筛选、复制报告、清空确认均可用 |
 | 日志轮转、重启与换账号 | 限制大小和保留时间，重启可读，切账号丢弃晚到的前端报告 |
+| 连续报错后附诊断、清除记录、提交失败重试 | 附件只含所选操作，预览与发送内容一致。附件不可用时可移除后继续提交。 |
 
 系统级故障在对应环境中触发验证。Android 11+ 使用 [ApplicationExitInfo](https://developer.android.com/reference/android/app/ApplicationExitInfo)，iOS 使用 [MetricKit](https://developer.apple.com/documentation/metrickit/mxmetricmanagersubscriber) 的诊断摘要，Windows 监听 [WebView2 ProcessFailed](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/process-related-events)。跨端的上次启动标记仅指示启动阶段未完成。
 

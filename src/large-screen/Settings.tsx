@@ -21,14 +21,13 @@ import { useSyncAttention } from '../services/syncAttention'
 import { LargeDialog } from './LargeDialog'
 import { Failure } from './Library'
 
-export function LargeSettings({ onOpenExtensions }: { onOpenExtensions: () => void }) {
+export function LargeSettings({ onOpenExtensions, loginRequested }: { onOpenExtensions: () => void; loginRequested: boolean }) {
   const themePreference = useThemeStore(s => s.preference), setTheme = useThemeStore(s => s.setTheme), followsSystem = systemThemeSupported()
   const attention = useSyncAttention(s => s.library || s.statistics)
   const [size, setSize] = useState(() => Number(localStorage.getItem('large-ui-size')) || 1)
   const [lyrics, setLyrics] = useState(() => Number(localStorage.getItem('large-lyrics-size')) || 1)
   const [awake, setAwake] = useState(() => localStorage.getItem('large-keep-awake') === 'true')
-  const [accountOpenRequest, requestAccountOpen] = useState(0)
-  return <><LargeAccount openRequest={accountOpenRequest}/><ExtensionSettingsEntry onOpen={onOpenExtensions}/><div className="large-settings-common"><UpdateSettings large/><DiagnosticsSettings large/><FeedbackSettings large onLogin={() => requestAccountOpen(value => value + 1)}/></div>
+  return <><LargeAccount openRequest={Number(loginRequested)}/><ExtensionSettingsEntry onOpen={onOpenExtensions}/><div className="large-settings-common"><UpdateSettings large/><DiagnosticsSettings large/><FeedbackSettings/></div>
     <details className="large-disclosure" open={attention ? true : undefined}><summary><Cloud/><span><strong>云同步</strong><small>{attention || '在不同设备间同步音乐库与听歌记录'}</small></span></summary><SyncSettings embedded/></details>
     <div className="large-settings-common"><ResumeSettings/><LoudnessSettings/><SystemTitleLyricsSettings/></div>
     <details className="large-disclosure"><summary><HardDrive/><span><strong>播放缓存</strong><small>容量与已用空间</small></span></summary><PlaybackCacheSettings embedded/></details>

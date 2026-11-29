@@ -60,9 +60,6 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.installation-guide .guide-feedback {
-  margin-top: 28px;
-}
 @media (max-width: 640px) {
   .installation-guide { padding-block: 32px 56px; }
   .guide-card { padding: 18px; }

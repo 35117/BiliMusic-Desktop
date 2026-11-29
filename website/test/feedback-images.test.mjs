@@ -17,7 +17,7 @@ import { policy } from '../policy.mjs';
 const feedback = {
   category: 'bug', platform: 'Android', version: '0.4.6', contact: '',
   title: '歌词高度异常', message: '展开歌词后顶部留白过多，附上复现截图。',
-  website: '', consent: true, policyVersion: policy.version,
+  consent: true, policyVersion: policy.version,
 };
 
 function upload(images, input = feedback) {
@@ -33,6 +33,58 @@ async function parse(form) {
   request.headers = { 'content-type': response.headers.get('content-type') };
   return readFeedbackSubmission(request, policy.version);
 }
+
+async function stopSite(site) {
+  if (!site || site.exitCode !== null || site.signalCode !== null) return;
+  const stopped = once(site, 'exit');
+  site.kill('SIGTERM');
+  await stopped;
+}
+
+async function startSite(env = {}) {
+  const listener = createServer().listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const { port } = listener.address();
+  await new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
+  const origin = `http://127.0.0.1:${port}`;
+  const site = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], { env: {
+    ...process.env, PORT: String(port), PUBLIC_ORIGIN: origin, HOST: '127.0.0.1', DATABASE_URL: '', ...env,
+  }, stdio: ['ignore', 'ignore', 'inherit'] });
+  for (let attempt = 0; attempt < 100 && site.exitCode === null; attempt += 1) {
+    const ready = await fetch(`${origin}/api/v1/policy`).catch(() => null);
+    if (ready?.ok) {
+      await ready.arrayBuffer();
+      return { site, origin, port };
+    }
+    await setTimeout(50);
+  }
+  await stopSite(site);
+  assert.fail('Test website did not start');
+}
+
+async function assertWebsiteFeedbackRetired(origin) {
+  const legacy = { ...feedback, contact: 'legacy@example.com', website: '' };
+  const png = await sharp({ create: { width: 20, height: 10, channels: 3, background: '#297787' } }).png().toBuffer();
+  for (const path of ['/api/feedback', '/api/v1/feedback']) {
+    const json = await fetch(origin + path, {
+      method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(legacy),
+    });
+    assert.equal(json.status, 404, path);
+    assert.equal(json.headers.get('cache-control'), 'no-store');
+    await json.arrayBuffer();
+    const multipart = await fetch(origin + path, {
+      method: 'POST', headers: { Origin: origin }, body: upload([new Blob([png], { type: 'image/png' })], legacy),
+    });
+    assert.equal(multipart.status, 404, path);
+    await multipart.arrayBuffer();
+  }
+}
+
+test('both website feedback aliases reject legacy browser submissions', async t => {
+  const { site, origin } = await startSite();
+  t.after(() => stopSite(site));
+  await assertWebsiteFeedbackRetired(origin);
+});
 
 test('feedback upload rejects too many and oversized images before writing', async () => {
   const image = new Blob(['picture'], { type: 'image/png' });
@@ -60,7 +112,7 @@ test('small compressed files cannot make the server decode oversized or 16-bit i
   }
 });
 
-test('app and website feedback share limits, store private details and support moderation on PostgreSQL', {
+test('app feedback enforces limits, stores private details and supports moderation on PostgreSQL', {
   skip: !process.env.FEEDBACK_TEST_DATABASE_URL, timeout: 30_000,
 }, async () => {
   const schema = `feedback_test_${randomUUID().replaceAll('-', '')}`;
@@ -71,48 +123,42 @@ test('app and website feedback share limits, store private details and support m
   let site;
   try {
     await db.query(`CREATE SCHEMA ${schema}`);
-    const listener = createServer().listen(0, '127.0.0.1');
-    await once(listener, 'listening');
-    const { port } = listener.address();
-    await new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
-    const origin = `http://127.0.0.1:${port}`;
-    const admin = `${origin}/api/v1/admin/feedback`;
     const password = 'fixture-password-for-feedback';
-    site = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], { env: {
-      ...process.env, PORT: String(port), PUBLIC_ORIGIN: origin, HOST: '127.0.0.1', DATABASE_URL: connection.href,
+    const server = await startSite({
+      DATABASE_URL: connection.href,
       IP_HASH_SECRET: 'fixture-unique-feedback-test-secret', FEEDBACK_ADMIN_USERNAME: 'fixture-admin',
       FEEDBACK_ADMIN_PASSWORD_HASH: await hashFeedbackAdminPassword(password), TRUST_PROXY: 'true',
-    }, stdio: ['ignore', 'ignore', 'inherit'] });
-    const waitForSite = async () => {
-      for (let attempt = 0; attempt < 100 && site.exitCode === null; attempt += 1) {
-        const ready = await fetch(`${origin}/api/v1/health`).catch(() => null);
-        if (ready?.ok) return;
-        await setTimeout(50);
-      }
-      assert.fail('Test website did not start');
-    };
-    await waitForSite();
+    });
+    site = server.site;
+    const { port, origin } = server;
+    const admin = `${origin}/api/v1/admin/feedback`;
     const headers = { Origin: origin, 'Content-Type': 'application/json' };
     const jsonHeaders = { 'Content-Type': 'application/json' };
-    const webEndpoint = `${origin}/api/v1/feedback`;
     const appEndpoint = `${origin}/api/v1/app/feedback`;
     const submit = (url, input, requestHeaders = jsonHeaders) => fetch(url, {
       method: 'POST', headers: requestHeaders, body: JSON.stringify(input),
     });
+    await assertWebsiteFeedbackRetired(origin);
+    const { rows: [stored] } = await isolated.query(`SELECT
+      (SELECT count(*)::int FROM feedback) AS feedback,
+      (SELECT count(*)::int FROM feedback_images) AS images,
+      (SELECT count(*)::int FROM feedback_limits) AS limits`);
+    assert.deepEqual(stored, { feedback: 0, images: 0, limits: 0 });
+    const legacyId = randomUUID();
+    await isolated.query(`INSERT INTO feedback(id,category,title,message,platform,version,contact,policy_version)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [legacyId, feedback.category, feedback.title, feedback.message,
+      feedback.platform, feedback.version, 'fixture@example.com', feedback.policyVersion]);
     assert.equal((await fetch(appEndpoint)).status, 405);
     assert.equal((await submit(appEndpoint, feedback, headers)).status, 403);
-    assert.equal((await submit(webEndpoint, feedback)).status, 403);
     assert.equal((await fetch(`${origin}/api/v1/policy`).then(response => response.json())).version, policy.version);
     const stale = await submit(appEndpoint, { ...feedback, policyVersion: '2026-11-28' });
     assert.equal(stale.status, 409);
     assert.equal((await stale.json()).code, 'feedback_policy_changed');
-    const text = await submit(webEndpoint, { ...feedback, contact: 'fixture@example.com' }, headers);
-    assert.equal(text.status, 201);
-    const { id: websiteId } = await text.json();
+    assert.equal((await submit(appEndpoint, feedback)).status, 201);
     const png = await sharp({ create: { width: 50, height: 25, channels: 3, background: '#297787' } })
       .withExif({ IFD0: { Copyright: 'fixture metadata' } }).png().toBuffer();
-    const screenshot = await fetch(webEndpoint, {
-      method: 'POST', headers: { Origin: origin }, body: upload([new Blob([png], { type: 'image/png' })]),
+    const screenshot = await fetch(appEndpoint, {
+      method: 'POST', body: upload([new Blob([png], { type: 'image/png' })]),
     });
     assert.equal(screenshot.status, 201);
     const { id } = await screenshot.json();
@@ -132,7 +178,7 @@ test('app and website feedback share limits, store private details and support m
     assert.deepEqual(Object.keys(appReceipt).sort(), ['id', 'message']);
     const appId = appReceipt.id;
     assert.equal((await submit(appEndpoint, { ...feedback, shareBilibiliUid: true, bilibiliUid: `${uid}1` })).status, 201);
-    const limited = await submit(webEndpoint, feedback, headers);
+    const limited = await submit(appEndpoint, feedback);
     assert.equal(limited.status, 429);
     const hourlyRetry = Number(limited.headers.get('retry-after'));
     assert.ok(hourlyRetry > 0 && hourlyRetry <= 3600);
@@ -141,7 +187,7 @@ test('app and website feedback share limits, store private details and support m
     await rollHour();
     for (let index = 0; index < 5; index += 1) assert.equal((await submit(appEndpoint, feedback)).status, 201);
     await rollHour();
-    for (let index = 0; index < 2; index += 1) assert.equal((await submit(webEndpoint, feedback, headers)).status, 201);
+    for (let index = 0; index < 2; index += 1) assert.equal((await submit(appEndpoint, feedback)).status, 201);
     const dailyLimited = await submit(appEndpoint, feedback);
     assert.equal(dailyLimited.status, 429);
     const dailyRetry = Number(dailyLimited.headers.get('retry-after'));
@@ -270,6 +316,65 @@ test('app and website feedback share limits, store private details and support m
     const trackedResolved = await lookup(trackingKey).then(response => response.json());
     assert.equal(trackedResolved.status, 'resolved');
     assert.equal(trackedResolved.completedAt, trackedResolved.statusChangedAt);
+    const firstRevision = trackedResolved.resolutionCheck.completionRevision;
+    assert.match(firstRevision, /\.\d{6}Z$/);
+    assert.equal(trackedResolved.resolutionCheck.answer, undefined);
+    const firstAdminVersion = (await resolveResponse.json()).item.updated_at;
+    const resolutionEndpoint = `${appEndpoint}/resolution`;
+    const confirm = (patch = {}, requestHeaders = jsonHeaders) => submit(resolutionEndpoint,
+      { trackingKey, completionRevision: firstRevision, answer: 'unresolved', ...patch }, requestHeaders);
+    assert.equal((await fetch(resolutionEndpoint)).status, 405);
+    assert.equal((await confirm({}, headers)).status, 403);
+    assert.equal((await confirm({ trackingKey: randomBytes(32).toString('base64url') })).status, 404);
+    assert.equal((await confirm({ completionRevision: '2026-02-31T00:00:00.000000Z' })).status, 400);
+    assert.equal((await confirm({ reason: '测试'.repeat(251) })).status, 400);
+    assert.equal((await confirm({ completionRevision: '2026-01-01T00:00:00.000000Z' })).status, 409);
+
+    const reason = '更新后依然无法起播。'.repeat(20);
+    const repeated = await Promise.all([confirm({ reason }), confirm({ reason })]);
+    assert.deepEqual(repeated.map(response => response.status), [200, 200]);
+    const [unresolved, replayed] = await Promise.all(repeated.map(response => response.json()));
+    assert.deepEqual(replayed, unresolved);
+    assert.equal(unresolved.status, 'in_progress');
+    assert.equal(unresolved.resolutionCheck, undefined);
+    assert.equal(unresolved.completedAt, undefined);
+    assert.equal(unresolved.resolutionHistory.length, 1);
+    assert.deepEqual(unresolved.resolutionHistory[0], {
+      completionRevision: firstRevision, answer: 'unresolved', reason,
+      completedAt: trackedResolved.completedAt, answeredAt: unresolved.resolutionHistory[0].answeredAt,
+    });
+    assert.equal(unresolved.replies.length, 2);
+    assert.equal((await confirm({ completionRevision: '2026-01-01T00:00:00.000000Z' })).status, 409);
+    const staleAnswer = await confirm({ answer: 'resolved' });
+    assert.equal(staleAnswer.status, 409);
+    assert.equal((await staleAnswer.json()).code, 'feedback_resolution_stale');
+    assert.equal((await callAdmin(trackedPath, 'PATCH', {
+      ...closingEdit, status: 'resolved', expected_updated_at: firstAdminVersion,
+    })).status, 409);
+    const adminWork = await fetch(`${admin}?status=in_progress`, { headers: auth }).then(response => response.json());
+    assert.equal(adminWork.items.find(item => item.id === trackedId).user_resolution, 'unresolved');
+    const rework = (await fetch(`${admin}${trackedPath}`, { headers: auth }).then(response => response.json())).item;
+    assert.deepEqual(rework.resolutions, unresolved.resolutionHistory);
+    const completeAgain = await callAdmin(trackedPath, 'PATCH', {
+      ...closingEdit, status: 'resolved', expected_updated_at: rework.updated_at,
+    });
+    assert.equal(completeAgain.status, 200);
+    const completedAgain = await lookup(trackingKey).then(response => response.json());
+    const secondRevision = completedAgain.resolutionCheck.completionRevision;
+    assert.notEqual(secondRevision, firstRevision);
+    assert.equal(completedAgain.resolutionCheck.answer, undefined);
+    assert.equal((await confirm({ answer: 'resolved' })).status, 409);
+    const confirmation = await confirm({ completionRevision: secondRevision, answer: 'resolved' });
+    assert.equal(confirmation.status, 200);
+    const confirmed = await confirmation.json();
+    assert.equal(confirmed.status, 'resolved');
+    assert.equal(confirmed.completedAt, completedAgain.completedAt);
+    assert.equal(confirmed.resolutionCheck.answer, 'resolved');
+    assert.deepEqual(confirmed.resolutionHistory.map(entry => entry.answer), ['unresolved', 'resolved']);
+    assert.deepEqual(await confirm({ reason }).then(response => response.json()), confirmed);
+    await isolated.query("UPDATE feedback_lookup_limits SET count=30 WHERE address_hash LIKE 'resolution:%'");
+    assert.equal((await confirm()).status, 429);
+    assert.equal((await lookup(trackingKey)).status, 200);
     await isolated.query("UPDATE feedback_lookup_limits SET count=120");
     const lookupLimited = await lookup(trackingKey);
     assert.equal(lookupLimited.status, 429);
@@ -284,14 +389,14 @@ test('app and website feedback share limits, store private details and support m
     const matches = await emailSearch(`email:${email.toLowerCase()}`);
     assert.deepEqual(matches.items.map(entry => entry.id), [appId]);
     assert.equal(Object.hasOwn(matches.items[0], 'contact_email'), false);
-    assert.deepEqual((await emailSearch('fixture@example.com')).items.map(entry => entry.id), [websiteId]);
+    assert.deepEqual((await emailSearch('fixture@example.com')).items.map(entry => entry.id), [legacyId]);
     const appItem = (await fetch(`${admin}/${appId}`, { headers: auth }).then(response => response.json())).item;
     assert.equal(appItem.bilibili_uid, uid);
     assert.equal(appItem.contact_email, email);
     assert.equal(appItem.contact, 'QQ 12345');
     assert.deepEqual(appItem.environment, environment);
     assert.equal(appItem.images.length, 1);
-    const oldItem = (await fetch(`${admin}/${websiteId}`, { headers: auth }).then(response => response.json())).item;
+    const oldItem = (await fetch(`${admin}/${legacyId}`, { headers: auth }).then(response => response.json())).item;
     assert.equal(oldItem.contact, 'fixture@example.com');
     assert.equal(oldItem.contact_email, null);
     assert.equal(oldItem.bilibili_uid, null);
@@ -337,16 +442,14 @@ test('app and website feedback share limits, store private details and support m
       WHERE id=$1`, [trackedId]);
     await removeExpiredFeedback(isolated);
     assert.equal((await lookup(trackingKey)).status, 404);
+    assert.equal((await confirm()).status, 404);
+    assert.equal((await isolated.query('SELECT 1 FROM feedback_resolution_answers WHERE feedback_id=$1', [trackedId])).rowCount, 0);
     assert.equal((await isolated.query('SELECT id FROM feedback_user_replies WHERE feedback_id=$1', [trackedId])).rowCount, 0);
     assert.equal((await isolated.query('SELECT id FROM feedback_admin_notes WHERE feedback_id=$1', [trackedId])).rowCount, 0);
     assert.equal((await fetch(`${admin}/session`, { method: 'DELETE', headers: auth })).status, 204);
     assert.equal((await fetch(admin, { headers: auth })).status, 401);
   } finally {
-    if (site?.exitCode === null) {
-      const stopped = once(site, 'exit');
-      site.kill('SIGTERM');
-      await stopped;
-    }
+    await stopSite(site);
     await isolated.end();
     await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     await db.end();

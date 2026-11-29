@@ -1,10 +1,11 @@
 use super::error::CommandError;
 use crate::infrastructure::{
     database::{Database, account_session},
-    diagnostics::now_ms,
+    diagnostics::{Diagnostics, Record, now_ms},
     feedback::{
-        FeedbackBody, FeedbackClient, FeedbackEnvironment, FeedbackError, FeedbackImageInput,
-        FeedbackPolicy, FeedbackReceipt, FeedbackStatus, feedback_hash_hex, submission_fingerprint,
+        FeedbackBody, FeedbackClient, FeedbackDiagnostic, FeedbackEnvironment, FeedbackError,
+        FeedbackImageInput, FeedbackPolicy, FeedbackReceipt, FeedbackResolutionAnswer,
+        FeedbackStatus, feedback_hash_hex, submission_fingerprint,
     },
     providers::bilibili::{AccountProfile, BilibiliProvider, ProviderError},
     repositories::{
@@ -47,6 +48,7 @@ pub struct FeedbackInput {
     #[serde(default = "anonymous_default")]
     anonymous: bool,
     environment: Option<FeedbackEnvironment>,
+    diagnostic: Option<FeedbackDiagnostic>,
 }
 
 fn anonymous_default() -> bool {
@@ -74,10 +76,75 @@ pub fn feedback_account(
 }
 
 #[tauri::command]
+pub async fn preview_feedback_diagnostic(
+    webview: Webview,
+    database: State<'_, Database>,
+    diagnostics: State<'_, Diagnostics>,
+    account_session: String,
+    operation: String,
+    through_at_ms: Option<u64>,
+) -> Result<FeedbackDiagnostic, CommandError> {
+    require_main_window(&webview)?;
+    let records = diagnostic_records(&database, &diagnostics, &account_session, &operation).await?;
+    FeedbackDiagnostic::capture(operation, records, through_at_ms)
+        .ok_or_else(feedback_diagnostic_unavailable)
+}
+
+async fn diagnostic_records(
+    database: &Database,
+    diagnostics: &Diagnostics,
+    session: &str,
+    operation: &str,
+) -> Result<Vec<Record>, CommandError> {
+    if uuid::Uuid::parse_str(operation)
+        .ok()
+        .map(|id| id.get_version_num())
+        != Some(4)
+    {
+        return Err(feedback_diagnostic_unavailable());
+    }
+    let profile = with_feedback_account(database, session, |_, account| Ok(account.uid))?;
+    let records = diagnostics
+        .snapshot_filtered(profile, Some(operation.to_owned()), None)
+        .await;
+    with_feedback_account(database, session, |_, _| Ok(()))?;
+    records.map_err(|_| feedback_diagnostic_unavailable())
+}
+
+async fn verify_diagnostic_attachment(
+    database: &Database,
+    diagnostics: &Diagnostics,
+    session: &str,
+    diagnostic: &FeedbackDiagnostic,
+) -> Result<(), CommandError> {
+    diagnostic.validate().map_err(command_error)?;
+    let records = diagnostic_records(database, diagnostics, session, &diagnostic.operation).await?;
+    // Events may arrive after preview. The approved rows must still exist in the same order.
+    let mut current = records.iter();
+    if !diagnostic
+        .records
+        .iter()
+        .all(|approved| current.any(|record| record == approved))
+    {
+        return Err(feedback_diagnostic_unavailable());
+    }
+    Ok(())
+}
+
+fn feedback_diagnostic_unavailable() -> CommandError {
+    CommandError::new(
+        "feedback_diagnostic_unavailable",
+        "这条诊断暂不可用，或已清除。可重新选择或移除附件后提交。",
+        false,
+    )
+}
+
+#[tauri::command]
 pub async fn submit_app_feedback(
     app: AppHandle,
     webview: Webview,
     database: State<'_, Database>,
+    diagnostics: State<'_, Diagnostics>,
     provider: State<'_, BilibiliProvider>,
     input: FeedbackInput,
 ) -> Result<FeedbackReceipt, CommandError> {
@@ -85,6 +152,10 @@ pub async fn submit_app_feedback(
     let _submission = SUBMIT_GATE
         .try_lock()
         .map_err(|_| CommandError::new("feedback_busy", "正在提交反馈，请稍候。", true))?;
+    if let Some(diagnostic) = &input.diagnostic {
+        verify_diagnostic_attachment(&database, &diagnostics, &input.account_session, diagnostic)
+            .await?;
+    }
     let platform =
         if cfg!(target_os = "android") && app.config().identifier == "app.bilimusic.large" {
             "Android Large Screen"
@@ -145,6 +216,7 @@ async fn submit(
         bilibili_uid: uid,
         tracking_key_hash: None,
         environment: input.environment.as_ref(),
+        diagnostic: input.diagnostic.as_ref(),
     };
     body.validate().map_err(command_error)?;
     let fingerprint = if input.anonymous {
@@ -293,15 +365,51 @@ async fn tracked_feedback_status(
     session: &str,
     local_id: &str,
 ) -> Result<FeedbackStatus, CommandError> {
-    let key = with_feedback_account(database, session, |c, _| {
+    let key = tracked_feedback_key(database, session, local_id)?;
+    let result = client.status(&key).await;
+    track_status_result(database, session, local_id, result)
+}
+
+#[tauri::command]
+pub async fn confirm_tracked_feedback(
+    webview: Webview,
+    database: State<'_, Database>,
+    account_session: String,
+    local_id: String,
+    completion_revision: String,
+    answer: FeedbackResolutionAnswer,
+    reason: Option<String>,
+) -> Result<FeedbackStatus, CommandError> {
+    require_main_window(&webview)?;
+    let key = tracked_feedback_key(&database, &account_session, &local_id)?;
+    let result = FeedbackClient::new()
+        .map_err(command_error)?
+        .confirm_resolution(&key, &completion_revision, answer, reason.as_deref())
+        .await;
+    track_status_result(&database, &account_session, &local_id, result)
+}
+
+fn tracked_feedback_key(
+    database: &Database,
+    session: &str,
+    local_id: &str,
+) -> Result<String, CommandError> {
+    with_feedback_account(database, session, |c, _| {
         if uuid::Uuid::parse_str(local_id).is_err() {
             return Err(command_error(FeedbackError::NotFound));
         }
         feedback_tracking::key(c, local_id)
             .map_err(CommandError::database)?
             .ok_or_else(|| command_error(FeedbackError::NotFound))
-    })?;
-    let result = client.status(&key).await;
+    })
+}
+
+fn track_status_result(
+    database: &Database,
+    session: &str,
+    local_id: &str,
+    result: Result<FeedbackStatus, FeedbackError>,
+) -> Result<FeedbackStatus, CommandError> {
     with_feedback_account(database, session, |c, _| {
         let status = result.map_err(command_error)?;
         record_receipt(c, local_id, &status.id)?;
@@ -395,6 +503,11 @@ fn command_error(error: FeedbackError) -> CommandError {
             "使用与隐私说明已更新，请重新阅读并确认。",
             false,
         ),
+        FeedbackError::ResolutionStale => CommandError::new(
+            "feedback_resolution_stale",
+            "处理状态已更新，请刷新后再确认。",
+            false,
+        ),
         FeedbackError::RateLimited { seconds, message } => {
             let mut error = CommandError::new(
                 "feedback_rate_limited",
@@ -476,6 +589,84 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let client = FeedbackClient::for_test(format!("http://{}", listener.local_addr().unwrap()));
         (client, listener)
+    }
+
+    #[tokio::test]
+    async fn diagnostic_preview_is_scoped_and_rechecked_without_adding_new_records() {
+        use crate::infrastructure::diagnostics::{Area, Input, Outcome, Step};
+
+        let (database, directory) = test_database();
+        database.switch(Some(42), Some("SESSDATA=private")).unwrap();
+        let account = snapshot(&database).unwrap();
+        let session = &account.account_session;
+        let diagnostics = Diagnostics::open(directory.join("diagnostics"));
+        let operation = uuid::Uuid::new_v4().to_string();
+        let other_operation = uuid::Uuid::new_v4().to_string();
+        diagnostics.record(
+            Some(account.uid.clone()),
+            Input::new(&operation, Area::Playback, Step::Decode, Outcome::Failed),
+        );
+        diagnostics.record(
+            Some(account.uid.clone()),
+            Input::new(
+                &other_operation,
+                Area::Playback,
+                Step::Start,
+                Outcome::Failed,
+            ),
+        );
+        diagnostics.record(
+            Some("43".into()),
+            Input::new(&operation, Area::Playback, Step::Start, Outcome::Started),
+        );
+        let records = diagnostic_records(&database, &diagnostics, session, &operation)
+            .await
+            .unwrap();
+        assert_eq!(records.len(), 1);
+        let capture = FeedbackDiagnostic::capture(operation.clone(), records, None).unwrap();
+
+        diagnostics.record(
+            Some(account.uid.clone()),
+            Input::new(
+                &operation,
+                Area::Playback,
+                Step::Recovery,
+                Outcome::Succeeded,
+            ),
+        );
+        verify_diagnostic_attachment(&database, &diagnostics, session, &capture)
+            .await
+            .unwrap();
+        let mut tampered = serde_json::to_value(&capture).unwrap();
+        tampered["records"][0]["event"]["code"] = json!("android_media:100:1");
+        let tampered = serde_json::from_value::<FeedbackDiagnostic>(tampered).unwrap();
+        assert_eq!(
+            verify_diagnostic_attachment(&database, &diagnostics, session, &tampered)
+                .await
+                .unwrap_err()
+                .code,
+            "feedback_diagnostic_unavailable"
+        );
+        diagnostics.clear(account.uid.clone()).await.unwrap();
+        assert_eq!(
+            verify_diagnostic_attachment(&database, &diagnostics, session, &capture)
+                .await
+                .unwrap_err()
+                .code,
+            "feedback_diagnostic_unavailable"
+        );
+
+        database.switch(Some(43), Some("SESSDATA=other")).unwrap();
+        assert_eq!(
+            verify_diagnostic_attachment(&database, &diagnostics, session, &capture)
+                .await
+                .unwrap_err()
+                .code,
+            "feedback_account_changed"
+        );
+        drop(diagnostics);
+        drop(database);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]
