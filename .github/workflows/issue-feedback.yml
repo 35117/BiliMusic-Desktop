@@ -1,0 +1,31 @@
+name: Issue feedback guidance
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  comment:
+    if: >-
+      github.event.issue.user.type == 'User' &&
+      contains(fromJSON('["NONE", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR"]'), github.event.issue.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Suggest feedback channels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+        run: |
+          comments="repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/comments"
+          existing_reply=$(gh api --paginate "$comments?per_page=100" --jq '
+            .[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- bilimusic-issue-feedback -->"))) | .id')
+          if [[ -n "$existing_reply" ]]; then
+            exit 0
+          fi
+
+          printf -v reply '@%s 感谢关注 BiliMusic！遇到使用问题或有功能建议，推荐在 App 的「我的 → 关于 BiliMusic → 意见反馈」提交（车机版在「设置 → 意见反馈」），也欢迎到 QQ 群 **1132131566** 交流反馈～\n\n<!-- bilimusic-issue-feedback -->' "$ISSUE_AUTHOR"
+          gh api --method POST "$comments" --raw-field "body=$reply" --silent

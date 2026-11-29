@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "为非贡献者新开 GitHub Issue 时自动回复应用内反馈入口和 QQ 群号。"
+}
