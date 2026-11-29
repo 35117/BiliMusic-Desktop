@@ -36,6 +36,7 @@ function lyricMotionFixture(t) {
     delete globalThis.cancelAnimationFrame
   })
   const scroll = { clientHeight: 400, scrollHeight: 2200, scrollTop: 200 }
+  const content = { style: { transform: '', removeProperty() { this.transform = '' } } }
   const lines = Array.from({ length: 32 }, () => ({
     style: {
       value: 0,
@@ -44,9 +45,9 @@ function lyricMotionFixture(t) {
     },
   }))
   return {
-    scroll, lines,
+    scroll, content, lines,
     motion: createLyricSpringController(),
-    position: index => scroll.scrollTop - lines[index].style.value,
+    position: index => scroll.scrollTop - (parseFloat(content.style.transform.split(',')[1]) || 0) - lines[index].style.value,
     advance(ms = 16) {
       now += ms
       const tick = callback
@@ -57,20 +58,33 @@ function lyricMotionFixture(t) {
 }
 
 test('stagger starts without moving upcoming lines backwards and keeps position through a fast handoff', t => {
-  const { scroll, lines, motion, position, advance } = lyricMotionFixture(t)
-  motion.animate(scroll, 272, lines, 7, 6, false, 260)
+  const { scroll, content, lines, motion, position, advance } = lyricMotionFixture(t)
+  motion.animate(scroll, content, 272, lines, 7, 6, false, 260)
   advance()
   assert.ok(position(7) > 200)
   assert.ok(position(8) >= 199.99, 'an upcoming line must not jump away before entering')
   for (let i = 0; i < 5; i++) advance()
   const before = position(8)
-  motion.animate(scroll, 344, lines, 8, 7, false, 260)
+  motion.animate(scroll, content, 344, lines, 8, 7, false, 260)
   advance()
   assert.ok(position(8) >= before, 'the newly active line keeps its upward momentum')
   assert.ok(position(8) - before < 15, 'retargeting should not teleport the line forward')
   for (let i = 0; i < 80; i++) advance()
   assert.equal(scroll.scrollTop, 344)
   assert.ok(lines.every(line => line.style.value === 0))
+})
+
+test('natural handoffs retain fractional positions without scrolling the container each frame', t => {
+  const { scroll, content, lines, motion, position, advance } = lyricMotionFixture(t)
+  motion.animate(scroll, content, 320, lines, 7, 6, false, 1200)
+  for (let i = 0; i < 10; i++) advance()
+  const drawn = position(7)
+  assert.ok(drawn > 200 && drawn < 320 && !Number.isInteger(drawn))
+  assert.equal(scroll.scrollTop, 200)
+  for (let i = 0; i < 70; i++) advance()
+  assert.equal(scroll.scrollTop, 320)
+  assert.equal(content.style.transform, '')
+  assert.equal(position(7), 320)
 })
 
 test('stepSpring has the same trajectory with different frame rates and settles after suspension', () => {
@@ -94,28 +108,31 @@ test('lyricAnchorRatio and lyricScrollTarget place active lines at Apple Music g
 
 test('staggerDelayMs trails upcoming lines, caps distant rows and responds to shorter intervals', () => {
   assert.equal(staggerDelayMs(3, 3, 900), 0)
-  assert.equal(staggerDelayMs(4, 3, 900), 28)
-  assert.equal(staggerDelayMs(2, 3, 900), 20)
-  assert.equal(staggerDelayMs(50, 3, 900), 112)
-  assert.equal(staggerDelayMs(4, 3, 325), 14)
+  assert.equal(staggerDelayMs(4, 3, 900), 16)
+  assert.equal(staggerDelayMs(2, 3, 900), 0)
+  assert.equal(staggerDelayMs(50, 3, 900), 66)
+  assert.equal(staggerDelayMs(4, 3, 325), 8)
   assert.equal(staggerDelayMs(0, -1, 900), 0)
 })
 
 test('browsing takes over the native scroll and seeking drops any remaining stagger', t => {
-  const { scroll, lines, motion, position, advance } = lyricMotionFixture(t)
-  motion.animate(scroll, 272, lines, 7, 6, false, 1200)
+  const { scroll, content, lines, motion, position, advance } = lyricMotionFixture(t)
+  motion.animate(scroll, content, 272, lines, 7, 6, false, 1200)
   advance(60)
-  assert.ok(position(10) < scroll.scrollTop)
+  assert.ok(position(10) < position(7))
+  const drawn = position(7)
   motion.releaseForUserScroll()
+  assert.equal(scroll.scrollTop, drawn)
+  assert.equal(content.style.transform, '')
   scroll.scrollTop += 22
   const manualTop = scroll.scrollTop
   for (let i = 0; i < 80; i++) advance()
   assert.equal(scroll.scrollTop, manualTop)
   assert.ok(lines.every(line => line.style.value === 0))
 
-  motion.animate(scroll, 344, lines, 8, 7, false, 1200)
+  motion.animate(scroll, content, 344, lines, 8, 7, false, 1200)
   advance()
-  motion.animate(scroll, 1080, lines, 18, 8, false)
+  motion.animate(scroll, content, 1080, lines, 18, 8, false)
   assert.equal(scroll.scrollTop, 1080)
   assert.ok(lines.every(line => line.style.value === 0))
   advance()
@@ -144,15 +161,21 @@ test('lyricLineVisual computes distance depth-of-field blur/opacity and clears b
   assert.equal(far.opacity, 0.17)
 })
 
-test('wordMotion arches gently upward mid-word and settles to 0 at boundaries', () => {
+test('wordMotion lifts monotonically and holds while the separate glow fades', () => {
   assert.deepEqual(wordMotion(0, 400), { liftPx: 0, glow: 0 })
-  assert.deepEqual(wordMotion(1, 400), { liftPx: 0, glow: 0 })
-
-  const shortMid = wordMotion(0.5, 350)
-  const longMid = wordMotion(0.5, 1100)
-  assert.ok(shortMid.liftPx < 0 && shortMid.glow > 0)
-  assert.ok(longMid.liftPx < shortMid.liftPx, 'sustained vocals lift slightly higher')
-  assert.ok(longMid.glow > shortMid.glow, 'sustained vocals glow slightly warmer')
+  for (const duration of [90, 350, 800, 1600]) {
+    let previous = 0
+    for (let elapsed = 10; elapsed <= duration + 700; elapsed += 10) {
+      const { liftPx } = wordMotion(elapsed, duration)
+      assert.ok(liftPx <= previous && liftPx >= -1.15)
+      previous = liftPx
+    }
+    const completed = wordMotion(duration + 650, duration)
+    assert.equal(completed.glow, 0)
+    assert.ok(completed.liftPx < 0)
+    assert.deepEqual(wordMotion(duration + 1500, duration), completed)
+    assert.ok(wordMotion(duration / 2, duration).glow > 0)
+  }
 })
 
 test('lyricInterludeState detects long intros, timed interludes, untimed gaps, and exit window', () => {

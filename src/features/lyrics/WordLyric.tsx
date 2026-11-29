@@ -15,7 +15,7 @@ function applyWordStyle(style: CSSStyleDeclaration, start: number, end: number, 
   const ratio = wordProgressRatio(start, end, time)
   const progress = `${ratio * 100}%`
   if (style.getPropertyValue('--word-progress') !== progress) style.setProperty('--word-progress', progress)
-  const motion = wordMotion(ratio, end - start)
+  const motion = wordMotion(time - start, end - start)
   const lift = motion.liftPx === 0 ? '0px' : `${motion.liftPx}px`
   if (style.getPropertyValue('--word-lift') !== lift) style.setProperty('--word-lift', lift)
   const glow = String(motion.glow)
@@ -57,7 +57,7 @@ export const WordLyric = memo(function WordLyric({ line, timeMs, active, clock, 
   return <span ref={root} className="word-lyric" data-inactive={!active || undefined} aria-label={active ? lyricDisplayText(line.text) : undefined}>{line.words.map((word, index) => {
     if (!active) return <span key={index} className="lyric-word">{lyricDisplayText(word.text)}</span>
     const ratio = wordProgressRatio(word.startTimeMs, word.endTimeMs, timeMs)
-    const motion = wordMotion(ratio, word.endTimeMs - word.startTimeMs)
+    const motion = wordMotion(timeMs - word.startTimeMs, word.endTimeMs - word.startTimeMs)
     return <span key={index} className="lyric-word" aria-hidden="true" style={{ '--word-progress': `${ratio * 100}%`, '--word-lift': motion.liftPx === 0 ? '0px' : `${motion.liftPx}px`, '--word-glow': String(motion.glow) } as CSSProperties}>{lyricDisplayText(word.text)}</span>
   })}</span>
 })

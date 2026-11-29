@@ -1,0 +1,5 @@
+{
+  "kind": "changed",
+  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "linux-x64-deb", "linux-x64-appimage", "linux-arm64-deb", "linux-arm64-appimage", "android", "ios", "ohos"],
+  "summary": "逐字歌词轻微上浮并保持到句末，快歌换行时的滚动、淡化和缩放更连贯。"
+}

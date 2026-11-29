@@ -108,6 +108,7 @@ export function LyricsView({ open = true, duplicatePreview, chapters, fullscreen
   const [error, setError] = useState('')
   const lineRefs = useRef<Array<HTMLParagraphElement | null>>([])
   const scrollRef = useRef<HTMLDivElement>(null)
+  const scrollContentRef = useRef<HTMLDivElement>(null)
   const [mediaPreference, setMediaPreference] = useState<'cover' | 'video'>(() => localStorage.getItem('lyrics-media-mode') === 'video' ? 'video' : 'cover')
   const [videoFailed, setVideoFailed] = useState(false)
   const [videoIssue, setVideoIssue] = useState<{ trackId: string; issue: PlaybackIssue }>()
@@ -476,10 +477,11 @@ export function LyricsView({ open = true, duplicatePreview, chapters, fullscreen
       scroll.style.setProperty('--lyric-spacer', topPad)
       scroll.style.setProperty('--lyric-spacer-top', topPad)
       scroll.style.setProperty('--lyric-spacer-bottom', bottomPad)
-      const active = scroll.querySelector<HTMLParagraphElement>('p.active')
-      if (active && !scroll.matches('.lyrics-timing-preview:hover')) {
-        const target = lyricScrollTarget(active.offsetTop, active.offsetHeight, scroll.clientHeight, ratio)
-        springRef.current?.animate(scroll, target, lineRefs.current, -1, -1, true)
+      const content = scrollContentRef.current
+      const active = content?.querySelector<HTMLParagraphElement>('p.active')
+      if (content && active && !scroll.matches('.lyrics-timing-preview:hover')) {
+        const target = lyricScrollTarget(content.offsetTop + active.offsetTop, active.offsetHeight, scroll.clientHeight, ratio)
+        springRef.current?.animate(scroll, content, target, lineRefs.current, -1, -1, true)
       }
     }
     const observer = new ResizeObserver(syncSpacers)
@@ -489,24 +491,24 @@ export function LyricsView({ open = true, duplicatePreview, chapters, fullscreen
   }, [current?.id, anchorRatio])
   useLayoutEffect(() => {
     if (!open || browsingLyrics || timingPreview && hoveredLine !== null) return
-    const scroll = scrollRef.current
-    if (!scroll) return
+    const scroll = scrollRef.current, content = scrollContentRef.current
+    if (!scroll || !content) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const seekChangedLine = seekCenter.current && activeIndex !== prevActiveRef.current
     const instant = instantCenter.current || seekChangedLine || biasOpen || reduced
     if (seekChangedLine) seekCenter.current = false
     const line = lineRefs.current[activeIndex]
     if (line) {
-      const target = lyricScrollTarget(line.offsetTop, line.offsetHeight, scroll.clientHeight, anchorRatio)
+      const target = lyricScrollTarget(content.offsetTop + line.offsetTop, line.offsetHeight, scroll.clientHeight, anchorRatio)
       const currentTime = displayLines[activeIndex].timeMs
       const previousTime = displayLines[activeIndex - 1]?.timeMs ?? -Infinity
       const nextTime = displayLines[activeIndex + 1]?.timeMs ?? Infinity
       const intervalMs = Math.min(currentTime - previousTime, nextTime - currentTime) / usePlayerStore.getState().rate
-      springRef.current?.animate(scroll, target, lineRefs.current, activeIndex, prevActiveRef.current, instant, intervalMs)
+      springRef.current?.animate(scroll, content, target, lineRefs.current, activeIndex, prevActiveRef.current, instant, intervalMs)
       prevActiveRef.current = activeIndex
       instantCenter.current = false
     } else if (activeIndex < 0 && displayLines.length > 0 && (instant || prevActiveRef.current >= 0)) {
-      springRef.current?.animate(scroll, 0, lineRefs.current, -1, -1, true)
+      springRef.current?.animate(scroll, content, 0, lineRefs.current, -1, -1, true)
       prevActiveRef.current = -1
       instantCenter.current = false
     }
@@ -666,17 +668,32 @@ export function LyricsView({ open = true, duplicatePreview, chapters, fullscreen
           </div>}
         </div>
       </div>
-      <div ref={scrollRef} onWheel={browseLyrics} onPointerDown={event => { lyricDragged.current = false; lyricTouch.current = { x: event.clientX, y: event.clientY, direction: 'pending' } }} onPointerMove={event => { const touch = lyricTouch.current; if (!touch) return; touch.direction = touchDirection(event.clientX, event.clientY, touch.x, touch.y, touch.direction); if (touch.direction === 'vertical') { lyricDragged.current = true; browseLyrics() } }} onPointerUp={() => { lyricTouch.current = null }} onPointerCancel={() => { lyricDragged.current = true; lyricTouch.current = null }} onScroll={open && browsingLyrics ? updateBrowseLine : undefined} onPointerLeave={() => setHoveredLine(null)} className={`lyrics-scroll${timingPreview ? ' lyrics-timing-preview' : ''}`} data-browsing={browsingLyrics || undefined} aria-live="polite">
-        {loading && !displayLines.length ? <div className="lyrics-status"><LoaderCircle className="spin" />正在读取歌词</div> : displayLines.length ? displayLines.map((line, index) => {
+      <div ref={scrollRef} onWheel={browseLyrics}
+        onPointerDown={event => { lyricDragged.current = false; lyricTouch.current = { x: event.clientX, y: event.clientY, direction: 'pending' } }}
+        onPointerMove={event => {
+          const touch = lyricTouch.current
+          if (!touch) return
+          const direction = touchDirection(event.clientX, event.clientY, touch.x, touch.y, touch.direction)
+          if (direction === 'vertical' && touch.direction !== 'vertical') { lyricDragged.current = true; browseLyrics() }
+          touch.direction = direction
+        }}
+        onPointerUp={() => { lyricTouch.current = null }}
+        onPointerCancel={event => {
+          if (event.pointerType === 'touch' && lyricTouch.current?.direction === 'pending') browseLyrics()
+          lyricDragged.current = true
+          lyricTouch.current = null
+        }}
+        onScroll={open && browsingLyrics ? updateBrowseLine : undefined} onPointerLeave={() => setHoveredLine(null)}
+        className={`lyrics-scroll${timingPreview ? ' lyrics-timing-preview' : ''}`} data-browsing={browsingLyrics || undefined} aria-live="polite">
+        {loading && !displayLines.length ? <div className="lyrics-status"><LoaderCircle className="spin" />正在读取歌词</div> : displayLines.length ? <div className="lyric-scroll-content" ref={scrollContentRef}>{displayLines.map((line, index) => {
           const visual = lyricLineVisual(index, activeIndex, browsingLyrics || timingPreview)
-          const nearActive = activeIndex >= 0 && Math.abs(index - activeIndex) <= 6
           const showInterlude = interlude && interlude.beforeIndex === index && index > activeIndex
           const active = index === activeIndex
           return <Fragment key={`${line.timeMs}-${index}`}>
             {showInterlude && <div className="lyric-interlude" data-exiting={interlude.exiting || undefined} aria-hidden="true">
               {interlude.dots.map((level, dotIdx) => <span key={dotIdx} className="lyric-interlude-dot" style={{ '--dot-fill': String(level) } as CSSProperties} />)}
             </div>}
-            <p ref={(node) => { lineRefs.current[index] = node }} style={{ '--lyric-blur': `${visual.blurPx}px`, '--lyric-opacity': String(visual.opacity) } as CSSProperties} data-lyric-near={nearActive || undefined} data-lyric-clickable={clickableLyrics || undefined} data-playback-space-pointer={!timingPreview && clickableLyrics || undefined} className={`${index === activeIndex ? 'active' : index < activeIndex ? 'past' : ''}${timingPreview && hoveredLine === index ? ' timing-target' : ''}${browsingLyrics && clickableLyrics && browseIndex === index ? ' browse-target' : ''}`} onPointerEnter={timingPreview ? event => { if (event.pointerType === 'mouse') setHoveredLine(index) } : undefined} role={timingPreview || clickableLyrics ? 'button' : undefined} tabIndex={timingPreview || clickableLyrics ? 0 : undefined} title={timingPreview ? '将这一句对齐到现在' : undefined} onClick={timingPreview ? () => alignLine(line.timeMs) : clickableLyrics ? () => { if (lyricDragged.current) { lyricDragged.current = false; return } seekLine(index) } : undefined} onKeyDown={timingPreview || clickableLyrics ? event => {
+            <p ref={(node) => { lineRefs.current[index] = node }} style={{ '--lyric-blur': `${visual.blurPx}px`, '--lyric-opacity': String(visual.opacity) } as CSSProperties} data-lyric-clickable={clickableLyrics || undefined} data-playback-space-pointer={!timingPreview && clickableLyrics || undefined} className={`${index === activeIndex ? 'active' : index < activeIndex ? 'past' : ''}${timingPreview && hoveredLine === index ? ' timing-target' : ''}${browsingLyrics && clickableLyrics && browseIndex === index ? ' browse-target' : ''}`} onPointerEnter={timingPreview ? event => { if (event.pointerType === 'mouse') setHoveredLine(index) } : undefined} role={timingPreview || clickableLyrics ? 'button' : undefined} tabIndex={timingPreview || clickableLyrics ? 0 : undefined} title={timingPreview ? '将这一句对齐到现在' : undefined} onClick={timingPreview ? () => alignLine(line.timeMs) : clickableLyrics ? () => { if (lyricDragged.current) { lyricDragged.current = false; return } seekLine(index) } : undefined} onKeyDown={timingPreview || clickableLyrics ? event => {
               if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
               event.preventDefault()
               if (timingPreview) alignLine(line.timeMs)
@@ -692,7 +709,7 @@ export function LyricsView({ open = true, duplicatePreview, chapters, fullscreen
               {browsingLyrics && clickableLyrics && browseIndex === index && <button type="button" data-playback-space-pointer className="lyric-seek-button" aria-label={`从这句播放：${line.text}`} title="从这句播放" onClick={event => { event.stopPropagation(); seekLine(index) }}><Play size={17} fill="currentColor" aria-hidden="true" /></button>}
             </p>
           </Fragment>
-        }) : <div className="lyrics-status"><span>{error || '还没有歌词，手动搜索并选择一个版本吧'}</span><button className="load-more" onClick={() => setChooserOpen(true)}>匹配或导入歌词</button></div>}
+        })}</div> : <div className="lyrics-status"><span>{error || '还没有歌词，手动搜索并选择一个版本吧'}</span><button className="load-more" onClick={() => setChooserOpen(true)}>匹配或导入歌词</button></div>}
       </div>
       {(isMobile ? chaptersOpen : desktopChaptersPresent) && <ChapterDirectory model={chapters} mobile={isMobile} open={chaptersOpen} fullscreen={videoFullscreen}/>}
       {biasOpen && !subtitles.lines && <LyricsBiasControl value={stored?.biasMs || 0} enabled={syncedLyrics} error={biasSaveError}
