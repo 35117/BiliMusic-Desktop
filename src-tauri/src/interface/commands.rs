@@ -482,13 +482,12 @@ pub async fn bili_video_parts(
             }
             error => CommandError::audio_source(error),
         })?;
-    if let Ok(connection) = database.0.lock() {
-        if session.is_some()
-            && crate::infrastructure::database::account_session(&connection).ok() == session
-        {
-            // Cache source names separately from user edits; never create history or favorites.
-            let _ = crate::sync::cache_source_titles(&connection, &detail);
-        }
+    if let Ok(connection) = database.0.lock()
+        && session.is_some()
+        && crate::infrastructure::database::account_session(&connection).ok() == session
+    {
+        // Cache source names separately from user edits; never create history or favorites.
+        let _ = crate::sync::cache_source_titles(&connection, &detail);
     }
     Ok(detail)
 }
@@ -601,6 +600,7 @@ pub async fn bili_warm_playback(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn bili_video_source(
     app: tauri::AppHandle,
     database: State<'_, Database>,
@@ -795,25 +795,24 @@ pub async fn lyrics_search(
                     })
             })
     };
-    if !force_refresh.unwrap_or(false) {
-        if let Some((candidates, true)) = &cached {
-            return Ok(LyricSearchResult {
-                candidates: candidates.clone(),
-                warning: None,
-            });
-        }
+    if !force_refresh.unwrap_or(false)
+        && let Some((candidates, true)) = &cached
+    {
+        return Ok(LyricSearchResult {
+            candidates: candidates.clone(),
+            warning: None,
+        });
     }
     match provider.search(title, artist.as_deref()).await {
         Ok(result) => {
             // Never retain a partial search as a fresh, all-source cache entry.
-            if result.complete() && !result.candidates.is_empty() {
-                if let Ok(json) = serde_json::to_string(&result.candidates) {
-                    if json.len() <= 2_000_000 {
-                        if let Ok(connection) = database.0.lock() {
-                            let _ = LyricsRepository::cache_search(&connection, &key, &json);
-                        }
-                    }
-                }
+            if result.complete()
+                && !result.candidates.is_empty()
+                && let Ok(json) = serde_json::to_string(&result.candidates)
+                && json.len() <= 2_000_000
+                && let Ok(connection) = database.0.lock()
+            {
+                let _ = LyricsRepository::cache_search(&connection, &key, &json);
             }
             let warning = result.warning();
             Ok(LyricSearchResult {
@@ -938,14 +937,12 @@ pub fn lyrics_save(
     {
         return Err(CommandError::validation("歌曲尚未加入资料库"));
     }
-    if !manual.unwrap_or(false) {
-        if let Some(existing) =
+    if !manual.unwrap_or(false)
+        && let Some(existing) =
             LyricsRepository::get(&connection, &track_id).map_err(CommandError::database)?
-        {
-            if existing.selected_manually || !existing.raw_text.is_empty() {
-                return Ok(existing);
-            }
-        }
+        && (existing.selected_manually || !existing.raw_text.is_empty())
+    {
+        return Ok(existing);
     }
     LyricsRepository::save(&connection, &track_id, &lyrics, manual.unwrap_or(false))
         .map_err(CommandError::database)

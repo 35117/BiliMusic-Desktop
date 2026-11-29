@@ -1,7 +1,7 @@
-import type { Track } from '../../domain/track'
-import { accountEpoch } from '../../services/accountScope'
-import { toTrack } from '../../services/collectionTrack'
-import { getVideoParts, saveLibraryTrack } from '../../services/desktopApi'
+import type {Track} from '../../domain/track'
+import {accountEpoch} from '../../services/accountScope'
+import {toTrack} from '../../services/collectionTrack'
+import {getVideoParts, saveLibraryTrack} from '../../services/desktopApi'
 
 export async function prepareEditableTrack(track: Track, current: () => boolean) {
   const epoch = accountEpoch()

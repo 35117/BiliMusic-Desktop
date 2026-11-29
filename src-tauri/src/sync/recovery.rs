@@ -92,10 +92,11 @@ pub fn ensure(
         .map_err(err)?
         .unwrap_or(0);
     expected.insert("head".into(), generation);
-    if let Ok(lease) = open(instance) {
-        if lease.actor() == old && lease.consistent(&expected) {
-            return Ok((lease, false));
-        }
+    if let Ok(lease) = open(instance)
+        && lease.actor() == old
+        && lease.consistent(&expected)
+    {
+        return Ok((lease, false));
     }
     let next = uuid::Uuid::new_v4().to_string();
     let mut lease = open(&next)?;

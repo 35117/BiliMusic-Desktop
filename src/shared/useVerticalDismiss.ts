@@ -1,5 +1,5 @@
-import { useEffect, useRef, type PointerEvent, type RefObject, type MouseEvent } from 'react'
-import { dragDismissDirection, swipeAxis } from './gestureRelease'
+import {useEffect, useRef, type PointerEvent, type RefObject, type MouseEvent} from 'react'
+import {dragDismissDirection, swipeAxis} from './gestureRelease'
 
 type DismissOptions = {
   expand?: () => void
@@ -8,9 +8,8 @@ type DismissOptions = {
   settle?: (offset: number, dismissed: boolean) => void
 }
 
-export function useVerticalDismiss<T extends HTMLElement = HTMLButtonElement>(panel: RefObject<HTMLElement | null>, enabled: boolean, dismiss: () => void,
-  { expand, upLimit, tap = dismiss, settle }: DismissOptions = {}) {
-  const gesture = useRef<{ id: number; x: number; y: number; time: number; axis?: ReturnType<typeof swipeAxis> } | null>(null)
+export function useVerticalDismiss<T extends HTMLElement = HTMLButtonElement>(panel: RefObject<HTMLElement | null>, enabled: boolean, dismiss: () => void, {expand, upLimit, tap = dismiss, settle}: DismissOptions = {}) {
+  const gesture = useRef<{id: number; x: number; y: number; time: number; axis?: ReturnType<typeof swipeAxis>} | null>(null)
   const suppressClick = useRef(false)
   const reset = () => {
     gesture.current = null
@@ -30,9 +29,8 @@ export function useVerticalDismiss<T extends HTMLElement = HTMLButtonElement>(pa
   return {
     onPointerDown(event: PointerEvent<T>) {
       suppressClick.current = false
-      if (!enabled || !event.isPrimary || event.button !== 0 || event.pointerType === 'mouse' ||
-          panel.current?.hasAttribute('data-player-moving')) return
-      gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp }
+      if (!enabled || !event.isPrimary || event.button !== 0 || event.pointerType === 'mouse' || panel.current?.hasAttribute('data-player-moving')) return
+      gesture.current = {id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp}
       if (event.target instanceof Element) event.target.setPointerCapture(event.pointerId)
       panel.current?.setAttribute('data-panel-dragging', '')
     },

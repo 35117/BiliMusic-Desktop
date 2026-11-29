@@ -8,9 +8,9 @@ on:
         default: 1
   push:
     branches: [main]
-    paths: ['src/**', 'src-tauri/**', 'native/**', 'scripts/android-*', 'package*', 'vite.config.ts', '.github/workflows/android.yml']
+    paths: ['src/**', 'src-tauri/**', 'native/**', 'scripts/android-*', 'scripts/mobile-version.mjs', 'package*', 'vite.config.ts', '.editorconfig', '.github/workflows/android.yml']
   pull_request:
-    paths: ['src/**', 'src-tauri/**', 'native/**', '.github/workflows/android.yml']
+    paths: ['src/**', 'src-tauri/**', 'native/**', 'scripts/android-*', 'scripts/mobile-version.mjs', 'package*', 'vite.config.ts', '.editorconfig', '.github/workflows/android.yml']
 concurrency:
   group: android-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
@@ -36,7 +36,7 @@ jobs:
           packages: platform-tools
       - name: Install Android build dependencies
         run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
+          sdkmanager 'platforms;android-36' 'platforms;android-37' 'build-tools;36.0.0' 'ndk;27.2.12479018'
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -51,6 +51,12 @@ jobs:
       - run: npm run android:init
       # Optimized native code and stripped symbols; sign the release APK with the existing preview key.
       - run: npm run android:build
+      # `settings.gradle` applies `tauri.settings.gradle`, which only
+      # `tauri android build` writes (it needs the resolved plugin paths), so
+      # the Kotlin style check has to run after the build.
+      - name: Kotlin style
+        working-directory: src-tauri/gen/android
+        run: ./gradlew :tauri-plugin-android-player:ktlintCheck --no-daemon
       - run: node scripts/verify-frontend-build.mjs dist standard chrome91 android
       - uses: actions/cache@v4
         with:
@@ -58,7 +64,10 @@ jobs:
           key: robolectric-instrumented-${{ runner.os }}-${{ hashFiles('native/android-player/android/build.gradle.kts') }}
       - name: Test media controls and native lyric rendering
         working-directory: src-tauri/gen/android
-        run: ./gradlew :tauri-plugin-android-player:testReleaseUnitTest --no-daemon
+        # AGP 9 (the template of the Tauri 2.12 CLI) only registers unit tests
+        # for the debug build type, so ask for every variant instead of the
+        # former `testReleaseUnitTest`, which no longer exists.
+        run: ./gradlew :tauri-plugin-android-player:test --no-daemon
       - run: node scripts/android-verify-acl.mjs
       - name: Sign preview with persistent repository key
         if: github.event_name != 'pull_request'
@@ -108,7 +117,7 @@ jobs:
             src-tauri/gen/android/app/build/outputs/apk/**/*.apk
             android-bridge-acl.json
             dist/frontend-build.json
-            native/android-player/android/build/test-results/testReleaseUnitTest/*.xml
+            native/android-player/android/build/test-results/test*UnitTest/*.xml
             native/android-player/android/build/reports/lyric-previews/*.png
           if-no-files-found: error
       - name: Upload failed native test diagnostics
@@ -117,7 +126,7 @@ jobs:
         with:
           name: Android-native-test-diagnostics
           path: |
-            native/android-player/android/build/test-results/testReleaseUnitTest/*.xml
-            native/android-player/android/build/reports/tests/testReleaseUnitTest/**
+            native/android-player/android/build/test-results/test*UnitTest/*.xml
+            native/android-player/android/build/reports/tests/test*UnitTest/**
             native/android-player/android/build/reports/lyric-previews/*.png
           if-no-files-found: ignore

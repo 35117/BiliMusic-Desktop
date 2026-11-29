@@ -1,0 +1,12 @@
+# Commits that only reformat code. `git blame` should skip them so annotations
+# stay on the commit that introduced the behavior.
+#
+# Enable locally with:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# GitHub honors this file automatically.
+
+# style: apply oxfmt formatting across the repository
+6e5aeb5c76807e4478cf1545b47075daffa24de6
+
+# style(ios): apply SwiftFormat formatting to the Swift sources
+69ad5cb3bedf05213631cc0ac899873315dfc176

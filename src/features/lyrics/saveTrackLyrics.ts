@@ -1,11 +1,11 @@
-import type { QueryClient } from '@tanstack/react-query'
-import type { Track } from '../../domain/track'
-import type { LyricCandidate } from '../../domain/lyrics'
-import { candidateLines } from '../../domain/lrc'
-import { accountEpoch } from '../../services/accountScope'
-import { metadataForLyric } from '../../services/batchMatching'
-import { lyricMatchVersion, saveLyricsWithMetadata, saveStoredLyrics } from '../../services/desktopApi'
-import { usePlayerStore } from '../player/playerStore'
+import type {QueryClient} from '@tanstack/react-query'
+import type {Track} from '../../domain/track'
+import type {LyricCandidate} from '../../domain/lyrics'
+import {candidateLines} from '../../domain/lrc'
+import {accountEpoch} from '../../services/accountScope'
+import {metadataForLyric} from '../../services/batchMatching'
+import {lyricMatchVersion, saveLyricsWithMetadata, saveStoredLyrics} from '../../services/desktopApi'
+import {usePlayerStore} from '../player/playerStore'
 
 export async function saveTrackLyrics(track: Track, candidate: LyricCandidate, updateMetadata: boolean, client: QueryClient, valid: () => boolean) {
   const lines = candidateLines(candidate)

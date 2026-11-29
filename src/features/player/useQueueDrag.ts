@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef, type PointerEvent, type RefObject } from 'react'
-import { accountEpoch } from '../../services/accountScope'
-import type { Track } from '../../domain/track'
-import { usePlayerStore } from './playerStore'
-import type { QueueReorderScope } from './queueGroups'
+import {useLayoutEffect, useRef, type PointerEvent, type RefObject} from 'react'
+import {accountEpoch} from '../../services/accountScope'
+import type {Track} from '../../domain/track'
+import {usePlayerStore} from './playerStore'
+import type {QueueReorderScope} from './queueGroups'
 
 type Position = 'before' | 'after'
-type Drop = { row: HTMLElement; id: string; position: Position }
+type Drop = {row: HTMLElement; id: string; position: Position}
 type Drag = {
   pointer: number
   account: number
@@ -35,10 +35,10 @@ function findDrop(list: HTMLElement, drag: Drag, x: number, y: number): Drop | u
   const id = row.dataset.queuePart ?? row.dataset.queueBlock
   if (!id) return
   const rect = row.getBoundingClientRect()
-  return { row, id, position: y < rect.top + rect.height / 2 ? 'before' : 'after' }
+  return {row, id, position: y < rect.top + rect.height / 2 ? 'before' : 'after'}
 }
 
-export function useQueueDrag(root: RefObject<HTMLDivElement | null>, open: boolean, groups: { tracks: Track[] }[]) {
+export function useQueueDrag(root: RefObject<HTMLDivElement | null>, open: boolean, groups: {tracks: Track[]}[]) {
   const current = useRef<Drag | null>(null)
 
   const finish = () => {
@@ -53,19 +53,26 @@ export function useQueueDrag(root: RefObject<HTMLDivElement | null>, open: boole
     if (list?.hasPointerCapture(drag.pointer)) list.releasePointerCapture(drag.pointer)
     return drag
   }
-  useLayoutEffect(() => () => { finish() }, [open])
+  useLayoutEffect(
+    () => () => {
+      finish()
+    },
+    [open]
+  )
 
   const update = (drag: Drag, autoScroll: boolean) => {
     const list = root.current
-    if (!list || !list.contains(drag.row) || accountEpoch() !== drag.account) { finish(); return }
+    if (!list || !list.contains(drag.row) || accountEpoch() !== drag.account) {
+      finish()
+      return
+    }
     if (!drag.active && Math.abs(drag.y - drag.startY) < 5) return
     drag.active = true
     const bounds = list.getBoundingClientRect()
     const y = Math.max(bounds.top + 1, Math.min(bounds.bottom - 1, drag.y))
     const x = Math.max(bounds.left + 1, Math.min(bounds.right - 1, drag.x))
     const edge = Math.min(44, bounds.height / 4)
-    const step = autoScroll && edge > 0 ? 12 * Math.max(-1, Math.min(0, (y - bounds.top - edge) / edge))
-      + 12 * Math.min(1, Math.max(0, (y - bounds.bottom + edge) / edge)) : 0
+    const step = autoScroll && edge > 0 ? 12 * Math.max(-1, Math.min(0, (y - bounds.top - edge) / edge)) + 12 * Math.min(1, Math.max(0, (y - bounds.bottom + edge) / edge)) : 0
     const previousScroll = list.scrollTop
     if (step) list.scrollTop += step
     const row = drag.row.getBoundingClientRect()
@@ -101,10 +108,19 @@ export function useQueueDrag(root: RefObject<HTMLDivElement | null>, open: boole
       event.stopPropagation()
       list.setPointerCapture(event.pointerId)
       current.current = {
-        pointer: event.pointerId, account: accountEpoch(), scope, ids, row, block,
+        pointer: event.pointerId,
+        account: accountEpoch(),
+        scope,
+        ids,
+        row,
+        block,
         order: usePlayerStore.getState().queue.map(track => track.id),
-        startY: event.clientY, y: event.clientY, x: event.clientX, offset: 0, active: false,
-        gripOffset: event.clientY - row.getBoundingClientRect().top,
+        startY: event.clientY,
+        y: event.clientY,
+        x: event.clientX,
+        offset: 0,
+        active: false,
+        gripOffset: event.clientY - row.getBoundingClientRect().top
       }
     },
     events: {
@@ -125,12 +141,16 @@ export function useQueueDrag(root: RefObject<HTMLDivElement | null>, open: boole
         if (!drag?.drop) return
         const state = usePlayerStore.getState()
         if (state.queue.length !== drag.order.length || state.queue.some((track, index) => track.id !== drag.order[index])) return
-        const { id, position } = drag.drop
+        const {id, position} = drag.drop
         const target = drag.scope === 'group' ? groups.find(group => group.tracks[0].id === id)?.tracks.map(track => track.id) : [id]
         if (target) state.reorderQueueRows(drag.ids, target, position, drag.scope)
       },
-      onPointerCancel(event: PointerEvent<HTMLDivElement>) { if (current.current?.pointer === event.pointerId) finish() },
-      onLostPointerCapture(event: PointerEvent<HTMLDivElement>) { if (current.current?.pointer === event.pointerId) finish() },
-    },
+      onPointerCancel(event: PointerEvent<HTMLDivElement>) {
+        if (current.current?.pointer === event.pointerId) finish()
+      },
+      onLostPointerCapture(event: PointerEvent<HTMLDivElement>) {
+        if (current.current?.pointer === event.pointerId) finish()
+      }
+    }
   }
 }

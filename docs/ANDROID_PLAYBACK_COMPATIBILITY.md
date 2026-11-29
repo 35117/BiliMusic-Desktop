@@ -48,8 +48,11 @@ iOS 15–26 保留音频会话打断通知，在系统 `shouldResume` 且打断�
 
 ```sh
 cd src-tauri/gen/android
-./gradlew :tauri-plugin-android-player:testReleaseUnitTest --no-daemon
+./gradlew :tauri-plugin-android-player:test --no-daemon
 ```
+
+Tauri 2.12 的 Android 模板使用 AGP 9，只给 debug 构建类型注册单元测试任务，
+所以这里跑 `test`（覆盖所有变体）而不是过去的 `testReleaseUnitTest`。
 
 诊断统一使用 `BiliMusicPlayback` 日志标签，记录请求编号、焦点变化、按键码和 MediaPlayer 错误码，不记录 Cookie、账号或带签名的音频地址。收到机型问题后先用同一套状态日志判断请求是否送达、是否失去焦点、是否被系统停止，再决定是否需要厂商适配。
 

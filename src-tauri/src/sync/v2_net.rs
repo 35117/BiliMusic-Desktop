@@ -30,10 +30,10 @@ fn missing_ancestor(data: &[u8]) -> bool {
     loop {
         match reader.read_event() {
             Ok(quick_xml::events::Event::Start(e)) => {
-                exception = e.local_name().as_ref() == b"exception";
+                exception = e.local_name().as_ref() == "exception";
             }
             Ok(quick_xml::events::Event::Text(e)) if exception => {
-                return e.decode().is_ok_and(|s| s == "AncestorsNotFound");
+                return e.as_ref() == "AncestorsNotFound";
             }
             Ok(quick_xml::events::Event::Eof) | Err(_) => return false,
             _ => {}
@@ -315,10 +315,10 @@ impl<'a> Client<'a> {
     fn remember_directory(&self, path: &str) {
         let mut dirs = self.directories.lock().unwrap();
         dirs.insert(path.into());
-        if let Some(root) = &self.cache {
-            if let Ok(body) = serde_json::to_vec(&*dirs) {
-                super::cache::save(root, "known-directories", String::new(), body);
-            }
+        if let Some(root) = &self.cache
+            && let Ok(body) = serde_json::to_vec(&*dirs)
+        {
+            super::cache::save(root, "known-directories", String::new(), body);
         }
     }
     pub async fn parents(&self) -> Result<(), String> {
@@ -445,17 +445,16 @@ impl<'a> Client<'a> {
                 .next()
                 .filter(|s| super::causal::valid_hash(s))
         };
-        if let (Some(root), Some(hash)) = (&self.cache, digest) {
-            if let Some(entry) =
+        if let (Some(root), Some(hash)) = (&self.cache, digest)
+            && let Some(entry) =
                 super::cache::load(root, path).filter(|e| super::causal::hash(&e.body) == hash)
-            {
-                traffic::cache_hit();
-                return Ok(Some(Object {
-                    body: entry.body,
-                    modified: None,
-                    server_time: None,
-                }));
-            }
+        {
+            traffic::cache_hit();
+            return Ok(Some(Object {
+                body: entry.body,
+                modified: None,
+                server_time: None,
+            }));
         }
         let r = traffic::send(self.request("GET", path)?)
             .await
@@ -485,10 +484,10 @@ impl<'a> Client<'a> {
         let mut parent = Some(path);
         let mut keys = Vec::new();
         while let Some(path) = parent {
-            if path.ends_with('/') {
-                if let Ok(key) = self.listing_key(path) {
-                    keys.push(key);
-                }
+            if path.ends_with('/')
+                && let Ok(key) = self.listing_key(path)
+            {
+                keys.push(key);
             }
             parent = path.trim_end_matches('/').rfind('/').map(|n| &path[..=n]);
         }
@@ -525,18 +524,17 @@ impl<'a> Client<'a> {
         let mut names = std::collections::BTreeSet::new();
         loop {
             match reader.read_event() {
-                Ok(quick_xml::events::Event::Start(e)) => href = e.local_name().as_ref() == b"href",
+                Ok(quick_xml::events::Event::Start(e)) => href = e.local_name().as_ref() == "href",
                 Ok(quick_xml::events::Event::Text(e)) if href => {
-                    let decoded = e.decode().map_err(|_| "同步目录编码无效")?;
                     let text =
-                        quick_xml::escape::unescape(&decoded).map_err(|_| "同步目录转义无效")?;
+                        quick_xml::escape::unescape(e.as_ref()).map_err(|_| "同步目录转义无效")?;
                     let url = root.join(&text).map_err(|_| "同步目录路径无效")?;
-                    if url.origin() == root.origin() {
-                        if let Some(child) = url.path().strip_prefix(root.path()) {
-                            let name = child.trim_end_matches('/');
-                            if !name.is_empty() && !name.contains('/') && valid_path(name) {
-                                names.insert(name.to_owned());
-                            }
+                    if url.origin() == root.origin()
+                        && let Some(child) = url.path().strip_prefix(root.path())
+                    {
+                        let name = child.trim_end_matches('/');
+                        if !name.is_empty() && !name.contains('/') && valid_path(name) {
+                            names.insert(name.to_owned());
                         }
                     }
                 }

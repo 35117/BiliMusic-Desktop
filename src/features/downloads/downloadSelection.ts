@@ -1,13 +1,12 @@
-import { trackHidden, videoScope, type VisibilityRule } from '../../domain/contentVisibility'
-import type { Track } from '../../domain/track'
-import { accountEpoch } from '../../services/accountScope'
-import { toTrack } from '../../services/collectionTrack'
-import { ensureVisibility, useContentVisibility } from '../../services/contentVisibility'
-import { getVideoParts } from '../../services/desktopApi'
+import {trackHidden, videoScope, type VisibilityRule} from '../../domain/contentVisibility'
+import type {Track} from '../../domain/track'
+import {accountEpoch} from '../../services/accountScope'
+import {toTrack} from '../../services/collectionTrack'
+import {ensureVisibility, useContentVisibility} from '../../services/contentVisibility'
+import {getVideoParts} from '../../services/desktopApi'
 
 export function downloadableSelection(tracks: readonly Track[], rules: readonly VisibilityRule[], scope?: string) {
-  return tracks.filter(track => track.source.provider === 'bilibili' && !track.resolveParts && track.source.cid > 0 &&
-    !trackHidden(track, scope ?? videoScope(track.source.bvid), rules))
+  return tracks.filter(track => track.source.provider === 'bilibili' && !track.resolveParts && track.source.cid > 0 && !trackHidden(track, scope ?? videoScope(track.source.bvid), rules))
 }
 
 export async function prepareDownloadSelection(tracks: readonly Track[], scope?: string, current = () => true) {
@@ -33,7 +32,7 @@ export async function prepareDownloadSelection(tracks: readonly Track[], scope?:
       expanded.push(track)
     }
   }
-  if (active()) return { tracks: downloadableSelection(expanded, rules(), scope), failed }
+  if (active()) return {tracks: downloadableSelection(expanded, rules(), scope), failed}
 }
 
 export function downloadSelectionMessage(failed: number, count: number) {

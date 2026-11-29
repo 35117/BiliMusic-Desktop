@@ -13,7 +13,7 @@ Android 8.0（API 26）及以上，提供 ARM64 APK。启动还需要基于 Chro
 
 ## 本地构建
 
-参考 [Tauri Android 环境要求](https://v2.tauri.app/start/prerequisites/#android)，安装 JDK 17、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018，并设置 `JAVA_HOME`、`ANDROID_HOME`、`NDK_HOME`。
+参考 [Tauri Android 环境要求](https://v2.tauri.app/start/prerequisites/#android)，安装 JDK 17、Android SDK 36 和 37、Build Tools 36.0.0、NDK 27.2.12479018，并设置 `JAVA_HOME`、`ANDROID_HOME`、`NDK_HOME`。Tauri 2.12 生成的应用使用 SDK 37，Android 原生插件仍使用 SDK 36。
 
 macOS 可以使用项目内的环境入口，自动查找用户目录下的 JDK 17 和 Android SDK，仅为本次命令设置环境，不修改全局 Java：
 
@@ -86,6 +86,8 @@ npm run tauri -- android build --apk --target aarch64
 ```
 
 原生 Gradle 工程由 Tauri CLI 在 `src-tauri/gen/android` 生成，不提交含本机路径的生成物；`scripts/android-prepare.mjs` 补齐网络配置与图标。修改原生播放器请编辑 `native/android-player`。
+
+升级到 Tauri 2.12 后，旧生成工程可能仍使用 Gradle 8 或旧的 wry JNI 调用，后者会导致启动闪退。CLI 重新执行 init 时会保留已存在的模板文件。若出现旧模板提示，请将 `src-tauri/gen/android` 改名备份，再执行 `npm run android:local -- init` 或 `npm run android:init`，并沿用原签名配置。车机脚本使用单独的生成工程。
 
 Release APK 会经过 R8 压缩。Rust 通过 JNI 按类名和方法名调用 `gen/android` 里的 wry 胶水（`RustWebView`、`Ipc` 等），R8 看不到这些调用；wry 自带的 `proguard-wry.pro` 只按方法白名单保留，wry 0.55 新增的 `RustWebView.getCookies`（`cookies_for_url` 读取 Cookie 用）和 `clearAllBrowsingData` 不在名单里，会从 Release 包里被删掉，Android 的网易云网页登录第一次读 Cookie 就在主线程抛 `NoSuchMethodError` 闪退。`scripts/android-prepare.mjs` 生成 `app/proguard-bilimusic-jni.pro` 按类整体保留这些胶水，`android-build` 在签名前还会检查 dex 里仍有这些方法。
 

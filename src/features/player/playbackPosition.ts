@@ -1,7 +1,7 @@
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import {invoke, isTauri} from '@tauri-apps/api/core'
 
 export async function readPlaybackPosition(id: string) {
-  return isTauri() ? invoke<number>('playback_position', { trackId: id }) : 0
+  return isTauri() ? invoke<number>('playback_position', {trackId: id}) : 0
 }
 
 export function playbackPositionScope() {
@@ -9,7 +9,7 @@ export function playbackPositionScope() {
 }
 
 export async function writePlaybackPosition(id: string, seconds: number, observedAt: number, scope: string | undefined, collectionRef?: string) {
-  if (scope !== undefined) await invoke('playback_position', { trackId: id, seconds, observedAt, scope, collectionRef }).catch(() => undefined)
+  if (scope !== undefined) await invoke('playback_position', {trackId: id, seconds, observedAt, scope, collectionRef}).catch(() => undefined)
 }
 
 export function usablePlaybackPosition(position: number, duration: number) {

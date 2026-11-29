@@ -103,6 +103,9 @@ pub fn overlay(c: &Connection, target: &str, d: Domain) -> Result<Document, Stri
     Ok(doc)
 }
 /// The edit, dot allocation and durable payload commit together. Callers return canonical deltas.
+// The sync engine commits through the `_in_transaction` variants inside a larger
+// transaction; these wrappers exist for the outbox tests.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn mutate<T>(
     c: &Connection,
     target: &str,
@@ -172,6 +175,7 @@ pub fn mutate_in_transaction<T>(
     Ok(result)
 }
 /// Acknowledge the exact frozen prefix, folding it into confirmed state before deleting it.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn acknowledge(
     c: &Connection,
     target: &str,
@@ -213,6 +217,7 @@ pub(super) fn acknowledge_in_transaction(
     .map_err(err)?;
     Ok(())
 }
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn receive(
     c: &Connection,
     target: &str,

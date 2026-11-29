@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import {useLayoutEffect, useRef} from 'react'
 
 const storageKey = 'bilimusic-library-width'
 const defaultWidth = 210
@@ -9,24 +9,12 @@ export function SidebarResizeHandle() {
   const handle = useRef<HTMLDivElement>(null)
   const preferred = useRef(defaultWidth)
   const width = useRef(defaultWidth)
-  const drag = useRef<{ pointerId: number; x: number; width: number } | null>(
-    null,
-  )
-  const limit = () =>
-    Math.max(
-      minWidth,
-      Math.min(
-        maxWidth,
-        (handle.current?.parentElement?.clientWidth ?? 1180) - 68 - 560,
-      ),
-    )
+  const drag = useRef<{pointerId: number; x: number; width: number} | null>(null)
+  const limit = () => Math.max(minWidth, Math.min(maxWidth, (handle.current?.parentElement?.clientWidth ?? 1180) - 68 - 560))
   const apply = (value: number) => {
     const next = Math.round(Math.max(minWidth, Math.min(limit(), value)))
     width.current = next
-    handle.current?.parentElement?.style.setProperty(
-      '--library-width',
-      `${next}px`,
-    )
+    handle.current?.parentElement?.style.setProperty('--library-width', `${next}px`)
     handle.current?.setAttribute('aria-valuenow', String(next))
     handle.current?.setAttribute('aria-valuemax', String(limit()))
   }
@@ -46,8 +34,7 @@ export function SidebarResizeHandle() {
     delete handle.current?.parentElement?.dataset.resizingSidebar
     if (commit) save(width.current)
     else apply(active.width)
-    if (handle.current?.hasPointerCapture(active.pointerId))
-      handle.current.releasePointerCapture(active.pointerId)
+    if (handle.current?.hasPointerCapture(active.pointerId)) handle.current.releasePointerCapture(active.pointerId)
   }
 
   useLayoutEffect(() => {
@@ -55,8 +42,7 @@ export function SidebarResizeHandle() {
     if (!shell) return
     try {
       const stored = Number(localStorage.getItem(storageKey))
-      if (Number.isFinite(stored) && stored >= minWidth && stored <= maxWidth)
-        preferred.current = stored
+      if (Number.isFinite(stored) && stored >= minWidth && stored <= maxWidth) preferred.current = stored
     } catch {
       /* Use the default width if storage is unavailable. */
     }
@@ -71,6 +57,7 @@ export function SidebarResizeHandle() {
     }
   }, [])
 
+  /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- A focusable role="separator" is an ARIA widget; jsx-a11y's static role table treats separator as non-interactive. */
   return (
     <div
       ref={handle}
@@ -83,27 +70,26 @@ export function SidebarResizeHandle() {
       aria-valuemin={minWidth}
       aria-valuemax={maxWidth}
       aria-valuenow={defaultWidth}
-      onPointerDown={(event) => {
+      onPointerDown={event => {
         if (event.button !== 0) return
         event.preventDefault()
         drag.current = {
           pointerId: event.pointerId,
           x: event.clientX,
-          width: width.current,
+          width: width.current
         }
         event.currentTarget.setPointerCapture(event.pointerId)
         event.currentTarget.parentElement!.dataset.resizingSidebar = 'true'
       }}
-      onPointerMove={(event) => {
+      onPointerMove={event => {
         const active = drag.current
-        if (active?.pointerId === event.pointerId)
-          apply(active.width + event.clientX - active.x)
+        if (active?.pointerId === event.pointerId) apply(active.width + event.clientX - active.x)
       }}
       onPointerUp={() => finish(true)}
       onPointerCancel={() => finish(false)}
       onLostPointerCapture={() => finish(true)}
       onDoubleClick={() => save(defaultWidth)}
-      onKeyDown={(event) => {
+      onKeyDown={event => {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()
           save(width.current + (event.key === 'ArrowLeft' ? -10 : 10))
@@ -114,4 +100,5 @@ export function SidebarResizeHandle() {
       }}
     />
   )
+  /* eslint-enable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex */
 }

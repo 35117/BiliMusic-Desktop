@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
-import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
-import { accountEpoch } from '../../services/accountScope'
-import { biliPauseMessage, biliRequestPause } from '../../services/biliRequestStatus'
-import { linkedRefreshKey, loadStaleLinkedFolder, reloadLinkedFolder, type LinkedRefreshState } from '../../services/linkedFolders'
-import { commandErrorMessage } from '../../services/userErrors'
+import {useCallback, useEffect, useState} from 'react'
+import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query'
+import {accountEpoch} from '../../services/accountScope'
+import {biliPauseMessage, biliRequestPause} from '../../services/biliRequestStatus'
+import {linkedRefreshKey, loadStaleLinkedFolder, reloadLinkedFolder, type LinkedRefreshState} from '../../services/linkedFolders'
+import {commandErrorMessage} from '../../services/userErrors'
 
 export function useLinkedFolderRefresh(folderId: number | undefined, localPending: boolean, offline: boolean) {
   const client = useQueryClient()
   const epoch = accountEpoch()
-  const { data } = useQuery<LinkedRefreshState>({
+  const {data} = useQuery<LinkedRefreshState>({
     queryKey: linkedRefreshKey(folderId),
-    queryFn: skipToken,
+    queryFn: skipToken
   })
   const refreshing = Boolean(data?.refreshing)
   const error = data?.error
@@ -36,5 +36,5 @@ export function useLinkedFolderRefresh(folderId: number | undefined, localPendin
   }, [client, epoch, folderId, localPending, offline])
 
   const message = pause ? biliPauseMessage(pause) : error ? commandErrorMessage(error) : ''
-  return { refreshing, refresh, error, read: data?.read ?? 0, message, pause, paused: Boolean(pause), canRetry }
+  return {refreshing, refresh, error, read: data?.read ?? 0, message, pause, paused: Boolean(pause), canRetry}
 }

@@ -1,24 +1,23 @@
-export type BiliSearchItem = { publishedAt?: number; bvid: string; title: string; uploaderName: string; uploaderId: number; coverUrl: string; durationSeconds: number; playCount: number; description: string }
-export type BiliSearchPage = { items: BiliSearchItem[]; page: number; pageSize: number; total: number }
-export type BiliFeedPage = { items: BiliSearchItem[]; nextPage: number | null }
+export type BiliSearchItem = {publishedAt?: number; bvid: string; title: string; uploaderName: string; uploaderId: number; coverUrl: string; durationSeconds: number; playCount: number; description: string}
+export type BiliSearchPage = {items: BiliSearchItem[]; page: number; pageSize: number; total: number}
+export type BiliFeedPage = {items: BiliSearchItem[]; nextPage: number | null}
 
 export function isVideoSearchInput(input: string): boolean {
   const value = input.trim()
-  return /^BV[0-9a-z]{8,14}$/i.test(value)
-    || /^(?:https?:\/\/)?(?:(?:(?:www|m)\.)?bilibili\.com\/video\/BV[0-9a-z]{8,14}\/?(?:[?#]\S*)?|b23\.tv\/\S+)$/i.test(value)
+  return /^BV[0-9a-z]{8,14}$/i.test(value) || /^(?:https?:\/\/)?(?:(?:www|m)\.)?bilibili\.com\/video\/BV[0-9a-z]{8,14}\/?(?:[?#]\S*)?$/i.test(value) || /^(?:https?:\/\/)?b23\.tv\/\S+$/i.test(value)
 }
 
-export type BiliVideoPart = { cid: number; page: number; title: string; durationSeconds: number; coverUrl: string; firstFrameUrl?: string }
+export type BiliVideoPart = {cid: number; page: number; title: string; durationSeconds: number; coverUrl: string; firstFrameUrl?: string}
 export type BiliVideoAccess = 'paid' | 'chargeExclusive' | 'chargeEarlyAccess'
-export type BiliVideoParts = { access?: BiliVideoAccess; playCount?: number; chapterContext?: boolean; publishedAt?: number; season?: SeasonSummary; bvid: string; aid: number; title: string; coverUrl: string; uploaderName: string; uploaderId: number; parts: BiliVideoPart[] }
-export type PlaybackSource = { qualityId: number; audioUrl: string; backupUrls: string[]; mimeType: string; codecs: string; bandwidth: number }
-export type VideoSource = { videoUrl: string; mimeType: string; codecs: string; bandwidth: number }
-export type DanmakuItem = { timeSeconds: number; mode: number; fontSize: number; color: number; text: string }
-export type FavoriteFolder = { id: number; title: string; media_count: number }
-export type FavoriteVideo = { pubtime?:number; aid?: number; bvid: string; title: string; cover: string; duration?: number; attr?: number; cnt_info?: { play?: number } }
-export type FavoritePage = { medias?: FavoriteVideo[]; has_more: boolean }
-export type LinkedFolder = { folderId: number; name: string; refreshedAt: number; videos: FavoriteVideo[] }
-export type SeasonSummary = { id:number; uploaderId:number; title:string; coverUrl:string; uploaderName:string }
-export type SeasonVideo = { publishedAt?: number; bvid: string; aid: number; cid: number; title: string; coverUrl: string; durationSeconds: number; playCount?: number; parts?: BiliVideoPart[] }
-export type SeasonSection = { id:string; title:string; bvids:string[] }
-export type Season = { unavailable: number; summary: SeasonSummary; tracks: SeasonVideo[]; sections?:SeasonSection[] }
+export type BiliVideoParts = {access?: BiliVideoAccess; playCount?: number; chapterContext?: boolean; publishedAt?: number; season?: SeasonSummary; bvid: string; aid: number; title: string; coverUrl: string; uploaderName: string; uploaderId: number; parts: BiliVideoPart[]}
+export type PlaybackSource = {qualityId: number; audioUrl: string; backupUrls: string[]; mimeType: string; codecs: string; bandwidth: number}
+export type VideoSource = {videoUrl: string; mimeType: string; codecs: string; bandwidth: number}
+export type DanmakuItem = {timeSeconds: number; mode: number; fontSize: number; color: number; text: string}
+export type FavoriteFolder = {id: number; title: string; media_count: number}
+export type FavoriteVideo = {pubtime?: number; aid?: number; bvid: string; title: string; cover: string; duration?: number; attr?: number; cnt_info?: {play?: number}}
+export type FavoritePage = {medias?: FavoriteVideo[]; has_more: boolean}
+export type LinkedFolder = {folderId: number; name: string; refreshedAt: number; videos: FavoriteVideo[]}
+export type SeasonSummary = {id: number; uploaderId: number; title: string; coverUrl: string; uploaderName: string}
+export type SeasonVideo = {publishedAt?: number; bvid: string; aid: number; cid: number; title: string; coverUrl: string; durationSeconds: number; playCount?: number; parts?: BiliVideoPart[]}
+export type SeasonSection = {id: string; title: string; bvids: string[]}
+export type Season = {unavailable: number; summary: SeasonSummary; tracks: SeasonVideo[]; sections?: SeasonSection[]}

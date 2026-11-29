@@ -129,15 +129,15 @@ pub fn capture(c: &Connection, uid: &str, history: bool) -> Result<View, String>
         {
             let (id, order, rowid) = row.map_err(err)?;
             let entity = format!("{kind}:{id}");
-            if snapshot.records.contains_key(&entity) {
-                if let Some(order) = order {
-                    let order = if kind == "linkedFolder" {
-                        order
-                    } else {
-                        canonical_stamp(&order, rowid, &entity)
-                    };
-                    all.insert(causal::key(&entity, "__order"), Cell::Value(order.into()));
-                }
+            if snapshot.records.contains_key(&entity)
+                && let Some(order) = order
+            {
+                let order = if kind == "linkedFolder" {
+                    order
+                } else {
+                    canonical_stamp(&order, rowid, &entity)
+                };
+                all.insert(causal::key(&entity, "__order"), Cell::Value(order.into()));
             }
         }
     }
@@ -302,53 +302,53 @@ pub fn rows(doc: &Document) -> Result<BTreeMap<String, BTreeMap<String, Value>>,
     {
         let provider = doc.registers.get(&causal::key(entity, "provider"));
         let id = doc.registers.get(&causal::key(entity, "providerLyricId"));
-        if let (Some(provider), Some(id)) = (provider, id) {
-            if let Some((p, i)) = id.values.iter().find_map(|i| {
+        if let (Some(provider), Some(id)) = (provider, id)
+            && let Some((p, i)) = id.values.iter().find_map(|i| {
                 provider
                     .values
                     .iter()
                     .find(|p| p.dot == i.dot)
                     .map(|p| (p, i))
-            }) {
-                for (field, cell) in [("provider", &p.cell), ("providerLyricId", &i.cell)] {
-                    match cell {
-                        Cell::Value(value) => {
-                            fields.insert(field.into(), value.clone());
-                        }
-                        Cell::Missing => {
-                            fields.remove(field);
-                        }
+            })
+        {
+            for (field, cell) in [("provider", &p.cell), ("providerLyricId", &i.cell)] {
+                match cell {
+                    Cell::Value(value) => {
+                        fields.insert(field.into(), value.clone());
+                    }
+                    Cell::Missing => {
+                        fields.remove(field);
                     }
                 }
-                let track = format!("track:{}", entity.strip_prefix("lyric:").unwrap());
-                // Paired changes share their dot. An independent edit of a
-                // field remains authoritative and must not affect the other fields.
-                let dot_is_selection = |dot: &causal::Dot| {
-                    id.values.iter().any(|v| &v.dot == dot)
-                        && provider.values.iter().any(|v| &v.dot == dot)
-                };
-                let select = |entity: &str, field: &str| {
-                    let reg = doc.registers.get(&causal::key(entity, field))?;
-                    if !reg.values.iter().all(|v| dot_is_selection(&v.dot)) {
-                        return None;
-                    }
-                    reg.values
-                        .iter()
-                        .find(|v| v.dot == i.dot)
-                        .map(|v| v.cell.clone())
-                };
-                for field in ["manual", "biasMs"] {
-                    if let Some(cell) = select(entity, field) {
-                        apply_cell(fields, field, cell);
-                    }
+            }
+            let track = format!("track:{}", entity.strip_prefix("lyric:").unwrap());
+            // Paired changes share their dot. An independent edit of a
+            // field remains authoritative and must not affect the other fields.
+            let dot_is_selection = |dot: &causal::Dot| {
+                id.values.iter().any(|v| &v.dot == dot)
+                    && provider.values.iter().any(|v| &v.dot == dot)
+            };
+            let select = |entity: &str, field: &str| {
+                let reg = doc.registers.get(&causal::key(entity, field))?;
+                if !reg.values.iter().all(|v| dot_is_selection(&v.dot)) {
+                    return None;
                 }
-                let cells = MATCH_METADATA
-                    .into_iter()
-                    .filter_map(|f| select(&track, f).map(|c| (f, c)))
-                    .collect::<Vec<_>>();
-                if !cells.is_empty() {
-                    matched.push((track, cells));
+                reg.values
+                    .iter()
+                    .find(|v| v.dot == i.dot)
+                    .map(|v| v.cell.clone())
+            };
+            for field in ["manual", "biasMs"] {
+                if let Some(cell) = select(entity, field) {
+                    apply_cell(fields, field, cell);
                 }
+            }
+            let cells = MATCH_METADATA
+                .into_iter()
+                .filter_map(|f| select(&track, f).map(|c| (f, c)))
+                .collect::<Vec<_>>();
+            if !cells.is_empty() {
+                matched.push((track, cells));
             }
         }
     }

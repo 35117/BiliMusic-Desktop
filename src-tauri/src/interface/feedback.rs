@@ -983,7 +983,15 @@ mod tests {
                 }
             }),
         );
-        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let (shutdown, wait_for_shutdown) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, router)
+                .with_graceful_shutdown(async {
+                    let _ = wait_for_shutdown.await;
+                })
+                .await
+                .unwrap()
+        });
         let lookup = || {
             tracked_feedback_status(
                 &client,
@@ -1001,6 +1009,12 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        // Wait for connections to release their database handles before
+        // removing the temporary SQLite files on Windows.
+        shutdown.send(()).unwrap();
+        server.await.unwrap();
+        assert_eq!(Arc::strong_count(&database), 1);
+        drop(database);
         std::fs::remove_dir_all(directory).unwrap();
     }
 }

@@ -1,13 +1,13 @@
-import { create } from 'zustand'
-import { invoke } from '@tauri-apps/api/core'
-import { accountEpoch } from '../../services/accountScope'
-import { isOHOS } from '../../services/platform'
-import type { Track } from '../../domain/track'
+import {create} from 'zustand'
+import {invoke} from '@tauri-apps/api/core'
+import {accountEpoch} from '../../services/accountScope'
+import {isOHOS} from '../../services/platform'
+import type {Track} from '../../domain/track'
 
-type OfflineLibrary = { byId: ReadonlyMap<string, Track>; byVideo: ReadonlyMap<string, Track[]> }
-export const useOfflinePlayback = create<{ offline: boolean; library: OfflineLibrary | null }>(() => ({
+type OfflineLibrary = {byId: ReadonlyMap<string, Track>; byVideo: ReadonlyMap<string, Track[]>}
+export const useOfflinePlayback = create<{offline: boolean; library: OfflineLibrary | null}>(() => ({
   offline: false,
-  library: null,
+  library: null
 }))
 
 export function indexOfflineTracks(tracks: Track[]): OfflineLibrary {
@@ -18,16 +18,14 @@ export function indexOfflineTracks(tracks: Track[]): OfflineLibrary {
     byVideo.set(track.source.bvid, parts)
   }
   for (const parts of byVideo.values()) parts.sort((a, b) => a.source.page - b.source.page)
-  return { byId: new Map(tracks.map(track => [track.id, track])), byVideo }
+  return {byId: new Map(tracks.map(track => [track.id, track])), byVideo}
 }
 
 export const isOfflineVideoRow = (track: Track) => track.resolveParts === true || track.source.cid <= 0
 
 export function offlineUnavailable(track: Track, state = useOfflinePlayback.getState(), videoRow = isOfflineVideoRow(track)) {
   if (!state.offline) return false
-  return videoRow
-    ? !state.library?.byVideo.has(track.source.bvid)
-    : !state.library?.byId.has(track.id)
+  return videoRow ? !state.library?.byVideo.has(track.source.bvid) : !state.library?.byId.has(track.id)
 }
 
 export function offlineEntries(track: Track, state = useOfflinePlayback.getState()): Track[] {
@@ -46,24 +44,29 @@ export function startOfflinePlayback(load: () => Promise<Track[]>) {
   let disposed = false
   const refresh = () => {
     if (changingAccount || disposed) return
-    const epoch = accountEpoch(), request = ++revision
+    const epoch = accountEpoch(),
+      request = ++revision
     const current = () => request === revision && epoch === accountEpoch()
     const update = (offline: boolean) => {
       if (!current()) return
       if (!offline) {
         pending = undefined
-        useOfflinePlayback.setState({ offline, library: null })
+        useOfflinePlayback.setState({offline, library: null})
         return
       }
-      useOfflinePlayback.setState({ offline })
-      pending = load().then(tracks => {
-        if (current()) useOfflinePlayback.setState({ library: indexOfflineTracks(tracks) })
-      }).catch(() => undefined)
+      useOfflinePlayback.setState({offline})
+      pending = load()
+        .then(tracks => {
+          if (current()) useOfflinePlayback.setState({library: indexOfflineTracks(tracks)})
+        })
+        .catch(() => undefined)
     }
     if (isOHOS) {
       // ArkWeb can report offline even when HarmonyOS has a usable default network.
-      void invoke<boolean>('plugin:ohos-player|control', { action: 'networkOnline' })
-        .then(online => update(online === false), () => update(navigator.onLine === false))
+      void invoke<boolean>('plugin:ohos-player|control', {action: 'networkOnline'}).then(
+        online => update(online === false),
+        () => update(navigator.onLine === false)
+      )
     } else {
       update(navigator.onLine === false)
     }
@@ -72,7 +75,7 @@ export function startOfflinePlayback(load: () => Promise<Track[]>) {
     changingAccount = true
     revision++
     pending = undefined
-    useOfflinePlayback.setState({ library: null })
+    useOfflinePlayback.setState({library: null})
   }
   const accountChanged = () => {
     changingAccount = false
@@ -87,7 +90,7 @@ export function startOfflinePlayback(load: () => Promise<Track[]>) {
     'bilimusic-account-changing': accountChanging,
     'bilimusic-account-changed': accountChanged,
     'bilimusic-offline-files-changed': refresh,
-    'bilimusic-library-synced': refresh,
+    'bilimusic-library-synced': refresh
   }
   for (const [type, handler] of Object.entries(handlers)) window.addEventListener(type, handler)
   document.addEventListener('visibilitychange', visibilityChanged)

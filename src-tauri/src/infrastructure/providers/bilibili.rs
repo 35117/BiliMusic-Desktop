@@ -612,6 +612,8 @@ type DashEntry = Arc<tokio::sync::OnceCell<(Instant, Arc<DashData>)>>;
 const DASH_TTL: Duration = Duration::from_secs(180);
 const DASH_CACHE_LIMIT: usize = 32;
 type DetailEntry = Arc<tokio::sync::OnceCell<(Instant, VideoParts)>>;
+/// Cached season response with its fetch time.
+type SeasonEntry = (Instant, Season);
 const DETAIL_TTL: Duration = Duration::from_secs(120);
 const DETAIL_CACHE_LIMIT: usize = 100;
 
@@ -623,7 +625,7 @@ pub struct BilibiliProvider {
     session_cookie: RwLock<Option<String>>,
     dash_cache: RwLock<HashMap<DashKey, DashEntry>>,
     catalog_epoch: AtomicU64,
-    seasons: RwLock<HashMap<(u64, i64, i64), (Instant, Season)>>,
+    seasons: RwLock<HashMap<(u64, i64, i64), SeasonEntry>>,
     pages: RwLock<HashMap<(u64, String), PageEntry>>,
     details: RwLock<HashMap<(u64, String), DetailEntry>>,
     player_metadata: RwLock<HashMap<(u64, String, i64), PlayerMetadataEntry>>,
@@ -1170,10 +1172,10 @@ impl BilibiliProvider {
         let title = detail.title;
         let parts = normalize_pages(detail.pages, &title, &fallback_cover);
         self.remember_pages(epoch, bvid, parts.clone()).await;
-        if let (Some(raw), Some(summary)) = (detail.ugc_season.as_ref(), season.as_ref()) {
-            if let Some(snapshot) = complete_season(raw, summary, &detail.bvid) {
-                self.remember_season(epoch, snapshot).await;
-            }
+        if let (Some(raw), Some(summary)) = (detail.ugc_season.as_ref(), season.as_ref())
+            && let Some(snapshot) = complete_season(raw, summary, &detail.bvid)
+        {
+            self.remember_season(epoch, snapshot).await;
         }
         if self.catalog_epoch.load(Ordering::Relaxed) != epoch {
             return Err(ProviderError::AccountChanged);
@@ -1193,6 +1195,12 @@ impl BilibiliProvider {
         })
     }
 
+    // The wrappers exist for the native mobile hosts and the provider tests;
+    // desktop callers pick a quality explicitly through `_with_quality`.
+    #[cfg_attr(
+        not(any(target_os = "android", target_os = "ios", target_env = "ohos")),
+        allow(dead_code)
+    )]
     pub async fn playback_source(
         &self,
         bvid: &str,
@@ -1283,6 +1291,10 @@ impl BilibiliProvider {
         }
     }
 
+    #[cfg_attr(
+        not(any(target_os = "android", target_os = "ios", target_env = "ohos")),
+        allow(dead_code)
+    )]
     pub async fn video_source(&self, bvid: &str, cid: i64) -> Result<VideoSource, ProviderError> {
         self.video_source_with_quality(bvid, cid, 0, false).await
     }
@@ -1297,17 +1309,16 @@ impl BilibiliProvider {
         if video_height != 0 && !expanded {
             let cache = self.dash_cache.read().await;
             let key = (bvid.to_owned(), cid, true);
-            if let Some((expires, dash)) = cache.get(&key).and_then(|entry| entry.get()) {
-                if *expires > Instant::now() {
-                    if let Ok(source) = Self::select_video_for_platform(
-                        &dash.video,
-                        video_height,
-                        cfg!(target_os = "ios"),
-                        compatible,
-                    ) {
-                        return Ok(source);
-                    }
-                }
+            if let Some((expires, dash)) = cache.get(&key).and_then(|entry| entry.get())
+                && *expires > Instant::now()
+                && let Ok(source) = Self::select_video_for_platform(
+                    &dash.video,
+                    video_height,
+                    cfg!(target_os = "ios"),
+                    compatible,
+                )
+            {
+                return Ok(source);
             }
         }
         let dash = self.play_dash(bvid, cid, expanded).await?;
@@ -1342,6 +1353,10 @@ impl BilibiliProvider {
             .clone()
     }
 
+    // Called from `bili_warm_playback`, registered as a Tauri IPC command in
+    // `lib.rs`; the handler table is built by a macro, so dead-code analysis
+    // cannot see that reference.
+    #[allow(dead_code)]
     pub async fn warm_playback(&self, bvid: &str, cid: i64) -> Result<(), ProviderError> {
         self.play_dash_with_priority(bvid, cid, false, RequestPriority::Background)
             .await
@@ -1447,10 +1462,10 @@ impl BilibiliProvider {
         let preview = play.is_preview();
         // A guest may receive a short durl and no DASH even though the
         // envelope says success and timelength describes the full video.
-        if preview || !play.has_audio() {
-            if let Some(error) = self.restricted_playback(bvid, preview, priority).await {
-                return Err(error);
-            }
+        if (preview || !play.has_audio())
+            && let Some(error) = self.restricted_playback(bvid, preview, priority).await
+        {
+            return Err(error);
         }
         play.into_dash(bvid, cid)
     }
@@ -1947,34 +1962,29 @@ fn parse_danmaku(xml: &str) -> Vec<DanmakuItem> {
     let mut result = Vec::new();
     loop {
         match reader.read_event() {
-            Ok(Event::Start(element)) if element.name().as_ref() == b"d" => {
+            Ok(Event::Start(element)) if element.name().as_ref() == "d" => {
                 let parameters = element
                     .attributes()
                     .flatten()
-                    .find(|attribute| attribute.key.as_ref() == b"p")
-                    .and_then(|attribute| String::from_utf8(attribute.value.into_owned()).ok());
+                    .find(|attribute| attribute.key.as_ref() == "p")
+                    .map(|attribute| attribute.value.into_owned());
                 if let Some(parameters) = parameters {
                     let mut content = String::new();
                     loop {
                         match reader.read_event() {
-                            Ok(Event::Text(text)) => content.push_str(
-                                &text
-                                    .decode()
-                                    .map(|value| value.into_owned())
-                                    .unwrap_or_default(),
-                            ),
+                            Ok(Event::Text(text)) => content.push_str(text.as_ref()),
                             Ok(Event::GeneralRef(entity)) => {
-                                let entity_name: &[u8] = entity.as_ref();
+                                let entity_name = entity.as_ref();
                                 content.push_str(match entity_name {
-                                    b"amp" => "&",
-                                    b"lt" => "<",
-                                    b"gt" => ">",
-                                    b"quot" => "\"",
-                                    b"apos" => "'",
+                                    "amp" => "&",
+                                    "lt" => "<",
+                                    "gt" => ">",
+                                    "quot" => "\"",
+                                    "apos" => "'",
                                     _ => "",
                                 })
                             }
-                            Ok(Event::End(end)) if end.name().as_ref() == b"d" => break,
+                            Ok(Event::End(end)) if end.name().as_ref() == "d" => break,
                             Ok(Event::Eof) | Err(_) => break,
                             _ => {}
                         }

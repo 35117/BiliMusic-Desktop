@@ -150,10 +150,9 @@ pub fn initialize(app: &AppHandle) -> tauri::Result<()> {
                     }
                     if panel_available
                         && opens_player(button, button_state, cfg!(target_os = "macos"))
+                        && let Err(error) = toggle_panel(tray.app_handle(), position, rect)
                     {
-                        if let Err(error) = toggle_panel(tray.app_handle(), position, rect) {
-                            eprintln!("Unable to display tray player: {error}");
-                        }
+                        eprintln!("Unable to display tray player: {error}");
                     }
                 }
             });

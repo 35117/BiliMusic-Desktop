@@ -182,10 +182,10 @@ fn append_page(
     }
     let before = seen.len();
     for item in items {
-        if let Some(song) = song(source, item) {
-            if seen.insert(song.source_id.clone()) {
-                songs.push(song);
-            }
+        if let Some(song) = song(source, item)
+            && seen.insert(song.source_id.clone())
+        {
+            songs.push(song);
         }
     }
     if songs.len() > MAX_SONGS {
@@ -251,6 +251,7 @@ pub(super) async fn read(
     }
     let mut songs = Vec::new();
     let mut seen = HashSet::new();
+    #[cfg(test)]
     let mut received = 0;
     for page in 1..=101 {
         let r = match source {
@@ -322,11 +323,13 @@ pub(super) async fn read(
             return Err(CommandError::validation("一次最多导入 5000 首，请分批导入"));
         }
         #[cfg(test)]
-        eprintln!(
-            "{source} page={page} items={} total={total} received={received}",
-            items.len()
-        );
-        received += items.len();
+        {
+            eprintln!(
+                "{source} page={page} items={} total={total} received={received}",
+                items.len()
+            );
+            received += items.len();
+        }
         if !append_page(source, items, &mut songs, &mut seen)? || total > 0 && songs.len() >= total
         {
             break;

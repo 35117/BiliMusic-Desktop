@@ -1,0 +1,21 @@
+# SwiftFormat settings for the iOS plugin and the system-player probes.
+# Keep this close to the defaults: the language version enables the
+# version-specific rules, `semicolons never` splits the compact probe
+# statements onto their own lines, and the width matches SwiftLint's
+# `line_length` warning threshold.
+--swiftversion 5.5
+--semicolons never
+--maxwidth 120
+# SwiftFormat moves the brace of a multiline closure onto its own line, while
+# SwiftLint's default `closure_parameter_position` requires the parameters on
+# the brace line. Keep SwiftLint's rule and let the closure signature stay
+# attached to the call.
+--disable wrapMultilineStatementBraces
+# SwiftLint's default `trailing_comma` rule already owns trailing commas, and
+# the two implementations disagree on some multiline lists: SwiftFormat's fix
+# is reverted by `swiftlint --fix` in the same job. Keep the SwiftLint rule.
+--disable trailingCommas
+# The plugin selectors are declared `@objc public func`; the iOS bridge test
+# asserts that exact shape and it documents the IPC surface, so keep the
+# modifier instead of letting the formatter strip it from the internal class.
+--disable redundantPublic

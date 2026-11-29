@@ -1,11 +1,10 @@
 export type SyncIssueKind = 'retry' | 'connection' | 'account' | 'limit' | 'data' | 'conflict'
-export type SyncIssue = { kind: SyncIssueKind; message: string; status?: string }
+export type SyncIssue = {kind: SyncIssueKind; message: string; status?: string}
 
 export function describeSyncIssue(error: unknown): SyncIssue {
-  const raw = typeof error === 'string' ? error
-    : error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message : ''
-  const status = raw.match(/\bHTTP (\d{3})\b/i)?.[1]
-  const issue = (kind: SyncIssueKind, message: string): SyncIssue => ({ kind, message, status })
+  const raw = typeof error === 'string' ? error : error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message : ''
+  const status = /\bHTTP (\d{3})\b/i.exec(raw)?.[1]
+  const issue = (kind: SyncIssueKind, message: string): SyncIssue => ({kind, message, status})
   if (/请(?:先)?登录.*(?:B站|账号)|登录已失效|请重新登录|账号会话已变更/.test(raw)) {
     return issue('account', '请在「我的」中登录用于同步的 B 站账号，然后重试。')
   }

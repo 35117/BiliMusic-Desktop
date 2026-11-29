@@ -24,8 +24,10 @@ use std::sync::Mutex;
 use std::time::Instant;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 #[cfg(desktop)]
+use tauri::Manager;
+use tauri::State;
+#[cfg(desktop)]
 use tauri::webview::NewWindowResponse;
-use tauri::{Manager, State};
 #[cfg(target_os = "android")]
 use tauri_plugin_android_player as native_login;
 #[cfg(target_os = "ios")]
@@ -502,7 +504,7 @@ pub async fn recommendation_refresh(
         let (source, music_u, csrf) =
             recommendation_store::source_credentials(&connection, &source_id)
                 .map_err(CommandError::recommendation)?
-                .ok_or_else(|| CommandError::recommendation_not_found())?;
+                .ok_or_else(CommandError::recommendation_not_found)?;
         if source.credential_token != expected_token {
             return Err(CommandError::recommendation_source_changed());
         }
@@ -846,6 +848,7 @@ fn bind_song(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn recommendation_match_fail(
     state: State<'_, RecommendationState>,
     source_id: String,

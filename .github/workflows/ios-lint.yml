@@ -1,0 +1,32 @@
+name: ios-lint
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['native/ios-player/**', 'tests/native/long-audio/**', '.swiftlint.yml', '.swiftformat', '.github/workflows/ios-lint.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ios-lint-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  swift:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # The macOS images do not ship SwiftLint/SwiftFormat on PATH, so the
+      # workflow installs whatever is missing from the pre-installed Homebrew.
+      - name: Install SwiftLint and SwiftFormat
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: |
+          export PATH="$(brew --prefix)/bin:$PATH"
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+          command -v swiftlint >/dev/null || brew install swiftlint
+          command -v swiftformat >/dev/null || brew install swiftformat
+          swiftlint version && swiftformat --version
+      - name: SwiftFormat
+        run: swiftformat --lint --reporter github-actions-log native/ios-player/ios/Sources tests/native/long-audio
+      - name: SwiftLint
+        run: swiftlint lint --strict --reporter github-actions-logging native/ios-player/ios/Sources tests/native/long-audio

@@ -112,7 +112,7 @@ pub fn list(c: &rusqlite::Connection, target: &str, current: &str) -> Result<Vec
 }
 pub async fn refresh(db: &Database, cfg: &Config, secret: &Secret) -> Result<(), String> {
     let target = super::storage::target_key(&cfg.provider, &cfg.uid, &cfg.url, &secret.username)?;
-    let root = root(&cfg)?;
+    let root = root(cfg)?;
     let net = Client::new(cfg, secret)?;
     let (caps, server_time) = net.list(&format!("{root}devices/")).await?;
     let (retired, _) = net.list(&format!("{root}retirements/")).await?;
@@ -189,7 +189,7 @@ pub async fn after_sync(db: &Database, cfg: &Config, secret: &Secret) -> Result<
         return Ok(());
     }
     let target = super::storage::target_key(&cfg.provider, &cfg.uid, &cfg.url, &secret.username)?;
-    let root = root(&cfg)?;
+    let root = root(cfg)?;
     let (heartbeat, refresh_due, has_data) = {
         let c = db.0.lock().map_err(|_| "数据库正忙")?;
         init(&c)?;

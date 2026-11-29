@@ -266,17 +266,13 @@ fn watch_unlock(app: tauri::AppHandle, generation: u64) {
                     if state.watcher.load(Ordering::Acquire) == generation
                         && state.locked.load(Ordering::Acquire)
                         && state.ready.load(Ordering::Acquire)
-                    {
-                        if let (Some(floating), Some(button)) = (
+                        && let (Some(floating), Some(button)) = (
                             handle.get_webview_window(LYRICS),
                             handle.get_webview_window(UNLOCK),
-                        ) {
-                            if sync_unlock(&floating, &button, &mut previous.lock().unwrap())
-                                .is_err()
-                            {
-                                let _ = button.hide();
-                            }
-                        }
+                        )
+                        && sync_unlock(&floating, &button, &mut previous.lock().unwrap()).is_err()
+                    {
+                        let _ = button.hide();
                     }
                     pending.store(false, Ordering::Release);
                 })
@@ -472,10 +468,8 @@ pub fn floating_lyrics_configure(window: WebviewWindow, locked: bool) -> Result<
     app.state::<FloatingLyrics>()
         .locked
         .store(locked, Ordering::Release);
-    if !locked {
-        if let Some(button) = app.get_webview_window(UNLOCK) {
-            button.hide().map_err(|e| e.to_string())?;
-        }
+    if !locked && let Some(button) = app.get_webview_window(UNLOCK) {
+        button.hide().map_err(|e| e.to_string())?;
     }
     Ok(())
 }

@@ -132,6 +132,9 @@ impl LyricsRepository {
         }
     }
 
+    // There is no IPC command for adjusting saved lyrics bias yet; the method
+    // keeps the storage rule under test.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn set_bias(
         connection: &Connection,
         track_id: &str,

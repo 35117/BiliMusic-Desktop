@@ -42,6 +42,9 @@ pub fn bridge_started(n: usize) {
         u.uploaded_bytes = u.uploaded_bytes.saturating_add(n as u64);
     });
 }
+// HarmonyOS reports bridge results directly; elsewhere it is only exercised by
+// the sync background tests.
+#[cfg_attr(not(any(target_env = "ohos", test)), allow(dead_code))]
 pub fn bridge_finished(status: Option<u16>) {
     update(|u| {
         if status.is_none_or(|s| s >= 400) {

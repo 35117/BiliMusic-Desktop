@@ -1,0 +1,7 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "为跨端项目补齐格式、类型、依赖和重复代码检查。",
+  "detail": "JavaScript 和 TypeScript 使用 ESLint、oxfmt、npm audit，Rust 使用 clippy 和 cargo deny。Android 加入 ktlint，iOS 加入 SwiftLint、SwiftFormat 和 PR 编译验证，鸿蒙可本机运行 ArkTS 检查。jscpd 检查跨语言重复代码。同步更新 Tauri 和原生构建依赖，补齐鸿蒙锁文件及 Android 旧工程的迁移提示。",
+  "pr": 38
+}

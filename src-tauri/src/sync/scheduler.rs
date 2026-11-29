@@ -193,6 +193,7 @@ impl Scheduler {
         // A dropped IPC/future must not cause every heartbeat to retry immediately.
         s.next_poll = now.saturating_add(MIN_GAP);
     }
+    #[allow(clippy::too_many_arguments)]
     pub fn finish(
         &mut self,
         d: Domain,

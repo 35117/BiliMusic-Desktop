@@ -58,15 +58,15 @@ pub struct SyncState {
 impl SyncState {
     pub fn interrupt(&self) {
         self.source_hydration.cancel();
-        if let Ok(active) = self.statistics_active.lock() {
-            if let Some(token) = active.as_ref() {
-                token.cancel();
-            }
+        if let Ok(active) = self.statistics_active.lock()
+            && let Some(token) = active.as_ref()
+        {
+            token.cancel();
         }
-        if let Ok(active) = self.active.lock() {
-            if let Some(token) = active.as_ref() {
-                token.cancel();
-            }
+        if let Ok(active) = self.active.lock()
+            && let Some(token) = active.as_ref()
+        {
+            token.cancel();
         }
     }
     fn begin(&self) -> tokio_util::sync::CancellationToken {
@@ -282,6 +282,7 @@ fn sync_area_error(c: &rusqlite::Connection, key: &str) -> Result<Option<String>
     .map(Option::flatten)
 }
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn sync_connect(
     app: AppHandle,
     database: State<'_, Database>,
@@ -413,12 +414,11 @@ pub async fn sync_disconnect(
     save(&database, &c)?;
     let mut revoke_error = None;
     if !c.uid.is_empty() {
-        if c.provider == "cloud" {
-            if let Some(value) = secret(&app, &c, None, false)? {
-                if let Ok(credentials) = serde_json::from_str::<transport::Secret>(&value) {
-                    revoke_error = transport::cloud_delete(&credentials, "session").await.err();
-                }
-            }
+        if c.provider == "cloud"
+            && let Some(value) = secret(&app, &c, None, false)?
+            && let Ok(credentials) = serde_json::from_str::<transport::Secret>(&value)
+        {
+            revoke_error = transport::cloud_delete(&credentials, "session").await.err();
         }
         secret(&app, &c, None, true)?;
     }
@@ -438,15 +438,15 @@ fn preserve_history(base: &mut Snapshot, local: &mut Snapshot, remote: &Snapshot
             base.records.insert(k.clone(), r.clone());
             local.records.insert(k.clone(), r.clone());
             let t = format!("track:{}", text(r, "trackId"));
-            if !local.records.contains_key(&t) {
-                if let Some(track) = remote.records.get(&t) {
-                    base.records.insert(t.clone(), track.clone());
-                    local.records.insert(t, track.clone());
-                    let lyric_key = format!("lyric:{}", text(r, "trackId"));
-                    if let Some(lyric) = remote.records.get(&lyric_key) {
-                        base.records.insert(lyric_key.clone(), lyric.clone());
-                        local.records.insert(lyric_key, lyric.clone());
-                    }
+            if !local.records.contains_key(&t)
+                && let Some(track) = remote.records.get(&t)
+            {
+                base.records.insert(t.clone(), track.clone());
+                local.records.insert(t, track.clone());
+                let lyric_key = format!("lyric:{}", text(r, "trackId"));
+                if let Some(lyric) = remote.records.get(&lyric_key) {
+                    base.records.insert(lyric_key.clone(), lyric.clone());
+                    local.records.insert(lyric_key, lyric.clone());
                 }
             }
         }

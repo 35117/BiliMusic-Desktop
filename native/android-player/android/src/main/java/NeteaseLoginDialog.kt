@@ -26,7 +26,10 @@ import java.net.URI
 import java.util.Locale
 import kotlin.math.roundToInt
 
-internal class NeteaseWebSession(val musicU: String, val csrf: String)
+internal class NeteaseWebSession(
+    val musicU: String,
+    val csrf: String,
+)
 
 internal fun isNeteaseLoginPage(url: String): Boolean {
     val uri = runCatching { URI(url) }.getOrNull() ?: return false
@@ -61,20 +64,22 @@ internal class NeteaseLoginDialog(
     private var currentAccount: Button? = null
     private var initialMusicU: String? = null
     private var completed = false
-    private val expireLogin = Runnable {
-        finish(Result.failure(IllegalStateException("网易云登录等待超时")))
-    }
-    private val checkSession = object : Runnable {
-        override fun run() {
-            val session = currentSession()
-            if (session != null && session.musicU != initialMusicU) {
-                finish(Result.success(session))
-                return
-            }
-            currentAccount?.visibility = if (session == null) View.GONE else View.VISIBLE
-            handler.postDelayed(this, 500)
+    private val expireLogin =
+        Runnable {
+            finish(Result.failure(IllegalStateException("网易云登录等待超时")))
         }
-    }
+    private val checkSession =
+        object : Runnable {
+            override fun run() {
+                val session = currentSession()
+                if (session != null && session.musicU != initialMusicU) {
+                    finish(Result.success(session))
+                    return
+                }
+                currentAccount?.visibility = if (session == null) View.GONE else View.VISIBLE
+                handler.postDelayed(this, 500)
+            }
+        }
 
     fun open() {
         try {
@@ -92,24 +97,35 @@ internal class NeteaseLoginDialog(
                 builtInZoomControls = true
                 displayZoomControls = false
             }
-            browser.webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    request.isForMainFrame && !isNeteaseLoginPage(request.url.toString())
+            browser.webViewClient =
+                object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean = request.isForMainFrame && !isNeteaseLoginPage(request.url.toString())
 
-                override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                    if (!isNeteaseLoginPage(url)) view.stopLoading()
-                }
+                    override fun onPageStarted(
+                        view: WebView,
+                        url: String,
+                        favicon: Bitmap?,
+                    ) {
+                        if (!isNeteaseLoginPage(url)) view.stopLoading()
+                    }
 
-                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                    finish(Result.failure(IllegalStateException("网易云登录页已关闭，请重试")))
-                    return true
+                    override fun onRenderProcessGone(
+                        view: WebView,
+                        detail: RenderProcessGoneDetail,
+                    ): Boolean {
+                        finish(Result.failure(IllegalStateException("网易云登录页已关闭，请重试")))
+                        return true
+                    }
                 }
-            }
-            val body = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(header(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(browser, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            }
+            val body =
+                LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(header(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                    addView(browser, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+                }
             val window = Dialog(activity).also { dialog = it }
             window.requestWindowFeature(Window.FEATURE_NO_TITLE)
             window.setContentView(body)
@@ -129,27 +145,35 @@ internal class NeteaseLoginDialog(
         }
     }
 
-    private fun header(): View = LinearLayout(activity).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(16), 0, dp(8), 0)
-        addView(TextView(activity).apply {
-            text = "网易云音乐"
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            ViewCompat.setAccessibilityHeading(this, true)
-            maxLines = 1
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        addView(Button(activity).apply {
-            text = "使用当前账号"
-            visibility = View.GONE
-            currentAccount = this
-            setOnClickListener { currentSession()?.let { finish(Result.success(it)) } }
-        })
-        addView(Button(activity).apply {
-            text = "关闭"
-            setOnClickListener { cancel() }
-        })
-    }
+    private fun header(): View =
+        LinearLayout(activity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(8), 0)
+            addView(
+                TextView(activity).apply {
+                    text = "网易云音乐"
+                    textSize = 17f
+                    typeface = Typeface.DEFAULT_BOLD
+                    ViewCompat.setAccessibilityHeading(this, true)
+                    maxLines = 1
+                },
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+            )
+            addView(
+                Button(activity).apply {
+                    text = "使用当前账号"
+                    visibility = View.GONE
+                    currentAccount = this
+                    setOnClickListener { currentSession()?.let { finish(Result.success(it)) } }
+                },
+            )
+            addView(
+                Button(activity).apply {
+                    text = "关闭"
+                    setOnClickListener { cancel() }
+                },
+            )
+        }
 
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).roundToInt()
 
@@ -184,6 +208,7 @@ internal class NeteaseLoginDialog(
     private companion object {
         const val LOGIN_PAGE = "https://music.163.com/#/login"
         const val COOKIE_URL = "https://music.163.com/"
+
         // The shared command normally closes the dialog at five minutes.
         const val NATIVE_TIMEOUT_MS = 305_000L
     }

@@ -1,19 +1,27 @@
-import { startTransition, useEffect, useState } from 'react'
-import { accountEpoch } from '../services/accountScope'
-import { afterListMotion } from './navigationListMotion'
+import {startTransition, useEffect, useState} from 'react'
+import {accountEpoch} from '../services/accountScope'
+import {afterListMotion} from './navigationListMotion'
 
 const rowsPerBatch = 24
 const renderedCounts = new Map<string, number>()
 
 // Limit DOM work without limiting the data used by search, selection or playback.
-export function useListRows<T>(rows: T[], scope: string, { active = true, through = -1, manualFallback = false }: {
-  active?: boolean
-  through?: number
-  manualFallback?: boolean
-} = {}) {
+export function useListRows<T>(
+  rows: T[],
+  scope: string,
+  {
+    active = true,
+    through = -1,
+    manualFallback = false
+  }: {
+    active?: boolean
+    through?: number
+    manualFallback?: boolean
+  } = {}
+) {
   const key = `${accountEpoch()}:${scope}`
-  const [batch, setBatch] = useState({ key, count: renderedCounts.get(key) ?? rowsPerBatch })
-  const count = Math.max(batch.key === key ? batch.count : renderedCounts.get(key) ?? rowsPerBatch, through + 1)
+  const [batch, setBatch] = useState({key, count: renderedCounts.get(key) ?? rowsPerBatch})
+  const count = Math.max(batch.key === key ? batch.count : (renderedCounts.get(key) ?? rowsPerBatch), through + 1)
   useEffect(() => {
     if (count <= rowsPerBatch) return
     renderedCounts.delete(key)
@@ -25,12 +33,12 @@ export function useListRows<T>(rows: T[], scope: string, { active = true, throug
   }, [key, count])
   const observed = typeof IntersectionObserver !== 'undefined'
   const more = rows.length > count && (observed || manualFallback)
-  const loadMore = () => startTransition(() => setBatch({ key, count: count + rowsPerBatch }))
+  const loadMore = () => startTransition(() => setBatch({key, count: count + rowsPerBatch}))
   // A retained list can replace its tail without changing how many rows it shows.
   const [target, tail] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     if (through < rowsPerBatch) return
-    setBatch(current => current.key === key && current.count > through ? current : { key, count: Math.max(renderedCounts.get(key) ?? rowsPerBatch, through + 1) })
+    setBatch(current => (current.key === key && current.count > through ? current : {key, count: Math.max(renderedCounts.get(key) ?? rowsPerBatch, through + 1)}))
   }, [key, through])
   useEffect(() => {
     if (!active || !more || !target) return
@@ -38,18 +46,29 @@ export function useListRows<T>(rows: T[], scope: string, { active = true, throug
     const root = target.closest('.swipe-pages-fill .swipe-pane-content, .stage-scroll, .mobile-page-content, .collection-dialog, .library-panel, .large-main')
     const load = () => {
       if (cancel || target.closest('[inert],[hidden]')) return
-      cancel = afterListMotion(() => startTransition(() => {
-        cancel = undefined
-        if (target.isConnected && !target.closest('[inert],[hidden]')) setBatch({ key, count: count + rowsPerBatch })
-      }))
+      cancel = afterListMotion(() =>
+        startTransition(() => {
+          cancel = undefined
+          if (target.isConnected && !target.closest('[inert],[hidden]')) setBatch({key, count: count + rowsPerBatch})
+        })
+      )
     }
     if (observed) {
-      const observer = new IntersectionObserver(([entry]) => {
-        if (entry.isIntersecting) load()
-        else { cancel?.(); cancel = undefined }
-      }, { root, rootMargin: '0px 0px 320px' })
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry.isIntersecting) load()
+          else {
+            cancel?.()
+            cancel = undefined
+          }
+        },
+        {root, rootMargin: '0px 0px 320px'}
+      )
       observer.observe(target)
-      return () => { cancel?.(); observer.disconnect() }
+      return () => {
+        cancel?.()
+        observer.disconnect()
+      }
     }
     let frame = 0
     const check = () => {
@@ -62,7 +81,7 @@ export function useListRows<T>(rows: T[], scope: string, { active = true, throug
       })
     }
     const scroller = root ?? window
-    scroller.addEventListener('scroll', check, { passive: true })
+    scroller.addEventListener('scroll', check, {passive: true})
     window.addEventListener('resize', check)
     check()
     return () => {
@@ -72,5 +91,5 @@ export function useListRows<T>(rows: T[], scope: string, { active = true, throug
       cancel?.()
     }
   }, [active, count, key, more, observed, target])
-  return { rows: more ? rows.slice(0, count) : rows, more, tail, manualMore: more && !observed ? loadMore : undefined }
+  return {rows: more ? rows.slice(0, count) : rows, more, tail, manualMore: more && !observed ? loadMore : undefined}
 }

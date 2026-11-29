@@ -363,16 +363,16 @@ pub fn run() {
         ])
         .on_window_event(|window, event| {
             #[cfg(desktop)]
-            if window.label() == "main" {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    // Keep the main WebView alive when hiding; otherwise exit the
-                    // whole application, including lyrics and the tray icon.
-                    api.prevent_close();
-                    let window = window.clone();
-                    tauri::async_runtime::spawn(async move {
-                        window_lifecycle::close_main(&window);
-                    });
-                }
+            if window.label() == "main"
+                && let tauri::WindowEvent::CloseRequested { api, .. } = event
+            {
+                // Keep the main WebView alive when hiding; otherwise exit the
+                // whole application, including lyrics and the tray icon.
+                api.prevent_close();
+                let window = window.clone();
+                tauri::async_runtime::spawn(async move {
+                    window_lifecycle::close_main(&window);
+                });
             }
             #[cfg(mobile)]
             let _ = (window, event);
@@ -380,12 +380,11 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to build BiliMusic")
         .run(|app, event| {
-            if matches!(event, tauri::RunEvent::Exit) {
-                if let Some(diagnostics) =
+            if matches!(event, tauri::RunEvent::Exit)
+                && let Some(diagnostics) =
                     app.try_state::<infrastructure::diagnostics::Diagnostics>()
-                {
-                    diagnostics.flush_on_exit();
-                }
+            {
+                diagnostics.flush_on_exit();
             }
             #[cfg(desktop)]
             if matches!(event, tauri::RunEvent::ExitRequested { .. }) {

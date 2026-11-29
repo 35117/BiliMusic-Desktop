@@ -206,7 +206,7 @@ mod tests {
             display_rank: None,
             sort_rule: Some("plays:desc".into()),
         };
-        save(&c, &[change.clone()]).unwrap();
+        save(&c, std::slice::from_ref(&change)).unwrap();
         let invalid = Preference {
             entity: "playlist:missing".into(),
             ..change.clone()

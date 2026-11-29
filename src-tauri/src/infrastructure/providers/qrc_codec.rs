@@ -37,17 +37,6 @@ SOFTWARE.
 use flate2::read::ZlibDecoder;
 use std::io::Read;
 
-#[cfg(test)]
-mod limits_tests {
-    #[test]
-    fn rejects_malformed_and_oversized_ciphertext_without_panicking() {
-        for source in ["", "abc", "é", "zz", "0000000000000000"] {
-            assert!(super::decrypt(source).is_err());
-        }
-        assert!(super::decrypt(&"0".repeat(2_000_001)).is_err());
-    }
-}
-
 /// 24-byte key, split into three 8-byte DES keys.
 const QRC_KEY: &[u8; 24] = b"!@#)(*$%123ZXC!@!@#)(NHL";
 
@@ -107,7 +96,7 @@ pub fn decrypt(hex: &str) -> Result<String, String> {
     let schedule = triple_des_key_setup(QRC_KEY, DECRYPT);
 
     let mut data = Vec::with_capacity(bytes.len());
-    for block in bytes.chunks_exact(8) {
+    for block in bytes.as_chunks::<8>().0 {
         let mut input = [0u8; 8];
         input.copy_from_slice(block);
         data.extend_from_slice(&triple_des_crypt(&input, &schedule));
@@ -132,7 +121,9 @@ fn hex_decode(hex: &str) -> Result<Vec<u8>, String> {
         return Err("qrc payload is not valid hex (odd length)".to_string());
     }
 
-    hex.chunks_exact(2)
+    hex.as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             let hi = (pair[0] as char).to_digit(16);
             let lo = (pair[1] as char).to_digit(16);
@@ -463,4 +454,15 @@ fn triple_des_crypt(data: &[u8; 8], schedule: &TripleSchedule) -> [u8; 8] {
         block = crypt(&block, des);
     }
     block
+}
+
+#[cfg(test)]
+mod limits_tests {
+    #[test]
+    fn rejects_malformed_and_oversized_ciphertext_without_panicking() {
+        for source in ["", "abc", "é", "zz", "0000000000000000"] {
+            assert!(super::decrypt(source).is_err());
+        }
+        assert!(super::decrypt(&"0".repeat(2_000_001)).is_err());
+    }
 }

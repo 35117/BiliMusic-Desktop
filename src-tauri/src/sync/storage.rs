@@ -521,7 +521,7 @@ pub fn apply_with_inferred_tracks(
             )?);
             tx.execute_batch("DROP TABLE sync_history_keys;")?;
         }
-        crate::infrastructure::repositories::list_preferences::apply(&tx, s)?;
+        crate::infrastructure::repositories::list_preferences::apply(tx, s)?;
         crate::infrastructure::repositories::imported_entries::project(tx)
             .map_err(rusqlite::Error::InvalidParameterName)?;
         candidates.extend(track_cleanup::trim_recent(tx)?);

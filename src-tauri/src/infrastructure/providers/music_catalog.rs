@@ -81,11 +81,9 @@ impl MusicCatalogProvider {
         let mut succeeded = false;
         // Interleave catalogs so one provider cannot crowd all others out of the result page.
         let mut sources = vec![];
-        for result in [netease, qq, itunes] {
-            if let Ok(found) = result {
-                succeeded = true;
-                sources.push(found.into_iter())
-            }
+        for found in [netease, qq, itunes].into_iter().flatten() {
+            succeeded = true;
+            sources.push(found.into_iter())
         }
         for _ in 0..20 {
             for source in &mut sources {

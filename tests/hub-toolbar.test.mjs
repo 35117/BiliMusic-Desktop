@@ -1,31 +1,35 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-import { test } from 'node:test'
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { build } from 'esbuild'
+import {createRequire} from 'node:module'
+import {test} from 'node:test'
+import {createElement} from 'react'
+import {renderToStaticMarkup} from 'react-dom/server'
+import {build} from 'esbuild'
 
 const require = createRequire(import.meta.url)
-const { outputFiles: [output] } = await build({
+const {
+  outputFiles: [output]
+} = await build({
   entryPoints: ['src/features/library/HubToolbar.tsx'],
   bundle: true,
   write: false,
   format: 'cjs',
   platform: 'node',
   external: ['react', 'react/jsx-runtime', 'react-dom'],
-  jsx: 'automatic',
+  jsx: 'automatic'
 })
-const mod = { exports: {} }
+const mod = {exports: {}}
 new Function('exports', 'require', 'module', output.text)(mod.exports, require, mod)
-const { HubToolbar } = mod.exports
+const {HubToolbar} = mod.exports
 
 function render(actionsHost) {
-  return renderToStaticMarkup(createElement(HubToolbar, {
-    className: 'listening-tools',
-    summary: '2 个歌单',
-    actions: createElement('button', { type: 'button' }, '新建歌单'),
-    actionsHost,
-  }))
+  return renderToStaticMarkup(
+    createElement(HubToolbar, {
+      className: 'listening-tools',
+      summary: '2 个歌单',
+      actions: createElement('button', {type: 'button'}, '新建歌单'),
+      actionsHost
+    })
+  )
 }
 
 test('wide hub panes reserve the summary row without rendering actions below the tabs', () => {

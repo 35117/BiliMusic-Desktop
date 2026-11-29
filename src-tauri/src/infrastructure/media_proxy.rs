@@ -49,6 +49,10 @@ enum FragmentManifest {
     Pending(String),
 }
 
+// The legacy AVC patch is resolved once per media entry and shared with the
+// streaming tasks.
+type LegacyAvcCell = Arc<tokio::sync::OnceCell<Option<(u64, Arc<AvcPatch>)>>>;
+
 #[derive(Clone)]
 struct MediaEntry {
     manifest: Option<FragmentManifest>,
@@ -59,7 +63,7 @@ struct MediaEntry {
     local_path: Option<std::path::PathBuf>,
     prefix: Arc<RwLock<(Vec<u8>, u64)>>,
     legacy_edit: Arc<tokio::sync::OnceCell<Option<usize>>>,
-    legacy_avc: Arc<tokio::sync::OnceCell<Option<(u64, Arc<AvcPatch>)>>>,
+    legacy_avc: LegacyAvcCell,
     cached: Option<Arc<CachedAudio>>,
 }
 
@@ -84,6 +88,9 @@ pub struct MediaProxy {
 }
 
 impl MediaProxy {
+    // The app starts the proxy through `start_cached`; the plain constructor
+    // exists for the proxy tests, which do not need the app cache.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub async fn start() -> Result<Self, Box<dyn std::error::Error>> {
         Self::start_inner(None, None).await
     }
@@ -179,9 +186,19 @@ impl MediaProxy {
         }
         Ok(())
     }
+    // Background parking is driven by the iOS host and the proxy tests; other
+    // platforms keep the listener alive for the whole process.
+    #[cfg_attr(
+        not(any(target_os = "ios", target_os = "android", target_env = "ohos")),
+        allow(dead_code)
+    )]
     pub fn set_background_idle(&self, idle: bool) {
         self.background_idle.store(idle, Ordering::SeqCst);
     }
+    #[cfg_attr(
+        not(any(target_os = "ios", target_os = "android", target_env = "ohos")),
+        allow(dead_code)
+    )]
     pub async fn park_if_idle(&self) {
         let mut server = self.server.lock().await;
         // A queued background callback must not close a listener just revived by play.
@@ -268,23 +285,22 @@ impl MediaProxy {
         }) {
             // A re-resolved playurl may keep the primary URL while rotating its
             // backup CDNs. Refresh the route instead of retaining stale backups.
-            if let Some(preferred) = entry.upstream_urls.first() {
-                if let Some(index) = upstream_urls.iter().position(|url| url == preferred) {
-                    upstream_urls.swap(0, index);
-                }
+            if let Some(preferred) = entry.upstream_urls.first()
+                && let Some(index) = upstream_urls.iter().position(|url| url == preferred)
+            {
+                upstream_urls.swap(0, index);
             }
             entry.upstream_urls = upstream_urls;
             entry.expires_at = Instant::now() + ENTRY_LIFETIME;
             return self.local_url(id).await;
         }
-        if entries.len() >= MAX_ENTRIES {
-            if let Some(oldest) = entries
+        if entries.len() >= MAX_ENTRIES
+            && let Some(oldest) = entries
                 .iter()
                 .min_by_key(|(_, entry)| entry.expires_at)
                 .map(|(id, _)| id.clone())
-            {
-                entries.remove(&oldest);
-            }
+        {
+            entries.remove(&oldest);
         }
         entries.insert(
             media_id.clone(),
@@ -308,14 +324,13 @@ impl MediaProxy {
         let id = Uuid::new_v4().simple().to_string();
         let mut entries = self.state.entries.write().await;
         entries.retain(|_, entry| entry.expires_at > Instant::now());
-        if entries.len() >= MAX_ENTRIES {
-            if let Some(oldest) = entries
+        if entries.len() >= MAX_ENTRIES
+            && let Some(oldest) = entries
                 .iter()
                 .min_by_key(|(_, entry)| entry.expires_at)
                 .map(|(id, _)| id.clone())
-            {
-                entries.remove(&oldest);
-            }
+        {
+            entries.remove(&oldest);
         }
         entries.insert(
             id.clone(),
@@ -379,14 +394,13 @@ impl MediaProxy {
             FragmentManifest::Pending(_) => FragmentManifest::Pending(local.clone()),
         });
         entries.retain(|_, value| value.expires_at > Instant::now());
-        if entries.len() >= MAX_ENTRIES {
-            if let Some(oldest) = entries
+        if entries.len() >= MAX_ENTRIES
+            && let Some(oldest) = entries
                 .iter()
                 .min_by_key(|(_, value)| value.expires_at)
                 .map(|(key, _)| key.clone())
-            {
-                entries.remove(&oldest);
-            }
+        {
+            entries.remove(&oldest);
         }
         entries.insert(id.clone(), entry);
         drop(entries);
@@ -480,13 +494,14 @@ impl MediaProxy {
         {
             let id = url.rsplit('/').next().unwrap_or_default();
             let mut entries = self.state.entries.write().await;
-            if let Some(entry) = entries.get_mut(id) {
-                if entry.local_path.is_none() && entry.content_type == "audio/mp4" {
-                    if entry.manifest.is_none() {
-                        entry.manifest = Some(FragmentManifest::Pending(url.clone()));
-                    }
-                    return format!("{url}/index.m3u8");
+            if let Some(entry) = entries.get_mut(id)
+                && entry.local_path.is_none()
+                && entry.content_type == "audio/mp4"
+            {
+                if entry.manifest.is_none() {
+                    entry.manifest = Some(FragmentManifest::Pending(url.clone()));
                 }
+                return format!("{url}/index.m3u8");
             }
         }
         url
@@ -542,14 +557,13 @@ impl MediaProxy {
         let id = Uuid::new_v4().simple().to_string();
         let mut entries = self.state.entries.write().await;
         entries.retain(|_, v| v.expires_at > Instant::now());
-        if entries.len() >= MAX_ENTRIES {
-            if let Some(key) = entries
+        if entries.len() >= MAX_ENTRIES
+            && let Some(key) = entries
                 .iter()
                 .min_by_key(|(_, v)| v.expires_at)
                 .map(|(k, _)| k.clone())
-            {
-                entries.remove(&key);
-            }
+        {
+            entries.remove(&key);
         }
         entries.insert(
             id.clone(),
@@ -638,13 +652,12 @@ async fn proxy_manifest(
     let Some(entry) = entry else {
         return status_response(StatusCode::GONE);
     };
-    if let Some((bandwidth, gate)) = &entry.upgrade_gate {
-        if !*gate
+    if let Some((bandwidth, gate)) = &entry.upgrade_gate
+        && !*gate
             .get_or_init(|| upgrade_feasible(&state, &entry, *bandwidth))
             .await
-        {
-            return status_response(StatusCode::SERVICE_UNAVAILABLE);
-        }
+    {
+        return status_response(StatusCode::SERVICE_UNAVAILABLE);
     }
     let manifest = match &entry.manifest {
         Some(FragmentManifest::Ready(manifest)) => manifest.clone(),
@@ -1038,13 +1051,12 @@ async fn proxy_media(
     if entry.expires_at <= Instant::now() {
         return status_response(StatusCode::GONE);
     }
-    if let Some((bandwidth, gate)) = &entry.upgrade_gate {
-        if !*gate
+    if let Some((bandwidth, gate)) = &entry.upgrade_gate
+        && !*gate
             .get_or_init(|| upgrade_feasible(&state, &entry, *bandwidth))
             .await
-        {
-            return status_response(StatusCode::SERVICE_UNAVAILABLE);
-        }
+    {
+        return status_response(StatusCode::SERVICE_UNAVAILABLE);
     }
     if uri.query() == Some("legacy_avc=1") && entry.content_type == "video/mp4" {
         match serve_legacy_avc(&state, &media_id, &entry, &request_headers).await {
@@ -1235,21 +1247,21 @@ async fn serve_media_entry(
         .and_then(|value| value.to_str().ok())
     {
         let cache = entry.prefix.read().await;
-        if let Some((start, end)) = byte_range(Some(range), cache.1) {
-            if end < cache.0.len() as u64 {
-                return Response::builder()
-                    .status(StatusCode::PARTIAL_CONTENT)
-                    .header(header::CONTENT_TYPE, &entry.content_type)
-                    .header(
-                        header::CONTENT_RANGE,
-                        format!("bytes {start}-{end}/{}", cache.1),
-                    )
-                    .header(header::CONTENT_LENGTH, end - start + 1)
-                    .header(header::ACCEPT_RANGES, "bytes")
-                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-                    .body(Body::from(cache.0[start as usize..=end as usize].to_vec()))
-                    .unwrap();
-            }
+        if let Some((start, end)) = byte_range(Some(range), cache.1)
+            && end < cache.0.len() as u64
+        {
+            return Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(header::CONTENT_TYPE, &entry.content_type)
+                .header(
+                    header::CONTENT_RANGE,
+                    format!("bytes {start}-{end}/{}", cache.1),
+                )
+                .header(header::CONTENT_LENGTH, end - start + 1)
+                .header(header::ACCEPT_RANGES, "bytes")
+                .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                .body(Body::from(cache.0[start as usize..=end as usize].to_vec()))
+                .unwrap();
         }
     }
     let client = state.client.read().await.clone();
@@ -1259,16 +1271,14 @@ async fn serve_media_entry(
     else {
         return status_response(StatusCode::BAD_GATEWAY);
     };
-    if selected > 0 {
-        if let Some(stored) = state.entries.write().await.get_mut(media_id) {
-            if let Some(position) = stored
-                .upstream_urls
-                .iter()
-                .position(|url| url == &entry.upstream_urls[selected])
-            {
-                stored.upstream_urls.swap(0, position);
-            }
-        }
+    if selected > 0
+        && let Some(stored) = state.entries.write().await.get_mut(media_id)
+        && let Some(position) = stored
+            .upstream_urls
+            .iter()
+            .position(|url| url == &entry.upstream_urls[selected])
+    {
+        stored.upstream_urls.swap(0, position);
     }
     let status = upstream.status();
     let upstream_headers = upstream.headers().clone();
@@ -1400,18 +1410,17 @@ fn resumable_media(
                         HeaderValue::from_str(&format!("bytes={}-{end}", t.offset)).unwrap();
                     if let Some((next, index, prefix)) =
                         fetch_playback_range(&t.client, &urls, Some(&range)).await
+                        && response_span(next.headers()) == Some((t.offset, end, total))
                     {
-                        if response_span(next.headers()) == Some((t.offset, end, total)) {
-                            t.selected = t
-                                .entry
-                                .upstream_urls
-                                .iter()
-                                .position(|url| url == &urls[index])
-                                .unwrap();
-                            t.response = next;
-                            t.pending = Some(prefix);
-                            continue;
-                        }
+                        t.selected = t
+                            .entry
+                            .upstream_urls
+                            .iter()
+                            .position(|url| url == &urls[index])
+                            .unwrap();
+                        t.response = next;
+                        t.pending = Some(prefix);
+                        continue;
                     }
                 }
             }
@@ -1698,6 +1707,18 @@ fn status_response(status: StatusCode) -> Response<Body> {
         .status(status)
         .body(Body::empty())
         .expect("status response")
+}
+
+// Downloaded Bilibili audio is served locally for offline playback.
+pub(crate) fn audio_mime(path: &std::path::Path) -> Option<&'static str> {
+    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "mp3" => Some("audio/mpeg"),
+        "m4a" => Some("audio/mp4"),
+        "flac" => Some("audio/flac"),
+        "aac" => Some("audio/aac"),
+        "wav" => Some("audio/wav"),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -3234,17 +3255,5 @@ mod tests {
             eprintln!("browser media probe ready for 60 seconds");
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }
-    }
-}
-
-// Downloaded Bilibili audio is served locally for offline playback.
-pub(crate) fn audio_mime(path: &std::path::Path) -> Option<&'static str> {
-    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-        "mp3" => Some("audio/mpeg"),
-        "m4a" => Some("audio/mp4"),
-        "flac" => Some("audio/flac"),
-        "aac" => Some("audio/aac"),
-        "wav" => Some("audio/wav"),
-        _ => None,
     }
 }

@@ -1,9 +1,9 @@
-import { useEffect, useMemo } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { accountQueryKey } from '../../services/queryKeys'
-import { loadImportedEntries } from '../../services/importedEntries'
-import type { Playlist } from '../../domain/library'
-import type { ImportedEntry } from '../../domain/importedEntry'
+import {useEffect, useMemo} from 'react'
+import {useQuery, useQueryClient} from '@tanstack/react-query'
+import {accountQueryKey} from '../../services/queryKeys'
+import {loadImportedEntries} from '../../services/importedEntries'
+import type {Playlist} from '../../domain/library'
+import type {ImportedEntry} from '../../domain/importedEntry'
 
 const emptyEntries: ImportedEntry[] = []
 
@@ -16,11 +16,13 @@ export function useImportedPlaylist(playlist?: Playlist) {
     queryKey: accountQueryKey('imported-entries', playlist?.id),
     queryFn: () => loadImportedEntries(playlist!.id),
     enabled,
-    staleTime: 30_000,
+    staleTime: 30_000
   })
   useEffect(() => {
     if (!enabled) return
-    const refresh = () => { void client.invalidateQueries({ queryKey: accountQueryKey('imported-entries', playlist?.id) }) }
+    const refresh = () => {
+      void client.invalidateQueries({queryKey: accountQueryKey('imported-entries', playlist?.id)})
+    }
     window.addEventListener('bilimusic-import-updated', refresh)
     window.addEventListener('bilimusic-library-synced', refresh)
     return () => {
@@ -31,5 +33,5 @@ export function useImportedPlaylist(playlist?: Playlist) {
   const entries = query.data?.entries || emptyEntries
   const byTrack = useMemo(() => new Map(entries.filter(entry => entry.trackId).map(entry => [entry.trackId!, entry])), [entries])
   const missing = useMemo(() => entries.filter(entry => !entry.trackId), [entries])
-  return { ...query, entries, byTrack, missing }
+  return {...query, entries, byTrack, missing}
 }

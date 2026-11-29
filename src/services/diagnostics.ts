@@ -1,13 +1,35 @@
-import { invoke, isTauri } from '@tauri-apps/api/core'
-import { accountEpoch } from './accountScope'
-import { isAndroid, isIOS, isOHOS } from './platform'
-import { randomUuid } from '../shared/randomUuid'
+import {invoke, isTauri} from '@tauri-apps/api/core'
+import {accountEpoch} from './accountScope'
+import {isAndroid, isIOS, isOHOS} from './platform'
+import {randomUuid} from '../shared/randomUuid'
 
 export type DiagnosticArea = 'playback' | 'video' | 'sync' | 'download' | 'startup'
 export type DiagnosticStep =
-  'resolve' | 'source' | 'media-ready' | 'start' | 'buffer' | 'decode' | 'quality-switch' | 'control' | 'recovery' | 'track-record' |
-  'audio-focus' | 'media-key' | 'export' | 'transfer' | 'convert' | 'destination' | 'exchange' | 'backoff' |
-  'database' | 'media-proxy' | 'native-ready' | 'webview-ready' | 'webview-process' | 'process-exit' | 'previous-startup'
+  | 'resolve'
+  | 'source'
+  | 'media-ready'
+  | 'start'
+  | 'buffer'
+  | 'decode'
+  | 'quality-switch'
+  | 'control'
+  | 'recovery'
+  | 'track-record'
+  | 'audio-focus'
+  | 'media-key'
+  | 'export'
+  | 'transfer'
+  | 'convert'
+  | 'destination'
+  | 'exchange'
+  | 'backoff'
+  | 'database'
+  | 'media-proxy'
+  | 'native-ready'
+  | 'webview-ready'
+  | 'webview-process'
+  | 'process-exit'
+  | 'previous-startup'
 export type DiagnosticOutcome = 'started' | 'succeeded' | 'failed' | 'skipped' | 'cancelled'
 export type DiagnosticSource = 'online' | 'local-download' | 'cache' | 'linked-favorite' | 'collection' | 'playlist' | 'imported' | 'cloud' | 'webdav'
 export type DiagnosticEngine = 'web-audio' | 'web-video' | 'android-media-player' | 'av-player' | 'ohos-avplayer' | 'webview2' | 'wk-webview'
@@ -27,11 +49,10 @@ export type DiagnosticDetails = {
   bytes?: number
   domain?: 'library' | 'statistics'
 }
-export type DiagnosticEvent = DiagnosticDetails & { operation: string; area: DiagnosticArea; step: DiagnosticStep; outcome: DiagnosticOutcome }
-export type DiagnosticRecord = { at: number; build?: string; event: DiagnosticEvent }
+export type DiagnosticEvent = DiagnosticDetails & {operation: string; area: DiagnosticArea; step: DiagnosticStep; outcome: DiagnosticOutcome}
+export type DiagnosticRecord = {at: number; build?: string; event: DiagnosticEvent}
 
-export const audioDiagnosticEngine = (): DiagnosticEngine =>
-  isAndroid ? 'android-media-player' : isIOS ? 'av-player' : isOHOS ? 'ohos-avplayer' : 'web-audio'
+export const audioDiagnosticEngine = (): DiagnosticEngine => (isAndroid ? 'android-media-player' : isIOS ? 'av-player' : isOHOS ? 'ohos-avplayer' : 'web-audio')
 
 export const diagnosticId = randomUuid
 
@@ -39,38 +60,46 @@ async function scoped<T>(command: string, args: Record<string, unknown> = {}) {
   const epoch = accountEpoch()
   const expectedAccountSession = await invoke<string>('account_session')
   if (epoch !== accountEpoch()) throw new Error('账号已切换')
-  const value = await invoke<T>(command, { ...args, expectedAccountSession })
+  const value = await invoke<T>(command, {...args, expectedAccountSession})
   if (epoch !== accountEpoch()) throw new Error('账号已切换')
   return value
 }
 
 export function diagnosticsRecent(operation?: string, area?: DiagnosticArea) {
-  return isTauri() ? scoped<DiagnosticRecord[]>('diagnostics_recent', { operation, area }) : Promise.resolve([])
+  return isTauri() ? scoped<DiagnosticRecord[]>('diagnostics_recent', {operation, area}) : Promise.resolve([])
 }
 
 export const clearDiagnostics = () => scoped<void>('diagnostics_clear')
-export const saveDiagnosticsReport = (operation?: string, area?: DiagnosticArea) => scoped<boolean>('diagnostics_save_report', { operation, area })
+export const saveDiagnosticsReport = (operation?: string, area?: DiagnosticArea) => scoped<boolean>('diagnostics_save_report', {operation, area})
 
 export function startDiagnosticTrace(area: 'playback' | 'video', details: DiagnosticDetails, id?: string) {
   const operation = id ?? diagnosticId()
   const epoch = accountEpoch()
   const started = Date.now()
   const session = isTauri() && operation ? invoke<string>('account_session').catch(() => undefined) : undefined
-  let context = { ...details }
+  let context = {...details}
   return {
     operation,
-    get context() { return context },
-    get valid() { return epoch === accountEpoch() },
-    update(details: DiagnosticDetails) { context = { ...context, ...details } },
+    get context() {
+      return context
+    },
+    get valid() {
+      return epoch === accountEpoch()
+    },
+    update(details: DiagnosticDetails) {
+      context = {...context, ...details}
+    },
     emit(step: DiagnosticStep, outcome: DiagnosticOutcome, details?: DiagnosticDetails) {
       if (!operation || !session || epoch !== accountEpoch()) return
-      const event: DiagnosticEvent = { ...context, ...details, operation, area, step, outcome, elapsedMs: Math.max(0, Date.now() - started) }
-      void session.then(expectedAccountSession => {
-        if (expectedAccountSession && epoch === accountEpoch()) {
-          return invoke('diagnostics_record', { event, expectedAccountSession })
-        }
-      }).catch(() => undefined)
-    },
+      const event: DiagnosticEvent = {...context, ...details, operation, area, step, outcome, elapsedMs: Math.max(0, Date.now() - started)}
+      void session
+        .then(expectedAccountSession => {
+          if (expectedAccountSession && epoch === accountEpoch()) {
+            return invoke('diagnostics_record', {event, expectedAccountSession})
+          }
+        })
+        .catch(() => undefined)
+    }
   }
 }
 
@@ -81,11 +110,14 @@ export function installStartupDiagnostics() {
   const record = (code: string) => {
     if (reported.has(code)) return
     reported.add(code)
-    if (operation) void invoke('diagnostics_record', {
-      event: { operation, area: 'startup', step: 'webview-ready', outcome: 'failed', code },
-    }).catch(() => undefined)
+    if (operation)
+      void invoke('diagnostics_record', {
+        event: {operation, area: 'startup', step: 'webview-ready', outcome: 'failed', code}
+      }).catch(() => undefined)
   }
-  window.addEventListener('error', event => { if (event instanceof ErrorEvent) record('script_error') })
+  window.addEventListener('error', event => {
+    if (event instanceof ErrorEvent) record('script_error')
+  })
   window.addEventListener('unhandledrejection', () => record('promise_rejection'))
   let ready = false
   return () => {

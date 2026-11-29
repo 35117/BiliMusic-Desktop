@@ -1,11 +1,15 @@
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")
+    id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
 }
 android {
     namespace = "app.bilimusic.player"
     compileSdk = 36
-    defaultConfig { minSdk = 26; consumerProguardFiles("proguard-rules.pro") }
+    defaultConfig {
+        minSdk = 26
+        consumerProguardFiles("proguard-rules.pro")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
@@ -27,4 +31,11 @@ dependencies {
 // the Android workflow also caches the downloaded jars between runs.
 tasks.withType<Test>().configureEach {
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
+}
+// ktlint runs the official Kotlin style (`ktlint_official`) with the Android
+// rule set. Run it with:
+//   ./gradlew :tauri-plugin-android-player:ktlintCheck
+ktlint {
+    version.set("1.8.0")
+    android.set(true)
 }

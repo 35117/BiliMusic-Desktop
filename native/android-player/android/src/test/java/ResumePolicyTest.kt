@@ -21,7 +21,8 @@ class ResumePolicyTest {
         policy.collection = true
         assertEquals(0.0, playbackStartPosition(85.0, 120.0, policy), 0.0)
         assertEquals(85.0, playbackStartPosition(85.0, 120.0, null), 0.0)
-        policy.enabled = true; policy.collection = false
+        policy.enabled = true
+        policy.collection = false
         assertEquals(0.0, playbackStartPosition(119.0, 120.0, policy), 0.0)
         assertEquals(0.0, playbackStartPosition(Double.NaN, 120.0, policy), 0.0)
     }

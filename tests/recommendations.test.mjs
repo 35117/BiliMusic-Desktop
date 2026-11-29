@@ -5,21 +5,46 @@ import {readFile} from 'node:fs/promises'
 
 const built = await build({entryPoints: ['src/domain/recommendation.ts'], bundle: true, write: false, format: 'esm'})
 const {
-  recommendationDay, recommendationDayLabel, defaultRecommendationSourceName, recommendationSourceName,
+  recommendationDay,
+  recommendationDayLabel,
+  defaultRecommendationSourceName,
+  recommendationSourceName,
   recommendationSourceAccount,
-  validateRecommendationSourceName, canApplyAutomaticMatch, bindRecommendationSong,
-  playableRecommendationTracks, recommendationPlaybackNotice,
-  recommendationMatchSummary, recommendationPendingSongs, replaceRecommendationSong,
-  recommendationRetryDelay, qrPollingCanRetry, qrLoginFailureState, isNeteaseLoginCancelled, commandErrorCode,
-  recommendationPlaylistName, folderPlayableTracks,
+  validateRecommendationSourceName,
+  canApplyAutomaticMatch,
+  bindRecommendationSong,
+  playableRecommendationTracks,
+  recommendationPlaybackNotice,
+  recommendationMatchSummary,
+  recommendationPendingSongs,
+  replaceRecommendationSong,
+  recommendationRetryDelay,
+  qrPollingCanRetry,
+  qrLoginFailureState,
+  isNeteaseLoginCancelled,
+  commandErrorCode,
+  recommendationPlaylistName,
+  folderPlayableTracks
 } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
 
 const track = (id, bvid = `BV${id.padEnd(10, '0')}`) => ({
-  id, source: {provider: 'bilibili', bvid, cid: 1, page: 1}, title: `B 站 ${id}`, durationSeconds: 180, liked: false,
+  id,
+  source: {provider: 'bilibili', bvid, cid: 1, page: 1},
+  title: `B 站 ${id}`,
+  durationSeconds: 180,
+  liked: false
 })
 const song = (id, position, extra = {}) => ({
-  sourceId: 'source-1', day: '2026-11-24', position, neteaseSongId: id, title: `歌 ${id}`, artists: ['歌手'],
-  matchState: 'pending', entryRevision: 0, matchAttempts: 0, ...extra,
+  sourceId: 'source-1',
+  day: '2026-11-24',
+  position,
+  neteaseSongId: id,
+  title: `歌 ${id}`,
+  artists: ['歌手'],
+  matchState: 'pending',
+  entryRevision: 0,
+  matchAttempts: 0,
+  ...extra
 })
 
 test('the shared daily recommendations page does not read or display playback history', async () => {
@@ -92,46 +117,40 @@ test('manual binding overrides an automatic match and increments the row revisio
 })
 
 test('a successful bind clears the previous retry and error state', () => {
-  const bound = bindRecommendationSong(
-    song('1', 1, {matchState: 'failed', matchRetryAt: 500, matchErrorCode: 'provider_error'}),
-    track('1'), 'automatic', 0, 99,
-  )
+  const bound = bindRecommendationSong(song('1', 1, {matchState: 'failed', matchRetryAt: 500, matchErrorCode: 'provider_error'}), track('1'), 'automatic', 0, 99)
   assert.equal(bound.matchState, 'matched')
   assert.equal(bound.matchRetryAt, undefined)
   assert.equal(bound.matchErrorCode, undefined)
 })
 
 test('the match summary counts every state exactly once', () => {
-  const summary = recommendationMatchSummary([
-    song('1', 1, {matchState: 'matched'}),
-    song('2', 2, {matchState: 'missing'}),
-    song('3', 3, {matchState: 'failed'}),
-    song('4', 4),
-    song('5', 5, {matchState: 'pending'}),
-  ])
+  const summary = recommendationMatchSummary([song('1', 1, {matchState: 'matched'}), song('2', 2, {matchState: 'missing'}), song('3', 3, {matchState: 'failed'}), song('4', 4), song('5', 5, {matchState: 'pending'})])
   assert.deepEqual(summary, {total: 5, matched: 1, pending: 2, missing: 1, failed: 1})
   assert.deepEqual(recommendationMatchSummary([]), {total: 0, matched: 0, pending: 0, missing: 0, failed: 0})
 })
 
 test('only pending songs whose retry time has passed are matched again', () => {
-  const songs = [
-    song('1', 1),
-    song('2', 2, {matchRetryAt: 200}),
-    song('3', 3, {matchRetryAt: 100}),
-    song('4', 4, {matchRetryAt: 300}),
-    song('5', 5, {matchState: 'matched'}),
-    song('6', 6, {matchState: 'missing'}),
-    song('7', 7, {matchState: 'failed'}),
-  ]
-  assert.deepEqual(recommendationPendingSongs(songs, 150).map(item => item.neteaseSongId), ['1', '3'])
-  assert.deepEqual(recommendationPendingSongs(songs, 0).map(item => item.neteaseSongId), ['1'])
-  assert.deepEqual(recommendationPendingSongs(songs, 250).map(item => item.neteaseSongId), ['1', '2', '3'])
+  const songs = [song('1', 1), song('2', 2, {matchRetryAt: 200}), song('3', 3, {matchRetryAt: 100}), song('4', 4, {matchRetryAt: 300}), song('5', 5, {matchState: 'matched'}), song('6', 6, {matchState: 'missing'}), song('7', 7, {matchState: 'failed'})]
+  assert.deepEqual(
+    recommendationPendingSongs(songs, 150).map(item => item.neteaseSongId),
+    ['1', '3']
+  )
+  assert.deepEqual(
+    recommendationPendingSongs(songs, 0).map(item => item.neteaseSongId),
+    ['1']
+  )
+  assert.deepEqual(
+    recommendationPendingSongs(songs, 250).map(item => item.neteaseSongId),
+    ['1', '2', '3']
+  )
 })
 
 test('a single row update replaces only its own entry in the snapshot', () => {
   const snapshot = {
-    source: {id: 'source-1'}, day: '2026-11-24', songCount: 2,
-    songs: [song('1', 1), song('2', 2)],
+    source: {id: 'source-1'},
+    day: '2026-11-24',
+    songCount: 2,
+    songs: [song('1', 1), song('2', 2)]
   }
   const updated = replaceRecommendationSong(snapshot, song('2', 2, {matchState: 'matched'}))
   assert.equal(updated.songs[0], snapshot.songs[0])
@@ -149,13 +168,11 @@ test('the retry delay is clamped and ignores a missing timestamp', () => {
 })
 
 test('play-all keeps upstream order, includes only matched tracks and de-duplicates', () => {
-  const tracks = playableRecommendationTracks([
-    song('3', 3, {matchState: 'matched', track: track('3')}),
-    song('1', 1, {matchState: 'matched', track: track('1')}),
-    song('2', 2, {matchState: 'missing'}),
-    song('4', 4, {matchState: 'matched', track: track('1')}),
-  ])
-  assert.deepEqual(tracks.map(item => item.id), ['1', '3'])
+  const tracks = playableRecommendationTracks([song('3', 3, {matchState: 'matched', track: track('3')}), song('1', 1, {matchState: 'matched', track: track('1')}), song('2', 2, {matchState: 'missing'}), song('4', 4, {matchState: 'matched', track: track('1')})])
+  assert.deepEqual(
+    tracks.map(item => item.id),
+    ['1', '3']
+  )
   assert.deepEqual(tracks[0].recommendationBinding, {sourceId: 'source-1', day: '2026-11-24', neteaseSongId: '1', entryRevision: 0})
   assert.equal(tracks[0].title, 'B 站 1')
 })
@@ -220,7 +237,10 @@ test('a Bilibili folder only takes whole single-part videos and never repeats on
   // Unknown part count is treated as a single-part video.
   const unknown = track('d')
   const {included, skipped} = folderPlayableTracks([single, multi, duplicate, unknown])
-  assert.deepEqual(included.map(item => item.id), ['a', 'd'])
+  assert.deepEqual(
+    included.map(item => item.id),
+    ['a', 'd']
+  )
   assert.equal(skipped, 2)
   assert.deepEqual(folderPlayableTracks([]), {included: [], skipped: 0})
 })

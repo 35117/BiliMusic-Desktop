@@ -290,9 +290,11 @@ mod live_tests {
         let path = std::env::var("SYNC_TEST_CLOUD_FILE").expect("isolated session file");
         let session: serde_json::Value =
             serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        let mut cfg = Config::default();
-        cfg.provider = "cloud".into();
-        cfg.uid = session["uid"].as_str().unwrap().into();
+        let cfg = Config {
+            provider: "cloud".into(),
+            uid: session["uid"].as_str().unwrap().into(),
+            ..Default::default()
+        };
         let secret = Secret {
             username: String::new(),
             password: session["token"].as_str().unwrap().into(),

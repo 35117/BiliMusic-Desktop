@@ -242,9 +242,8 @@ pub fn record(
                 .or_default() += 1.0;
         }
         b.revision += 1;
-        if !b.names.contains_key(id) {
-            if let Ok(name)=c.query_row("SELECT COALESCE(m.title,t.title),COALESCE(m.artist,t.artist,'') FROM tracks t LEFT JOIN metadata_overrides m ON m.track_id=t.id WHERE t.id=?1",[id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))) {b.names.insert(id.into(),name);}
-        }
+        if !b.names.contains_key(id)
+            && let Ok(name)=c.query_row("SELECT COALESCE(m.title,t.title),COALESCE(m.artist,t.artist,'') FROM tracks t LEFT JOIN metadata_overrides m ON m.track_id=t.id WHERE t.id=?1",[id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))) {b.names.insert(id.into(),name);}
         save(c, &b, true, true)?;
         start = stop;
     }
@@ -998,20 +997,20 @@ async fn listening_sync_inner(
     let result =
         tokio::select! {_=cancellation.cancelled()=>Err("统计同步已取消".into()),r=operation=>r};
     let _account = state.account_gate.lock().await;
-    if let Ok(c) = database.0.lock() {
-        if active(&database, &cfg.uid).is_ok() {
-            let target = statistics_endpoint(&cfg)?;
-            if meta(&c, "last_target")?.as_deref() != Some(&target) {
-                c.execute("DELETE FROM listening_meta WHERE key='last_success'", [])
-                    .map_err(err)?;
-            }
-            put_meta(&c, "last_target", &target)?;
-            let _ = put_meta(
-                &c,
-                "error",
-                &result.as_ref().err().cloned().unwrap_or_default(),
-            );
+    if let Ok(c) = database.0.lock()
+        && active(&database, &cfg.uid).is_ok()
+    {
+        let target = statistics_endpoint(&cfg)?;
+        if meta(&c, "last_target")?.as_deref() != Some(&target) {
+            c.execute("DELETE FROM listening_meta WHERE key='last_success'", [])
+                .map_err(err)?;
         }
+        put_meta(&c, "last_target", &target)?;
+        let _ = put_meta(
+            &c,
+            "error",
+            &result.as_ref().err().cloned().unwrap_or_default(),
+        );
     }
     *state.statistics_active.lock().map_err(err)? = None;
     result.map(|_| true)
@@ -1252,18 +1251,17 @@ async fn exchange_cloud(
             if b.source != remote_source || b.month != month || b.revision < revision {
                 return Err("统计版本不匹配".into());
             }
-            if let Some(old) = current {
-                if old
+            if let Some(old) = current
+                && (old
                     .tracks
                     .iter()
                     .any(|(k, v)| b.tracks.get(k).copied().unwrap_or(0.0) + 0.001 < *v)
                     || old
                         .days
                         .iter()
-                        .any(|(k, v)| b.days.get(k).copied().unwrap_or(0.0) + 0.001 < *v)
-                {
-                    return Err("统计来源发生回退，已保留本机记录".into());
-                }
+                        .any(|(k, v)| b.days.get(k).copied().unwrap_or(0.0) + 0.001 < *v))
+            {
+                return Err("统计来源发生回退，已保留本机记录".into());
             }
             b.daily.retain(|d, _| d >= &cutoff);
             b.daily_plays.retain(|d, _| d >= &cutoff);

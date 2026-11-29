@@ -1,0 +1,17 @@
+// Configuration for DevEco Studio's Code Linter, used by `npm run ohos:lint`
+// and copied into the generated HarmonyOS project by scripts/ohos.py.
+//
+// The rule sets are the ones DevEco's own templates ship with, plus the
+// correctness and security sets for the AVSession, audio-focus and crypto
+// paths this plugin uses. `scripts/ohos-lint.mjs` fails on every finding.
+{
+  "files": ["**/*.ets"],
+  "ignore": ["**/node_modules/**/*", "**/oh_modules/**/*", "**/build/**/*", "**/.preview/**/*"],
+  "ruleSet": [
+    "plugin:@performance/recommended",
+    "plugin:@correctness/all",
+    "plugin:@security/all",
+    "plugin:@cross-device-app-dev/recommended",
+  ],
+  "rules": {},
+}

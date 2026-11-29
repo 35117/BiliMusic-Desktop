@@ -1,19 +1,24 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
+import {createRequire} from 'node:module'
 import test from 'node:test'
-import { build } from 'esbuild'
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import {build} from 'esbuild'
+import {createElement} from 'react'
+import {renderToStaticMarkup} from 'react-dom/server'
 
 const require = createRequire(import.meta.url)
 
 const settingsMocks = new Map([
-  ['../../services/extensions', `
+  [
+    '../../services/extensions',
+    `
     export { EXTENSIONS } from './src/services/extensions.ts'
     export const useExtensionPreferences = selector => selector({ enabledIds: fixture.enabledIds, setEnabled() {} })
-  `],
+  `
+  ]
 ])
-const { outputFiles: [settingsBundle] } = await build({
+const {
+  outputFiles: [settingsBundle]
+} = await build({
   entryPoints: ['src/features/settings/ExtensionsSettings.tsx'],
   bundle: true,
   write: false,
@@ -21,24 +26,26 @@ const { outputFiles: [settingsBundle] } = await build({
   platform: 'node',
   jsx: 'automatic',
   packages: 'external',
-  loader: { '.css': 'empty' },
-  plugins: [{
-    name: 'extension-settings-preview-fixture',
-    setup(builder) {
-      builder.onResolve({ filter: /.*/ }, ({ path }) => settingsMocks.has(path) ? { path, namespace: 'fixture' } : undefined)
-      builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({
-        contents: settingsMocks.get(path), resolveDir: process.cwd(),
-      }))
-    },
-  }],
+  loader: {'.css': 'empty'},
+  plugins: [
+    {
+      name: 'extension-settings-preview-fixture',
+      setup(builder) {
+        builder.onResolve({filter: /.*/}, ({path}) => (settingsMocks.has(path) ? {path, namespace: 'fixture'} : undefined))
+        builder.onLoad({filter: /.*/, namespace: 'fixture'}, ({path}) => ({
+          contents: settingsMocks.get(path),
+          resolveDir: process.cwd()
+        }))
+      }
+    }
+  ]
 })
 const loadSettings = new Function('module', 'require', 'fixture', settingsBundle.text)
 
 function settings(enabledIds, onPreviewOpen) {
-  const module = { exports: {} }
-  loadSettings(module, require, { enabledIds })
-  return renderToStaticMarkup(createElement(module.exports.ExtensionsSettings,
-    onPreviewOpen ? { onPreviewOpen } : {}))
+  const module = {exports: {}}
+  loadSettings(module, require, {enabledIds})
+  return renderToStaticMarkup(createElement(module.exports.ExtensionsSettings, onPreviewOpen ? {onPreviewOpen} : {}))
 }
 
 const opensSearch = () => {}
@@ -81,8 +88,7 @@ test('without a search stage to open the preview stays a picture', () => {
 
 test('the daily checkbox label excludes the independent preview toggle', () => {
   const html = settings([], opensSearch)
-  const dailyLabel = [...html.matchAll(/<label for="([^"]+)"[^>]*>([\s\S]*?)<\/label>/g)]
-    .find(([, , content]) => content.includes('每日推荐'))
+  const dailyLabel = [...html.matchAll(/<label for="([^"]+)"[^>]*>([\s\S]*?)<\/label>/g)].find(([, , content]) => content.includes('每日推荐'))
   assert.ok(dailyLabel)
   assert.doesNotMatch(dailyLabel[2], /<button/)
   assert.ok(html.includes(`<input id="${dailyLabel[1]}" type="checkbox"`))

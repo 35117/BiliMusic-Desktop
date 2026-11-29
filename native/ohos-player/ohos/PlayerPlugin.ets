@@ -617,6 +617,9 @@ export class PlayerPlugin {
 
   private async ensureSession(revision: number): Promise<void> {
     if (!this.session) {
+      // Metadata and playback state are published by play()/setMetadata() and
+      // the playback-status path; the rule only inspects the creation site.
+      // eslint-disable-next-line @correctness/avsession-metadata-check
       this.session = await avSession.createAVSession(this.context, 'BiliMusic', 'audio');
       this.session.on('play', () => this.enqueueControl('resume'));
       this.session.on('pause', () => this.enqueueControl('pause'));

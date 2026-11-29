@@ -1,11 +1,11 @@
-import { playerShortcut, resolveShortcut, type ShortcutAction } from '../domain/shortcuts'
-import { usePlayerStore } from '../features/player/playerStore'
-import { listenGlobalShortcuts, syncGlobalShortcuts, showMainWindow } from '../services/globalShortcuts'
-import { isMobile } from '../services/platform'
-import { useShortcutStore } from '../services/shortcuts'
-import { installMouseShortcuts } from '../shared/installMouseShortcuts'
-import { suppressBrowserContextMenu } from '../shared/nativeTextEditing'
-import { dispatchBack } from '../shared/overlayStack'
+import {playerShortcut, resolveShortcut, type ShortcutAction} from '../domain/shortcuts'
+import {usePlayerStore} from '../features/player/playerStore'
+import {listenGlobalShortcuts, syncGlobalShortcuts, showMainWindow} from '../services/globalShortcuts'
+import {isMobile} from '../services/platform'
+import {useShortcutStore} from '../services/shortcuts'
+import {installMouseShortcuts} from '../shared/installMouseShortcuts'
+import {suppressBrowserContextMenu} from '../shared/nativeTextEditing'
+import {dispatchBack} from '../shared/overlayStack'
 
 const playbackRange = 'input[type="range"][data-playback-space-range]'
 const pointerPlaybackControl = '[data-playback-space-pointer]'
@@ -16,18 +16,16 @@ const modal = '[aria-modal="true"]'
 
 export function installWindowShortcuts() {
   let pointerControl: Element | null = null
-  const clearPointer = () => { pointerControl = null }
+  const clearPointer = () => {
+    pointerControl = null
+  }
   const rememberPointer = (event: PointerEvent) => {
-    pointerControl = event.pointerType === 'mouse' && event.button === 0
-      ? (event.target as Element)?.closest?.(pointerPlaybackControl) ?? null
-      : null
+    pointerControl = event.pointerType === 'mouse' && event.button === 0 ? ((event.target as Element)?.closest?.(pointerPlaybackControl) ?? null) : null
   }
   const clearOnFocusChange = (event: FocusEvent) => {
     if (event.target !== pointerControl) clearPointer()
   }
-  const shortcutFor = (event: KeyboardEvent) => isMobile
-    ? playerShortcut(event)
-    : resolveShortcut(event, useShortcutStore.getState().bindings)
+  const shortcutFor = (event: KeyboardEvent) => (isMobile ? playerShortcut(event) : resolveShortcut(event, useShortcutStore.getState().bindings))
 
   // A lyric or track row handles keyboard activation before the window's
   // bubbling listener. Only take Space early for explicit playback controls.
@@ -53,7 +51,10 @@ export function installWindowShortcuts() {
       return
     }
     if (target?.isContentEditable || target?.closest?.('input, textarea, select')) return
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') { event.preventDefault(); return }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+      event.preventDefault()
+      return
+    }
     if (document.querySelector(modal) || (event.key === ' ' && target?.closest?.(menu))) return
     if (!event.metaKey && !event.ctrlKey && !event.altKey && target?.closest?.(interactiveControl)) {
       if (event.key === ' ') return
@@ -61,27 +62,48 @@ export function installWindowShortcuts() {
     }
     const shortcut = shortcutFor(event)
     if (!shortcut) return
-    if (event.repeat && ['show','toggle','next','previous','refreshSync'].includes(shortcut)) { event.preventDefault();return }
-    if(run(shortcut))event.preventDefault()
-  }
-  const run=(shortcut:ShortcutAction)=>{
-    if(shortcut==='show'){void showMainWindow();return true}
-    if(shortcut==='refreshSync'){window.dispatchEvent(new Event('bilimusic-refresh-requested'));return true}
-    if(shortcut==='listSearch'){
-      const search=new Event('bilimusic-list-search',{cancelable:true});window.dispatchEvent(search);return search.defaultPrevented
+    if (event.repeat && ['show', 'toggle', 'next', 'previous', 'refreshSync'].includes(shortcut)) {
+      event.preventDefault()
+      return
     }
-    const state=usePlayerStore.getState()
-    if(shortcut==='toggle')void state.toggle()
-    else if(shortcut==='next')void state.next()
-    else if(shortcut==='previous')void state.previous()
-    else if(shortcut==='seekBack'||shortcut==='seekForward')state.seek(state.progressSeconds+(shortcut==='seekBack'?-10:10))
-    else state.setVolume(Math.max(0,Math.min(1,state.volume+(shortcut==='volumeUp'?.05:-.05))))
+    if (run(shortcut)) event.preventDefault()
+  }
+  const run = (shortcut: ShortcutAction) => {
+    if (shortcut === 'show') {
+      void showMainWindow()
+      return true
+    }
+    if (shortcut === 'refreshSync') {
+      window.dispatchEvent(new Event('bilimusic-refresh-requested'))
+      return true
+    }
+    if (shortcut === 'listSearch') {
+      const search = new Event('bilimusic-list-search', {cancelable: true})
+      window.dispatchEvent(search)
+      return search.defaultPrevented
+    }
+    const state = usePlayerStore.getState()
+    if (shortcut === 'toggle') void state.toggle()
+    else if (shortcut === 'next') void state.next()
+    else if (shortcut === 'previous') void state.previous()
+    else if (shortcut === 'seekBack' || shortcut === 'seekForward') state.seek(state.progressSeconds + (shortcut === 'seekBack' ? -10 : 10))
+    else state.setVolume(Math.max(0, Math.min(1, state.volume + (shortcut === 'volumeUp' ? 0.05 : -0.05))))
     return true
   }
-  const stopMouse=isMobile?()=>undefined:installMouseShortcuts(window,()=>useShortcutStore.getState().bindings,run,event=>Boolean((event.target as Element)?.closest?.('[data-shortcut-editor],input,textarea,select,[contenteditable="true"]')||document.querySelector('[aria-modal="true"]')))
+  const stopMouse = isMobile
+    ? () => undefined
+    : installMouseShortcuts(
+        window,
+        () => useShortcutStore.getState().bindings,
+        run,
+        event => Boolean((event.target as Element)?.closest?.('[data-shortcut-editor],input,textarea,select,[contenteditable="true"]') || document.querySelector('[aria-modal="true"]'))
+      )
   const stopGlobal = isMobile ? () => undefined : listenGlobalShortcuts(run)
-  const stopSync = isMobile ? () => undefined : useShortcutStore.subscribe(state => syncGlobalShortcuts(state.bindings,state.globalEnabled))
-  if (!isMobile) { const state=useShortcutStore.getState();syncGlobalShortcuts(state.bindings,state.globalEnabled) }
+  const stopSync = isMobile ? () => undefined : useShortcutStore.subscribe(state => syncGlobalShortcuts(state.bindings, state.globalEnabled))
+  if (!isMobile) {
+    const state = useShortcutStore.getState()
+    syncGlobalShortcuts(state.bindings, state.globalEnabled)
+  }
   window.addEventListener('pointerdown', rememberPointer, true)
   window.addEventListener('focusin', clearOnFocusChange)
   window.addEventListener('blur', clearPointer)

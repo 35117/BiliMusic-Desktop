@@ -132,11 +132,10 @@ impl FeedbackDiagnostic {
         if !selected
             .iter()
             .any(|record| record.event.outcome == Outcome::Failed)
+            && let Some(failure) = records.find(|record| record.event.outcome == Outcome::Failed)
         {
-            if let Some(failure) = records.find(|record| record.event.outcome == Outcome::Failed) {
-                selected.pop();
-                selected.push(failure);
-            }
+            selected.pop();
+            selected.push(failure);
         }
         let mut diagnostic = Self {
             schema_version: 1,

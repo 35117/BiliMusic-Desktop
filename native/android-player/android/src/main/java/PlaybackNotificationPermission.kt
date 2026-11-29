@@ -16,20 +16,27 @@ internal class PlaybackNotificationPermission(
     onGranted: () -> Unit,
 ) : DefaultLifecycleObserver {
     private val preferences = activity.getSharedPreferences("playback_notifications", Context.MODE_PRIVATE)
+
     // The Tauri plugin may load after STARTED. Register with a stable key so the
     // permission result can still reach the callback after activity recreation.
-    private val request = activity.activityResultRegistry.register(
-        "bilimusic.playback-notifications", ActivityResultContracts.RequestPermission(),
-    ) { granted -> if (granted) onGranted() }
+    private val request =
+        activity.activityResultRegistry.register(
+            "bilimusic.playback-notifications",
+            ActivityResultContracts.RequestPermission(),
+        ) { granted -> if (granted) onGranted() }
 
-    init { activity.lifecycle.addObserver(this) }
+    init {
+        activity.lifecycle.addObserver(this)
+    }
 
     fun requestForPlayback() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || activity.isFinishing ||
             activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED ||
             preferences.getBoolean("requested", false)
-        ) return
+        ) {
+            return
+        }
 
         // Some Android builds suppress media notifications until explicitly granted.
         // Playback already started and continues regardless of the permission result.

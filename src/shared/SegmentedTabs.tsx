@@ -1,13 +1,14 @@
-import { useLayoutEffect, useRef, type CSSProperties } from 'react'
-import { isMobile } from '../services/platform'
+import {useLayoutEffect, useRef, type CSSProperties} from 'react'
+import {isMobile} from '../services/platform'
 
-export type TabOption<T> = { id: T; label: string }
+export type TabOption<T> = {id: T; label: string}
 
-export function SegmentedTabs<T extends string>({ tabs, value, onChange, idPrefix, panelId, label, className }: {
-  tabs: readonly TabOption<T>[]; value: T; onChange: (value: T) => void; idPrefix: string; panelId: string; label: string; className: string
-}) {
+export function SegmentedTabs<T extends string>({tabs, value, onChange, idPrefix, panelId, label, className}: {readonly tabs: readonly TabOption<T>[]; readonly value: T; readonly onChange: (value: T) => void; readonly idPrefix: string; readonly panelId: string; readonly label: string; readonly className: string}) {
   const listRef = useRef<HTMLDivElement>(null)
-  const selected = Math.max(0, tabs.findIndex(tab => tab.id === value))
+  const selected = Math.max(
+    0,
+    tabs.findIndex(tab => tab.id === value)
+  )
 
   useLayoutEffect(() => {
     if (isMobile) return
@@ -33,20 +34,29 @@ export function SegmentedTabs<T extends string>({ tabs, value, onChange, idPrefi
     return () => observer.disconnect()
   }, [selected, tabs.length])
 
-  return <div ref={listRef} className={`${className} segmented-tabs`} role="tablist" aria-label={label}
-    style={{ '--tab-index': selected, '--tab-count': tabs.length } as CSSProperties}
-    onKeyDown={event => {
-      const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
-      if (!step && event.key !== 'Home' && event.key !== 'End') return
-      event.preventDefault()
-      const index = step ? (selected + step + tabs.length) % tabs.length : event.key === 'Home' ? 0 : tabs.length - 1
-      onChange(tabs[index].id)
-      event.currentTarget.querySelectorAll<HTMLButtonElement>('button')[index]?.focus()
-    }}>
-    <span className="segmented-tab-indicator" data-swipe-indicator aria-hidden="true" />
-    {tabs.map(tab => <button key={tab.id} id={`${idPrefix}-${tab.id}`} role="tab" aria-selected={tab.id === value} aria-controls={panelId}
-      tabIndex={tab.id === value ? 0 : -1} onClick={() => onChange(tab.id)}>
-      {tab.label}
-    </button>)}
-  </div>
+  return (
+    <div
+      ref={listRef}
+      className={`${className} segmented-tabs`}
+      role="tablist"
+      tabIndex={-1}
+      aria-label={label}
+      style={{'--tab-index': selected, '--tab-count': tabs.length} as CSSProperties}
+      onKeyDown={event => {
+        const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
+        if (!step && event.key !== 'Home' && event.key !== 'End') return
+        event.preventDefault()
+        const index = step ? (selected + step + tabs.length) % tabs.length : event.key === 'Home' ? 0 : tabs.length - 1
+        onChange(tabs[index].id)
+        event.currentTarget.querySelectorAll<HTMLButtonElement>('button')[index]?.focus()
+      }}
+    >
+      <span className="segmented-tab-indicator" data-swipe-indicator aria-hidden="true" />
+      {tabs.map(tab => (
+        <button key={tab.id} id={`${idPrefix}-${tab.id}`} role="tab" aria-selected={tab.id === value} aria-controls={panelId} tabIndex={tab.id === value ? 0 : -1} onClick={() => onChange(tab.id)}>
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  )
 }

@@ -57,6 +57,8 @@ impl Plan {
     pub fn conflicts(&self) -> &[Conflict] {
         &self.conflicts
     }
+    // Used by the preview-token assertions in this module's tests.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn fingerprint(&self) -> &str {
         &self.input_hash
     }
@@ -278,6 +280,7 @@ struct Merge<'a> {
     conflicts: Vec<Conflict>,
 }
 impl Merge<'_> {
+    #[allow(clippy::too_many_arguments)]
     fn pick<T: PartialEq + Clone + Serialize>(
         &mut self,
         entity: &str,

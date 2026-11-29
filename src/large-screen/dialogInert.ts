@@ -1,1 +1,1 @@
-export { lockDialogBackground } from '../shared/overlayStack'
+export {lockDialogBackground} from '../shared/overlayStack'

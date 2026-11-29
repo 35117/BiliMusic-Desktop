@@ -22,9 +22,57 @@ npm run tauri dev
 ```bash
 npm test
 npm run build
+npm run lint
+npm run format:check
+npm run audit:deps
+npm run cpd
+npm run ohos:lint
 npm run test:rust
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
+npm run check:rust:lint
+npm run check:rust:deps
 ```
+
+`npm run lint` 运行 ESLint 的各插件推荐预设（含类型感知规则、SonarJS 和无障碍规则）；
+`npm run format:check` 用 oxfmt 校验格式，`npm run format` 就地重写。两者都不做“只挑几条规则”
+的裁剪，新增告警应先修代码；结构性规则（认知复杂度、嵌套三元表达式、React Compiler 规则）
+目前保持在 warning，后续单独收敛。
+
+`npm run audit:deps` 要求 npm 依赖没有 high 及以上的漏洞；`npm run check:rust:deps` 用
+`src-tauri/deny.toml` 检查 RustSec 公告、许可证、来源与通配符依赖。
+`npm run check:rust:lint` 以 `-D warnings` 运行 clippy，CI 与本地使用同一门槛。
+本机 npm 镜像若不实现 audit 接口，需加 `--registry=https://registry.npmjs.org`。
+
+`npm run cpd` 用 jscpd 按 `.jscpd.json` 检查 TS/JS/CSS/Rust/Kotlin/Swift 的重复代码，
+只报告克隆位置，重复率超过 5% 才返回非零。默认设置（`min-lines 10`）当前基线是
+53 个克隆 / 0.56%（按行）；加 `--min-lines 5` 可以看到 1.3% 左右的细碎片段（主要是
+Rust 提供商样板）。重构按模块单独进行，不要求为了通过检查而拆散可读代码。
+
+iOS 的 Swift 代码由 `ios-lint` 工作流运行 SwiftLint 和 SwiftFormat 检查，配置见
+`.swiftlint.yml` 和 `.swiftformat`。本机装好工具后可运行工作流中的同一组命令。
+SwiftLint 使用默认规则集，只为 `PlayerPlugin.swift` 这个单一插件对象
+放开了文件/类型/函数长度与圈复杂度的上限（数值等于当前最大值，继续增长会失败）。
+修改 `native/ios-player` 时还会触发 iOS 无签名归档构建，用来编译验证 Swift 改动。
+
+Android 原生插件的 Kotlin 代码用 ktlint 官方规则检查，在生成工程后运行：
+
+```bash
+npm run android:init
+cd src-tauri/gen/android
+./gradlew :tauri-plugin-android-player:ktlintCheck
+```
+
+HarmonyOS 的 ArkTS 代码用 DevEco Studio 自带的 Code Linter 检查（不需要先构建 HAP）：
+
+```bash
+npm run ohos:lint
+```
+
+脚本会把 `native/ohos-player/ohos`、`platforms/ohos/EntryAbility.ets` 和共享的
+`src/domain/shuffle.ts` 复制到一个临时工程骨架里，用 `platforms/ohos/code-linter.json5`
+的推荐规则集（性能、正确性、安全、跨设备）检查，发现任何问题都返回非零。工具链默认从
+`D:/OHOS/DevEco Studio`、`/Applications/DevEco-Studio.app/Contents` 或 `DEVECO_HOME`
+查找；没有 DevEco Studio 时打印提示并跳过。
 
 联网提供商测试默认跳过，可用 `npm run test:rust -- -- --ignored` 单独执行。它们受平台风控与服务可用性影响，不作为普通 CI 的通过条件。
 
@@ -73,7 +121,7 @@ macOS 使用完整应用包的 ad-hoc 临时签名，并从最终 DMG 验证签�
 
 鸿蒙构建直接使用同一份 `src` 前端和 `src-tauri/src` Rust 后端。页面、样式、SQLite、搜索、歌单、歌词以及账号统计／WebDAV 合并协议均在共享代码中修改；`native/ohos-player` 只负责 AVPlayer、AVSession、后台播放、Asset Store 凭据存储和系统 WebDAV 上传接口。移动端通用样式使用 `data-layout="mobile"`，系统差异仍通过 `src/services/platform.ts` 和统一播放器接口选择。
 
-鸿蒙使用社区 Tauri OHOS 实验分支，官网提供未签名测试包。固定依赖见 `platforms/ohos/toolchain-pins.json` 和专用 `Cargo.lock`；原有四端的 Cargo 依赖、iOS Tao 修复和构建命令保持独立。构建脚本从主 Cargo 清单提取公共依赖，在忽略的 `artifacts/ohos` 中生成配置并链接共享源文件，不维护前端或业务逻辑副本。社区运行时来自 [tauri-harmony 固定版本](https://github.com/LeenHawk/tauri-harmony)，各组件保留上游 MIT／Apache-2.0 等许可证；SDK 需自行安装和同意华为协议，不包含在源码中。
+鸿蒙使用社区 Tauri OHOS 实验分支，官网提供未签名测试包。固定依赖见 `platforms/ohos/toolchain-pins.json` 和专用 `Cargo.lock`；鸿蒙原生运行时有独立的锁文件和构建命令。构建脚本从主 Cargo 清单提取公共依赖，在忽略的 `artifacts/ohos` 中生成配置并链接共享源文件，不维护前端或业务逻辑副本。社区运行时来自 [tauri-harmony 固定版本](https://github.com/LeenHawk/tauri-harmony)，各组件保留上游 MIT／Apache-2.0 等许可证；SDK 需自行安装和同意华为协议，不包含在源码中。
 
 macOS ARM 环境需要 DevEco Studio、Rust、Python 3.12+ 以及 `npm ci`。默认 SDK 位于 `/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony`；其他安装位置可用 `DEVECO_HOME`（Studio 的 `Contents` 目录）和 `OHOS_HOME` 指定。
 

@@ -12,8 +12,7 @@ export interface FeedbackImage {
 
 export function feedbackClipboardImages(data: DataTransfer | null): File[] {
   if (!data) return []
-  const files = Array.from(data.files).filter(file => file.type.startsWith('image/') ||
-    (!file.type && /\.(jpe?g|png|webp)$/i.test(file.name)))
+  const files = Array.from(data.files).filter(file => file.type.startsWith('image/') || (!file.type && /\.(jpe?g|png|webp)$/i.test(file.name)))
   if (files.length) return files
   const images: File[] = []
   for (const item of Array.from(data.items)) {
@@ -29,8 +28,7 @@ export function feedbackImagePreview(image: FeedbackImage): string {
 }
 
 function detectImageType(bytes: Uint8Array): FeedbackImageMime | undefined {
-  const startsWith = (signature: number[], offset = 0) =>
-    signature.every((byte, index) => bytes[offset + index] === byte)
+  const startsWith = (signature: number[], offset = 0) => signature.every((byte, index) => bytes[offset + index] === byte)
 
   if (startsWith([0xff, 0xd8, 0xff])) return 'image/jpeg'
   if (startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png'
@@ -63,7 +61,10 @@ function encodeImageBytes(bytes: Uint8Array): string {
   return btoa(chunks.join(''))
 }
 
-export async function readFeedbackImages(files: ArrayLike<File>, existingCount = 0): Promise<{
+export async function readFeedbackImages(
+  files: ArrayLike<File>,
+  existingCount = 0
+): Promise<{
   images: FeedbackImage[]
   errors: string[]
 }> {
@@ -77,7 +78,12 @@ export async function readFeedbackImages(files: ArrayLike<File>, existingCount =
     }
 
     const file = files[index]
-    const name = file.name.replace(/[\\/\x00-\x1f\x7f]/g, '').trim().slice(0, 120) || '图片'
+    const name =
+      file.name
+        // eslint-disable-next-line no-control-regex -- stripping control characters from uploaded filenames is intentional
+        .replace(/[\\/\x00-\x1f\x7f]/g, '')
+        .trim()
+        .slice(0, 120) || '图片'
     if (file.size > FEEDBACK_IMAGE_MAX_BYTES) {
       errors.push(`${name} 超过 2 MB`)
       continue

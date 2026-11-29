@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+/// Field values per entity id, plus the ids the document removed.
+pub type MaterializedRows = (BTreeMap<String, BTreeMap<String, Value>>, Vec<String>);
+
 pub fn hash(bytes: &[u8]) -> String {
     ring::digest::digest(&ring::digest::SHA256, bytes)
         .as_ref()
@@ -37,11 +40,11 @@ impl Context {
             ranges.sort_unstable();
             let mut result: Vec<(u64, u64)> = vec![];
             for &(a, b) in ranges.iter() {
-                if let Some(last) = result.last_mut() {
-                    if a <= last.1.saturating_add(1) {
-                        last.1 = last.1.max(b);
-                        continue;
-                    }
+                if let Some(last) = result.last_mut()
+                    && a <= last.1.saturating_add(1)
+                {
+                    last.1 = last.1.max(b);
+                    continue;
                 }
                 result.push((a, b));
             }
@@ -279,10 +282,10 @@ impl Document {
             let (entity, field) = split(&k)?;
             let original = self.registers.get(&k).cloned().unwrap_or_default();
             let mut before = original.clone();
-            if field == "__present" {
-                if let Some(context) = entities.get(&entity) {
-                    before.seen.union(context);
-                }
+            if field == "__present"
+                && let Some(context) = entities.get(&entity)
+            {
+                before.seen.union(context);
             }
             if !before.values.is_empty()
                 && before.values.iter().all(|v| v.cell == cell)
@@ -355,10 +358,10 @@ impl Document {
         for (key, cell) in changes {
             let mut before = observed.get(&key).cloned().unwrap_or_default();
             let (entity, field) = split(&key)?;
-            if field == "__present" {
-                if let Some(context) = entities.get(&entity) {
-                    before.seen.union(context);
-                }
+            if field == "__present"
+                && let Some(context) = entities.get(&entity)
+            {
+                before.seen.union(context);
             }
             if !before.valid() {
                 return Err("本机观察上下文无效".into());
@@ -472,9 +475,7 @@ impl Document {
         *self = next;
         Ok(())
     }
-    pub fn materialize(
-        &self,
-    ) -> Result<(BTreeMap<String, BTreeMap<String, Value>>, Vec<String>), String> {
+    pub fn materialize(&self) -> Result<MaterializedRows, String> {
         if !self.valid() {
             return Err("增量状态无效".into());
         }

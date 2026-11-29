@@ -1,20 +1,22 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { Check, GripVertical, ListFilter, LoaderCircle, X } from 'lucide-react'
-import { accountEpoch } from '../services/accountScope'
-import { useListPreferences, useSaveListPreferences } from '../services/listPreferences'
-import { rankChanges } from '../services/listOrdering'
-import { commandErrorMessage } from '../services/desktopApi'
+import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react'
+import {Check, GripVertical, ListFilter, LoaderCircle, X} from 'lucide-react'
+import {accountEpoch} from '../services/accountScope'
+import {useListPreferences, useSaveListPreferences} from '../services/listPreferences'
+import {rankChanges} from '../services/listOrdering'
+import {commandErrorMessage} from '../services/desktopApi'
 import '../styles/list-organizer.css'
 
-type OrganizeItem = { id: string; name: string; group?: string }
+type OrganizeItem = {id: string; name: string; group?: string}
 type SaveOrder = (expected: string[], ordered: string[]) => Promise<void>
-type Draft = { items: OrganizeItem[]; expected: string[]; epoch: number }
-type Drag = { id: string; pointer: number; x: number; y: number; offsetX: number; offsetY: number }
+type Draft = {items: OrganizeItem[]; expected: string[]; epoch: number}
+type Drag = {id: string; pointer: number; x: number; y: number; offsetX: number; offsetY: number}
 
-export function useOrganizer(items: OrganizeItem[], label: string, options: { saveOrder?: SaveOrder; expected?: string[] } = {}) {
-  const query = useListPreferences(), savePreferences = useSaveListPreferences()
+export function useOrganizer(items: OrganizeItem[], label: string, options: {saveOrder?: SaveOrder; expected?: string[]} = {}) {
+  const query = useListPreferences(),
+    savePreferences = useSaveListPreferences()
   const [draft, setDraft] = useState<Draft>()
-  const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
   const [dragging, setDragging] = useState<string>()
   const operation = useRef<Draft | undefined>(undefined)
   const root = useRef<HTMLElement | null>(null)
@@ -47,10 +49,7 @@ export function useOrganizer(items: OrganizeItem[], label: string, options: { sa
       const previous = positions.current.get(row)
       const current = row.getBoundingClientRect()
       if (!reduced && previous && (Math.abs(previous.left - current.left) > 1 || Math.abs(previous.top - current.top) > 1)) {
-        row.animate?.([
-          { transform: `translate(${previous.left - current.left}px, ${previous.top - current.top}px)` },
-          { transform: 'translate(0, 0)' },
-        ], { duration: 180, easing: 'cubic-bezier(.2,.75,.25,1)' })
+        row.animate?.([{transform: `translate(${previous.left - current.left}px, ${previous.top - current.top}px)`}, {transform: 'translate(0, 0)'}], {duration: 180, easing: 'cubic-bezier(.2,.75,.25,1)'})
       }
     })
     positions.current.clear()
@@ -67,7 +66,9 @@ export function useOrganizer(items: OrganizeItem[], label: string, options: { sa
   const cancel = () => {
     operation.current = undefined
     endDrag()
-    setDraft(undefined); setError(''); setBusy(false)
+    setDraft(undefined)
+    setError('')
+    setBusy(false)
   }
   useEffect(() => {
     window.addEventListener('bilimusic-account-changing', cancel)
@@ -77,7 +78,7 @@ export function useOrganizer(items: OrganizeItem[], label: string, options: { sa
     }
   }, [])
   const start = () => {
-    const next = { items, expected: options.expected ?? items.map(item => item.id), epoch: accountEpoch() }
+    const next = {items, expected: options.expected ?? items.map(item => item.id), epoch: accountEpoch()}
     operation.current = next
     setDraft(next)
     setError('')
@@ -92,8 +93,12 @@ export function useOrganizer(items: OrganizeItem[], label: string, options: { sa
       setError('列表已变化，请取消后重新整理')
       return
     }
-    if (draft === token) { cancel(); return }
-    setBusy(true); setError('')
+    if (draft === token) {
+      cancel()
+      return
+    }
+    setBusy(true)
+    setError('')
     try {
       const ordered = draft.items.map(item => item.id)
       if (options.saveOrder) await options.saveOrder(token.expected, ordered)
@@ -117,21 +122,29 @@ export function useOrganizer(items: OrganizeItem[], label: string, options: { sa
     const next = [...draft.items]
     const [item] = next.splice(from, 1)
     next.splice(to, 0, item)
-    setDraft({ ...draft, items: next })
+    setDraft({...draft, items: next})
   }
   const pointerMove = (event: PointerEvent<HTMLElement>) => {
     const pointer = drag.current
     if (!pointer || pointer.pointer !== event.pointerId) return
-    pointer.x = event.clientX; pointer.y = event.clientY
+    pointer.x = event.clientX
+    pointer.y = event.clientY
     follow()
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-order-row]')
     if (target?.closest('[data-order-list]') === event.currentTarget && target.dataset.orderRow) {
       // Once a row has moved across the target, a stationary pointer stays in its new slot.
       const bounds = target.getBoundingClientRect()
       const source = event.currentTarget.querySelector<HTMLElement>('[data-order-dragging]')
-      if (source && (source.offsetTop === target.offsetTop
-        ? (source.offsetLeft < target.offsetLeft ? event.clientX >= bounds.left + bounds.width / 2 : event.clientX <= bounds.right - bounds.width / 2)
-        : (source.offsetTop < target.offsetTop ? event.clientY >= bounds.top + bounds.height / 2 : event.clientY <= bounds.bottom - bounds.height / 2))) {
+      if (
+        source &&
+        (source.offsetTop === target.offsetTop
+          ? source.offsetLeft < target.offsetLeft
+            ? event.clientX >= bounds.left + bounds.width / 2
+            : event.clientX <= bounds.right - bounds.width / 2
+          : source.offsetTop < target.offsetTop
+            ? event.clientY >= bounds.top + bounds.height / 2
+            : event.clientY <= bounds.bottom - bounds.height / 2)
+      ) {
         move(pointer.id, target.dataset.orderRow)
       }
     }
@@ -142,11 +155,11 @@ export function useOrganizer(items: OrganizeItem[], label: string, options: { sa
       else if (event.clientY > bounds.bottom - 48) scroller.scrollTop += 14
     }
   }
-  const draftById = new Map<string, { group?: string; index: number; name: string }>()
+  const draftById = new Map<string, {group?: string; index: number; name: string}>()
   const groupIds = new Map<string | undefined, string[]>()
-  for (const { id, group, name } of draft?.items ?? []) {
+  for (const {id, group, name} of draft?.items ?? []) {
     const peers = groupIds.get(group) ?? []
-    draftById.set(id, { group, name, index: peers.length })
+    draftById.set(id, {group, name, index: peers.length})
     peers.push(id)
     groupIds.set(group, peers)
   }
@@ -166,19 +179,25 @@ export function useOrganizer(items: OrganizeItem[], label: string, options: { sa
         const index = indices.get(item.group) ?? 0
         indices.set(item.group, index + 1)
         const id = byGroup.get(item.group)?.[index]
-        return id === undefined ? row : byId.get(id) ?? row
+        return id === undefined ? row : (byId.get(id) ?? row)
       })
     },
     listProps: {
       'data-order-list': draft ? '' : undefined,
       onPointerMove: draft ? pointerMove : undefined,
-      onPointerUp: (event: PointerEvent<HTMLElement>) => { if (event.pointerId === drag.current?.pointer) endDrag() },
-      onPointerCancel: (event: PointerEvent<HTMLElement>) => { if (event.pointerId === drag.current?.pointer) endDrag() },
-      onLostPointerCapture: (event: PointerEvent<HTMLElement>) => { if (event.pointerId === drag.current?.pointer) endDrag() },
+      onPointerUp: (event: PointerEvent<HTMLElement>) => {
+        if (event.pointerId === drag.current?.pointer) endDrag()
+      },
+      onPointerCancel: (event: PointerEvent<HTMLElement>) => {
+        if (event.pointerId === drag.current?.pointer) endDrag()
+      },
+      onLostPointerCapture: (event: PointerEvent<HTMLElement>) => {
+        if (event.pointerId === drag.current?.pointer) endDrag()
+      }
     },
     rowProps: (id: string) => ({
       'data-order-row': draftById.has(id) ? id : undefined,
-      'data-order-dragging': dragging === id ? '' : undefined,
+      'data-order-dragging': dragging === id ? '' : undefined
     }),
     handle: (id: string, className = 'action-menu-trigger') => {
       const item = draftById.get(id)
@@ -188,28 +207,54 @@ export function useOrganizer(items: OrganizeItem[], label: string, options: { sa
       const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
         const step = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : 0
         if (!step) return
-        event.preventDefault(); event.stopPropagation()
+        event.preventDefault()
+        event.stopPropagation()
         root.current = list(event.currentTarget)
         const destination = peers[item.index + step]
         if (destination) move(id, destination)
       }
-      return <button type="button" className={`${className} order-drag-handle`} disabled={busy || peers.length < 2} title="拖动调整顺序"
-        aria-label={`调整 ${item.name} 的顺序`} aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" onKeyDown={onKeyDown}
-        onPointerDown={event => {
-          if (!event.isPrimary || event.button !== 0 || drag.current) return
-          root.current = list(event.currentTarget)
-          const row = event.currentTarget.closest<HTMLElement>('[data-order-row]')
-          if (!row || !root.current) return
-          const box = row.getBoundingClientRect()
-          drag.current = { id, pointer: event.pointerId, x: event.clientX, y: event.clientY, offsetX: event.clientX - box.left, offsetY: event.clientY - box.top }
-          root.current.setPointerCapture(event.pointerId)
-          setDragging(id)
-        }}><GripVertical size={18}/></button>
+      return (
+        <button
+          type="button"
+          className={`${className} order-drag-handle`}
+          disabled={busy || peers.length < 2}
+          title="拖动调整顺序"
+          aria-label={`调整 ${item.name} 的顺序`}
+          aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+          onKeyDown={onKeyDown}
+          onPointerDown={event => {
+            if (!event.isPrimary || event.button !== 0 || drag.current) return
+            root.current = list(event.currentTarget)
+            const row = event.currentTarget.closest<HTMLElement>('[data-order-row]')
+            if (!row || !root.current) return
+            const box = row.getBoundingClientRect()
+            drag.current = {id, pointer: event.pointerId, x: event.clientX, y: event.clientY, offsetX: event.clientX - box.left, offsetY: event.clientY - box.top}
+            root.current.setPointerCapture(event.pointerId)
+            setDragging(id)
+          }}
+        >
+          <GripVertical size={18} />
+        </button>
+      )
     },
-    controls: <span className="organizer-controls" data-editing={Boolean(draft)}>{draft ? <>
-      <button type="button" title="取消整理" aria-label="取消整理" disabled={busy} onClick={cancel}><X size={17}/></button>
-      <button type="button" className="organizer-done" title="完成整理" aria-label="完成整理" disabled={busy} onClick={() => void finish()}>{busy ? <LoaderCircle className="spin" size={17}/> : <Check size={17}/>}</button>
-    </> : <button type="button" title={label} aria-label={label} disabled={!canEdit} onClick={start}><ListFilter size={18}/></button>}</span>,
+    controls: (
+      <span className="organizer-controls" data-editing={Boolean(draft)}>
+        {draft ? (
+          <>
+            <button type="button" title="取消整理" aria-label="取消整理" disabled={busy} onClick={cancel}>
+              <X size={17} />
+            </button>
+            <button type="button" className="organizer-done" title="完成整理" aria-label="完成整理" disabled={busy} onClick={() => void finish()}>
+              {busy ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />}
+            </button>
+          </>
+        ) : (
+          <button type="button" title={label} aria-label={label} disabled={!canEdit} onClick={start}>
+            <ListFilter size={18} />
+          </button>
+        )}
+      </span>
+    )
   }
 }
 export type Organizer = ReturnType<typeof useOrganizer>

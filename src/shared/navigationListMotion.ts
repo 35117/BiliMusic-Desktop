@@ -36,5 +36,7 @@ export function listUpdatesHeld() {
 export function afterListMotion(update: () => void) {
   waiting.add(update)
   scheduleUpdates()
-  return () => { waiting.delete(update) }
+  return () => {
+    waiting.delete(update)
+  }
 }

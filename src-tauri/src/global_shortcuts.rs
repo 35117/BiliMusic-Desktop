@@ -40,7 +40,7 @@ pub fn start(app: AppHandle) {
 
 #[tauri::command]
 pub async fn global_shortcuts_apply(
-    app: AppHandle,
+    _app: AppHandle,
     bindings: Vec<GlobalBinding>,
     enabled: bool,
     suspended: Option<bool>,
@@ -60,7 +60,7 @@ pub async fn global_shortcuts_apply(
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
-        let _ = (app, bindings, enabled);
+        let _ = (bindings, enabled);
         Err("当前系统仅支持窗口内快捷键".into())
     }
 }
@@ -197,17 +197,17 @@ mod windows {
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
                 if msg.message == WM_APP {
                     update(&mut active);
-                } else if msg.message == WM_HOTKEY {
-                    if let Some(binding) = active.get(&(msg.w_param as i32)) {
-                        // Discard messages queued for a replaced binding using the same id.
-                        if binding.matches_message(msg.l_param) {
-                            if let Some(app) = APP.get() {
-                                if binding.action == "show" {
-                                    crate::show_main_window(app);
-                                } else {
-                                    let _ = app.emit_to("main", "global-shortcut", &binding.action);
-                                }
-                            }
+                } else if msg.message == WM_HOTKEY
+                    && let Some(binding) = active.get(&(msg.w_param as i32))
+                {
+                    // Discard messages queued for a replaced binding using the same id.
+                    if binding.matches_message(msg.l_param)
+                        && let Some(app) = APP.get()
+                    {
+                        if binding.action == "show" {
+                            crate::show_main_window(app);
+                        } else {
+                            let _ = app.emit_to("main", "global-shortcut", &binding.action);
                         }
                     }
                 }

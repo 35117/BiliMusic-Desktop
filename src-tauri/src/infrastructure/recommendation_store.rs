@@ -357,6 +357,7 @@ pub fn insert_source(
 /// Re-login updates credentials without changing the source identity or its
 /// row revision guard. A custom name is preserved; a default name follows the
 /// new nickname.
+#[allow(clippy::too_many_arguments)]
 pub fn update_credentials(
     connection: &Connection,
     id: &str,
@@ -661,6 +662,7 @@ fn prune_match_cache(connection: &Connection, source_id: &str) -> rusqlite::Resu
     Ok(orphaned + excess)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn bind(
     connection: &mut Connection,
     source_id: &str,
@@ -762,6 +764,7 @@ fn remember_binding(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn mark_match_failed(
     connection: &mut Connection,
     source_id: &str,
@@ -1395,7 +1398,7 @@ mod tests {
         )
         .unwrap();
         update_credentials(
-            &mut connection,
+            &connection,
             "s1",
             "小明",
             "网易云音乐 · 小明",

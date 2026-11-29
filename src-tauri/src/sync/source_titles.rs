@@ -636,12 +636,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         super::super::statistics::init(&c, &dir, "42").unwrap();
         let missing_id = format!("bilibili:{}:{}", video.bvid, video.parts[0].cid + 1);
-        let mut bucket = super::super::statistics::Bucket::default();
-        bucket.schema = 1;
-        bucket.uid = "42".into();
-        bucket.source = uuid::Uuid::new_v4().to_string();
-        bucket.month = "baseline".into();
-        bucket.revision = 1;
+        let mut bucket = super::super::statistics::Bucket {
+            schema: 1,
+            uid: "42".into(),
+            source: uuid::Uuid::new_v4().to_string(),
+            month: "baseline".into(),
+            revision: 1,
+            ..Default::default()
+        };
         bucket.tracks.insert(missing_id.clone(), 5340.0);
         bucket.tracks.insert(input.id.clone(), 200.0);
         bucket

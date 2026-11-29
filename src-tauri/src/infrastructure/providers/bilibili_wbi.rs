@@ -1,5 +1,4 @@
 use super::*;
-use serde_json::Value;
 
 // WBI hashes the sorted RFC 3986 query.
 pub(super) fn signed_query(
