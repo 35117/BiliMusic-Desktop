@@ -1,0 +1,7 @@
+{
+  "kind": "internal",
+  "platforms": ["android", "android-large", "android-large-armv7"],
+  "summary": "修复 Android 构建环境误把 SDK 37 列为稳定渠道的预装组件。",
+  "detail": "CI 和本机预检继续要求原生插件使用的 SDK 36，由 Gradle 安装 Tauri 2.12 应用模板所需的 SDK 37。",
+  "pr": 38
+}

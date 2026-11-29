@@ -52,7 +52,7 @@ function run(command, args, cwd = root) {
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
 function check() {
-  const required = [join(sdk, `cmdline-tools/latest/bin/sdkmanager${bat}`), join(sdk, `platform-tools/adb${exe}`), join(sdk, 'platforms/android-36/android.jar'), join(sdk, 'platforms/android-37/android.jar'), join(sdk, `build-tools/36.0.0/apksigner${bat}`), join(ndk, 'source.properties')]
+  const required = [join(sdk, `cmdline-tools/latest/bin/sdkmanager${bat}`), join(sdk, `platform-tools/adb${exe}`), join(sdk, 'platforms/android-36/android.jar'), join(sdk, `build-tools/36.0.0/apksigner${bat}`), join(ndk, 'source.properties')]
   const missing = required.filter(path => !existsSync(path))
   if (missing.length) throw new Error(`Android components missing:\n${missing.join('\n')}`)
   const rust = spawnSync('rustup', ['target', 'list', '--installed'], {cwd: root, env, encoding: 'utf8'})
