@@ -1,0 +1,7 @@
+{
+  "kind": "changed",
+  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "linux-x64-deb", "linux-x64-appimage", "linux-arm64-deb", "linux-arm64-appimage"],
+  "summary": "自定义快捷键新增“拦截空格操作”，默认开启时按空格不会误触聚焦的按钮等控件。",
+  "detail": "仅在存在纯空格绑定时显示该开关。文本框、播放暂停按钮、媒体控件、菜单和模态框保留原生空格；关闭开关后恢复控件原有的空格行为，Enter 激活不受影响。",
+  "pr": 41
+}

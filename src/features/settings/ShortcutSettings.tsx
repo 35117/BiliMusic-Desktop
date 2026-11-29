@@ -2,10 +2,10 @@ import {Keyboard, RotateCcw, X} from 'lucide-react'
 import {SettingsDisclosure} from './SettingsDisclosure'
 import {useEffect, useState} from 'react'
 import {suspendGlobalShortcuts, useGlobalShortcutStatus} from '../../services/globalShortcuts'
-import {shortcutActions, shortcutFromEvent, shortcutFromMouseEvent, shortcutLabel, type ShortcutAction} from '../../domain/shortcuts'
+import {shortcutActions, hasPlainSpaceBinding, shortcutFromEvent, shortcutFromMouseEvent, shortcutLabel, type ShortcutAction} from '../../domain/shortcuts'
 import {shortcutMac, shortcutDesktop, useShortcutStore} from '../../services/shortcuts'
 export function ShortcutSettings() {
-  const {bindings, globalEnabled, setGlobalEnabled, setBinding, reset} = useShortcutStore()
+  const {bindings, globalEnabled, spaceIntercept, setGlobalEnabled, setSpaceIntercept, setBinding, reset} = useShortcutStore()
   const globalStatus = useGlobalShortcutStatus()
   const [recording, setRecording] = useState<ShortcutAction | null>(null),
     [message, setMessage] = useState('')
@@ -39,6 +39,27 @@ export function ShortcutSettings() {
               onClick={() => {
                 setRecording(null)
                 setMessage(setGlobalEnabled(!globalEnabled) || '')
+              }}
+            >
+              <span aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {shortcutDesktop && hasPlainSpaceBinding(bindings) && (
+          <div className="shortcut-global-setting shortcut-space-intercept">
+            <div>
+              <strong id="space-intercept-label">拦截空格操作</strong>
+              <small>按空格不会误触按钮等交互控件</small>
+            </div>
+            <button
+              type="button"
+              className="auto-resume-switch"
+              role="switch"
+              aria-checked={spaceIntercept}
+              aria-labelledby="space-intercept-label"
+              onClick={() => {
+                setRecording(null)
+                setMessage(setSpaceIntercept(!spaceIntercept) || '')
               }}
             >
               <span aria-hidden="true" />

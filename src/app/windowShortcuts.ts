@@ -9,10 +9,19 @@ import {dispatchBack} from '../shared/overlayStack'
 
 const playbackRange = 'input[type="range"][data-playback-space-range]'
 const pointerPlaybackControl = '[data-playback-space-pointer]'
+// Media elements and explicit play/pause buttons keep their native Space action.
+const playbackControl = 'audio, video, [data-playback-toggle]'
+const textInputTypes = new Set(['text', 'search', 'email', 'password', 'number', 'tel', 'url'])
+const discreteActions = new Set<ShortcutAction>(['show', 'toggle', 'next', 'previous', 'refreshSync'])
 const interactiveControl = 'button, a, summary, [role="button"], [role="switch"], [role="checkbox"], [role="radio"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
 const menu = '[role="menu"], [role="menubar"]'
 const shortcutEditor = '[data-shortcut-editor]'
 const modal = '[aria-modal="true"]'
+const textEditing = (target: HTMLElement) => {
+  if (target.isContentEditable) return true
+  const field = target.closest('input, textarea')
+  return field?.tagName === 'TEXTAREA' || (field?.tagName === 'INPUT' && textInputTypes.has((field as HTMLInputElement).type || 'text'))
+}
 
 export function installWindowShortcuts() {
   let pointerControl: Element | null = null
@@ -27,18 +36,33 @@ export function installWindowShortcuts() {
   }
   const shortcutFor = (event: KeyboardEvent) => (isMobile ? playerShortcut(event) : resolveShortcut(event, useShortcutStore.getState().bindings))
 
-  // A lyric or track row handles keyboard activation before the window's
-  // bubbling listener. Only take Space early for explicit playback controls.
+  // Text fields type a space and play/pause controls already map Space to
+  // playback. Every other focused control yields to the app-wide binding.
+  const interceptSpace = (event: KeyboardEvent, target: HTMLElement, shortcut: ShortcutAction) => {
+    if (textEditing(target) || target.closest(playbackControl)) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat || !discreteActions.has(shortcut)) run(shortcut)
+  }
+
+  // Controls that already treat Space as play/pause keep the native key. Other
+  // focused controls must not consume Space before the app-wide binding runs.
   const playbackSpace = (event: KeyboardEvent) => {
     const modified = event.metaKey || event.ctrlKey || event.altKey
     if (event.key === 'Tab' || (!modified && /^(Arrow.*|Home|End|PageUp|PageDown)$/.test(event.key))) clearPointer()
     if (event.key !== ' ' || modified || event.shiftKey || event.defaultPrevented || event.isComposing) return
     const target = event.target as HTMLElement | null
-    if (!target?.matches || target !== document.activeElement || target.isContentEditable) return
+    if (!target?.matches || target !== document.activeElement || target.closest(shortcutEditor) || target.closest(menu) || document.querySelector(modal)) return
+    const shortcut = shortcutFor(event)
+    if (!shortcut) return
+    if (useShortcutStore.getState().spaceIntercept) {
+      interceptSpace(event, target, shortcut)
+      return
+    }
+    if (target.isContentEditable) return
     const pointerFocused = target === pointerControl && target.matches(pointerPlaybackControl)
     if (!target.matches(playbackRange) && !pointerFocused) return
-    if (target.closest(shortcutEditor) || target.closest(menu) || document.querySelector(modal)) return
-    if (shortcutFor(event) !== 'toggle') return
+    if (shortcut !== 'toggle') return
     event.preventDefault()
     event.stopPropagation()
     if (!event.repeat) run('toggle')
@@ -55,14 +79,14 @@ export function installWindowShortcuts() {
       event.preventDefault()
       return
     }
-    if (document.querySelector(modal) || (event.key === ' ' && target?.closest?.(menu))) return
+    if (document.querySelector(modal) || (event.key === ' ' && (target?.closest?.(menu) || target?.closest?.(playbackControl)))) return
     if (!event.metaKey && !event.ctrlKey && !event.altKey && target?.closest?.(interactiveControl)) {
       if (event.key === ' ') return
       if (event.key === 'Enter' && !target.closest('.dock-controls,.mini-player-controls')) return
     }
     const shortcut = shortcutFor(event)
     if (!shortcut) return
-    if (event.repeat && ['show', 'toggle', 'next', 'previous', 'refreshSync'].includes(shortcut)) {
+    if (event.repeat && discreteActions.has(shortcut)) {
       event.preventDefault()
       return
     }
