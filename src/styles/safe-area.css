@@ -3,15 +3,17 @@
  *
  * Platform raw values arrive as `--native-safe-*` (Android WindowInsets,
  * HarmonyOS avoid areas, written by native code) or `env(safe-area-inset-*)`
- * (iOS and browsers). The odd-screen setting adds `--safe-tweak-*` on top.
+ * (iOS and browsers). The odd-screen setting adds `--safe-tweak-*` on top; a
+ * negative tweak pulls the safe area back towards the screen edge, so the sum
+ * is floored at zero instead of producing an invalid negative padding.
  *
  * Everything else in the app should read `--safe-area-*` so the adjustment is
  * applied once, in one place. Keep the fallback chain here: when no platform
  * value exists, the CSS environment inset wins, then 0.
  */
 :root {
-  --safe-area-top: calc(var(--native-safe-top, env(safe-area-inset-top, 0px)) + var(--safe-tweak-top, 0px));
-  --safe-area-right: calc(var(--native-safe-right, env(safe-area-inset-right, 0px)) + var(--safe-tweak-right, 0px));
-  --safe-area-bottom: calc(var(--native-safe-bottom, env(safe-area-inset-bottom, 0px)) + var(--safe-tweak-bottom, 0px));
-  --safe-area-left: calc(var(--native-safe-left, env(safe-area-inset-left, 0px)) + var(--safe-tweak-left, 0px));
+  --safe-area-top: max(0px, calc(var(--native-safe-top, env(safe-area-inset-top, 0px)) + var(--safe-tweak-top, 0px)));
+  --safe-area-right: max(0px, calc(var(--native-safe-right, env(safe-area-inset-right, 0px)) + var(--safe-tweak-right, 0px)));
+  --safe-area-bottom: max(0px, calc(var(--native-safe-bottom, env(safe-area-inset-bottom, 0px)) + var(--safe-tweak-bottom, 0px)));
+  --safe-area-left: max(0px, calc(var(--native-safe-left, env(safe-area-inset-left, 0px)) + var(--safe-tweak-left, 0px)));
 }
