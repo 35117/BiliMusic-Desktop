@@ -124,7 +124,11 @@ test('automatic offset saves once with the expected lyric snapshot and ignores r
   f.unmount()
 })
 test('automatic alignment uses the playable duration and falls back to the track duration', async () => {
-  for (const [duration, expected] of [[253.5, 253.5], [0, 255], [Infinity, 255]]) {
+  for (const [duration, expected] of [
+    [253.5, 253.5],
+    [0, 255],
+    [Infinity, 255]
+  ]) {
     const f = setup()
     f.duration = duration
     f.calculate = async (_source, _lines, _valid, durationSeconds) => {
