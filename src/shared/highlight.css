@@ -1,0 +1,30 @@
+.highlight-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  pointer-events: none;
+}
+.highlight-ring {
+  --highlight-dim: rgba(3, 11, 17, .58);
+  position: fixed;
+  border-radius: 15px;
+  box-shadow: 0 0 0 2px var(--coral), 0 0 0 9999px var(--highlight-dim);
+}
+:root[data-theme="light"] .highlight-ring {
+  --highlight-dim: rgba(248, 251, 253, .62);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .highlight-ring {
+    animation: highlight-appear 160ms ease-out;
+  }
+}
+@media (forced-colors: active) {
+  .highlight-ring {
+    box-shadow: none;
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+@keyframes highlight-appear {
+  from { opacity: 0; }
+}
