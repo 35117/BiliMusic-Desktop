@@ -3,6 +3,7 @@
   "platforms": [
     "all"
   ],
-  "summary": "修复主分支 lint 正则误报与 Android 测试代码的 ktlint 格式错误。",
+  "summary": "修复主分支的 lint 正则误报、oxfmt 格式偏差与 Android 播放器的 ktlint 格式错误。",
+  "detail": "桌面标题栏的 lint 正则不再把合法的 CSS 写法误判为嵌套块；Android 播放器主源码和测试代码按 ktlint 官方风格补齐空行、多行参数与 when 分支花括号；新提交的歌词对齐测试按 oxfmt 换行。均为格式修正，不改变行为。",
   "pr": 42
 }
