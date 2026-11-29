@@ -225,14 +225,30 @@
 .lyrics-bias button:focus-visible { outline:2px solid var(--cyan);outline-offset:2px; }
 
 .lyrics-view .lyrics-alignment-toast { left:50%;right:auto;bottom:84px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 100px);padding:9px 13px;border:1px solid color-mix(in srgb,var(--cyan) 24%,var(--line));border-radius:11px;background:var(--panel-raised);color:var(--ink);box-shadow:0 6px 22px rgb(0 0 0 / .1);font-size:12px;line-height:1.5;text-align:center; }
+.lyrics-toast.lyrics-copy-toast { right:24px;bottom:56px;color:var(--ink);background:var(--panel-raised);border-color:var(--line); }
+:root[data-theme="light"] .lyrics-toast.lyrics-copy-toast { background:#fff;border-color:rgb(0 0 0 / .12); }
+@media(max-width:960px) { .lyrics-toast.lyrics-copy-toast { right:10px;bottom:44px;max-width:calc(100% - 20px); } }
 
 /* Metadata is secondary to the lyric stage, including exceptionally long names. */
 .lyrics-meta-heading { min-width:0; }
 .lyrics-title-repeat { display:none; }
-.lyrics-track-title[data-scrolling] { text-overflow:clip;mask-image:linear-gradient(to right,#000 calc(100% - 9px),transparent); }
+.lyrics-track-title { display:flex;min-width:0; }
+.lyrics-title-button { display:flex;align-items:center;gap:4px;flex:1;min-width:0;margin:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;line-height:inherit;text-align:left;cursor:pointer; }
+.lyrics-title-button:focus-visible { outline:2px solid var(--cyan);outline-offset:3px;border-radius:8px; }
+.lyrics-title-viewport { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.lyrics-title-chevron { display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:6px;color:var(--muted);opacity:.6;transition:color 180ms ease,background-color 180ms ease,opacity 180ms ease; }
+.lyrics-title-button:hover .lyrics-title-chevron,.lyrics-title-button:focus-visible .lyrics-title-chevron { color:var(--cyan);background:var(--line);opacity:1; }
+.lyrics-title-chevron svg { transition:transform 180ms ease; }
+.lyrics-track-title[data-scrolling] .lyrics-title-viewport { text-overflow:clip;mask-image:linear-gradient(to right,#000 calc(100% - 9px),transparent); }
 .lyrics-track-title[data-scrolling] .lyrics-title-track { display:inline-flex;gap:32px;white-space:nowrap;will-change:transform; }
 .lyrics-track-title[data-scrolling] .lyrics-title-track>span { flex:none; }
 .lyrics-track-title[data-scrolling] .lyrics-title-repeat { display:inline; }
+.lyrics-track-title[data-expanded] .lyrics-title-button { align-items:flex-start; }
+.lyrics-track-title[data-expanded] .lyrics-title-viewport { overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere; }
+.lyrics-track-title[data-expanded] .lyrics-title-track { display:inline;white-space:normal;will-change:auto;transform:none!important; }
+.lyrics-track-title[data-expanded] .lyrics-title-repeat { display:none; }
+.lyrics-track-title[data-expanded] .lyrics-title-chevron { margin-top:2px; }
+.lyrics-track-title[data-expanded] .lyrics-title-chevron svg { transform:rotate(180deg); }
 .lyrics-meta-copy { min-width:0;max-width:100%; }
 .lyrics-uploader { display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .lyrics-season-link { display:flex;align-items:center;min-width:0;max-width:100%; }
@@ -242,6 +258,9 @@
 :root[data-layout="mobile"] .lyrics-meta-heading { grid-column:1/-1;grid-row:1;margin-right:40px; }
 :root[data-layout="mobile"] .lyrics-meta-copy { grid-column:1;grid-row:2;display:grid;gap:2px;overflow:hidden; }
 :root[data-layout="mobile"] .lyrics-meta-heading h1 { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;-webkit-line-clamp:unset;margin:0; }
+/* The title is its own control; the viewport truncates and the chevron must
+   stay visible instead of being clipped by the heading. */
+:root[data-layout="mobile"] .lyrics-meta-heading h1.lyrics-track-title { display:flex;overflow:visible;text-overflow:clip;white-space:normal; }
 :root[data-layout="mobile"] .lyrics-meta-actions { grid-column:2;grid-row:2;align-self:center;display:flex;flex-wrap:nowrap;align-items:center;gap:2px; }
 :root[data-layout="mobile"] .lyrics-meta-actions>button { flex:0 0 36px;width:36px; }
 .lyrics-source-meta:empty { display:none; }

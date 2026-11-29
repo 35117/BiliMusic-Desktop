@@ -8,6 +8,8 @@ import {ChapterDirectory} from '../chapters/ChapterDirectory'
 import type {PlaybackChapters} from '../chapters/usePlaybackChapters'
 import {ScrollingTrackTitle} from './ScrollingTrackTitle'
 import {knownArtist} from '../../domain/sourceTitle'
+import {bilibiliVideoLink} from '../../domain/bilibili'
+import {copyText} from '../../shared/copyText'
 import {useSourceTitleMetadata} from '../player/useSourceTitleMetadata'
 import {accountQueryKey} from '../../services/queryKeys'
 import {chooseDownload} from '../downloads/downloadRequest'
@@ -106,6 +108,23 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const [editing, setEditing] = useState<Track | null>(null)
   const [replacingVideo, setReplacingVideo] = useState<Track | null>(null)
   const current = usePlayerStore(state => state.current)
+  const [titleNotice, setTitleNotice] = useState('')
+  const titleNoticeTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(titleNoticeTimer.current), [])
+  const copyVideoLink = () => {
+    if (!current?.source.bvid) return
+    const epoch = accountEpoch()
+    const notify = (message: string) => {
+      if (epoch !== accountEpoch()) return
+      setTitleNotice(message)
+      window.clearTimeout(titleNoticeTimer.current)
+      titleNoticeTimer.current = window.setTimeout(() => setTitleNotice(''), 2400)
+    }
+    void copyText(bilibiliVideoLink(current.source)).then(
+      () => notify('已复制视频链接'),
+      () => notify('复制失败，请重试')
+    )
+  }
   const bvid = current?.source.provider === 'bilibili' ? current.source.bvid : ''
   const videoDetail = useSourceTitleMetadata(current)
   const season = videoDetail?.season || current?.sourceTitleContext?.season
@@ -1048,7 +1067,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
         <div className="lyrics-track-meta">
           <div className="lyrics-meta-heading">
             <span className="eyebrow coral">NOW PLAYING</span>
-            <ScrollingTrackTitle text={current.title} enabled={isMobile} />
+            <ScrollingTrackTitle text={current.title} enabled={isMobile} onActivate={current.source.bvid ? copyVideoLink : undefined} />
           </div>
           <div className="lyrics-meta-copy">
             <div className="lyrics-record-meta">
@@ -1282,6 +1301,11 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
               知道了
             </button>
           )}
+        </div>
+      )}
+      {titleNotice && (
+        <div className="lyrics-toast lyrics-copy-toast" role="status">
+          {titleNotice}
         </div>
       )}
       {open && chooserOpen && (
