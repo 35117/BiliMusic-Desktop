@@ -556,7 +556,7 @@ class PlayerPlugin: Plugin {
         reply?(nil)
     }
 
-    @objc func play(_ invoke: Invoke) throws {
+    @objc public func play(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(PlayArgs.self)
         onMain { [self] in
             guard let url = localMediaURL(args.url), args.position?.isFinite != false,
@@ -622,7 +622,7 @@ class PlayerPlugin: Plugin {
         }
     }
 
-    @objc func queue(_ invoke: Invoke) throws {
+    @objc public func queue(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(QueueArgs.self)
         onMain { [self] in
             let owner = args.owner ?? "legacy"
@@ -688,7 +688,7 @@ class PlayerPlugin: Plugin {
         }
     }
 
-    @objc func control(_ invoke: Invoke) throws {
+    @objc public func control(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(ControlArgs.self)
         onMain { [self] in
             switch args.action {
@@ -884,7 +884,7 @@ class PlayerPlugin: Plugin {
         }
     }
 
-    @objc func export_download(_ invoke: Invoke) throws {
+    @objc public func export_download(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(ExportArgs.self)
         onMain { [self] in
             guard var presenter = webview?.window?.rootViewController else {
@@ -908,7 +908,7 @@ class PlayerPlugin: Plugin {
     }
 
     /// The official login session is passed only to the Rust recommendation provider.
-    @objc func netease_web_login(_ invoke: Invoke) {
+    @objc public func netease_web_login(_ invoke: Invoke) {
         onMain { [self] in
             guard neteaseLogin == nil else { invoke.reject("网易云登录页已打开")
                 return
@@ -941,14 +941,14 @@ class PlayerPlugin: Plugin {
         }
     }
 
-    @objc func cancel_netease_web_login(_ invoke: Invoke) {
+    @objc public func cancel_netease_web_login(_ invoke: Invoke) {
         onMain { [self] in
             neteaseLogin?.cancel()
             invoke.resolve()
         }
     }
 
-    @objc func lyrics(_ invoke: Invoke) throws {
+    @objc public func lyrics(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(LyricsArgs.self)
         guard args.data.utf8.count <= 48 * 1024 * 1024, let data = args.data.data(using: .utf8),
               let request = try? JSONDecoder().decode(
@@ -973,13 +973,13 @@ class PlayerPlugin: Plugin {
         }
     }
 
-    @objc func snapshot(_ invoke: Invoke) {
+    @objc public func snapshot(_ invoke: Invoke) {
         onMain { [self] in refresh()
             invoke.resolve(state)
         }
     }
 
-    @objc func register_listener(_ invoke: Invoke) throws {
+    @objc public func register_listener(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(ListenerArgs.self)
         guard args.event == "state" else { invoke.reject("不支持的播放事件")
             return
@@ -989,7 +989,7 @@ class PlayerPlugin: Plugin {
         }
     }
 
-    @objc func remove_listener(_ invoke: Invoke) throws {
+    @objc public func remove_listener(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(RemoveListenerArgs.self)
         onMain { [self] in listeners.removeValue(forKey: args.channelId)
             invoke.resolve()
@@ -1005,7 +1005,7 @@ class PlayerPlugin: Plugin {
     }
 
     /// Rust-only; deliberately absent from the JavaScript command permissions.
-    @objc func diagnostic_environment(_ invoke: Invoke) {
+    @objc public func diagnostic_environment(_ invoke: Invoke) {
         onMain {
             let device = UIDevice.current
             invoke.resolve([
@@ -1016,7 +1016,7 @@ class PlayerPlugin: Plugin {
         }
     }
 
-    @objc func secret(_ invoke: Invoke) throws {
+    @objc public func secret(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(SecretArgs.self)
         guard args.key.range(of: "^sync-[0-9]+-(cloud|webdav)$", options: .regularExpression) != nil
         else { invoke.reject("无效的凭据标识")
