@@ -1,8 +1,8 @@
 import Foundation
 
-// Real WebKit media element, shared by the macOS and iOS integration probes.
+/// Real WebKit media element, shared by the macOS and iOS integration probes.
 func mediaProbeHTML(base: String, query: String, seek: Double) -> String {
-    let options = String(data: try! JSONSerialization.data(withJSONObject: ["base":base,"query":query,"seek":seek]), encoding:.utf8)!
+    let options = String(data: try! JSONSerialization.data(withJSONObject: ["base": base, "query": query, "seek": seek]), encoding: .utf8)!
     return """
     <meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px system-ui;background:#182229;color:white;margin:16px}video{width:100%;max-height:70vh;background:black}</style>
     <p>BiliMusic WebKit media probe</p><script>

@@ -29,7 +29,9 @@ final class NeteaseLoginViewController: UIViewController, WKNavigationDelegate, 
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is unavailable")
+    }
 
     override func loadView() {
         let container = UIView()
@@ -64,9 +66,11 @@ final class NeteaseLoginViewController: UIViewController, WKNavigationDelegate, 
         DispatchQueue.main.asyncAfter(deadline: .now() + 305, execute: expiration)
     }
 
-    @objc func cancel() { finish(.cancelled) }
+    @objc func cancel() {
+        finish(.cancelled)
+    }
 
-    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    func presentationControllerDidDismiss(_: UIPresentationController) {
         finish(.cancelled, dismiss: false)
     }
 
@@ -79,7 +83,9 @@ final class NeteaseLoginViewController: UIViewController, WKNavigationDelegate, 
         webview.navigationDelegate = nil
         webview.uiDelegate = nil
         webview.configuration.websiteDataStore.httpCookieStore.remove(self)
-        if dismiss { navigationController?.dismiss(animated: true) }
+        if dismiss {
+            navigationController?.dismiss(animated: true)
+        }
         completion(outcome)
     }
 
@@ -89,7 +95,7 @@ final class NeteaseLoginViewController: UIViewController, WKNavigationDelegate, 
         return host == "163.com" || host.hasSuffix(".163.com")
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+    func webView(_: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if navigationAction.targetFrame?.isMainFrame == false {
             // The official page may load its challenge in a third-party frame.
@@ -100,32 +106,32 @@ final class NeteaseLoginViewController: UIViewController, WKNavigationDelegate, 
         }
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+    func webView(_: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         decisionHandler(navigationResponse.isForMainFrame && !Self.allowsNavigation(navigationResponse.response.url) ? .cancel : .allow)
     }
 
-    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+    func webView(_ webView: WKWebView, createWebViewWith _: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures _: WKWindowFeatures) -> WKWebView? {
         if navigationAction.targetFrame == nil, Self.allowsNavigation(navigationAction.request.url) {
             webView.load(navigationAction.request)
         }
         return nil
     }
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: Error) {
         let error = error as NSError
         if webView.url == nil, error.domain == NSURLErrorDomain, error.code != NSURLErrorCancelled {
             finish(.unavailable)
         }
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    func webView(_ webView: WKWebView, didFinish _: WKNavigation!) {
         navigationItem.rightBarButtonItem = nil
         cookiesDidChange(in: webView.configuration.websiteDataStore.httpCookieStore)
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    func webViewWebContentProcessDidTerminate(_: WKWebView) {
         finish(.unavailable)
     }
 
