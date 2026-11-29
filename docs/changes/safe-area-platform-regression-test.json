@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["ios", "android", "ohos"],
+  "summary": "补齐移动端设置页回归测试，检查异形屏适配入口按平台显示。"
+}
