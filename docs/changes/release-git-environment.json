@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "修复发布流程在 Git 钩子环境下读写到当前仓库的问题。",
+  "detail": "发布的 Git 调用会剔除钩子导出的 GIT_DIR、GIT_WORK_TREE 等仓库定位变量，`git -C <仓库>` 始终落在指定目录；发布测试的 fixture 仓库不会再把提交或 config 写进外层仓库，并补充了回归测试。"
+}

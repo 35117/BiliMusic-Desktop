@@ -4,6 +4,7 @@ import argparse
 import copy
 import datetime
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -66,9 +67,33 @@ def parse_fragment(name, raw):
     return dict(fragment, id=change_id)
 
 
+# Git hooks export these so the hook keeps addressing the invoked repository.
+# A child process that runs `git -C <other repo>` would otherwise silently
+# address the hook's repository instead: fixture repositories write into the
+# checked-out branch, and reads come from the wrong history.
+GIT_REPOSITORY_VARIABLES = (
+    'GIT_DIR',
+    'GIT_WORK_TREE',
+    'GIT_INDEX_FILE',
+    'GIT_OBJECT_DIRECTORY',
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+    'GIT_COMMON_DIR',
+    'GIT_PREFIX',
+    'GIT_NAMESPACE',
+)
+
+
+def git_environment(environ=None):
+    """Environment for `git -C <repo>` calls, without inherited repo locators."""
+    environment = dict(os.environ if environ is None else environ)
+    for name in GIT_REPOSITORY_VARIABLES:
+        environment.pop(name, None)
+    return environment
+
+
 def git(repo, *args):
     result = subprocess.run(['git', '-C', str(repo), *args], check=False,
-                            capture_output=True, timeout=30)
+                            capture_output=True, timeout=30, env=git_environment())
     if result.returncode:
         raise ValueError(f'Could not read changelog from local Git history: {result.stderr.decode().strip()}')
     return result.stdout
