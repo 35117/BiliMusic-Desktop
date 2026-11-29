@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Copy, Minus, Square, X } from 'lucide-react'
+import { Copy, Maximize2, Minimize2, Minus, Square, X } from 'lucide-react'
 import {
   windowControlLabel,
   windowControlOrder,
@@ -9,20 +9,23 @@ import {
   closeMainWindow,
   desktopChromePlatform,
   minimizeMainWindow,
+  toggleFullscreenMainWindow,
   toggleMaximizeMainWindow,
-  watchMaximized,
+  watchWindowExpanded,
 } from '../services/desktopWindow'
 
 function runWindowControl(action: WindowControl) {
   if (action === 'minimize') void minimizeMainWindow().catch(() => undefined)
   else if (action === 'close') void closeMainWindow().catch(() => undefined)
+  else if (action === 'toggle-fullscreen') void toggleFullscreenMainWindow().catch(() => undefined)
   else void toggleMaximizeMainWindow().catch(() => undefined)
 }
 
-function controlIcon(action: WindowControl, maximized: boolean) {
+function controlIcon(action: WindowControl, expanded: boolean) {
   if (action === 'minimize') return <Minus size={16} />
   if (action === 'close') return <X size={16} />
-  return maximized ? <Copy size={13} /> : <Square size={12} />
+  if (action === 'toggle-fullscreen') return expanded ? <Minimize2 size={12} /> : <Maximize2 size={12} />
+  return expanded ? <Copy size={13} /> : <Square size={12} />
 }
 
 /**
@@ -41,17 +44,16 @@ export function DesktopTitleBar({
   /** True while a dialog owns the page; the header content stops taking input. */
   inert?: boolean
 }) {
-  const [maximized, setMaximized] = useState(false)
-  useEffect(() => watchMaximized(setMaximized), [])
+  const [expanded, setExpanded] = useState(false)
+  useEffect(() => watchWindowExpanded(setExpanded), [])
   const platform = desktopChromePlatform
   return (
     <header
       className="desktop-titlebar"
       data-desktop-titlebar=""
       data-platform={platform}
-      data-maximized={maximized ? 'true' : undefined}
     >
-      <button type="button" className="desktop-titlebar-brand" aria-label="BiliMusic 首页" onClick={onBrandClick}>
+      <button type="button" className="desktop-titlebar-brand" aria-label="BiliMusic 首页" inert={inert || undefined} onClick={onBrandClick}>
         <span className="desktop-titlebar-logo">
           <img src="/app-icon.png" alt="" draggable={false} />
         </span>
@@ -63,7 +65,7 @@ export function DesktopTitleBar({
       </div>
       <div className="desktop-window-controls" role="group" aria-label="窗口控制">
         {windowControlOrder(platform).map(action => {
-          const label = windowControlLabel(action, maximized)
+          const label = windowControlLabel(action, expanded)
           return (
             <button
               type="button"
@@ -75,7 +77,7 @@ export function DesktopTitleBar({
               onClick={() => runWindowControl(action)}
             >
               <span className="desktop-window-control-glyph" aria-hidden="true">
-                {controlIcon(action, maximized)}
+                {controlIcon(action, expanded)}
               </span>
             </button>
           )

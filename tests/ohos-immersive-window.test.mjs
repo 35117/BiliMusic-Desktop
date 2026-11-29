@@ -47,7 +47,12 @@ test('Harmony loads safe insets at startup, preserves them across pages and igno
   await installOHOSWindowInsets()
   assert.equal(style.get('--native-safe-top'), '42px')
   assert.equal(style.get('--native-safe-bottom'), '28px')
+  response = insets(20, 0, 0, 0) // The physical cutout remains while system bars are hidden.
   await setImmersiveWindow(true)
+  await flush()
+  assert.equal(style.get('--native-safe-top'), '20px')
+  assert.equal(style.get('--native-safe-bottom'), '0px')
+  response = insets(42, 0, 28, 0)
   await setImmersiveWindow(false)
   assert.deepEqual(controls.filter(args => args.action === 'immersive'), [
     { action: 'immersive', value: 1, keepSystemInsets: false },
@@ -55,9 +60,9 @@ test('Harmony loads safe insets at startup, preserves them across pages and igno
   ])
   // Immersive hides both bars, so the plugin also asks for fresh avoid areas.
   await flush()
-  assert.ok(controls.some(args => args.action === 'windowInsets'))
   assert.equal(attributes.has('data-ohos-edge-to-edge'), true)
   assert.equal(style.get('--native-safe-top'), '42px')
+  assert.equal(style.get('--native-safe-bottom'), '28px')
   await setImmersiveWindow(true, true)
   assert.deepEqual(controls.filter(args => args.action === 'immersive').at(-1),
     { action: 'immersive', value: 1, keepSystemInsets: true })

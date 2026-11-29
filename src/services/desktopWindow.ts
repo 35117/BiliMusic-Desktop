@@ -26,16 +26,24 @@ export function toggleMaximizeMainWindow(): Promise<void> {
   return mainWindow()?.toggleMaximize() ?? Promise.resolve()
 }
 
+export async function toggleFullscreenMainWindow(): Promise<void> {
+  const target = mainWindow()
+  if (!target) return
+  const fullscreen = await target.isFullscreen()
+  await target.setFullscreen(!fullscreen)
+}
+
 export function closeMainWindow(): Promise<void> {
   return mainWindow()?.close() ?? Promise.resolve()
 }
 
 /**
- * Reports the maximised state now and whenever the window is resized. The
+ * Reports the state of the platform's expand control after window resizes.
+ * macOS uses native fullscreen, while Windows and Linux use maximization. The
  * returned cleanup also drops a listener that resolves after unmount, so
  * switching into the mini player cannot leave a late callback behind.
  */
-export function watchMaximized(handler: (maximized: boolean) => void): () => void {
+export function watchWindowExpanded(handler: (expanded: boolean) => void): () => void {
   const target = mainWindow()
   if (!target) {
     handler(false)
@@ -44,7 +52,8 @@ export function watchMaximized(handler: (maximized: boolean) => void): () => voi
   let active = true
   let unlisten: (() => void) | undefined
   const sync = () => {
-    void target.isMaximized()
+    const expanded = desktopChromePlatform === 'macos' ? target.isFullscreen() : target.isMaximized()
+    void expanded
       .then(value => { if (active) handler(value) })
       .catch(() => undefined)
   }

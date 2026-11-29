@@ -865,6 +865,58 @@ test('Harmony starts with transparent system bars and measures offset cutouts an
   } finally { await h.plugin.destroy() }
 })
 
+test('Harmony applies phone immersion and restores each system bar in request order', async () => {
+  const h = setup(), changes = [], hidden = new Set()
+  const bars = ['status', 'navigation', 'navigationIndicator']
+  let resumeHide
+  const hideStatus = new Promise(resolve => { resumeHide = resolve })
+  let indicatorFailure = true
+  try {
+    await h.plugin.setWindow({
+      async setWindowLayoutFullScreen() {},
+      setWindowBackgroundColor() {},
+      async setWindowSystemBarProperties() {},
+      getWindowProperties() { return { isLayoutFullScreen: true } },
+      async setSpecificSystemBarEnabled(bar, visible) {
+        changes.push([bar, visible])
+        if (bar === 'status' && !visible) await hideStatus
+        if (bar === 'navigationIndicator' && !visible && indicatorFailure) {
+          indicatorFailure = false
+          throw { code: 1300003 }
+        }
+        if (visible) hidden.delete(bar)
+        else hidden.add(bar)
+      },
+    })
+    const enter = h.command('control', { action: 'immersive', value: 1 })
+    const leave = h.command('control', { action: 'immersive', value: 0 })
+    await new Promise(setImmediate)
+    assert.deepEqual(changes, [['status', false]])
+    resumeHide()
+    assert.equal((await enter).ok, true)
+    assert.equal((await leave).ok, true)
+    assert.deepEqual(changes, [...bars.map(bar => [bar, false]), ['status', true], ['navigation', true]])
+    assert.equal(hidden.size, 0)
+
+    indicatorFailure = true
+    await h.command('control', { action: 'immersive', value: 1 })
+    assert.deepEqual([...hidden], ['status', 'navigation'])
+    const beforeRetry = changes.length
+    await h.command('control', { action: 'immersive', value: 1 })
+    assert.deepEqual(changes.slice(beforeRetry), [['navigationIndicator', false]])
+    assert.deepEqual([...hidden], bars)
+    await h.command('control', { action: 'immersive', value: 1, keepSystemInsets: true })
+    assert.deepEqual(changes.slice(-3), bars.map(bar => [bar, true]))
+    assert.equal(hidden.size, 0)
+    const afterRestore = changes.length
+    await h.command('control', { action: 'immersive', value: 0, keepSystemInsets: true })
+    assert.equal(changes.length, afterRestore)
+  } finally {
+    resumeHide()
+    await h.plugin.destroy()
+  }
+})
+
 test('Harmony starts prepared audio while the system media card is still pending', async () => {
   const h = setup()
   let finish = () => {}

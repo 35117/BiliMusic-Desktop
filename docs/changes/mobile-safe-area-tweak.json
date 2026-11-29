@@ -1,7 +1,7 @@
 {
   "kind": "added",
-  "platforms": ["android", "android-large", "android-large-armv7", "ios", "ohos"],
+  "platforms": ["android", "ios", "ohos"],
   "summary": "移动端新增异形屏适配，可拖动边缘把手微调安全距离。",
-  "detail": "设置 → 外观 → 异形屏适配：上下左右各有一个把手，可拖动或按方向键调整，支持重置、取消与保存。偏移量叠加在系统安全区之上，0 表示只跟随系统。",
+  "detail": "在设置的外观中拖动四边把手，可在本机预览、重置或保存。系统返回会取消本次调整。新增距离叠加到设备安全区。",
   "pr": 37
 }

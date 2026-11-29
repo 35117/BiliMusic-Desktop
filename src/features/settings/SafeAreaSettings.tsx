@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Crop, GripHorizontal, GripVertical, RotateCcw } from 'lucide-react'
 import { isMobile } from '../../services/platform'
+import { isTopOverlay, lockAppForPortal } from '../../shared/overlayStack'
+import { useOverlayDismiss } from '../../shared/useOverlayDismiss'
 import {
-  applySafeAreaTweak, clampSafeArea, readSafeAreaTweak, safeAreaKeyDelta, safeAreaSides, writeSafeAreaTweak,
+  applySafeAreaTweak, clampSafeArea, readSafeAreaTweak, SAFE_AREA_LIMIT, safeAreaKeyDelta, safeAreaSides, writeSafeAreaTweak,
   zeroSafeAreaTweak, type SafeAreaSide, type SafeAreaTweak,
 } from '../../services/safeArea'
 import './safe-area-settings.css'
@@ -11,11 +13,6 @@ import './safe-area-settings.css'
 const sideLabels: Record<SafeAreaSide, string> = { top: '上', right: '右', bottom: '下', left: '左' }
 const inwardHint: Record<SafeAreaSide, string> = { top: '向下拖', right: '向左拖', bottom: '向上拖', left: '向右拖' }
 
-/**
- * 异形屏适配：刘海、挖孔、圆角各自不同，系统上报的 avoid area 不一定符合
- * 个人偏好，所以允许在系统安全区之上再加一段用户偏移。设置只存增量，原生
- * 写入的 `--native-safe-*` 始终是设备真值，`styles/safe-area.css` 负责合成。
- */
 export function SafeAreaSettings() {
   const [saved, setSaved] = useState<SafeAreaTweak>(() => readSafeAreaTweak())
   const [open, setOpen] = useState(false)
@@ -33,96 +30,59 @@ export function SafeAreaSettings() {
 
 function SafeAreaEditor({ initial, onClose, onSave }: { initial: SafeAreaTweak; onClose: () => void; onSave: (next: SafeAreaTweak) => void }) {
   const [tweak, setTweak] = useState(initial)
-  const [overlaps, setOverlaps] = useState<Record<SafeAreaSide, boolean>>({ top: false, right: false, bottom: false, left: false })
   const tweakRef = useRef(initial)
-  const finished = useRef(false)
-  const topHandle = useRef<HTMLDivElement>(null)
-  const handleRefs = useRef<Partial<Record<SafeAreaSide, HTMLDivElement | null>>>({})
-  const panelRef = useRef<HTMLDivElement>(null)
+  const savedTweak = useRef(initial)
+  const layer = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ side: SafeAreaSide; pointer: number; x: number; y: number; value: number } | null>(null)
 
   const update = (next: SafeAreaTweak) => {
     const applied = applySafeAreaTweak(next)
     tweakRef.current = applied
     setTweak(applied)
   }
-  const cancel = () => {
-    finished.current = true
-    applySafeAreaTweak(initial)
-    onClose()
-  }
   const save = () => {
-    finished.current = true
-    onSave(tweakRef.current)
+    savedTweak.current = tweakRef.current
+    onSave(savedTweak.current)
   }
 
-  useEffect(() => {
-    applySafeAreaTweak(initial)
-    topHandle.current?.focus({ preventScroll: true })
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); cancel() }
-    }
-    document.addEventListener('keydown', onKey)
+  useOverlayDismiss(layer, true, onClose, true)
+  useLayoutEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
+    const unlock = lockAppForPortal()
+    layer.current?.querySelector<HTMLElement>('[role="slider"]')?.focus({ preventScroll: true })
     return () => {
-      document.removeEventListener('keydown', onKey)
-      // Route change or an unmount we did not initiate: never leave an
-      // unsaved value behind.
-      if (!finished.current) applySafeAreaTweak(initial)
+      applySafeAreaTweak(savedTweak.current)
+      unlock()
+      if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({ preventScroll: true })
     }
-    // Initial snapshot and cancel are stable for the lifetime of the editor.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const adjust = (side: SafeAreaSide, delta: number) => {
     update({ ...tweakRef.current, [side]: clampSafeArea(tweakRef.current[side] + delta) })
   }
 
-  const drag = (side: SafeAreaSide, event: React.PointerEvent<HTMLDivElement>) => {
+  const startDrag = (side: SafeAreaSide, event: React.PointerEvent<HTMLDivElement>) => {
+    if (drag.current || event.button !== 0) return
     event.preventDefault()
-    event.stopPropagation()
-    const handle = event.currentTarget
-    handle.setPointerCapture(event.pointerId)
-    const start = { x: event.clientX, y: event.clientY, value: tweakRef.current[side] }
-    const forward = (clientX: number, clientY: number) => side === 'top' ? clientY - start.y
-      : side === 'bottom' ? start.y - clientY
-      : side === 'left' ? clientX - start.x
-      : start.x - clientX
-    const move = (moveEvent: PointerEvent) => update({ ...tweakRef.current, [side]: clampSafeArea(start.value + forward(moveEvent.clientX, moveEvent.clientY)) })
-    const end = () => {
-      handle.removeEventListener('pointermove', move)
-      handle.removeEventListener('pointerup', end)
-      handle.removeEventListener('pointercancel', end)
-      if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId)
-    }
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', end)
-    handle.addEventListener('pointercancel', end)
+    event.currentTarget.focus({ preventScroll: true })
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drag.current = { side, pointer: event.pointerId, x: event.clientX, y: event.clientY, value: tweakRef.current[side] }
   }
 
-  // The handles sit at the real edges, so on a phone the bottom one lands over
-  // the panel. They still paint above it (the handle must stay draggable), and
-  // an overlapping handle becomes translucent so the values and buttons stay
-  // readable. Re-measure whenever an offset moves a handle or the layout does.
-  useEffect(() => {
-    const measure = () => {
-      const panel = panelRef.current?.getBoundingClientRect()
-      if (!panel) return
-      const next = { top: false, right: false, bottom: false, left: false }
-      for (const side of safeAreaSides) {
-        const rect = handleRefs.current[side]?.getBoundingClientRect()
-        if (!rect) continue
-        next[side] = rect.left < panel.right && rect.right > panel.left && rect.top < panel.bottom && rect.bottom > panel.top
-      }
-      setOverlaps(current => safeAreaSides.every(side => current[side] === next[side]) ? current : next)
-    }
-    measure()
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined
-    if (observer && panelRef.current) observer.observe(panelRef.current)
-    window.addEventListener('resize', measure)
-    return () => {
-      observer?.disconnect()
-      window.removeEventListener('resize', measure)
-    }
-  }, [tweak])
+  const moveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = drag.current
+    if (!start || start.pointer !== event.pointerId) return
+    const { side } = start
+    const delta = side === 'top' ? event.clientY - start.y
+      : side === 'bottom' ? start.y - event.clientY
+      : side === 'left' ? event.clientX - start.x
+      : start.x - event.clientX
+    update({ ...tweakRef.current, [side]: clampSafeArea(start.value + delta) })
+  }
+
+  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (drag.current?.pointer === event.pointerId) drag.current = null
+  }
 
   const keys = (side: SafeAreaSide, event: React.KeyboardEvent<HTMLDivElement>) => {
     const delta = safeAreaKeyDelta(side, event.key, event.shiftKey)
@@ -132,41 +92,44 @@ function SafeAreaEditor({ initial, onClose, onSave }: { initial: SafeAreaTweak; 
   }
 
   return createPortal(
-    <div className="safe-area-editor" role="dialog" aria-modal="true" aria-labelledby="safe-area-title">
+    <div ref={layer} className="safe-area-editor" role="dialog" aria-modal="true" aria-labelledby="safe-area-title" onKeyDown={event => {
+      if (event.key !== 'Tab' || !isTopOverlay(layer.current)) return
+      const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="slider"], button'))
+      const edge = event.shiftKey ? controls[0] : controls.at(-1)
+      if (document.activeElement !== edge) return
+      event.preventDefault()
+      const next = event.shiftKey ? controls.at(-1) : controls[0]
+      next?.focus()
+    }}>
       <div className="safe-area-frame" aria-hidden="true"/>
       {safeAreaSides.map(side => <div
         key={side}
-        ref={element => {
-          handleRefs.current[side] = element
-          if (side === 'top') topHandle.current = element
-        }}
-        className={`safe-area-handle safe-area-handle-${side}${overlaps[side] ? ' safe-area-handle-overlapping' : ''}`}
+        className={`safe-area-handle safe-area-handle-${side}`}
         data-safe-area-side={side}
         role="slider"
         tabIndex={0}
         aria-label={`${sideLabels[side]}边缘安全距离`}
         aria-orientation={side === 'top' || side === 'bottom' ? 'vertical' : 'horizontal'}
         aria-valuemin={0}
-        aria-valuemax={64}
+        aria-valuemax={SAFE_AREA_LIMIT}
         aria-valuenow={tweak[side]}
         aria-valuetext={`${tweak[side]} 像素，${inwardHint[side]}增大`}
-        onPointerDown={event => drag(side, event)}
+        onPointerDown={event => startDrag(side, event)}
+        onPointerMove={moveDrag}
+        onLostPointerCapture={endDrag}
         onKeyDown={event => keys(side, event)}
       >
         {side === 'top' || side === 'bottom' ? <GripHorizontal aria-hidden="true"/> : <GripVertical aria-hidden="true"/>}
         <span>{sideLabels[side]} {tweak[side]}</span>
       </div>)}
-      <div className="safe-area-panel" ref={panelRef}>
+      <div className="safe-area-panel">
         <div className="safe-area-heading">
           <strong id="safe-area-title">异形屏适配</strong>
-          <small>在系统安全区之上再加一段距离，0 表示只跟随系统。</small>
-        </div>
-        <div className="safe-area-values" aria-live="polite">
-          {safeAreaSides.map(side => <span key={side}>{sideLabels[side]}<b>{tweak[side]}</b>px</span>)}
+          <small>拖动把手，调整四周留白。</small>
         </div>
         <div className="safe-area-actions">
           <button type="button" onClick={() => update(zeroSafeAreaTweak())}><RotateCcw/>重置</button>
-          <button type="button" onClick={cancel}>取消</button>
+          <button type="button" onClick={onClose}>取消</button>
           <button type="button" className="primary" onClick={save}>完成</button>
         </div>
       </div>

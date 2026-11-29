@@ -163,7 +163,7 @@ export class PlayerPlugin {
   private win: window.Window | null = null;
   private neteaseLogin = new NeteaseLoginDialog();
   private lightTheme: boolean = false;
-  private immersive: boolean = false;
+  private hiddenSystemBars = new Set<window.SpecificSystemBar>();
   private windowAppearanceTasks: Promise<void> = Promise.resolve();
   private tasks: Promise<void> = Promise.resolve();
   private id: string = '';
@@ -270,28 +270,38 @@ export class PlayerPlugin {
     this.lyricTimer = setInterval(() => { this.setMetadata(this.mediaRevision).catch(() => {}); },250);
   }
 
-  async setWindow(win: window.Window): Promise<void> {
-    this.win = win;
-    // Keep the same window geometry when moving between library and playback.
-    await win.setWindowLayoutFullScreen(true).catch(() => {});
-    await this.applyBarTheme();
+  setWindow(win: window.Window): Promise<void> {
+    return this.queueWindowAppearance(async () => {
+      if (this.destroyed) return;
+      if (this.win !== win) this.hiddenSystemBars.clear();
+      this.win = win;
+      // Keep the same window geometry when moving between library and playback.
+      await win.setWindowLayoutFullScreen(true).catch(() => {});
+      await this.setBarTheme(win);
+    });
   }
 
-  private applyBarTheme(lightTheme?: boolean): Promise<void> {
-    const update = this.windowAppearanceTasks.then(async () => {
-      if (lightTheme !== undefined) this.lightTheme = lightTheme;
-      const win = this.win;
-      if (!win || this.destroyed) return;
-
-      const background = this.lightTheme ? '#F4F6FA' : '#071019';
-      const text = this.lightTheme ? '#203044' : '#FFFFFF';
-      const barBackground = win.getWindowProperties().isLayoutFullScreen ? '#00000000' : background;
-      win.setWindowBackgroundColor(background);
-      await win.setWindowSystemBarProperties({ statusBarColor: barBackground, navigationBarColor: barBackground,
-        statusBarContentColor: text, navigationBarContentColor: text });
-    });
+  private queueWindowAppearance(apply: () => Promise<void>): Promise<void> {
+    const update = this.windowAppearanceTasks.then(apply);
     this.windowAppearanceTasks = update.catch(() => {});
     return update;
+  }
+
+  private applyBarTheme(lightTheme: boolean): Promise<void> {
+    return this.queueWindowAppearance(async () => {
+      this.lightTheme = lightTheme;
+      const win = this.win;
+      if (win && !this.destroyed) await this.setBarTheme(win);
+    });
+  }
+
+  private async setBarTheme(win: window.Window): Promise<void> {
+    const background = this.lightTheme ? '#F4F6FA' : '#071019';
+    const text = this.lightTheme ? '#203044' : '#FFFFFF';
+    const barBackground = win.getWindowProperties().isLayoutFullScreen ? '#00000000' : background;
+    win.setWindowBackgroundColor(background);
+    await win.setWindowSystemBarProperties({ statusBarColor: barBackground, navigationBarColor: barBackground,
+      statusBarContentColor: text, navigationBarContentColor: text });
   }
 
   private windowInsets(): WindowInsets {
@@ -334,18 +344,25 @@ export class PlayerPlugin {
     }
   }
 
-  /// Lyrics immersion hides both system bars; the page keeps drawing edge to
-  /// edge and the safe-area variables shrink with the avoid areas afterwards.
-  /// Tablets keep the status bar because `keepSystemInsets` is set.
-  private async setImmersive(active: boolean, keepSystemInsets: boolean): Promise<void> {
-    const win = this.win;
-    if (!win || this.destroyed) return;
-    const hidden = active && !keepSystemInsets;
-    if (hidden === this.immersive) { await this.applyBarTheme(); return; }
-    this.immersive = hidden;
-    const bars: Array<'status' | 'navigation'> = ['status', 'navigation'];
-    await win.setWindowSystemBarEnable(hidden ? [] : bars).catch(() => {});
-    await this.applyBarTheme();
+  private setImmersive(active: boolean, keepSystemInsets: boolean): Promise<void> {
+    return this.queueWindowAppearance(async () => {
+      const win = this.win;
+      if (!win || this.destroyed) return;
+      const hidden = active && !keepSystemInsets;
+      // The gesture indicator and three-button navigation bar are distinct.
+      const bars: window.SpecificSystemBar[] = ['status', 'navigation', 'navigationIndicator'];
+      for (const bar of bars) {
+        if (hidden === this.hiddenSystemBars.has(bar)) continue;
+        try {
+          await win.setSpecificSystemBarEnabled(bar, !hidden);
+          if (hidden) this.hiddenSystemBars.add(bar);
+          else this.hiddenSystemBars.delete(bar);
+        } catch (error) {
+          // Some window modes or navigation styles reject individual controls.
+          hilog.warn(0xB110, 'BiliMusicPlayer', 'System bar %{public}s: %{public}d', bar, (error as BusinessError).code ?? 0);
+        }
+      }
+    });
   }
 
   dispatch(raw: string): void {

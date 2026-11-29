@@ -29,7 +29,7 @@ document.documentElement.dataset.platform = isOHOS ? 'ohos' : isIOS ? 'ios' : is
 document.documentElement.dataset.layout = isMobile ? 'mobile' : 'desktop'
 // Apply the saved odd-screen offsets before the first paint so the shell does
 // not jump after mount.
-applySafeAreaTweak(readSafeAreaTweak())
+if (isMobile) applySafeAreaTweak(readSafeAreaTweak())
 installMobileGestures()
 installMobileKeyboard()
 installOverlayBack()

@@ -11,8 +11,7 @@ const android = await readFile('native/android-player/android/src/main/java/Play
 
 test('the shared frontend and every mobile engine expose the same immersive action', () => {
   assert.match(swift, /case "immersive":\s*setImmersive\(args\.value == 1, keepSystemInsets: args\.keepSystemInsets == true\)/)
-  assert.match(harmony, /'immersive'/)
-  assert.match(harmony, /setWindowSystemBarEnable/)
+  assert.match(harmony, /args\.action === 'immersive'/)
   assert.match(android, /args\.action == "immersive"/)
   assert.match(android, /keepSystemInsets/)
 })
@@ -30,11 +29,4 @@ test('iOS restores the status bar and home indicator it captured for immersion',
   assert.match(swift, /let hidden = fullscreenState != nil \|\| \(immersive && !immersiveKeepsStatusBar\)/)
   assert.match(swift, /if !overridden \{ chromeBase = nil \}/)
   assert.match(swift, /if !enabled \{ fullscreenState = nil \}\s*\n\s*applySystemBars\(controller\)/)
-})
-
-test('Harmony hides and restores both system bars around immersive lyrics', () => {
-  assert.match(harmony, /private async setImmersive\(active: boolean, keepSystemInsets: boolean\)/)
-  assert.match(harmony, /setWindowSystemBarEnable\(hidden \? \[\] : bars\)/)
-  assert.match(harmony, /const hidden = active && !keepSystemInsets;/)
-  assert.match(harmony, /args\.action === 'immersive'/)
 })
