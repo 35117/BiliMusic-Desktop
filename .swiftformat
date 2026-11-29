@@ -6,3 +6,8 @@
 --swiftversion 5.5
 --semicolons never
 --maxwidth 120
+# SwiftFormat moves the brace of a multiline closure onto its own line, while
+# SwiftLint's default `closure_parameter_position` requires the parameters on
+# the brace line. Keep SwiftLint's rule and let the closure signature stay
+# attached to the call.
+--disable wrapMultilineStatementBraces
