@@ -9,6 +9,7 @@ const {QueryClient, QueryClientProvider} = createRequire(import.meta.url)('@tans
 
 const mocks = {
   platform: `export const isMobile=globalThis.mediaLayout.mobile,isIOS=false,isOHOS=false,isAndroid=isMobile,isLargeScreen=false;`,
+  ScrollingTrackTitle: `import {createElement} from 'react';export const ScrollingTrackTitle=({enabled})=>createElement('h1',{'data-marquee-enabled':enabled});`,
   useCompactLayout: `export const useCompactLayout=()=>globalThis.mediaLayout.compact;export const useTabletWidth=()=>!globalThis.mediaLayout.compact;`,
   playerStore: `export const usePlayerStore=selector=>selector(globalThis.mediaLayout.state);export const logicalPlaybackIdentity=()=>'',playbackClock=()=>0,playbackRates=[1],reloadCurrentAudioSource=()=>{};`,
   floatingLyrics: `export const useFloatingLyrics=selector=>selector({error:''});`,
@@ -161,6 +162,14 @@ test('desktop keeps its existing media-stage toolbar without the phone-only acti
     html.some(n => hasClass(n, 'lyrics-meta-actions')),
     false
   )
+})
+
+test('desktop and mobile enable the lyrics title marquee while the title is visible', async () => {
+  const desktopRender = await renderer(false)
+  for (const [render, compact] of [[desktopRender, false], [mobileRender, true]]) {
+    assert.match(render(compact, 'cover'), /data-marquee-enabled="true"/)
+    assert.doesNotMatch(render(compact, 'video', true), /data-marquee-enabled="true"/)
+  }
 })
 
 test('desktop chapters float beside the original lyrics and media regions in all modes', async () => {

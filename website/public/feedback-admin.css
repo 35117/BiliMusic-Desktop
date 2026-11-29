@@ -512,6 +512,9 @@
 .admin-note-meta { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; color: var(--muted); font-size: 11px; }
 .admin-note-author { color: var(--admin-note-accent); font-size: 12px; overflow-wrap: anywhere; }
 .admin-note-body { margin-top: 5px; color: var(--text); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-follow-up { --collaboration-accent: var(--admin-note-accent); }
+.admin-conversation-author { color: var(--collaboration-accent); font-size: 12px; }
+.admin-follow-up > :is(.admin-image-list, .admin-diagnostic) { margin-top: 8px; }
 .admin-resolution { --collaboration-accent: var(--resolution-accent); }
 .admin-resolution-label, .admin-resolution-completed { font-size: 12px; }
 .admin-resolution-completed { color: var(--muted); }

@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import test from 'node:test'
+import {build} from 'esbuild'
+
+const output = await build({
+  entryPoints: ['src/features/lyrics/useBiliSubtitles.ts'],
+  bundle: true,
+  write: false,
+  format: 'cjs',
+  platform: 'node',
+  external: ['zustand', 'react'],
+  plugins: [
+    {
+      name: 'subtitle-preference-fixture',
+      setup(builder) {
+        const modules = {
+          react: 'export const useState=initial=>fixture.state(initial);export const useEffect=effect=>fixture.effects.push(effect);export const useMemo=fn=>fn();',
+          'react-query': 'export const useQuery=options=>fixture.query(options);export const useQueryClient=()=>({});',
+          playerStore: 'export const usePlayerStore=selector=>selector(usePlayerStore.getState());usePlayerStore.getState=()=>({current:fixture.track,durationSeconds:180,progressSeconds:1});',
+          desktopApi: 'export const inDesktopShell=true;export const getStoredLyrics=()=>null;export const commandErrorMessage=String;',
+          mediaSources: 'export const getSubtitles=()=>[];export const getSubtitleLines=()=>[];'
+        }
+        builder.onResolve({filter: /^(?:react|@tanstack\/react-query)$|\/(playerStore|desktopApi|mediaSources)$/}, ({path}) => ({path: path.split('/').at(-1), namespace: 'fixture'}))
+        builder.onLoad({filter: /.*/, namespace: 'fixture'}, ({path}) => ({contents: modules[path]}))
+      }
+    }
+  ]
+})
+const module = {exports: {}}
+new Function('require', 'module', 'exports', 'fixture', output.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports, {
+  get effects() {
+    return context.effects
+  },
+  get track() {
+    return context.track
+  },
+  state(initial) {
+    const index = context.cursor++
+    if (!(index in context.states)) context.states[index] = typeof initial === 'function' ? initial() : initial
+    return [context.states[index], value => (context.states[index] = value)]
+  },
+  query({queryKey, enabled}) {
+    if (queryKey.includes('subtitle-stored-lyrics')) return {data: context.lyrics, isLoading: context.loading}
+    context.requested.push({queryKey, enabled})
+    return {}
+  }
+})
+const {SubtitleController, useSubtitleState, subtitleScope} = module.exports
+const enabledKey = 'lyrics-subtitles'
+const overrideKey = 'lyrics-subtitles-override'
+const track = cid => ({id: `bilibili:BVsubtitle:${cid}`, source: {provider: 'bilibili', bvid: 'BVsubtitle', cid}})
+const matched = {rawText: '[00:00.00]匹配歌词', parsedJson: '[{"timeMs":0,"text":"匹配歌词"}]'}
+let context
+
+function mount() {
+  const storage = new Map()
+  const session = new Map()
+  const mockStorage = target => ({
+    getItem: key => target.get(key) ?? null,
+    setItem: (key, value) => target.set(key, value),
+    removeItem: key => target.delete(key)
+  })
+  Object.defineProperty(globalThis, 'localStorage', {configurable: true, value: mockStorage(storage)})
+  Object.defineProperty(globalThis, 'sessionStorage', {configurable: true, value: mockStorage(session)})
+  globalThis.window = new EventTarget()
+  context = {track: track(1), states: [], effects: [], cursor: 0, requested: []}
+  const render = () => {
+    context.cursor = 0
+    context.requested = []
+    SubtitleController()
+    for (const effect of context.effects.splice(0)) effect()?.()
+    return useSubtitleState.getState()
+  }
+  return {storage, session, render}
+}
+
+test('saving matched lyrics clears only the song override, and the next song can still load captions', () => {
+  const {storage, session, render} = mount()
+  render().toggle()
+  const enabled = render()
+  assert.equal(enabled.active, true)
+  assert.equal(session.get(overrideKey), subtitleScope(context.track.source))
+
+  // The metadata save can replace the current source object without changing its identity.
+  context.track = track(1)
+  context.lyrics = matched
+  enabled.clearOverride()
+  const saved = render()
+  assert.equal(saved.active, false)
+  assert.equal(saved.preferred, true)
+  assert.equal(session.has(overrideKey), false)
+  assert.equal(storage.get(enabledKey), 'true')
+
+  context.track = track(2)
+  context.lyrics = undefined
+  context.loading = true
+  const waiting = render()
+  assert.equal(waiting.preferred, true)
+  assert.equal(waiting.active, false)
+  context.loading = false
+  assert.equal(render().active, true)
+  assert.ok(context.requested.some(({queryKey, enabled}) => queryKey.includes('bili-subtitles') && queryKey.includes(2) && enabled))
+})
+
+test('the car preference can be turned off while matched lyrics are in use', () => {
+  const {storage, session, render} = mount()
+  context.lyrics = matched
+  render().togglePreference()
+  const enabled = render()
+  assert.equal(enabled.preferred, true)
+  assert.equal(enabled.active, false)
+  assert.equal(session.get(overrideKey), '')
+  assert.equal(storage.get(enabledKey), 'true')
+
+  context.states = []
+  assert.equal(render().preferred, true, 'persistent choice is restored when the controller remounts')
+  render().togglePreference()
+  assert.equal(storage.get(enabledKey), 'false')
+
+  context.track = track(2)
+  context.lyrics = undefined
+  const next = render()
+  assert.equal(next.preferred, false)
+  assert.equal(next.active, false)
+  assert.ok(context.requested.every(request => !request.enabled))
+})

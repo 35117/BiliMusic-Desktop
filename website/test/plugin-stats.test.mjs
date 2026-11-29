@@ -47,6 +47,15 @@ test('stats look up historical plugin versions only from a consistent publicatio
     assert.deepEqual([...(await read()).get('demo.sample')], ['2.0.0', '1.0.0'])
     await writeFile(join(folder, 'index.json'), '{}')
     await assert.rejects(read(), {status: 503})
+    await writeFile(join(folder, 'index.json'), index)
+
+    const current = Buffer.from(JSON.stringify({schemaVersion: 2, signingEpoch: 1, plugins: [{hostApiVersion: 1, entry: {id: 'demo.sample', releases: [{version: '3.0.0'}, {version: '2.0.0'}, {version: '1.0.0'}]}}]}))
+    await writeFile(join(folder, 'index-v2.json'), current)
+    const replacement = generateKeyPairSync('ed25519').privateKey
+    await writeFile(join(folder, 'catalog-v2.json'), JSON.stringify({payload: current.toString('base64'), signature: sign(null, current, replacement).toString('base64')}))
+    assert.deepEqual([...(await read()).get('demo.sample')], ['3.0.0', '2.0.0', '1.0.0'])
+    await writeFile(join(folder, 'index-v2.json'), '{}')
+    await assert.rejects(read(), {status: 503})
   } finally {
     await rm(folder, {recursive: true, force: true})
   }

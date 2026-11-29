@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["android"],
+  "summary": "修复 Android 手机和平板的状态栏与底部系统导航栏颜色割裂。",
+  "detail": "页面背景延伸到系统栏区域，操作控件、队列与编辑弹层按安全区留出空间。"
+}

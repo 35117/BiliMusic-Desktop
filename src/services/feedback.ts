@@ -31,6 +31,9 @@ export type FeedbackResolution = {
   answeredAt: string
   reason?: string
 }
+export type FeedbackFollowUp = {id: string; body?: string; createdAt: string; imageCount: number; hasDiagnostic: boolean}
+export type FeedbackFollowUpInput = {requestId: string; message?: string; diagnostic?: FeedbackDiagnostic; images: FeedbackImage[]}
+export type FeedbackUpdate = {localId: string; updateRevision: string}
 export type FeedbackStatus = {
   id: string
   status: 'new' | 'in_progress' | 'resolved' | 'closed'
@@ -38,6 +41,9 @@ export type FeedbackStatus = {
   statusChangedAt?: string
   completedAt?: string
   replies: {id: string; body: string; createdAt: string}[]
+  followUps?: FeedbackFollowUp[]
+  canFollowUp?: boolean
+  updateRevision?: string
   resolutionCheck?: {completionRevision: string; answer?: FeedbackResolutionAnswer; answeredAt?: string}
   resolutionHistory?: FeedbackResolution[]
 }
@@ -48,5 +54,7 @@ export const sendFeedback = (input: FeedbackInput) => invoke<{id: string}>('subm
 export const previewFeedbackDiagnostic = (accountSession: string, operation: string) => invoke<FeedbackDiagnostic>('preview_feedback_diagnostic', {accountSession, operation})
 export const readTrackedFeedback = (accountSession: string) => invoke<TrackedFeedback[]>('list_tracked_feedback', {accountSession})
 export const readTrackedFeedbackStatus = (accountSession: string, localId: string) => invoke<FeedbackStatus>('get_tracked_feedback_status', {accountSession, localId})
+export const readTrackedFeedbackUpdates = (accountSession: string) => invoke<FeedbackUpdate[]>('get_tracked_feedback_updates', {accountSession})
+export const submitTrackedFeedbackFollowUp = (accountSession: string, localId: string, input: FeedbackFollowUpInput) => invoke<FeedbackStatus>('submit_tracked_feedback_follow_up', {accountSession, localId, input})
 export const confirmTrackedFeedback = (accountSession: string, localId: string, completionRevision: string, answer: FeedbackResolutionAnswer, reason?: string) => invoke<FeedbackStatus>('confirm_tracked_feedback', {accountSession, localId, completionRevision, answer, reason})
 export const openFeedbackLink = (destination: 'author' | 'website') => invoke<void>('feedback_open_link', {destination})

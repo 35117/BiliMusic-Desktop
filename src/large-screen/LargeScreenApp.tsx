@@ -17,6 +17,7 @@ import {commandErrorMessage, listPlaylists, listRecentTracks, saveLibraryTrack, 
 import {accountEpoch} from '../services/accountScope'
 import {hydrateVisibleTracks} from '../features/sync/librarySync'
 import {useSyncAttention} from '../services/syncAttention'
+import {useFeedbackUpdates} from '../services/feedbackUpdates'
 import {startPlaybackOnLaunch, usePlayerStore} from '../features/player/playerStore'
 import {connectMediaSession} from '../features/player/mediaSession'
 import {controlMobileAudio} from '../features/player/mobileAudio'
@@ -42,6 +43,7 @@ type ReturnPoint = {route: Route; scroll: number; focus?: FocusBookmark}
 export function LargeScreenApp() {
   useVisibilityRules()
   const updateAvailable = useUpdateStore(s => s.result?.status === 'available')
+  const feedbackUnread = useFeedbackUpdates(state => state.unreadIds.size > 0)
   const [filters, setFilters] = useState<Record<string, string>>({}),
     [searchKind, setSearchKind] = useState<'video' | 'creator'>('video')
   const [route, setRoute] = useState<Route>({kind: 'home'}),
@@ -56,7 +58,8 @@ export function LargeScreenApp() {
     restore = useRef<ReturnPoint | undefined>(undefined),
     initialFocus = useRef(false)
   const pageMotion = useRef<'back' | 'player' | undefined>(undefined)
-  const pageKey = route.kind === 'creator' || route.kind === 'collection' ? `${route.kind}:${route.item.bvid}` : route.kind === 'folder' ? `folder:${route.id}` : route.kind === 'playlist' ? `playlist:${route.playlist.id}` : route.kind
+  const pluginId = route.kind === 'extensions' ? route.pluginId : undefined
+  const pageKey = pluginId ? `plugin:${pluginId}` : route.kind === 'creator' || route.kind === 'collection' ? `${route.kind}:${route.item.bvid}` : route.kind === 'folder' ? `folder:${route.id}` : route.kind === 'playlist' ? `playlist:${route.playlist.id}` : route.kind
   const exploreDetail = route.kind === 'recommendations' || route.kind === 'bili-feed'
   const extensionsDetail = route.kind === 'extensions'
   const searchExtensions = useSearchExtensions()
@@ -68,7 +71,7 @@ export function LargeScreenApp() {
     },
     [searchExtensions]
   )
-  const pageDepth = exploreDetail || extensionsDetail || ['creator', 'collection', 'folder', 'playlist', 'player'].includes(route.kind) ? 1 : 0
+  const pageDepth = pluginId ? 2 : exploreDetail || extensionsDetail || ['creator', 'collection', 'folder', 'playlist', 'player'].includes(route.kind) ? 1 : 0
   usePageMotion(main, pageKey, pageDepth, false, pageMotion)
   const [queueOpen, setQueueOpen] = useState(false),
     [menu, setMenu] = useState<{track: Track; queue?: boolean; recent?: boolean; visibilityScope?: string; replaceVideo?: () => void; linked?: LinkedTrackActions}>(),
@@ -275,6 +278,7 @@ export function LargeScreenApp() {
                 data-focus={`nav-${kind}`}
                 key={kind}
                 aria-current={active === kind ? 'page' : undefined}
+                aria-label={kind === 'settings' ? [title, attention && '同步需要处理', updateAvailable && '有新版本', feedbackUnread && '反馈有新进展'].filter(Boolean).join('，') : undefined}
                 onClick={() => {
                   if ((kind === 'search' && exploreDetail) || (kind === 'settings' && extensionsDetail)) back()
                   else if (route.kind !== kind) navigate({kind})
@@ -282,8 +286,8 @@ export function LargeScreenApp() {
               >
                 <Icon />
                 <span>{title}</span>
-                {kind === 'settings' && updateAvailable && !attention && <span className="update-nav-dot" aria-label="有新版本" />}
-                {kind === 'settings' && attention && <AlertCircle className="large-attention" aria-label="同步需要处理" />}
+                {kind === 'settings' && (feedbackUnread || (updateAvailable && !attention)) && <span className="update-nav-dot" data-alongside-warning={Boolean(attention) || undefined} aria-hidden="true" />}
+                {kind === 'settings' && attention && <AlertCircle className="large-attention" aria-hidden="true" />}
               </button>
             ))}
           </div>
@@ -328,12 +332,12 @@ export function LargeScreenApp() {
           {extensionsDetail && (
             <>
               <header className="recommendation-topbar large-recommendation-topbar">
-                <button type="button" className="large-icon" aria-label="返回设置" onClick={back}>
+                <button type="button" className="large-icon" aria-label={pluginId ? '返回插件列表' : '返回设置'} onClick={back}>
                   <ArrowLeft />
                 </button>
-                <h1>插件</h1>
+                <h1>{pluginId ? '插件详情' : '插件'}</h1>
               </header>
-              <ExtensionsSettings />
+              <ExtensionsSettings pluginId={pluginId} onOpenPlugin={id => navigate({kind: 'extensions', pluginId: id})} />
             </>
           )}
           {route.kind === 'player' && <LargePlayer duplicatePreview={Boolean(route.previewFrom)} onSleep={() => setSleep(true)} onBack={() => back()} onQueue={() => setQueueOpen(true)} onFavorite={favoriteCurrent} onMore={showMenu} navigate={navigate} />}

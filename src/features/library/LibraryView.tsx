@@ -203,104 +203,106 @@ export function LibraryView({
         </div>
       </header>
 
-      {selection.selecting ? (
-        <BatchTrackActions
-          allowAutoMatch
-          selection={selection}
-          total={visibleTracks.length}
-          onMatched={ids => {
-            void duplicates.review(ids).catch(() => undefined)
-          }}
-          onDelete={recent ? selected => setHistoryDelete(selected) : undefined}
-          onRemove={
-            playlist
-              ? async selected => {
-                  await removeTracksFromPlaylist(
-                    playlist.id,
-                    selected.map(track => track.id)
-                  )
-                  if (isFavorites) selected.forEach(track => updatePlayerTrack({...track, liked: false}))
-                  await refresh()
-                }
-              : undefined
-          }
-        />
-      ) : (
-        <div className={`library-list-toolbar${compact ? ' library-list-toolbar-compact' : ''}`}>
-          <div className="collection-actions">
-            {!compact && (
-              <button disabled={organizer.editing || !visibleTracks.length} onClick={selection.enter}>
-                多选
+      <div className={playlist ? 'playlist-sticky-toolbar' : undefined}>
+        {selection.selecting ? (
+          <BatchTrackActions
+            allowAutoMatch
+            selection={selection}
+            total={visibleTracks.length}
+            onMatched={ids => {
+              void duplicates.review(ids).catch(() => undefined)
+            }}
+            onDelete={recent ? selected => setHistoryDelete(selected) : undefined}
+            onRemove={
+              playlist
+                ? async selected => {
+                    await removeTracksFromPlaylist(
+                      playlist.id,
+                      selected.map(track => track.id)
+                    )
+                    if (isFavorites) selected.forEach(track => updatePlayerTrack({...track, liked: false}))
+                    await refresh()
+                  }
+                : undefined
+            }
+          />
+        ) : (
+          <div className={`library-list-toolbar${compact ? ' library-list-toolbar-compact' : ''}`}>
+            <div className="collection-actions">
+              {!compact && (
+                <button disabled={organizer.editing || !visibleTracks.length} onClick={selection.enter}>
+                  多选
+                </button>
+              )}
+              <button className="collection-primary" disabled={!visibleTracks.some(track => !offlineUnavailable(track, offline))} onClick={() => void playAll(visibleTracks)}>
+                <Play size={16} />
+                {filter.trim() ? '播放搜索结果' : '播放全部'}
               </button>
-            )}
-            <button className="collection-primary" disabled={!visibleTracks.some(track => !offlineUnavailable(track, offline))} onClick={() => void playAll(visibleTracks)}>
-              <Play size={16} />
-              {filter.trim() ? '播放搜索结果' : '播放全部'}
-            </button>
-            {!compact && (
-              <button disabled={!visibleTracks.length} onClick={() => enqueue(visibleTracks)}>
-                <ListPlus size={16} />
-                全部加入队列
-              </button>
-            )}
+              {!compact && (
+                <button disabled={!visibleTracks.length} onClick={() => enqueue(visibleTracks)}>
+                  <ListPlus size={16} />
+                  全部加入队列
+                </button>
+              )}
+            </div>
+            <div className="library-toolbar-icons">
+              {!recent && !organizer.editing && <ListSort entity={sortEntity} customOrder={editable} />}
+              {editable && organizer.controls}
+              <ListSearch query={filter} onChange={setFilter} count={visibleTracks.length} disabled={organizer.editing} />
+              {playlist ? (
+                <PlaylistMenu
+                  playlist={playlist}
+                  disabled={organizer.editing}
+                  onRemoved={onPlaylistDeleted}
+                  missingCount={imported.missing.length}
+                  onRematch={imported.missing.length && onRematchImported ? () => onRematchImported(playlist) : undefined}
+                  onFindDuplicates={editable ? () => duplicates.setOpen(true) : undefined}
+                  listActions={
+                    compact
+                      ? {
+                          select: selection.enter,
+                          play: () => {
+                            void playAll(visibleTracks)
+                          },
+                          enqueue: () => enqueue(visibleTracks),
+                          disabled: !visibleTracks.length
+                        }
+                      : undefined
+                  }
+                />
+              ) : (
+                compact && (
+                  <ActionMenu sheet label="列表操作">
+                    {close => (
+                      <>
+                        <button
+                          disabled={!visibleTracks.length}
+                          onClick={() => {
+                            close()
+                            selection.enter()
+                          }}
+                        >
+                          多选歌曲
+                        </button>
+                        <button
+                          disabled={!visibleTracks.length}
+                          onClick={() => {
+                            close()
+                            enqueue(visibleTracks)
+                          }}
+                        >
+                          <ListPlus size={16} />
+                          全部加入队列
+                        </button>
+                      </>
+                    )}
+                  </ActionMenu>
+                )
+              )}
+            </div>
           </div>
-          <div className="library-toolbar-icons">
-            {!recent && !organizer.editing && <ListSort entity={sortEntity} customOrder={editable} />}
-            {editable && organizer.controls}
-            <ListSearch query={filter} onChange={setFilter} count={visibleTracks.length} disabled={organizer.editing} />
-            {playlist ? (
-              <PlaylistMenu
-                playlist={playlist}
-                disabled={organizer.editing}
-                onRemoved={onPlaylistDeleted}
-                missingCount={imported.missing.length}
-                onRematch={imported.missing.length && onRematchImported ? () => onRematchImported(playlist) : undefined}
-                onFindDuplicates={editable ? () => duplicates.setOpen(true) : undefined}
-                listActions={
-                  compact
-                    ? {
-                        select: selection.enter,
-                        play: () => {
-                          void playAll(visibleTracks)
-                        },
-                        enqueue: () => enqueue(visibleTracks),
-                        disabled: !visibleTracks.length
-                      }
-                    : undefined
-                }
-              />
-            ) : (
-              compact && (
-                <ActionMenu sheet label="列表操作">
-                  {close => (
-                    <>
-                      <button
-                        disabled={!visibleTracks.length}
-                        onClick={() => {
-                          close()
-                          selection.enter()
-                        }}
-                      >
-                        多选歌曲
-                      </button>
-                      <button
-                        disabled={!visibleTracks.length}
-                        onClick={() => {
-                          close()
-                          enqueue(visibleTracks)
-                        }}
-                      >
-                        <ListPlus size={16} />
-                        全部加入队列
-                      </button>
-                    </>
-                  )}
-                </ActionMenu>
-              )
-            )}
-          </div>
-        </div>
-      )}
+        )}
+      </div>
       {duplicates.count > 0 && (
         <button type="button" className="collection-flat-button playlist-duplicate-notice" disabled={organizer.editing} onClick={() => duplicates.setOpen(true)}>
           可能重复 · 查看 {duplicates.count} 组

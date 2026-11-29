@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["android-large", "android-large-armv7"],
+  "summary": "修复车机和电视在跟随系统外观时可能无法自动切换深浅色主题的问题。",
+  "detail": "从 Android 系统配置读取主题，并在系统设置发生变化时更新应用外观。"
+}

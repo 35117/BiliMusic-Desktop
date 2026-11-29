@@ -12,6 +12,8 @@ use std::{
 };
 use tokio::{net::TcpListener, task::JoinHandle};
 
+mod integrity_tests;
+mod publication_tests;
 mod statistics_tests;
 
 type Files = HashMap<String, Vec<u8>>;
@@ -255,9 +257,13 @@ fn signed_catalog_and_package_fall_back_to_mirror_and_remain_available_offline()
         let installed = registry.install(id, Version::new(1, 0, 0)).await.unwrap();
         assert_eq!(installed.installed[0].installed.package.id, id);
         assert!(installed.installed[0].installed.enabled);
-        let requests = vec!["/plugin-registry/catalog.json".to_owned(), package_path];
-        assert_eq!(primary.requests(), requests);
-        assert_eq!(mirror.requests(), requests);
+        for source in [&primary, &mirror] {
+            let requests = source.requests();
+            assert_eq!(requests.len(), 3);
+            assert!(requests.contains(&"/plugin-registry/catalog.json".to_owned()));
+            assert!(requests.contains(&"/plugin-registry/catalog-v2.json".to_owned()));
+            assert_eq!(requests.last(), Some(&package_path));
+        }
 
         primary.stop().await;
         assert!(matches!(
@@ -270,7 +276,7 @@ fn signed_catalog_and_package_fall_back_to_mirror_and_remain_available_offline()
         assert!(matches!(offline.status, Status::Cached));
         assert_eq!(offline.installed.len(), 1);
         assert!(offline.installed[0].trusted);
-        fs::write(reopened.catalog_path(), b"invalid on disk").unwrap();
+        fs::write(reopened.path.join("catalog.json"), b"invalid on disk").unwrap();
         assert!(!reopened.snapshot().await.installed[0].trusted);
         assert!(matches!(
             reopened.set_enabled(id, true).await,
@@ -357,7 +363,11 @@ fn catalog_rejects_expiry_conflicting_revisions_rollback_and_removed_revocations
             registry.refresh().await.unwrap().status,
             Status::Unavailable
         ));
-        fs::write(registry.catalog_path(), signing.envelope(&expired)).unwrap();
+        fs::write(
+            registry.path.join("catalog.json"),
+            signing.envelope(&expired),
+        )
+        .unwrap();
         assert!(matches!(registry.snapshot().await.status, Status::Expired));
         assert!(matches!(
             registry.install(id, Version::new(1, 0, 0)).await,

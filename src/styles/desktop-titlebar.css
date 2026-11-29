@@ -41,47 +41,6 @@
 .desktop-window-control[data-window-control="close"]:active { background: #cf3a3f; }
 .desktop-window-control-glyph { display: grid; place-items: center; pointer-events: none; }
 
-/* macOS: custom traffic lights on the left, native colours and placement. */
-.desktop-titlebar[data-platform="macos"] .desktop-window-controls {
-  order: -1;
-  align-items: center;
-  gap: 0;
-  padding: 0 14px;
-}
-.desktop-titlebar[data-platform="macos"] .desktop-window-control {
-  position: relative;
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: transparent;
-}
-.desktop-titlebar[data-platform="macos"] .desktop-window-control::before {
-  content: '';
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--traffic, #4a4d52);
-}
-.desktop-titlebar[data-platform="macos"] .desktop-window-control:hover,
-.desktop-titlebar[data-platform="macos"] .desktop-window-control:active { background: transparent; }
-.desktop-titlebar[data-platform="macos"] .desktop-window-control-glyph {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  color: rgba(0, 0, 0, .62);
-  transition: opacity 100ms ease;
-}
-.desktop-titlebar[data-platform="macos"] .desktop-window-control-glyph svg { width: 8px; height: 8px; stroke-width: 2.6; }
-.desktop-titlebar[data-platform="macos"] .desktop-window-control[data-window-control="close"] { --traffic: #ff5f57; }
-.desktop-titlebar[data-platform="macos"] .desktop-window-control[data-window-control="minimize"] { --traffic: #febc2e; }
-.desktop-titlebar[data-platform="macos"] .desktop-window-control[data-window-control="toggle-fullscreen"] { --traffic: #28c840; }
-.desktop-titlebar[data-platform="macos"] .desktop-window-controls:hover .desktop-window-control-glyph,
-.desktop-titlebar[data-platform="macos"] .desktop-window-control:focus-visible .desktop-window-control-glyph {
-  opacity: 1;
-}
-.desktop-titlebar[data-platform="macos"] .desktop-window-control:focus-visible { outline-offset: 2px; }
-
 /* Reserve space for controls while the shell and lyric backgrounds still fill the window. */
 .desktop-titlebar + .app-shell { padding-top: var(--desktop-titlebar-height); }
 .desktop-titlebar + .app-shell > :is(.queue-drawer, .sidebar-resize-handle),
@@ -90,5 +49,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .desktop-window-control, .desktop-titlebar[data-platform="macos"] .desktop-window-control-glyph { transition: none; }
+  .desktop-window-control { transition: none; }
 }

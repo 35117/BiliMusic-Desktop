@@ -1,11 +1,12 @@
 import {useCallback, useEffect, useId, useRef, useState, type SyntheticEvent, type ReactNode} from 'react'
 import {isTauri} from '@tauri-apps/api/core'
-import {ArrowRight, ArrowUpRight, Check, ChevronDown, CircleCheck, Copy, Globe, Headphones, ImagePlus, LoaderCircle, MessageSquareText, Tv, X} from 'lucide-react'
+import {ArrowRight, ArrowUpRight, Check, ChevronDown, CircleCheck, Copy, Globe, Headphones, LoaderCircle, MessageSquareText, Tv} from 'lucide-react'
 import {LargeDialog} from '../../large-screen/LargeDialog'
 import {accountEpoch} from '../../services/accountScope'
 import {formatDiagnosticEnvironment, readDiagnosticEnvironment, type DiagnosticEnvironment} from '../../services/diagnosticEnvironment'
 import {openFeedbackLink, previewFeedbackDiagnostic, readFeedbackAccount, readFeedbackPolicy, sendFeedback, type FeedbackAccount, type FeedbackCategory, type FeedbackDiagnostic, type FeedbackPolicy} from '../../services/feedback'
-import {FEEDBACK_IMAGE_ACCEPT, FEEDBACK_IMAGE_MAX_COUNT, feedbackClipboardImages, feedbackImagePreview, readFeedbackImages, type FeedbackImage} from '../../services/feedbackImages'
+import {reportFeedbackStatus, useFeedbackUpdates} from '../../services/feedbackUpdates'
+import {FEEDBACK_IMAGE_MAX_COUNT, feedbackClipboardImages, readFeedbackImages, type FeedbackImage} from '../../services/feedbackImages'
 import {isLargeScreen, isMobile} from '../../services/platform'
 import {commandErrorMessage} from '../../services/userErrors'
 import {CollectionDialog} from '../../shared/CollectionDialog'
@@ -14,6 +15,7 @@ import {MobilePage} from '../../shared/MobilePage'
 import {currentDisplayVersion} from '../../shared/version'
 import {FeedbackHistory} from './FeedbackHistory'
 import {FeedbackDiagnosticAttachment} from './FeedbackDiagnosticAttachment'
+import {FeedbackImageAttachment} from './FeedbackImageAttachment'
 import {FeedbackEntryContext, useOpenFeedback, type FeedbackEntry} from './feedbackEntry'
 import './feedback-settings.css'
 
@@ -90,6 +92,7 @@ export function FeedbackProvider({children, onLogin}: {readonly children: ReactN
 
 export function FeedbackSettings() {
   const open = useOpenFeedback()
+  const unread = useFeedbackUpdates(state => state.unreadIds.size > 0)
   if (!isTauri()) return null
   const title = '意见反馈'
   return (
@@ -99,10 +102,11 @@ export function FeedbackSettings() {
       </div>
       <div>
         <strong>{title}</strong>
-        <small>报告问题或提出建议</small>
+        <small>{unread ? '反馈有新进展' : '报告问题或提出建议'}</small>
       </div>
-      <button type="button" onClick={() => open()}>
-        填写反馈
+      <button type="button" onClick={() => open(unread ? {view: 'history'} : undefined)}>
+        {unread ? '查看反馈' : '填写反馈'}
+        {unread && <span className="feedback-unread-dot" aria-hidden="true" />}
       </button>
     </section>
   )
@@ -111,7 +115,6 @@ export function FeedbackSettings() {
 function FeedbackForm({draft, onClose, onLogin}: {readonly draft: FeedbackDraft; readonly onClose: () => void; readonly onLogin: () => void}) {
   const id = useId()
   const form = useRef<HTMLFormElement>(null)
-  const fileInput = useRef<HTMLInputElement>(null)
   const attachmentRead = useRef<symbol | undefined>(undefined)
   const diagnosticSeed = useRef<FeedbackDraft | undefined>(draft)
   const diagnosticRead = useRef<symbol | undefined>(undefined)
@@ -120,10 +123,25 @@ function FeedbackForm({draft, onClose, onLogin}: {readonly draft: FeedbackDraft;
   const [title, setTitle] = useState(draft.title ?? '')
   const [message, setMessage] = useState('')
   const [anonymous, setAnonymous] = useState(false)
-  const [view, setView] = useState<'submit' | 'history'>('submit')
+  const [view, setView] = useState<'submit' | 'history'>(draft.view ?? 'submit')
   const [email, setEmail] = useState('')
   const [contact, setContact] = useState('')
   const [account, setAccount] = useState<AccountView | null>()
+  const unreadIds = useFeedbackUpdates(state => (state.accountSession === account?.accountSession ? state.unreadIds : undefined))
+  const updateRevisions = useFeedbackUpdates(state => (view === 'history' && state.accountSession === account?.accountSession ? state.updates : undefined))
+  const hasUnread = Boolean(unreadIds?.size)
+  const onStatusLoaded = useCallback(
+    (id: string, revision: string) => {
+      if (account) reportFeedbackStatus(account.accountSession, id, revision)
+    },
+    [account]
+  )
+  const onStatusSeen = useCallback(
+    (id: string, revision: string) => {
+      if (account) reportFeedbackStatus(account.accountSession, id, revision, true)
+    },
+    [account]
+  )
   const [accountError, setAccountError] = useState(false)
   const [accountReload, setAccountReload] = useState(0)
   const [includeEnvironment, setIncludeEnvironment] = useState(true)
@@ -442,6 +460,7 @@ function FeedbackForm({draft, onClose, onLogin}: {readonly draft: FeedbackDraft;
       <button
         type="button"
         aria-pressed={view === 'history'}
+        aria-label={hasUnread ? '我的反馈，有未读进展' : undefined}
         disabled={sending}
         onClick={() => {
           setReceipt(undefined)
@@ -450,6 +469,7 @@ function FeedbackForm({draft, onClose, onLogin}: {readonly draft: FeedbackDraft;
         }}
       >
         我的反馈
+        {hasUnread && <span className="feedback-unread-dot" aria-hidden="true" />}
       </button>
     </nav>
   )
@@ -458,7 +478,7 @@ function FeedbackForm({draft, onClose, onLogin}: {readonly draft: FeedbackDraft;
     return (
       <div className="feedback-page-content">
         {navigation}
-        <FeedbackHistory key={account.accountSession} accountSession={account.accountSession} initiallyExpanded={openInHistory} />
+        <FeedbackHistory key={account.accountSession} accountSession={account.accountSession} initiallyExpanded={openInHistory} unreadIds={unreadIds} updateRevisions={updateRevisions} pasteHint={!isMobile} onStatusLoaded={onStatusLoaded} onStatusSeen={onStatusSeen} />
       </div>
     )
 
@@ -547,55 +567,17 @@ function FeedbackForm({draft, onClose, onLogin}: {readonly draft: FeedbackDraft;
                 setError('')
               }}
             />
-            <div className="feedback-attachments">
-              <div className="feedback-section-heading">
-                <strong>截图</strong>
-                <small>
-                  {images.length} / {FEEDBACK_IMAGE_MAX_COUNT}
-                </small>
-                {!isMobile && images.length < FEEDBACK_IMAGE_MAX_COUNT && <small>可直接粘贴图片</small>}
-              </div>
-              <input
-                ref={fileInput}
-                type="file"
-                accept={FEEDBACK_IMAGE_ACCEPT}
-                multiple
-                hidden
-                onChange={event => {
-                  const files = Array.from(event.target.files ?? [])
-                  event.target.value = ''
-                  void addImages(files)
-                }}
-              />
-              <div className="feedback-image-list">
-                {images.map((image, index) => (
-                  <div className="feedback-image" key={index}>
-                    <img src={feedbackImagePreview(image)} alt={image.name} />
-                    <button
-                      type="button"
-                      aria-label={`移除 ${image.name}`}
-                      onClick={() => {
-                        setImages(current => current.filter((_, position) => position !== index))
-                        setImageError('')
-                      }}
-                    >
-                      <X size={15} />
-                    </button>
-                  </div>
-                ))}
-                {images.length < FEEDBACK_IMAGE_MAX_COUNT && (
-                  <button type="button" className="feedback-image-add" disabled={readingImages} onClick={() => fileInput.current?.click()}>
-                    {readingImages ? <LoaderCircle className="spin" size={18} /> : <ImagePlus size={18} />}
-                    <span>{readingImages ? '读取中' : '添加图片'}</span>
-                  </button>
-                )}
-              </div>
-              {imageError && (
-                <p className="feedback-error" role="alert">
-                  {imageError}
-                </p>
-              )}
-            </div>
+            <FeedbackImageAttachment
+              images={images}
+              reading={readingImages}
+              error={imageError}
+              pasteHint={!isMobile}
+              onAdd={files => void addImages(files)}
+              onRemove={index => {
+                setImages(current => current.filter((_, position) => position !== index))
+                setImageError('')
+              }}
+            />
             <div className="feedback-disclosure-fields">
               {contactRequired && (
                 <div className="feedback-copyright-contact">

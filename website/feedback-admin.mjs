@@ -133,19 +133,21 @@ async function listFeedback(pool, params) {
     rows: [result]
   } = await pool.query(
     `WITH filtered AS (
-    SELECT id,category,title,platform,version,status,created_at,status_changed_at,updated_at,last_user_reply_at FROM feedback
+    SELECT id,category,title,platform,version,status,created_at,status_changed_at,updated_at,last_user_reply_at,last_follow_up_at FROM feedback
     WHERE ($2::text IS NULL OR category = $2) AND ($6::text IS NULL OR platform = $6)
     AND ($7::text IS NULL OR bilibili_uid = $7)
     AND ($8::text IS NULL OR lower(contact_email) = lower($8) OR lower(contact) = lower($8))
     AND ($3::text IS NULL OR id::text = lower($3) OR bilibili_uid = $3
       OR strpos(lower(title), lower($3)) > 0 OR strpos(lower(message), lower($3)) > 0)
   ), page AS (
-    SELECT f.*, GREATEST(f.created_at,f.updated_at,f.last_user_reply_at,(SELECT note.created_at FROM feedback_admin_notes note
+    SELECT f.*, GREATEST(f.created_at,f.updated_at,f.last_user_reply_at,f.last_follow_up_at,(SELECT note.created_at FROM feedback_admin_notes note
       WHERE note.feedback_id=f.id ORDER BY note.created_at DESC,note.id DESC LIMIT 1)) AS activity_at
     FROM filtered f WHERE $1::text IS NULL OR f.status = $1
     ORDER BY ${order} LIMIT $4 OFFSET $5
   ), visible AS (
-    SELECT page.*, (SELECT count(*)::integer FROM feedback_images img WHERE img.feedback_id=page.id) AS image_count,
+    SELECT page.*, (SELECT count(*)::integer FROM feedback_images img WHERE img.feedback_id=page.id)
+      + (SELECT count(*)::integer FROM feedback_follow_up_images img WHERE img.feedback_id=page.id) AS image_count,
+      (SELECT count(*)::integer FROM feedback_follow_ups item WHERE item.feedback_id=page.id) AS follow_up_count,
       (SELECT count(*)::integer FROM feedback_admin_notes note WHERE note.feedback_id=page.id) AS note_count,
       CASE WHEN page.status='in_progress' AND latest.answer='unresolved'
         OR page.status='resolved' AND latest.completed_at=COALESCE(page.status_changed_at,page.created_at)
@@ -178,7 +180,12 @@ const detailFields = `f.id,f.category,f.title,f.message,f.platform,f.version,f.c
     ORDER BY note.created_at,note.id) FROM feedback_admin_notes note WHERE note.feedback_id=f.id),'[]'::jsonb) AS notes,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',reply.id,'body',reply.body,
     'created_at',to_char(reply.created_at AT TIME ZONE 'UTC','${utcTimestamp}'))
-    ORDER BY reply.created_at,reply.id) FROM feedback_user_replies reply WHERE reply.feedback_id=f.id),'[]'::jsonb) AS replies`
+    ORDER BY reply.created_at,reply.id) FROM feedback_user_replies reply WHERE reply.feedback_id=f.id),'[]'::jsonb) AS replies,
+  COALESCE((SELECT jsonb_agg(jsonb_build_object('id',item.id,'body',item.body,'diagnostic',item.diagnostic,
+    'created_at',to_char(item.created_at AT TIME ZONE 'UTC','${utcTimestamp}'),
+    'images',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',img.id,'mime_type',img.mime_type,'byte_size',img.byte_size)
+      ORDER BY img.position,img.id) FROM feedback_follow_up_images img WHERE img.feedback_id=f.id AND img.follow_up_id=item.id),'[]'::jsonb))
+    ORDER BY item.created_at,item.id) FROM feedback_follow_ups item WHERE item.feedback_id=f.id),'[]'::jsonb) AS follow_ups`
 
 async function getFeedbackRecord(pool, id, edit) {
   const compareVersion = edit && edit.expectedUpdatedAt !== undefined
@@ -191,7 +198,7 @@ async function getFeedbackRecord(pool, id, edit) {
     original_title=COALESCE(f.original_title, CASE WHEN f.title IS DISTINCT FROM $3 THEN f.title END),
     original_message=COALESCE(f.original_message, CASE WHEN f.message IS DISTINCT FROM $4 THEN f.message END),
     category=$2,title=$3,message=$4,status=$5,
-    status_changed_at=${feedbackStatusTimestamp('f.status', '$5', 'f.status_changed_at')},
+    status_changed_at=${feedbackStatusTimestamp('f.status', '$5', 'f.status_changed_at', 'f.last_user_reply_at')},
     updated_at=GREATEST(clock_timestamp(),f.updated_at+interval '1 microsecond') WHERE f.id=$1${condition}${requireReply} RETURNING f.*)
     SELECT ${detailFields} FROM edited f`
     : `SELECT ${detailFields} FROM feedback f WHERE f.id=$1`
@@ -224,7 +231,7 @@ async function appendReply(db, feedbackId, body) {
     rows: [reply]
   } = await db.query(
     `WITH tracked AS (
-    UPDATE feedback SET last_user_reply_at=GREATEST(clock_timestamp(),last_user_reply_at+interval '1 microsecond')
+    UPDATE feedback SET last_user_reply_at=GREATEST(clock_timestamp(),last_user_reply_at+interval '1 microsecond',status_changed_at+interval '1 microsecond')
     WHERE id=$2 AND tracking_key_hash IS NOT NULL AND anonymous=false RETURNING id,last_user_reply_at
   ) INSERT INTO feedback_user_replies(id,feedback_id,body,created_at)
     SELECT $1,id,$3,last_user_reply_at FROM tracked
@@ -412,7 +419,11 @@ export function createFeedbackAdmin({pool, origin, env = process.env, clientAddr
       if (req.method !== 'GET') throw new HttpError(405, '不支持此操作。')
       const {
         rows: [image]
-      } = await pool.query('SELECT mime_type,data FROM feedback_images WHERE feedback_id=$1 AND id=$2', [id, imageId])
+      } = await pool.query(
+        `SELECT mime_type,data FROM feedback_images WHERE feedback_id=$1 AND id=$2
+        UNION ALL SELECT mime_type,data FROM feedback_follow_up_images WHERE feedback_id=$1 AND id=$2`,
+        [id, imageId]
+      )
       if (!image || !imageTypes.includes(image.mime_type)) throw new HttpError(404, '没有找到这张图片。')
       res.writeHead(200, {
         'Content-Type': image.mime_type,

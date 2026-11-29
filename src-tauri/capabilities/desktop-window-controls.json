@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "desktop-window-controls",
   "description": "Operate the frameless main window from its custom titlebar",
-  "platforms": ["macOS", "windows", "linux"],
+  "platforms": ["windows", "linux"],
   "windows": ["main"],
   "permissions": [
     "core:window:allow-minimize",

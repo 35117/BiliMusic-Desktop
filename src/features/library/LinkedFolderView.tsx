@@ -132,7 +132,7 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
           <p>{folder.data?.videos.length ?? playlist.trackCount} 个视频 · 关联 B 站收藏夹</p>
         </div>
       </header>
-      <div ref={toolbar} className="linked-folder-tools" data-selection={selection.selecting ? selectionLayout : undefined}>
+      <div ref={toolbar} className="linked-folder-tools playlist-sticky-toolbar" data-selection={selection.selecting ? selectionLayout : undefined}>
         {selection.selecting && (
           <LinkedSelectionActions
             compact={selectionLayout === 'compact'}
@@ -174,6 +174,20 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
             <ListSearch query={filter} onChange={setFilter} count={visibleVideos.length} label="搜索歌单中的视频" />
           </div>
         </div>
+        {adding && (
+          <form
+            className="playlist-management"
+            onSubmit={event => {
+              event.preventDefault()
+              if (!busy && bvid.trim()) void run(() => change(bvid.trim(), true))
+            }}
+          >
+            <input autoFocus value={bvid} onChange={event => setBvid(event.target.value)} aria-label="视频 BV 号" placeholder="输入视频 BV 号" maxLength={32} />
+            <button type="submit" className="collection-flat-button" disabled={busy || !bvid.trim()}>
+              添加到 B 站收藏夹
+            </button>
+          </form>
+        )}
       </div>
       <LinkedMatchStatus folderId={folderId} refreshPause={pause} />
       {filter.trim() && !visibleVideos.length && <p className="collection-empty">没有匹配的视频</p>}
@@ -193,20 +207,6 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
             {paused ? '继续' : '重试'}
           </button>
         </div>
-      )}
-      {adding && (
-        <form
-          className="playlist-management"
-          onSubmit={event => {
-            event.preventDefault()
-            if (!busy && bvid.trim()) void run(() => change(bvid.trim(), true))
-          }}
-        >
-          <input autoFocus value={bvid} onChange={event => setBvid(event.target.value)} aria-label="视频 BV 号" placeholder="输入视频 BV 号" maxLength={32} />
-          <button type="submit" className="collection-flat-button" disabled={busy || !bvid.trim()}>
-            添加到 B 站收藏夹
-          </button>
-        </form>
       )}
       {confirm && (
         <CollectionDialog

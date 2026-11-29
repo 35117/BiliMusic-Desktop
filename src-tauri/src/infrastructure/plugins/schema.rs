@@ -96,7 +96,7 @@ pub struct Revocation {
     pub version: Version,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Package {
     schema_version: u8,
@@ -105,7 +105,7 @@ pub struct Package {
     pub contribution: Contribution,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Contribution {
     RankedList { provider: Provider },
@@ -121,7 +121,7 @@ pub enum Provider {
     Qq,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ThemeTokens {
     accent: String,
@@ -273,13 +273,66 @@ impl Package {
 }
 
 pub fn verify_catalog(bytes: &[u8], key: &[u8; 32]) -> Option<(Catalog, Vec<u8>)> {
+    let raw = verify_envelope(bytes, key)?;
+    let catalog: Catalog = serde_json::from_slice(&raw).ok()?;
+    catalog.valid().then_some((catalog, raw))
+}
+
+pub(super) fn verify_envelope(bytes: &[u8], key: &[u8; 32]) -> Option<Vec<u8>> {
     let envelope: Envelope = serde_json::from_slice(bytes).ok()?;
     let raw = STANDARD.decode(envelope.payload).ok()?;
     let signature = STANDARD.decode(envelope.signature).ok()?;
     signature::UnparsedPublicKey::new(&signature::ED25519, key)
         .verify(&raw, &signature)
         .ok()?;
-    let catalog: Catalog = serde_json::from_slice(&raw).ok()?;
+    Some(raw)
+}
+
+pub(super) fn verify_current_catalog(
+    bytes: &[u8],
+    key: &[u8; 32],
+    epoch: u64,
+) -> Option<(Catalog, Vec<u8>)> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Publication {
+        schema_version: u8,
+        signing_epoch: u64,
+        revision: u64,
+        expires_at: u64,
+        authors: Vec<Author>,
+        plugins: Vec<PublishedPlugin>,
+        revoked: Vec<Revocation>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct PublishedPlugin {
+        host_api_version: u64,
+        entry: serde_json::Value,
+    }
+
+    let raw = verify_envelope(bytes, key)?;
+    let publication: Publication = serde_json::from_slice(&raw).ok()?;
+    if publication.schema_version != 2 || publication.signing_epoch != epoch {
+        return None;
+    }
+    let mut entries = Vec::new();
+    for plugin in publication.plugins {
+        match plugin.host_api_version {
+            0 | 9_007_199_254_740_992.. => return None,
+            1 => entries.push(serde_json::from_value(plugin.entry).ok()?),
+            _ => {}
+        }
+    }
+    let catalog = Catalog {
+        schema_version: 1,
+        revision: publication.revision,
+        expires_at: publication.expires_at,
+        authors: publication.authors,
+        plugins: entries,
+        revoked: publication.revoked,
+    };
     catalog.valid().then_some((catalog, raw))
 }
 

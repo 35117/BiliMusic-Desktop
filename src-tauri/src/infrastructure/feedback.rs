@@ -10,9 +10,15 @@ const SITE: &str = "https://bilimusic.cn";
 const POLICY_PATH: &str = "/api/v1/policy";
 const FEEDBACK_PATH: &str = "/api/v1/app/feedback";
 const STATUS_PATH: &str = "/api/v1/app/feedback/status";
+const UPDATES_PATH: &str = "/api/v1/app/feedback/updates";
 const RESOLUTION_PATH: &str = "/api/v1/app/feedback/resolution";
+const FOLLOW_UP_PATH: &str = "/api/v1/app/feedback/follow-up";
 const MAX_RESPONSE_BYTES: usize = 128 * 1024;
+// Status includes the latest 20 messages from each side and 20 completion records.
+const MAX_STATUS_RESPONSE_BYTES: usize = 320 * 1024;
 const MAX_TEXT_BYTES: usize = 24_000;
+pub const FEEDBACK_UPDATE_BATCH_SIZE: usize = 50;
+const MAX_FOLLOW_UP_MESSAGE_LENGTH: usize = 2000;
 const MAX_IMAGES: usize = 3;
 const MAX_IMAGE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_DIAGNOSTIC_RECORDS: usize = 20;
@@ -27,6 +33,8 @@ pub enum FeedbackError {
     Protocol,
     PolicyChanged,
     ResolutionStale,
+    FollowUpClosed,
+    FollowUpConflict,
     RateLimited {
         seconds: Option<u64>,
         message: Option<String>,
@@ -70,6 +78,12 @@ pub struct FeedbackStatus {
     completed_at: Option<String>,
     replies: Vec<FeedbackReply>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    update_revision: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_follow_up: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    follow_ups: Vec<FeedbackFollowUp>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     resolution_check: Option<FeedbackResolutionCheck>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     resolution_history: Vec<FeedbackResolutionHistory>,
@@ -81,6 +95,24 @@ struct FeedbackReply {
     id: String,
     body: String,
     created_at: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedbackFollowUp {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    body: Option<String>,
+    created_at: String,
+    image_count: u8,
+    has_diagnostic: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedbackUpdate {
+    pub id: String,
+    pub update_revision: String,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -264,6 +296,45 @@ pub struct FeedbackBody<'a> {
     pub diagnostic: Option<&'a FeedbackDiagnostic>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedbackFollowUpBody<'a> {
+    pub tracking_key: &'a str,
+    pub request_id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diagnostic: Option<&'a FeedbackDiagnostic>,
+}
+
+impl FeedbackFollowUpBody<'_> {
+    fn validate(&self, has_images: bool) -> Result<(), FeedbackError> {
+        let valid_id = uuid::Uuid::parse_str(self.request_id).is_ok_and(|id| {
+            id.get_version_num() == 4
+                && id.get_variant() == uuid::Variant::RFC4122
+                && id.to_string().eq_ignore_ascii_case(self.request_id)
+        });
+        if !valid_id {
+            return Err(FeedbackError::Invalid("补充反馈编号无效。"));
+        }
+        if self.message.is_none() && self.diagnostic.is_none() && !has_images {
+            return Err(FeedbackError::Invalid("请输入文字或添加附件。"));
+        }
+        if self.message.is_some_and(|message| {
+            message.encode_utf16().count() > MAX_FOLLOW_UP_MESSAGE_LENGTH
+                || message
+                    .chars()
+                    .any(|ch| ch < ' ' && !matches!(ch, '\r' | '\n' | '\t'))
+        }) {
+            return Err(FeedbackError::Invalid("回复请填写 2000 字以内。"));
+        }
+        if let Some(diagnostic) = self.diagnostic {
+            diagnostic.validate()?;
+        }
+        Ok(())
+    }
+}
+
 impl FeedbackBody<'_> {
     pub fn validate(&self) -> Result<(), FeedbackError> {
         if !self.consent || self.policy_version.trim().is_empty() || self.policy_version.len() > 80
@@ -389,6 +460,15 @@ impl FeedbackClient {
         images: Vec<FeedbackImageInput>,
     ) -> Result<Request, FeedbackError> {
         input.validate()?;
+        self.prepare_upload(FEEDBACK_PATH, input, images)
+    }
+
+    fn prepare_upload(
+        &self,
+        path: &str,
+        input: &impl Serialize,
+        images: Vec<FeedbackImageInput>,
+    ) -> Result<Request, FeedbackError> {
         let payload = serde_json::to_vec(input).map_err(|_| FeedbackError::Protocol)?;
         if payload.len() > MAX_TEXT_BYTES {
             return Err(FeedbackError::Invalid("反馈内容过长。"));
@@ -399,7 +479,7 @@ impl FeedbackClient {
             encode_multipart(payload, images)?
         };
         self.client
-            .post(self.endpoint(FEEDBACK_PATH))
+            .post(self.endpoint(path))
             .header(header::CONTENT_TYPE, content_type)
             .body(body)
             .build()
@@ -415,6 +495,50 @@ impl FeedbackClient {
             .await
             .map_err(|_| FeedbackError::Network)?;
         Self::read_status(response).await
+    }
+
+    pub async fn updates(
+        &self,
+        tracking_keys: &[&str],
+    ) -> Result<Vec<FeedbackUpdate>, FeedbackError> {
+        if tracking_keys.is_empty() || tracking_keys.len() > FEEDBACK_UPDATE_BATCH_SIZE {
+            return Err(FeedbackError::Protocol);
+        }
+        let response = self
+            .client
+            .post(self.endpoint(UPDATES_PATH))
+            .json(&serde_json::json!({"trackingKeys": tracking_keys}))
+            .send()
+            .await
+            .map_err(|_| FeedbackError::Network)?;
+        let updates: Vec<FeedbackUpdate> = read_json(accepted_response(response).await?).await?;
+        if updates.len() > tracking_keys.len()
+            || updates.iter().any(|update| {
+                uuid::Uuid::parse_str(&update.id).is_err()
+                    || !valid_update_revision(&update.update_revision)
+            })
+        {
+            return Err(FeedbackError::Protocol);
+        }
+        Ok(updates)
+    }
+
+    pub async fn follow_up(
+        &self,
+        mut input: FeedbackFollowUpBody<'_>,
+        images: Vec<FeedbackImageInput>,
+    ) -> Result<FeedbackStatus, FeedbackError> {
+        input.message = input.message.map(str::trim).filter(|text| !text.is_empty());
+        input.validate(!images.is_empty())?;
+        let request = self.prepare_upload(FOLLOW_UP_PATH, &input, images)?;
+        let response = self.send_mutation(request).await?;
+        let accepted = response.status().is_success();
+        let result = Self::read_status(response).await;
+        if accepted {
+            result.map_err(|_| FeedbackError::Uncertain)
+        } else {
+            result
+        }
     }
 
     pub async fn confirm_resolution(
@@ -464,21 +588,24 @@ impl FeedbackClient {
         if response.status() == StatusCode::NOT_FOUND {
             return Err(FeedbackError::NotFound);
         }
-        let status: FeedbackStatus = read_json(accepted_response(response).await?).await?;
-        if uuid::Uuid::parse_str(&status.id).is_err() {
+        let status: FeedbackStatus = read_json_with_limit(
+            accepted_response(response).await?,
+            MAX_STATUS_RESPONSE_BYTES,
+        )
+        .await?;
+        if uuid::Uuid::parse_str(&status.id).is_err()
+            || status
+                .update_revision
+                .as_deref()
+                .is_some_and(|revision| !valid_update_revision(revision))
+        {
             return Err(FeedbackError::Protocol);
         }
         Ok(status)
     }
 
     pub async fn submit(&self, request: Request) -> Result<FeedbackReceipt, FeedbackError> {
-        let response = self.client.execute(request).await.map_err(|error| {
-            if error.is_connect() {
-                FeedbackError::Network
-            } else {
-                FeedbackError::Uncertain
-            }
-        })?;
+        let response = self.send_mutation(request).await?;
         let receipt: FeedbackReceipt = read_json(accepted_response(response).await?)
             .await
             .map_err(|_| FeedbackError::Uncertain)?;
@@ -487,6 +614,22 @@ impl FeedbackClient {
         }
         Ok(receipt)
     }
+
+    async fn send_mutation(&self, request: Request) -> Result<Response, FeedbackError> {
+        self.client.execute(request).await.map_err(|error| {
+            if error.is_connect() {
+                FeedbackError::Network
+            } else {
+                FeedbackError::Uncertain
+            }
+        })
+    }
+}
+
+fn valid_update_revision(revision: &str) -> bool {
+    !revision.is_empty()
+        && revision.len() <= 128
+        && revision.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
 pub fn submission_fingerprint(
@@ -579,10 +722,15 @@ async fn accepted_response(response: Response) -> Result<Response, FeedbackError
         .and_then(|value| value.parse().ok());
     let rejection = read_json::<Rejection>(response).await.ok();
     let code = rejection.as_ref().and_then(|notice| notice.code.as_deref());
-    if status == StatusCode::CONFLICT && code == Some("feedback_resolution_stale") {
-        return Err(FeedbackError::ResolutionStale);
+    if status == StatusCode::CONFLICT {
+        return Err(match code {
+            Some("feedback_resolution_stale") => FeedbackError::ResolutionStale,
+            Some("feedback_follow_up_closed") => FeedbackError::FollowUpClosed,
+            Some("feedback_follow_up_conflict") => FeedbackError::FollowUpConflict,
+            _ => FeedbackError::PolicyChanged,
+        });
     }
-    if status == StatusCode::CONFLICT || code == Some("feedback_policy_changed") {
+    if code == Some("feedback_policy_changed") {
         return Err(FeedbackError::PolicyChanged);
     }
     let message = rejection.and_then(|notice| notice.message).filter(|text| {
@@ -602,18 +750,23 @@ async fn accepted_response(response: Response) -> Result<Response, FeedbackError
     })
 }
 
-async fn read_json<T: serde::de::DeserializeOwned>(
+async fn read_json<T: serde::de::DeserializeOwned>(response: Response) -> Result<T, FeedbackError> {
+    read_json_with_limit(response, MAX_RESPONSE_BYTES).await
+}
+
+async fn read_json_with_limit<T: serde::de::DeserializeOwned>(
     mut response: Response,
+    limit: usize,
 ) -> Result<T, FeedbackError> {
     if response
         .content_length()
-        .is_some_and(|size| size > MAX_RESPONSE_BYTES as u64)
+        .is_some_and(|size| size > limit as u64)
     {
         return Err(FeedbackError::Protocol);
     }
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| FeedbackError::Network)? {
-        if bytes.len() + chunk.len() > MAX_RESPONSE_BYTES {
+        if bytes.len() + chunk.len() > limit {
             return Err(FeedbackError::Protocol);
         }
         bytes.extend_from_slice(&chunk);
@@ -660,6 +813,79 @@ mod tests {
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         FeedbackClient::for_test(format!("http://{address}"))
+    }
+
+    #[tokio::test]
+    async fn follow_up_uploads_selected_images_and_distinguishes_stale_threads() {
+        const REQUEST: &str = "7308a543-9440-46f0-ab74-334410a9f25b";
+        const REVISION: &str = "2026-11-29T09:12:11.123456Z";
+        let client = mock(Router::new().route(
+            FOLLOW_UP_PATH,
+            post(|headers: HeaderMap, bytes: Bytes| async move {
+                assert!(!headers.contains_key(header::COOKIE));
+                if headers[header::CONTENT_TYPE] == "application/json" {
+                    return (
+                        StatusCode::CONFLICT,
+                        Json(json!({"code":"feedback_follow_up_closed"})),
+                    );
+                }
+                let mime = headers[header::CONTENT_TYPE].to_str().unwrap();
+                assert!(mime.starts_with("multipart/form-data; boundary="));
+                let text = String::from_utf8_lossy(&bytes);
+                let metadata = text
+                    .split("name=\"feedback\"\r\n\r\n")
+                    .nth(1)
+                    .unwrap()
+                    .split("\r\n")
+                    .next()
+                    .unwrap();
+                let value: Value = serde_json::from_str(metadata).unwrap();
+                assert_eq!(
+                    value,
+                    json!({"trackingKey":"saved-local-key","requestId":REQUEST,"message":"还是会卡住"})
+                );
+                assert!(text.contains("name=\"images\"; filename=\"image-1.png\""));
+                (
+                    StatusCode::OK,
+                    Json(json!({
+                        "id":ID,"status":"in_progress","createdAt":"2026-11-28T00:00:00.000Z","replies":[],
+                        "canFollowUp":true,"updateRevision":REVISION,
+                        "followUps":[{"id":REQUEST,"body":"还是会卡住","createdAt":"2026-11-29T00:02:00.000Z",
+                            "imageCount":1,"hasDiagnostic":false,"imageAssetId":"admin-only"}]
+                    })),
+                )
+            }),
+        ))
+        .await;
+        let input = || FeedbackFollowUpBody {
+            tracking_key: "saved-local-key",
+            request_id: REQUEST,
+            message: Some(" 还是会卡住 "),
+            diagnostic: None,
+        };
+        let image = FeedbackImageInput {
+            mime_type: "image/png".into(),
+            base64: STANDARD.encode(b"\x89PNG\r\n\x1a\nsample"),
+        };
+        let status = client.follow_up(input(), vec![image]).await.unwrap();
+        let wire = serde_json::to_value(status).unwrap();
+        assert_eq!(wire["updateRevision"], REVISION);
+        assert_eq!(wire["canFollowUp"], true);
+        assert_eq!(wire["followUps"][0]["body"], "还是会卡住");
+        assert_eq!(wire["followUps"][0]["imageCount"], 1);
+        assert!(wire["followUps"][0].get("imageAssetId").is_none());
+        assert!(matches!(
+            client.follow_up(input(), vec![]).await,
+            Err(FeedbackError::FollowUpClosed)
+        ));
+        let blank = FeedbackFollowUpBody {
+            message: Some(" "),
+            ..input()
+        };
+        assert!(matches!(
+            client.follow_up(blank, vec![]).await,
+            Err(FeedbackError::Invalid(_))
+        ));
     }
 
     #[tokio::test]

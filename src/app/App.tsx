@@ -21,6 +21,7 @@ import {useOrganizer} from '../shared/useOrganizer'
 import {useListPreferences, playlistEntity} from '../services/listPreferences'
 import {rankList} from '../services/listOrdering'
 import {useSyncAttention, revealSync} from '../services/syncAttention'
+import {useFeedbackUpdates} from '../services/feedbackUpdates'
 import {CreatorsView} from '../features/collections/CreatorsView'
 import {createLinkedPlaylist} from '../services/desktopApi'
 import {PlaylistEntry} from '../features/library/PlaylistEntry'
@@ -119,6 +120,8 @@ export function App() {
   const compact = useCompactLayout()
   const updateAvailable = useUpdateStore(state => state.result?.status === 'available')
   const syncAttention = useSyncAttention(state => state.library || state.statistics)
+  const feedbackUnread = useFeedbackUpdates(state => state.unreadIds.size > 0)
+  const myNavigationLabel = ['我的', syncAttention, updateAvailable && '有新版本', feedbackUnread && '反馈有新进展'].filter(Boolean).join('，')
   const [playlistsExpanded, setPlaylistsExpanded] = useState(() => localStorage.getItem('playlists-expanded') !== 'false')
   const [sleepTimerOpen, setSleepTimerOpen] = useState(false)
   const [spotlight, setSpotlight] = useState(false)
@@ -135,7 +138,9 @@ export function App() {
   const searchReturn = useRef<ReturnType<typeof captureStagePreview>>(undefined)
   const recommendationReturn = useRef<ReturnType<typeof captureStagePreview>>(undefined)
   const extensionsReturn = useRef<{preview: ReturnType<typeof captureStagePreview>; scroll: number}>(undefined)
+  const pluginListReturn = useRef<{preview: ReturnType<typeof captureStagePreview>; scroll: number; focusId: string}>(undefined)
   const settingsScroll = useRef<HTMLDivElement>(null)
+  const pluginScroll = useRef<HTMLDivElement>(null)
   const recommendationEntry = useRef<HTMLButtonElement>(null)
   const biliFeedEntry = useRef<HTMLButtonElement>(null)
   const exploreFocus = useRef<'每日推荐' | 'B 站推荐'>(undefined)
@@ -331,7 +336,8 @@ export function App() {
   useEffect(() => {
     if (settingsActive && feedbackLoginRequested) requestFeedbackLogin(false)
   }, [settingsActive, feedbackLoginRequested])
-  const extensionsActive = !selectedCollection && activeNav === '插件'
+  const pluginId = activeNav.startsWith('plugin:') ? activeNav.slice('plugin:'.length) : undefined
+  const extensionsActive = !selectedCollection && (activeNav === '插件' || Boolean(pluginId))
   const detailActive = !!selectedCollection || libraryDetail
   const pageAccount = accountEpoch()
   const recentHomeTracks = useListDataDuringNavigation(homeTracks.data, 'home-recent')
@@ -341,12 +347,24 @@ export function App() {
   const recentHomeRows = useListRows(recentHomeTracks || [], 'home-recent', {active: recentHomeActive})
   useListReveal(recentHomeTable, loadingRecentHome, Boolean(recentHomeTracks?.length), recentHomeActive)
   const pageKey = selectedCollection ? `collection:${selectedCollection.bvid}` : searchActive ? `search:${submittedQuery}` : activeNav
-  const pageDepth = Number(libraryDetail) + Number(extensionsActive || activeNav === '每日推荐' || activeNav === 'B 站推荐' || (activeNav === '探索' && Boolean(submittedQuery))) + (selectedCollection ? collectionHistory.current.length : 0)
-  const backPreview = selectedCollection ? collectionHistory.current.at(-1)?.preview : libraryDetail ? libraryReturn.current?.preview : exploreDetail ? recommendationReturn.current : extensionsActive ? extensionsReturn.current?.preview : searchActive && submittedQuery ? searchReturn.current : undefined
+  const pageDepth = Number(libraryDetail) + Number(Boolean(pluginId)) + Number(extensionsActive || activeNav === '每日推荐' || activeNav === 'B 站推荐' || (activeNav === '探索' && Boolean(submittedQuery))) + (selectedCollection ? collectionHistory.current.length : 0)
+  const backPreview = selectedCollection
+    ? collectionHistory.current.at(-1)?.preview
+    : libraryDetail
+      ? libraryReturn.current?.preview
+      : exploreDetail
+        ? recommendationReturn.current
+        : extensionsActive
+          ? pluginId
+            ? pluginListReturn.current?.preview
+            : extensionsReturn.current?.preview
+          : searchActive && submittedQuery
+            ? searchReturn.current
+            : undefined
   useLayoutEffect(() => {
     if (previewHost.current) mountStagePreview(previewHost.current, backPreview)
   }, [backPreview])
-  usePageMotion(isMobile ? stageFrame : searchActive ? searchScroll : contentScroll, pageKey, pageDepth, isMobile, undefined, pageDepth > 0)
+  usePageMotion(isMobile ? stageFrame : extensionsActive ? pluginScroll : searchActive ? searchScroll : contentScroll, pageKey, pageDepth, isMobile, undefined, pageDepth > 0)
   useLayoutEffect(() => {
     if (!exploreLandingActive || !exploreFocus.current) return
     const entry = exploreFocus.current === '每日推荐' ? recommendationEntry : biliFeedEntry
@@ -369,6 +387,21 @@ export function App() {
     extensionsReturn.current = undefined
     settings.querySelector<HTMLButtonElement>('.extension-settings-entry')?.focus({preventScroll: true})
   }, [settingsActive])
+  useLayoutEffect(() => {
+    const scroller = pluginScroll.current
+    if (!extensionsActive || !scroller) return
+    if (pluginId) {
+      scroller.scrollTop = 0
+      document.getElementById('plugin-detail-title')?.focus({preventScroll: true})
+      return
+    }
+    const previous = pluginListReturn.current
+    if (!previous) return
+    pluginListReturn.current = undefined
+    scroller.scrollTop = previous.scroll
+    const target = document.getElementById(previous.focusId) ?? scroller.querySelector<HTMLElement>('.plugin-tabs button[aria-pressed="true"]')
+    target?.focus({preventScroll: true})
+  }, [extensionsActive, pluginId])
   useEffect(() => {
     if ((activeNav === '每日推荐' && !showDaily) || (activeNav === 'B 站推荐' && !showBiliFeed)) setActiveNav('探索')
   }, [activeNav, showDaily, showBiliFeed])
@@ -568,9 +601,15 @@ export function App() {
     openSearch()
   }
   const openExtensions = () => {
+    pluginListReturn.current = undefined
     extensionsReturn.current = {preview: stagePreview(), scroll: settingsScroll.current?.scrollTop ?? 0}
     setActiveNav('插件')
   }
+  const openPlugin = (id: string, origin: HTMLButtonElement) => {
+    pluginListReturn.current = {preview: stagePreview(), scroll: pluginScroll.current?.scrollTop ?? 0, focusId: origin.id}
+    setActiveNav(`plugin:${id}`)
+  }
+  const closeExtensionsPage = () => setActiveNav(pluginId ? '插件' : '我的')
   // A settings preview jumps to the search landing and rings the entry it shows.
   const openDailyPreview = () => {
     exploreFocus.current = '每日推荐'
@@ -723,7 +762,7 @@ export function App() {
       }
       if (extensionsActive) {
         event.preventDefault()
-        setActiveNav('我的')
+        closeExtensionsPage()
         return
       }
       if (activeNav === '探索' && submittedQuery) {
@@ -738,7 +777,7 @@ export function App() {
     }
     window.addEventListener('bilimusic-back', back)
     return () => window.removeEventListener('bilimusic-back', back)
-  }, [lyricsOpen, importOpen, searchFocused, libraryDetail, selectedCollection, submittedQuery, activeNav, exploreDetail, extensionsActive, miniMode])
+  }, [lyricsOpen, importOpen, searchFocused, libraryDetail, selectedCollection, submittedQuery, activeNav, exploreDetail, extensionsActive, pluginId, miniMode])
 
   const browseInert = lyricsPresent
   const wideTabletDock = tabletPlayer && !compactPlayer
@@ -914,7 +953,7 @@ export function App() {
                     setLyricsOpen(false)
                   }}
                   title={label === '探索' ? searchLabel : label}
-                  aria-label={label === '我的' ? `我的${syncAttention ? '，' + syncAttention : updateAvailable ? '，有新版本' : ''}` : label === '探索' ? searchLabel : label}
+                  aria-label={label === '我的' ? myNavigationLabel : label === '探索' ? searchLabel : label}
                   aria-current={navIsActive(label) ? 'page' : undefined}
                 >
                   <Icon size={20} />
@@ -923,7 +962,7 @@ export function App() {
                       !
                     </span>
                   )}
-                  {label === '我的' && updateAvailable && !syncAttention && <span className="update-nav-dot" aria-hidden="true" />}
+                  {label === '我的' && (feedbackUnread || (updateAvailable && !syncAttention)) && <span className="update-nav-dot" data-alongside-warning={Boolean(syncAttention) || undefined} aria-hidden="true" />}
                   <span className="mobile-nav-label">{label === '探索' ? searchLabel : label}</span>
                 </button>
               ))}
@@ -1019,10 +1058,10 @@ export function App() {
           <div ref={stageFrame} className="stage-route-frame" data-edge-track>
             {exploreDetail || extensionsActive ? (
               <header className="topbar recommendation-topbar">
-                <button type="button" aria-label={extensionsActive ? '返回设置' : '返回搜索'} onClick={extensionsActive ? () => setActiveNav('我的') : closeExploreDetail}>
+                <button type="button" aria-label={pluginId ? '返回插件列表' : extensionsActive ? '返回设置' : '返回搜索'} onClick={extensionsActive ? closeExtensionsPage : closeExploreDetail}>
                   <ArrowLeft size={19} />
                 </button>
-                <h1>{activeNav}</h1>
+                <h1>{pluginId ? '插件详情' : activeNav}</h1>
               </header>
             ) : (
               <form className={`topbar ${searchActive ? 'searching' : ''}${exploreLandingActive ? ' explore-topbar' : ''}${selectedCollection ? ' scoped-content-search' : ''}`} onSubmit={submitSearch}>
@@ -1341,8 +1380,8 @@ export function App() {
               )}
             </div>
             {extensionsActive && (
-              <div className="stage-scroll">
-                <ExtensionsSettings onPreviewOpen={openDailyPreview} />
+              <div className="stage-scroll" ref={pluginScroll}>
+                <ExtensionsSettings pluginId={pluginId} onOpenPlugin={openPlugin} onPreviewOpen={openDailyPreview} />
               </div>
             )}
           </div>

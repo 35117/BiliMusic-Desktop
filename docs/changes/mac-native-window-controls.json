@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["mac", "mac-intel"],
+  "summary": "恢复 macOS 原生窗口按钮，标题栏继续随页面背景沉浸显示。",
+  "detail": "从迷你播放器切回主窗口后，也会恢复原生关闭、最小化和放大按钮。"
+}

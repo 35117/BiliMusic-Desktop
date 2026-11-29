@@ -17,6 +17,12 @@ pub struct PendingFeedback {
     pub is_new: bool,
 }
 
+pub struct ConfirmedFeedbackKey {
+    pub local_id: String,
+    pub receipt_id: String,
+    pub tracking_key: String,
+}
+
 // This table lives in the active profile database and is never read by sync or export.
 fn initialize(connection: &Connection) -> rusqlite::Result<()> {
     connection.execute_batch(
@@ -91,6 +97,23 @@ pub fn key(connection: &Connection, local_id: &str) -> rusqlite::Result<Option<S
             |row| row.get(0),
         )
         .optional()
+}
+
+pub fn confirmed_keys(connection: &Connection) -> rusqlite::Result<Vec<ConfirmedFeedbackKey>> {
+    initialize(connection)?;
+    let mut query = connection.prepare(
+        "SELECT local_id, receipt_id, tracking_key FROM feedback_tracking
+         WHERE receipt_id IS NOT NULL ORDER BY created_at DESC, rowid DESC",
+    )?;
+    query
+        .query_map([], |row| {
+            Ok(ConfirmedFeedbackKey {
+                local_id: row.get(0)?,
+                receipt_id: row.get(1)?,
+                tracking_key: row.get(2)?,
+            })
+        })?
+        .collect()
 }
 
 pub fn confirm(connection: &Connection, local_id: &str, id: &str) -> rusqlite::Result<bool> {

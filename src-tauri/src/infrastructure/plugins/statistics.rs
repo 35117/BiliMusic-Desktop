@@ -216,7 +216,7 @@ impl PluginRegistry {
             if !installed.trusted_by(&catalog) {
                 return Err(PluginError::InvalidPackage);
             }
-            if !installed.compatible(self.platform, &self.version) {
+            if !installed.compatible(&catalog, self.platform, &self.version) {
                 return Err(PluginError::Incompatible);
             }
             match state.ratings.get(id) {

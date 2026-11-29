@@ -3,6 +3,7 @@ package app.bilimusic.player
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
@@ -18,6 +19,8 @@ import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+
+private const val SYSTEM_THEME_EVENT = "system-theme"
 
 @InvokeArg
 class PlayArgs {
@@ -67,14 +70,14 @@ internal fun playbackWindowMargins(
     bars: Insets,
     immersive: Boolean,
     keepSystemInsets: Boolean,
+    mobileEdition: Boolean,
 ): Insets =
     when {
-        // Reserve the tablet's top inset in CSS so its backdrop can continue
-        // behind the status bar without resizing the WebView on open or close.
+        immersive && !keepSystemInsets -> Insets.NONE
+        // Let the page and bottom navigation paint behind the system bars.
+        // The regular app lays out controls using the reported CSS insets.
+        mobileEdition -> Insets.of(bars.left, 0, bars.right, 0)
         keepSystemInsets -> Insets.of(bars.left, 0, bars.right, bars.bottom)
-
-        immersive -> Insets.NONE
-
         else -> bars
     }
 
@@ -156,6 +159,21 @@ class PlayerPlugin(
 
     override fun onDestroy(activity: androidx.appcompat.app.AppCompatActivity) {
         neteaseLogin?.cancel()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        publishSystemTheme(newConfig)
+    }
+
+    private fun publishSystemTheme(configuration: Configuration) {
+        if (!hasListener(SYSTEM_THEME_EVENT)) return
+        val theme =
+            when (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) {
+                Configuration.UI_MODE_NIGHT_YES -> "dark"
+                Configuration.UI_MODE_NIGHT_NO -> "light"
+                else -> return
+            }
+        trigger(SYSTEM_THEME_EVENT, JSObject().put("theme", theme))
     }
 
     // These storage commands are called by Rust only; they have no WebView ACL grant.
@@ -399,8 +417,8 @@ class PlayerPlugin(
     private var previousOrientation: Int? = null
     private var immersive = false
     private var keepSystemInsets = false
+    private val mobileEdition = activity.packageName == "app.bilimusic.mobile"
     private val drawsUnderSystemBars get() = immersive && !keepSystemInsets
-    private val drawsUnderStatusBar get() = immersive || keepSystemInsets
     private var largeScreen = false
 
     private fun setVideoFullscreen(enabled: Boolean) {
@@ -425,8 +443,8 @@ class PlayerPlugin(
         activity.window.statusBarColor = android.graphics.Color.TRANSPARENT
         activity.window.navigationBarColor = android.graphics.Color.TRANSPARENT
         if (android.os.Build.VERSION.SDK_INT >= 29) {
-            activity.window.isStatusBarContrastEnforced = !drawsUnderStatusBar
-            activity.window.isNavigationBarContrastEnforced = !immersive
+            activity.window.isStatusBarContrastEnforced = !(mobileEdition || immersive || keepSystemInsets)
+            activity.window.isNavigationBarContrastEnforced = !(mobileEdition || immersive)
         }
     }
 
@@ -436,6 +454,7 @@ class PlayerPlugin(
         // Keep layout stable; the IME covers the bottom of the WebView.
         androidx.core.view.WindowCompat
             .setDecorFitsSystemWindows(activity.window, false)
+        updateSystemBars()
         activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
             val bars =
@@ -451,7 +470,7 @@ class PlayerPlugin(
                         .ime(),
                 )
             val params = view.layoutParams as? android.view.ViewGroup.MarginLayoutParams
-            val margins = playbackWindowMargins(bars, immersive, keepSystemInsets)
+            val margins = playbackWindowMargins(bars, immersive, keepSystemInsets, mobileEdition)
             val left = margins.left
             val top = margins.top
             val right = margins.right
@@ -523,6 +542,9 @@ class PlayerPlugin(
     @Command
     fun register_listener(invoke: Invoke) {
         super.registerListener(invoke)
+        if (invoke.getArgs().optString("event") == SYSTEM_THEME_EVENT) {
+            activity.runOnUiThread { publishSystemTheme(activity.resources.configuration) }
+        }
     }
 
     @Command
@@ -644,11 +666,11 @@ class PlayerPlugin(
                 setVideoFullscreen(args.value > 0)
             } else if (args.action == "immersive") {
                 val drewUnderSystemBars = drawsUnderSystemBars
-                val drewUnderStatusBar = drawsUnderStatusBar
+                val keptSystemInsets = keepSystemInsets
                 immersive = args.value > 0
                 keepSystemInsets = args.keepSystemInsets
                 updateSystemBars()
-                if (drewUnderSystemBars != drawsUnderSystemBars || drewUnderStatusBar != drawsUnderStatusBar) {
+                if (drewUnderSystemBars != drawsUnderSystemBars || keptSystemInsets != keepSystemInsets) {
                     managedWebView?.let {
                         androidx.core.view.ViewCompat
                             .requestApplyInsets(it)
@@ -663,6 +685,8 @@ class PlayerPlugin(
                 controller.isAppearanceLightNavigationBars = light
                 updateSystemBars()
                 activity.window.decorView.setBackgroundColor(android.graphics.Color.parseColor(if (light) "#f4f6fa" else "#071019"))
+                // The first insets callback may run before the HTML document exists.
+                managedWebView?.let { androidx.core.view.ViewCompat.requestApplyInsets(it) }
             } else {
                 val service = PlaybackService.instance
                 val wantsResume = args.action == "resume" || args.action == "resume-user"

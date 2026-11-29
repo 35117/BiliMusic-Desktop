@@ -180,7 +180,7 @@ const optionalDiagnosticFields = {
   domain: value => diagnosticDomains.has(value)
 }
 
-function feedbackDiagnostic(diagnostic) {
+export function feedbackDiagnostic(diagnostic) {
   const error = new HttpError(400, '诊断附件无效，请重新选择。')
   const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   if (!isObject(diagnostic) || Object.keys(diagnostic).some(key => !['schemaVersion', 'operation', 'records'].includes(key))) throw error

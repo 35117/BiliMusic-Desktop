@@ -3,9 +3,10 @@ use crate::infrastructure::{
     database::{Database, account_session},
     diagnostics::{Diagnostics, Record, now_ms},
     feedback::{
-        FeedbackBody, FeedbackClient, FeedbackDiagnostic, FeedbackEnvironment, FeedbackError,
-        FeedbackImageInput, FeedbackPolicy, FeedbackReceipt, FeedbackResolutionAnswer,
-        FeedbackStatus, feedback_hash_hex, submission_fingerprint,
+        FEEDBACK_UPDATE_BATCH_SIZE, FeedbackBody, FeedbackClient, FeedbackDiagnostic,
+        FeedbackEnvironment, FeedbackError, FeedbackFollowUpBody, FeedbackImageInput,
+        FeedbackPolicy, FeedbackReceipt, FeedbackResolutionAnswer, FeedbackStatus,
+        feedback_hash_hex, submission_fingerprint,
     },
     providers::bilibili::{AccountProfile, BilibiliProvider, ProviderError},
     repositories::{
@@ -19,6 +20,7 @@ use ring::{
     rand::{SecureRandom, SystemRandom},
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::future::Future;
 use tauri::{AppHandle, State, Webview};
 
@@ -49,6 +51,23 @@ pub struct FeedbackInput {
     anonymous: bool,
     environment: Option<FeedbackEnvironment>,
     diagnostic: Option<FeedbackDiagnostic>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FeedbackFollowUpInput {
+    request_id: String,
+    message: Option<String>,
+    diagnostic: Option<FeedbackDiagnostic>,
+    #[serde(default)]
+    images: Vec<FeedbackImageInput>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackedFeedbackUpdate {
+    local_id: String,
+    update_revision: String,
 }
 
 fn anonymous_default() -> bool {
@@ -343,6 +362,57 @@ fn tracked_feedback(
 }
 
 #[tauri::command]
+pub async fn get_tracked_feedback_updates(
+    webview: Webview,
+    database: State<'_, Database>,
+    account_session: String,
+) -> Result<Vec<TrackedFeedbackUpdate>, CommandError> {
+    require_main_window(&webview)?;
+    tracked_feedback_updates(
+        &FeedbackClient::new().map_err(command_error)?,
+        &database,
+        &account_session,
+    )
+    .await
+}
+
+async fn tracked_feedback_updates(
+    client: &FeedbackClient,
+    database: &Database,
+    session: &str,
+) -> Result<Vec<TrackedFeedbackUpdate>, CommandError> {
+    let tracked = with_feedback_account(database, session, |connection, _| {
+        feedback_tracking::confirmed_keys(connection).map_err(CommandError::database)
+    })?;
+    let mut updates = Vec::new();
+    for batch in tracked.chunks(FEEDBACK_UPDATE_BATCH_SIZE) {
+        let keys: Vec<_> = batch
+            .iter()
+            .map(|receipt| receipt.tracking_key.as_str())
+            .collect();
+        let result = client.updates(&keys).await;
+        with_feedback_account(database, session, |_, _| Ok(()))?;
+        let mut receipts: HashMap<_, _> = batch
+            .iter()
+            .map(|receipt| (receipt.receipt_id.as_str(), &receipt.local_id))
+            .collect();
+        updates.extend(
+            result
+                .map_err(command_error)?
+                .into_iter()
+                .filter_map(|update| {
+                    let local_id = receipts.remove(update.id.as_str())?.clone();
+                    Some(TrackedFeedbackUpdate {
+                        local_id,
+                        update_revision: update.update_revision,
+                    })
+                }),
+        );
+    }
+    Ok(updates)
+}
+
+#[tauri::command]
 pub async fn get_tracked_feedback_status(
     webview: Webview,
     database: State<'_, Database>,
@@ -387,6 +457,56 @@ pub async fn confirm_tracked_feedback(
         .confirm_resolution(&key, &completion_revision, answer, reason.as_deref())
         .await;
     track_status_result(&database, &account_session, &local_id, result)
+}
+
+#[tauri::command]
+pub async fn submit_tracked_feedback_follow_up(
+    webview: Webview,
+    database: State<'_, Database>,
+    diagnostics: State<'_, Diagnostics>,
+    account_session: String,
+    local_id: String,
+    input: FeedbackFollowUpInput,
+) -> Result<FeedbackStatus, CommandError> {
+    require_main_window(&webview)?;
+    let _submission = SUBMIT_GATE
+        .try_lock()
+        .map_err(|_| CommandError::new("feedback_busy", "正在提交反馈，请稍候。", true))?;
+    tracked_feedback_follow_up(
+        &FeedbackClient::new().map_err(command_error)?,
+        &database,
+        &diagnostics,
+        &account_session,
+        &local_id,
+        input,
+    )
+    .await
+}
+
+async fn tracked_feedback_follow_up(
+    client: &FeedbackClient,
+    database: &Database,
+    diagnostics: &Diagnostics,
+    session: &str,
+    local_id: &str,
+    input: FeedbackFollowUpInput,
+) -> Result<FeedbackStatus, CommandError> {
+    if let Some(diagnostic) = &input.diagnostic {
+        verify_diagnostic_attachment(database, diagnostics, session, diagnostic).await?;
+    }
+    let tracking_key = tracked_feedback_key(database, session, local_id)?;
+    let result = client
+        .follow_up(
+            FeedbackFollowUpBody {
+                tracking_key: &tracking_key,
+                request_id: &input.request_id,
+                message: input.message.as_deref(),
+                diagnostic: input.diagnostic.as_ref(),
+            },
+            input.images,
+        )
+        .await;
+    track_status_result(database, session, local_id, result)
 }
 
 fn tracked_feedback_key(
@@ -508,6 +628,16 @@ fn command_error(error: FeedbackError) -> CommandError {
             "处理状态已更新，请刷新后再确认。",
             false,
         ),
+        FeedbackError::FollowUpClosed => CommandError::new(
+            "feedback_follow_up_closed",
+            "这条反馈目前无法追加内容，请刷新查看最新进度。",
+            false,
+        ),
+        FeedbackError::FollowUpConflict => CommandError::new(
+            "feedback_follow_up_conflict",
+            "这次补充已与服务器记录不一致，请刷新反馈。",
+            false,
+        ),
         FeedbackError::RateLimited { seconds, message } => {
             let mut error = CommandError::new(
                 "feedback_rate_limited",
@@ -589,6 +719,97 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let client = FeedbackClient::for_test(format!("http://{}", listener.local_addr().unwrap()));
         (client, listener)
+    }
+
+    #[tokio::test]
+    async fn polls_confirmed_feedback_in_batches_without_disclosing_keys_or_receipt_ids() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        const REVISION: &str = "2026-11-29T09:12:11.123456Z";
+        let (database, directory) = test_database();
+        database.switch(Some(42), Some("SESSDATA=private")).unwrap();
+        let account = snapshot(&database).unwrap();
+        let session = &account.account_session;
+        let (receipts, expected) = with_feedback_account(&database, session, |connection, _| {
+            let mut receipts = HashMap::new();
+            let mut expected = Vec::new();
+            for index in 0..=51 {
+                let local = PendingFeedback {
+                    local_id: uuid::Uuid::new_v4().to_string(),
+                    tracking_key: new_tracking_key()?,
+                    is_new: true,
+                };
+                feedback_tracking::insert_pending(
+                    connection,
+                    &local,
+                    &format!("feedback-{index}"),
+                    "测试反馈",
+                )
+                .map_err(CommandError::database)?;
+                if index == 51 {
+                    continue;
+                }
+                let id = uuid::Uuid::new_v4().to_string();
+                record_receipt(connection, &local.local_id, &id)?;
+                let has_update = index < 3;
+                receipts.insert(local.tracking_key, (id, has_update));
+                if has_update {
+                    expected.push(local.local_id);
+                }
+            }
+            Ok((receipts, expected))
+        })
+        .unwrap();
+        let key_batches = Arc::new(AtomicUsize::new(0));
+        let batch_counter = Arc::clone(&key_batches);
+        let (client, listener) = test_client().await;
+        let router = Router::new().route(
+            "/api/v1/app/feedback/updates",
+            post(move |headers: HeaderMap, Json(input): Json<Value>| {
+                assert!(!headers.contains_key("cookie"));
+                assert!(!headers.contains_key("origin"));
+                let keys = input["trackingKeys"].as_array().unwrap();
+                let sent = batch_counter.fetch_add(1, Ordering::Relaxed);
+                assert_eq!(keys.len(), if sent == 0 { 50 } else { 1 });
+                let updates = keys
+                    .iter()
+                    .filter_map(|key| {
+                        let (id, has_update) = &receipts[key.as_str().unwrap()];
+                        has_update.then(|| json!({"id":id,"updateRevision":REVISION}))
+                    })
+                    .collect::<Vec<_>>();
+                async move { Json(updates) }
+            }),
+        );
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let updates = tracked_feedback_updates(&client, &database, session)
+            .await
+            .unwrap();
+        assert_eq!(key_batches.load(Ordering::Relaxed), 2);
+        assert_eq!(updates.len(), expected.len());
+        let wire = serde_json::to_value(updates).unwrap();
+        for row in wire.as_array().unwrap() {
+            let local_id = row["localId"].as_str().unwrap();
+            assert!(expected.iter().any(|expected| expected == local_id));
+            assert_eq!(row["updateRevision"], REVISION);
+            assert_eq!(row.as_object().unwrap().len(), 2);
+        }
+        database.switch(Some(43), Some("SESSDATA=other")).unwrap();
+        assert!(
+            tracked_feedback_updates(
+                &client,
+                &database,
+                &snapshot(&database).unwrap().account_session
+            )
+            .await
+            .unwrap()
+            .is_empty()
+        );
+        assert_eq!(key_batches.load(Ordering::Relaxed), 2);
+        drop(database);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]

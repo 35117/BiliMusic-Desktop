@@ -71,6 +71,9 @@ fn restore(window: &WebviewWindow, normal: &NormalWindow) -> tauri::Result<()> {
         .find(|config| config.label == window.label())
     {
         window.set_decorations(config.decorations)?;
+        // Restoring decorations recreates the native title bar and drops the overlay style.
+        #[cfg(target_os = "macos")]
+        window.set_title_bar_style(config.title_bar_style.clone())?;
     }
     window.set_resizable(normal.resizable)?;
     window.set_always_on_top(normal.always_on_top)?;

@@ -221,7 +221,7 @@ function renderList(items) {
       resolution.dataset.answer = item.user_resolution
       meta.append(resolution)
     }
-    const indicators = [item.image_count && `${item.image_count} 张图`, item.note_count && `${item.note_count} 条备注`].filter(Boolean)
+    const indicators = [item.image_count && `${item.image_count} 张图`, item.follow_up_count && `${item.follow_up_count} 条补充`, item.note_count && `${item.note_count} 条备注`].filter(Boolean)
     if (indicators.length) meta.append(node('span', 'admin-list-attachments', indicators.join(' · ')))
     button.append(node('span', 'admin-list-title', item.title), meta)
     row.append(button)
@@ -296,20 +296,59 @@ function renderResolutions(entries = []) {
 
 function mergeMessages(first = [], second = []) {
   const notes = new Map([...first, ...second].map(note => [note.id, note]))
-  return [...notes.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+  return [...notes.values()].sort(compareMessages)
+}
+
+function compareMessages(a, b) {
+  return a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)
+}
+
+function renderConversation(item) {
+  const list = $('#admin-reply-list')
+  const replies = item.replies || []
+  const followUps = (item.follow_ups || []).map(entry => ({...entry, followUp: true}))
+  const entries = [...replies, ...followUps].sort(compareMessages)
+  list.replaceChildren()
+  $('#admin-reply-empty').hidden = entries.length > 0
+  for (const entry of entries) {
+    const row = node('li', entry.followUp ? 'admin-note admin-follow-up' : 'admin-note')
+    const meta = node('div', 'admin-note-meta')
+    const time = node('time', '', dateText(entry.created_at))
+    time.dateTime = entry.created_at
+    meta.append(node('span', 'admin-conversation-author', entry.followUp ? '用户补充' : '开发者回复'), time)
+    row.append(meta)
+    if (entry.body) row.append(node('p', 'admin-note-body', entry.body))
+    if (entry.images?.length) {
+      const images = node('ul', 'admin-image-list')
+      renderImageList(images, item.id, entry.images)
+      row.append(images)
+    }
+    if (entry.diagnostic?.records?.length) {
+      const details = node('details', 'admin-original admin-diagnostic')
+      const records = node('ol', 'admin-note-list')
+      renderDiagnosticRecords(records, entry.diagnostic.records)
+      details.append(node('summary', '', `诊断记录 · ${entry.diagnostic.records.length} 条`), node('code', '', entry.diagnostic.operation), records)
+      row.append(details)
+    }
+    list.append(row)
+  }
 }
 
 function renderImages(item) {
   const images = item.images || []
-  const imageList = $('#admin-image-list')
-  imageList.replaceChildren()
   $('#admin-images').hidden = images.length === 0
+  renderImageList($('#admin-image-list'), item.id, images)
+}
+
+function renderImageList(imageList, feedbackId, images) {
+  imageList.replaceChildren()
   for (const [index, image] of images.entries()) {
-    const address = `${api}/${encodeURIComponent(item.id)}/images/${encodeURIComponent(image.id)}`
+    const address = `${api}/${encodeURIComponent(feedbackId)}/images/${encodeURIComponent(image.id)}`
     const row = node('li')
     const button = node('button', 'admin-image-thumb')
     const label = `截图 ${index + 1}`
     const preview = node('img')
+    preview.loading = 'lazy'
     preview.src = address
     preview.alt = label
     button.type = 'button'
@@ -367,13 +406,16 @@ function renderSubmissionDetails(item) {
 
 function renderDiagnostics(diagnostic) {
   const details = $('#admin-diagnostic')
-  const list = $('#admin-diagnostic-list')
   const records = diagnostic?.records ?? []
   details.hidden = records.length === 0
   details.open = false
-  list.replaceChildren()
   $('#admin-diagnostic-operation').textContent = diagnostic?.operation ?? ''
   $('#admin-diagnostic-count').textContent = records.length ? `· ${records.length} 条` : ''
+  renderDiagnosticRecords($('#admin-diagnostic-list'), records)
+}
+
+function renderDiagnosticRecords(list, records) {
+  list.replaceChildren()
   for (const {at, build, event} of records) {
     const row = node('li', 'admin-note')
     const meta = node('div', 'admin-note-meta')
@@ -437,6 +479,7 @@ function renderDetail(item) {
   if (currentItem?.id === item.id) {
     item.notes = mergeMessages(currentItem.notes, item.notes)
     item.replies = mergeMessages(currentItem.replies, item.replies)
+    item.follow_ups = mergeMessages(currentItem.follow_ups, item.follow_ups)
   }
   currentItem = item
   $('#admin-record-heading').textContent = item.title
@@ -466,7 +509,7 @@ function renderDetail(item) {
   renderMessages('note', item.notes)
   renderResolutions(item.resolutions)
   $('#admin-replies').hidden = !item.tracked
-  renderMessages('reply', item.replies)
+  renderConversation(item)
   showDetailPanels(true)
   message('#admin-save-message')
   const draft = editDrafts.get(item.id)
@@ -695,7 +738,7 @@ replyForm.addEventListener('submit', async event => {
     replyDrafts.delete(id)
     if (id === currentItem?.id) {
       currentItem.replies = mergeMessages(currentItem.replies, [reply])
-      renderMessages('reply', currentItem.replies)
+      renderConversation(currentItem)
       replyForm.elements.body.value = ''
       message('#admin-reply-message', '已发送回复', 'success')
     }

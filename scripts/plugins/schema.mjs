@@ -2,6 +2,7 @@ export const platforms = ['macos', 'windows', 'linux', 'ios', 'android', 'car', 
 export const packageLimit = 64 * 1024
 export const catalogLimit = 2 * 1024 * 1024
 export const assetLimit = 3 * 1024 * 1024
+export const trustLimit = 4096
 
 const idSegment = '[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?'
 const publisherPattern = new RegExp(`^${idSegment}$`)
@@ -181,6 +182,38 @@ export function validateCatalog(value) {
     'plugin author reference'
   )
   return validateRevocations(value.revoked ?? [], value.plugins)
+}
+
+export function validateCatalogV2(value) {
+  validateFields(value, 'v2 catalog', ['schemaVersion', 'signingEpoch', 'revision', 'expiresAt', 'authors', 'plugins', 'revoked'])
+  requireValue(value.schemaVersion === 2, 'v2 catalog schemaVersion')
+  requireValue(Number.isSafeInteger(value.signingEpoch) && value.signingEpoch >= 0, 'catalog signing epoch')
+  validateList(
+    value.plugins,
+    'v2 catalog plugins',
+    2000,
+    item => {
+      validateFields(item, 'v2 plugin', ['hostApiVersion', 'entry'])
+      requireValue(item.hostApiVersion === 1, 'plugin host API version')
+    },
+    1
+  )
+  const catalog = {
+    schemaVersion: 1,
+    revision: value.revision,
+    expiresAt: value.expiresAt,
+    authors: value.authors,
+    plugins: value.plugins.map(item => item.entry),
+    revoked: value.revoked
+  }
+  validateCatalog(catalog)
+  return catalog
+}
+
+export function validateTrustMetadata(value) {
+  validateFields(value, 'trust metadata', ['schemaVersion', 'epoch', 'publicKey'])
+  requireValue(value.schemaVersion === 1, 'trust metadata schemaVersion')
+  requireValue(Number.isSafeInteger(value.epoch) && value.epoch > 0, 'trust metadata epoch')
 }
 
 export function validatePackageForRelease(manifest, plugin, release) {

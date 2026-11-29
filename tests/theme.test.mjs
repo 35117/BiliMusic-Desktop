@@ -8,20 +8,25 @@ import vm from 'node:vm'
 const require = createRequire(import.meta.url)
 
 async function bundle(entry, platform = {}) {
-  const flags = {isOHOS: false, isAndroid: false, isIOS: false, isMobile: false, ...platform}
+  const flags = {isOHOS: false, isAndroid: false, isIOS: false, isMobile: false, isLargeScreen: false, ...platform}
   const output = await build({
     entryPoints: [entry],
     bundle: true,
     write: false,
     format: 'cjs',
     platform: 'node',
+    define: {'import.meta.hot': 'undefined'},
     packages: 'external',
     plugins: [
       {
         name: 'platform',
         setup(b) {
           b.onResolve({filter: /^\.\/platform$/}, () => ({path: 'platform', namespace: 'test'}))
-          b.onLoad({filter: /.*/, namespace: 'test'}, () => ({contents: `export const isOHOS = ${flags.isOHOS}; export const isAndroid = ${flags.isAndroid}; export const isIOS = ${flags.isIOS}; export const isMobile = ${flags.isMobile}`}))
+          b.onLoad({filter: /.*/, namespace: 'test'}, () => ({
+            contents: Object.entries(flags)
+              .map(([key, value]) => `export const ${key} = ${value}`)
+              .join('\n')
+          }))
         }
       }
     ]
@@ -38,6 +43,7 @@ function evaluate(text, imports = require) {
 const domain = evaluate(await bundle('src/domain/theme.ts'))
 const serviceText = await bundle('src/services/theme.ts')
 const iosServiceText = await bundle('src/services/theme.ts', {isIOS: true, isMobile: true})
+const carServiceText = await bundle('src/services/theme.ts', {isAndroid: true, isMobile: true, isLargeScreen: true})
 
 test('an unknown or missing stored value keeps the dark default', () => {
   assert.equal(domain.parseThemePreference('light'), 'light')
@@ -273,6 +279,42 @@ test('a WebView without matchMedia keeps working on an explicit theme', () => {
     assert.equal(useThemeStore.getState().preference, 'dark')
     assert.equal(useThemeStore.getState().theme, 'dark')
     assert.equal(env.dataset.theme, 'dark')
+  } finally {
+    restore()
+  }
+})
+
+test('the car follows native Android night mode even when WebView cannot report a theme', () => {
+  try {
+    const env = environment({stored: 'system', supported: false})
+    let onTheme
+    const calls = []
+    const {useThemeStore, systemThemeSupported} = evaluate(carServiceText, spec => {
+      if (spec === '@tauri-apps/api/core')
+        return {
+          isTauri: () => true,
+          invoke: async (_command, args) => calls.push(args),
+          addPluginListener: async (plugin, event, listener) => {
+            assert.deepEqual([plugin, event], ['android-player', 'system-theme'])
+            onTheme = listener
+          }
+        }
+      return require(spec)
+    })
+    assert.equal(systemThemeSupported(), true)
+    assert.equal(useThemeStore.getState().preference, 'system')
+    assert.equal(env.dataset.theme, 'dark')
+    onTheme({theme: 'light'})
+    assert.equal(env.dataset.theme, 'light')
+    assert.deepEqual(calls.at(-1), {action: 'theme', value: 1})
+    onTheme({theme: 'dark'})
+    assert.equal(env.dataset.theme, 'dark')
+    useThemeStore.getState().setTheme('light')
+    onTheme({theme: 'dark'})
+    assert.equal(env.dataset.theme, 'light')
+    useThemeStore.getState().setTheme('system')
+    assert.equal(env.dataset.theme, 'dark')
+    assert.equal(env.storage.get('bilimusic-theme'), 'system')
   } finally {
     restore()
   }

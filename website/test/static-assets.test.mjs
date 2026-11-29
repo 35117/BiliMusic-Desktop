@@ -62,14 +62,21 @@ test('plugin pages and published files use their respective static routes and ca
   const url = `http://127.0.0.1:${port}`
   const hash = 'a'.repeat(64)
   const packagePath = `packages/demo.sample/1.0.0/${hash}.json`
+  const metadata = {
+    'index.json': {schemaVersion: 1},
+    'catalog.json': {payload: 'v1', signature: 'sample'},
+    'index-v2.json': {schemaVersion: 2},
+    'catalog-v2.json': {payload: 'v2', signature: 'sample'},
+    'trust.json': {payload: 'trust', signature: 'sample'}
+  }
   let proc
   try {
     await mkdir(resolve(directory, dirname(packagePath)), {recursive: true})
     await writeFile(resolve(directory, packagePath), JSON.stringify({id: 'demo.sample'}))
-    await writeFile(resolve(directory, 'index.json'), JSON.stringify({schemaVersion: 1}))
-    await writeFile(resolve(directory, 'catalog.json'), JSON.stringify({payload: 'sample', signature: 'sample'}))
     await writeFile(resolve(directory, 'internal.txt'), 'This file is outside the public registry paths.')
     proc = await startTestServer(port, {PLUGIN_REGISTRY_PATH: directory})
+    assert.equal((await fetch(`${url}/plugin-registry/trust.json`)).status, 404)
+    assert.equal((await fetch(`${url}/plugin-registry/index-v2.json`)).status, 404)
 
     for (const path of ['/plugins', '/plugins/demo.sample?q=demo.sample', '/plugins/authors/demo']) {
       const page = await fetch(url + path)
@@ -77,10 +84,19 @@ test('plugin pages and published files use their respective static routes and ca
       assert.match(page.headers.get('content-type') || '', /^text\/html/)
       assert.match(await page.text(), /<title>插件市场 · BiliMusic<\/title>/)
     }
-    for (const name of ['index.json', 'catalog.json']) {
-      const catalog = await fetch(`${url}/plugin-registry/${name}`)
+    for (const [name, content] of Object.entries(metadata)) {
+      await writeFile(resolve(directory, name), JSON.stringify(content))
+      const path = `${url}/plugin-registry/${name}`
+      const catalog = await fetch(path)
       assert.equal(catalog.status, 200)
+      assert.match(catalog.headers.get('content-type') || '', /^application\/json/)
       assert.equal(catalog.headers.get('cache-control'), 'no-cache')
+      assert.deepEqual(await catalog.json(), content)
+      const etag = catalog.headers.get('etag')
+      assert.ok(etag, name)
+      const revalidated = await fetch(path, {headers: {'If-None-Match': etag}})
+      assert.equal(revalidated.status, 304)
+      assert.equal(revalidated.headers.get('cache-control'), 'no-cache')
     }
     const plugin = await fetch(`${url}/plugin-registry/${packagePath}`)
     assert.equal(plugin.status, 200)

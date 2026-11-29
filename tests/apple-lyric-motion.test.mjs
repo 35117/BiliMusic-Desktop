@@ -187,6 +187,19 @@ test('wordMotion lifts monotonically and holds while the separate glow fades', (
   }
 })
 
+test('word lift starts gently and spreads its travel across the sung timing', () => {
+  for (const duration of [90, 350, 800, 1600]) {
+    const liftTime = Math.max(650, duration)
+    const peak = wordMotion(liftTime, duration).liftPx
+    const travel = elapsed => wordMotion(elapsed, duration).liftPx / peak
+    assert.equal(wordMotion(1, duration).liftPx, 0)
+    assert.ok(travel(liftTime * 0.1) < 0.05)
+    assert.ok(travel(liftTime * 0.5) > 0.45 && travel(liftTime * 0.5) < 0.55)
+    assert.ok(travel(liftTime * 0.8) > 0.85 && travel(liftTime * 0.8) < 0.93)
+    assert.equal(wordMotion(liftTime + 1000, duration).liftPx, peak)
+  }
+})
+
 test('lyricInterludeState detects long intros, timed interludes, untimed gaps, and exit window', () => {
   const timedLines = [
     {timeMs: 6000, endTimeMs: 9000, text: 'First line'},

@@ -361,19 +361,22 @@ async function loadMarket() {
   retry.hidden = true
   setStatus('正在加载插件目录…')
   try {
-    const response = await fetch(registry + 'index.json', {cache: 'no-cache'})
+    let response = await fetch(registry + 'index-v2.json', {cache: 'no-cache'})
+    const current = response.status !== 404
+    if (!current) response = await fetch(registry + 'index.json', {cache: 'no-cache'})
     if (response.status === 404) {
       setStatus('插件市场暂未发布插件。')
       return
     }
     if (!response.ok) throw new Error('Plugin index unavailable')
     const index = await response.json()
-    if (index.schemaVersion !== 1 || !Number.isFinite(index.expiresAt) || index.expiresAt * 1000 <= Date.now()) {
+    if (index.schemaVersion !== (current ? 2 : 1) || !Number.isFinite(index.expiresAt) || index.expiresAt * 1000 <= Date.now()) {
       throw new Error('Invalid or expired plugin index')
     }
     const authors = new Map(index.authors.filter(author => publisherPattern.test(author.id)).map(author => [author.id, author]))
     const revoked = new Set((index.revoked || []).map(release => `${release.id}/${release.version}`))
-    const plugins = index.plugins.flatMap(plugin => {
+    const plugins = index.plugins.flatMap(item => {
+      const plugin = current ? item.entry : item
       const publisher = authors.get(plugin.author)
       if (!publisher || !pluginPattern.test(plugin.id)) return []
       const releases = plugin.releases.filter(release => !revoked.has(`${plugin.id}/${release.version}`))

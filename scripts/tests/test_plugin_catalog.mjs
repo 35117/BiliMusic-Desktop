@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import {generateKeyPairSync} from 'node:crypto'
+import {generateKeyPairSync, sign} from 'node:crypto'
 import {cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {test} from 'node:test'
 import {fileURLToPath} from 'node:url'
-import {buildCatalog, getPublicKeyBytes, verifyDistribution} from '../plugins/catalog.mjs'
+import {buildCatalog, createTrustMetadata, getPublicKeyBytes, verifyDistribution} from '../plugins/catalog.mjs'
 import {getPackagePath, validatePluginManifest} from '../plugins/schema.mjs'
 
 const fixtures = fileURLToPath(new URL('../../plugins/', import.meta.url))
@@ -13,17 +13,27 @@ const fixtures = fileURLToPath(new URL('../../plugins/', import.meta.url))
 async function workspace(t, copySource = false) {
   const root = await mkdtemp(join(tmpdir(), 'bilimusic-plugin-test-'))
   t.after(() => rm(root, {recursive: true, force: true}))
-  const {privateKey, publicKey} = generateKeyPairSync('ed25519')
-  assert.equal(getPublicKeyBytes(publicKey).length, 32)
-  const privatePath = join(root, 'private.pem')
-  const publicPath = join(root, 'public.pem')
-  await Promise.all([writeFile(privatePath, privateKey.export({type: 'pkcs8', format: 'pem'})), writeFile(publicPath, publicKey.export({type: 'spki', format: 'pem'}))])
+  const {privatePath, publicPath} = await testKeys(root, 'legacy')
   const source = copySource ? join(root, 'source') : fixtures
   if (copySource) await cp(fixtures, source, {recursive: true})
   const output = join(root, 'primary', 'plugin-registry')
   const expiresAt = Math.floor(Date.now() / 1000) + 600
   const options = {source, output, privateKey: privatePath, revision: 1, expiresAt, firstRelease: true}
   return {root, source, options, output, publicPath}
+}
+
+async function testKeys(root, name) {
+  const {privateKey, publicKey} = generateKeyPairSync('ed25519')
+  assert.equal(getPublicKeyBytes(publicKey).length, 32)
+  const privatePath = join(root, `${name}-private.pem`)
+  const publicPath = join(root, `${name}-public.pem`)
+  await Promise.all([writeFile(privatePath, privateKey.export({type: 'pkcs8', format: 'pem'})), writeFile(publicPath, publicKey.export({type: 'spki', format: 'pem'}))])
+  return {privateKey, privatePath, publicPath}
+}
+
+async function writeSigned(path, payload, key) {
+  const bytes = Buffer.from(JSON.stringify(payload))
+  await writeFile(path, JSON.stringify({payload: bytes.toString('base64'), signature: sign(null, bytes, key).toString('base64')}))
 }
 
 test('official and example packages share a deterministic, verifiable catalog across mirrors', async t => {
@@ -71,6 +81,153 @@ test('an altered or expired catalog and an altered package fail verification', a
   altered[0] = 0
   await writeFile(packagePath, altered)
   await assert.rejects(verify(), /Package integrity check failed/)
+})
+
+test('opting into epoch-zero v2 leaves the legacy distribution bytes and catalog unchanged', async t => {
+  const {root, options, output, publicPath} = await workspace(t)
+  const legacy = await buildCatalog(options)
+  const directory = join(root, 'dual')
+  assert.deepEqual(await buildCatalog({...options, output: directory, publishV2: true}), legacy)
+  for (const file of ['catalog.json', 'index.json']) {
+    assert.deepEqual(await readFile(join(directory, file)), await readFile(join(output, file)))
+  }
+  const verify = extra => verifyDistribution({directory, publicKey: publicPath, ...extra})
+  assert.deepEqual(await verify(), legacy)
+  assert.deepEqual(await verify({verifyV2: true}), legacy)
+  const envelope = JSON.parse(await readFile(join(directory, 'catalog-v2.json')))
+  const payload = Buffer.from(envelope.payload, 'base64')
+  assert.deepEqual(await readFile(join(directory, 'index-v2.json')), payload)
+  const v2 = JSON.parse(payload)
+  assert.equal(v2.schemaVersion, 2)
+  assert.equal(v2.signingEpoch, 0)
+  assert.deepEqual(
+    v2.plugins,
+    legacy.plugins.map(entry => ({hostApiVersion: 1, entry}))
+  )
+  await assert.rejects(verifyDistribution({directory: output, publicKey: publicPath, verifyV2: true}), /ENOENT/)
+})
+
+test('a root-authorized rotation keeps serving clients with the original v1 publishing key', async t => {
+  const {root, options, output, publicPath} = await workspace(t)
+  const recovery = await testKeys(root, 'recovery')
+  const next = await testKeys(root, 'publish')
+  const trust = join(root, 'trust.json')
+  await createTrustMetadata({output: trust, recoveryPrivateKey: recovery.privatePath, publicKey: next.publicPath, epoch: 1})
+  await buildCatalog({...options, publishV2: true})
+
+  const directory = join(root, 'rotated')
+  const rotation = {
+    ...options,
+    output: directory,
+    firstRelease: false,
+    previous: output,
+    revision: 2,
+    publishV2: true,
+    privateKey: next.privatePath,
+    legacyPrivateKey: options.privateKey,
+    trust,
+    recoveryPublicKey: recovery.publicPath
+  }
+  const catalog = await buildCatalog(rotation)
+  const verify = extra => verifyDistribution({directory, publicKey: publicPath, ...extra})
+  assert.deepEqual(await verify(), catalog)
+  assert.deepEqual(await verify({verifyV2: true, recoveryPublicKey: recovery.publicPath}), catalog)
+  await assert.rejects(verify({verifyV2: true}), /requires --recovery-public-key/)
+  await assert.rejects(verify({verifyV2: true, recoveryPublicKey: next.publicPath}), /Invalid trust metadata signature/)
+  await assert.rejects(verify({publicKey: next.publicPath}), /Invalid catalog signature/)
+  await assert.rejects(buildCatalog({...rotation, output: join(root, 'decrease'), previous: directory, revision: 3, trust: undefined, privateKey: options.privateKey}), /signing epoch cannot decrease/)
+  const sameEpoch = await testKeys(root, 'same-epoch')
+  const sameEpochTrust = join(root, 'same-epoch-trust.json')
+  await createTrustMetadata({output: sameEpochTrust, recoveryPrivateKey: recovery.privatePath, publicKey: sameEpoch.publicPath, epoch: 1})
+  await assert.rejects(buildCatalog({...rotation, output: join(root, 'same-epoch-rotation'), previous: directory, revision: 3, trust: sameEpochTrust, privateKey: sameEpoch.privatePath}), /requires a new signing epoch/)
+})
+
+test('recovery without the old private key preserves exact legacy files until their original expiry', async t => {
+  const {root, source, options, output, publicPath} = await workspace(t, true)
+  const recovery = await testKeys(root, 'recovery')
+  const replacement = await testKeys(root, 'replacement')
+  const trust = join(root, 'trust.json')
+  await createTrustMetadata({output: trust, recoveryPrivateKey: recovery.privatePath, publicKey: replacement.publicPath, epoch: 1})
+  const legacy = await buildCatalog(options)
+  // Only the legacy public key and its known-good publication are available.
+  await rm(options.privateKey)
+  const registryPath = join(source, 'registry.json')
+  const registry = JSON.parse(await readFile(registryPath))
+  const revocation = {id: 'bilimusic.bili', version: '1.0.0'}
+  const revoked = [...(registry.revoked ?? []).filter(item => item.id !== revocation.id || item.version !== revocation.version), revocation]
+  await writeFile(registryPath, JSON.stringify({...registry, revoked}))
+
+  const directory = join(root, 'recovered')
+  const recoveryBuild = {
+    ...options,
+    output: directory,
+    privateKey: replacement.privatePath,
+    previousPublicKey: publicPath,
+    previous: output,
+    firstRelease: false,
+    revision: 2,
+    expiresAt: legacy.expiresAt + 120,
+    publishV2: true,
+    preserveLegacy: true,
+    trust,
+    recoveryPublicKey: recovery.publicPath
+  }
+  const recovered = await buildCatalog(recoveryBuild)
+  assert.ok(recovered.revoked.some(item => item.id === revocation.id && item.version === revocation.version))
+  for (const name of ['catalog.json', 'index.json']) {
+    assert.deepEqual(await readFile(join(directory, name)), await readFile(join(output, name)))
+  }
+  const indexPath = join(directory, 'index-v2.json')
+  const index = await readFile(indexPath)
+  const envelope = JSON.parse(await readFile(join(directory, 'catalog-v2.json')))
+  assert.deepEqual(index, Buffer.from(envelope.payload, 'base64'))
+  const {revision, signingEpoch, schemaVersion, revoked: newRevocations} = JSON.parse(index)
+  assert.equal(revision, 2)
+  assert.equal(signingEpoch, 1)
+  assert.equal(schemaVersion, 2)
+  assert.deepEqual(newRevocations, recovered.revoked)
+
+  const verify = extra => verifyDistribution({directory, publicKey: publicPath, ...extra})
+  assert.deepEqual(await verify(), legacy)
+  await assert.rejects(verify({now: legacy.expiresAt}), /expired/)
+  const v2 = {verifyV2: true, recoveryPublicKey: recovery.publicPath, now: legacy.expiresAt}
+  await assert.rejects(verify(v2), /expired/)
+  assert.deepEqual(await verify({...v2, allowExpiredLegacy: true}), recovered)
+
+  await writeFile(indexPath, Buffer.concat([index, Buffer.from(' ')]))
+  await assert.rejects(verify({...v2, allowExpiredLegacy: true}), /V2 website index differs/)
+  assert.deepEqual(await verify(), legacy)
+  await writeFile(indexPath, index)
+
+  await writeFile(registryPath, JSON.stringify(registry))
+  await assert.rejects(buildCatalog({...recoveryBuild, previous: directory, output: join(root, 'revocation-removed'), revision: 3}), /Revocation cannot be removed/)
+})
+
+test('a bad trust envelope, epoch or host API declaration cannot be published or verified', async t => {
+  const {root, options, output, publicPath} = await workspace(t)
+  const recovery = await testKeys(root, 'recovery')
+  const publisher = await testKeys(root, 'publisher')
+  const trust = join(root, 'trust.json')
+  const create = extra => createTrustMetadata({output: trust, recoveryPrivateKey: recovery.privatePath, publicKey: publisher.publicPath, epoch: 1, ...extra})
+  await assert.rejects(create({publicKey: recovery.publicPath}), /must be distinct/)
+  await assert.rejects(create({epoch: -1}), /trust metadata epoch/)
+  const activation = await create()
+
+  const publish = {verifyV2: true, recoveryPublicKey: recovery.publicPath}
+  const dual = {...options, privateKey: publisher.privatePath, legacyPrivateKey: options.privateKey, publishV2: true, trust, recoveryPublicKey: recovery.publicPath}
+  await writeSigned(trust, {...activation, extra: 1}, recovery.privateKey)
+  await assert.rejects(buildCatalog(dual), /Invalid trust metadata fields/)
+  await writeSigned(trust, {...activation, epoch: 0}, recovery.privateKey)
+  await assert.rejects(buildCatalog(dual), /Invalid trust metadata epoch/)
+  await writeSigned(trust, activation, recovery.privateKey)
+  await buildCatalog(dual)
+  const verify = () => verifyDistribution({directory: output, publicKey: publicPath, ...publish})
+  const file = join(output, 'catalog-v2.json')
+  const catalog = JSON.parse(Buffer.from(JSON.parse(await readFile(file)).payload, 'base64'))
+  await writeSigned(file, {...catalog, signingEpoch: 2}, publisher.privateKey)
+  await assert.rejects(verify(), /does not match trust metadata/)
+  await writeSigned(file, {...catalog, plugins: [{...catalog.plugins[0], hostApiVersion: 2}, ...catalog.plugins.slice(1)]}, publisher.privateKey)
+  await assert.rejects(verify(), /Invalid plugin host API version/)
 })
 
 test('updates require increasing revisions, preserve published versions, and keep revocations', async t => {

@@ -23,6 +23,7 @@ const service = await build({
   ]
 })
 const domain = await build({entryPoints: ['src/domain/windowChrome.ts'], bundle: true, write: false, format: 'cjs', platform: 'node'})
+const titleBar = await build({entryPoints: ['src/shared/DesktopTitleBar.tsx'], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'automatic', external: ['react'], define: {'import.meta.env': '{}'}})
 
 function load(built) {
   const module = {exports: {}}
@@ -42,12 +43,9 @@ function setup({mobile = false, userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64
   Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {userAgent}})
   globalThis.window = {crypto: webcrypto}
   const calls = []
-  let fullscreen = false
   mockIPC((command, args) => {
     calls.push({command, args})
     if (command === 'plugin:window|is_maximized') return globalThis.testMaximized === true
-    if (command === 'plugin:window|is_fullscreen') return fullscreen
-    if (command === 'plugin:window|set_fullscreen') fullscreen = args.value
     if (command === 'plugin:event|listen') return 1
   })
   window.__TAURI_INTERNALS__.metadata = {currentWindow: {label: 'main'}}
@@ -69,21 +67,15 @@ function setup({mobile = false, userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64
 
 const settle = () => new Promise(resolve => setImmediate(resolve))
 
-test('desktop platform detection separates macOS traffic lights from Windows and Linux', () => {
+test('desktop platform detection separates macOS from Windows and Linux', () => {
   const chrome = load(domain)
   assert.equal(chrome.desktopPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)'), 'macos')
   assert.equal(chrome.desktopPlatform('Mozilla/5.0 (X11; Linux x86_64)'), 'linux')
   assert.equal(chrome.desktopPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'windows')
   assert.equal(chrome.desktopPlatform('Mozilla/5.0 (Linux; Android 14)'), 'windows')
-  assert.deepEqual(chrome.windowControlOrder('macos'), ['close', 'minimize', 'toggle-fullscreen'])
-  assert.deepEqual(chrome.windowControlOrder('windows'), ['minimize', 'toggle-maximize', 'close'])
-  assert.deepEqual(chrome.windowControlOrder('linux'), ['minimize', 'toggle-maximize', 'close'])
-  assert.equal(chrome.windowControlsOnLeft('macos'), true)
-  assert.equal(chrome.windowControlsOnLeft('linux'), false)
+  assert.deepEqual(chrome.windowControlOrder, ['minimize', 'toggle-maximize', 'close'])
   assert.equal(chrome.windowControlLabel('toggle-maximize', false), '最大化窗口')
   assert.equal(chrome.windowControlLabel('toggle-maximize', true), '还原窗口')
-  assert.equal(chrome.windowControlLabel('toggle-fullscreen', false), '进入全屏')
-  assert.equal(chrome.windowControlLabel('toggle-fullscreen', true), '退出全屏')
 })
 
 test('desktop controls call the authorized main-window commands in order', async () => {
@@ -121,37 +113,23 @@ test('the maximize state follows resizes and the listener stops on cleanup', asy
   }
 })
 
-test('the macOS green control enters and exits native fullscreen', async () => {
-  const {module, calls, restore} = setup({userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)'})
-  try {
-    const states = []
-    const stop = module.watchWindowExpanded(value => states.push(value))
-    await settle()
-    const resize = calls.find(call => call.command === 'plugin:event|listen' && call.args.event === 'tauri://resize')
-    assert.ok(resize)
-    const emitResize = () =>
-      window.__TAURI_INTERNALS__.runCallback(resize.args.handler, {
-        payload: {width: 1280, height: 720}
-      })
-    await module.toggleFullscreenMainWindow()
-    emitResize()
-    await settle()
-    await module.toggleFullscreenMainWindow()
-    emitResize()
-    await settle()
-    stop()
-    await settle()
-    assert.deepEqual(states, [false, true, false])
-    assert.deepEqual(
-      calls.filter(call => call.command === 'plugin:window|set_fullscreen').map(call => call.args),
-      [
-        {label: 'main', value: true},
-        {label: 'main', value: false}
-      ]
-    )
-    assert.ok(!calls.some(call => call.command === 'plugin:window|is_maximized' || call.command === 'plugin:window|toggle_maximize'))
-  } finally {
-    restore()
+test('the macOS title bar renders a drag strip and delegates every control to AppKit', async () => {
+  const {createElement} = await import('react')
+  const {renderToStaticMarkup} = await import('react-dom/server')
+  for (const [userAgent, controls] of [
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)', 0],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 3],
+    ['Mozilla/5.0 (X11; Linux x86_64)', 3]
+  ]) {
+    const {restore} = setup({userAgent})
+    try {
+      const {DesktopTitleBar} = load(titleBar)
+      const markup = renderToStaticMarkup(createElement(DesktopTitleBar))
+      assert.match(markup, /class="desktop-titlebar-drag" data-tauri-drag-region="true"/)
+      assert.equal([...markup.matchAll(/data-window-control=/g)].length, controls, userAgent)
+    } finally {
+      restore()
+    }
   }
 })
 
@@ -161,7 +139,6 @@ test('mobile omits desktop chrome and non-Tauri browsers issue no window command
     assert.equal(mobile.module.desktopChrome, false)
     await mobile.module.minimizeMainWindow()
     await mobile.module.toggleMaximizeMainWindow()
-    await mobile.module.toggleFullscreenMainWindow()
     await mobile.module.closeMainWindow()
     mobile.module.watchWindowExpanded(() => {})()
     assert.deepEqual(mobile.calls, [])
@@ -174,7 +151,6 @@ test('mobile omits desktop chrome and non-Tauri browsers issue no window command
     assert.equal(browser.module.desktopChrome, true)
     await browser.module.minimizeMainWindow()
     await browser.module.toggleMaximizeMainWindow()
-    await browser.module.toggleFullscreenMainWindow()
     await browser.module.closeMainWindow()
     assert.deepEqual(browser.calls, [])
   } finally {
@@ -182,12 +158,15 @@ test('mobile omits desktop chrome and non-Tauri browsers issue no window command
   }
 })
 
-test('the shell drops the system header and grants every command the titlebar uses', async () => {
+test('macOS uses native overlay decorations and Windows/Linux keep frameless controls', async () => {
   const config = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'))
-  assert.equal(config.app.windows.find(entry => entry.label === 'main')?.decorations, false)
+  const main = config.app.windows.find(entry => entry.label === 'main')
+  assert.equal(main?.decorations, false)
+  const mac = JSON.parse(await readFile('src-tauri/tauri.macos.conf.json', 'utf8'))
+  assert.deepEqual(mac.app.windows, [{...main, decorations: true, titleBarStyle: 'Overlay', hiddenTitle: true}])
   const capability = JSON.parse(await readFile('src-tauri/capabilities/desktop-window-controls.json', 'utf8'))
   assert.deepEqual(capability.windows, ['main'])
-  assert.deepEqual(capability.platforms, ['macOS', 'windows', 'linux'])
+  assert.deepEqual(capability.platforms, ['windows', 'linux'])
   for (const permission of [
     'core:window:allow-minimize',
     'core:window:allow-toggle-maximize',
@@ -199,10 +178,10 @@ test('the shell drops the system header and grants every command the titlebar us
   ]) {
     assert.ok(capability.permissions.includes(permission), `${permission} is missing`)
   }
-  const fullscreen = JSON.parse(await readFile('src-tauri/capabilities/desktop-fullscreen.json', 'utf8'))
-  assert.deepEqual(fullscreen.windows, ['main'])
-  assert.deepEqual(fullscreen.platforms, ['macOS'])
-  assert.deepEqual(fullscreen.permissions, ['core:window:allow-is-fullscreen', 'core:window:allow-set-fullscreen'])
+  const miniPlayer = JSON.parse(await readFile('src-tauri/capabilities/immersive-window.json', 'utf8'))
+  assert.ok(miniPlayer.platforms.includes('macOS'))
+  assert.ok(miniPlayer.permissions.includes('core:window:allow-start-dragging'))
+  assert.ok(miniPlayer.permissions.includes('core:window:allow-internal-toggle-maximize'))
 })
 
 test('the compact window controls leave the browsing toolbar in the content stage', async () => {
@@ -230,5 +209,6 @@ test('the lyric backdrop reaches the top while lyrics and queue controls clear t
 test('mini player restore keeps the configured decorations during upgrade', async () => {
   const miniPlayer = await readFile('src-tauri/src/mini_player.rs', 'utf8')
   assert.match(miniPlayer, /\.find\(\|config\| config\.label == window\.label\(\)\)[\s\S]+?set_decorations\(config\.decorations\)/)
+  assert.match(miniPlayer, /set_decorations\(config\.decorations\)[\s\S]+?set_title_bar_style\(config\.title_bar_style/)
   assert.doesNotMatch(miniPlayer, /set_decorations\(normal\.decorated\)/)
 })

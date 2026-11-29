@@ -1,0 +1,5 @@
+{
+  "kind": "changed",
+  "platforms": ["all"],
+  "summary": "逐字歌词的上浮动效随演唱时间平滑启动，换句前保持位置。"
+}

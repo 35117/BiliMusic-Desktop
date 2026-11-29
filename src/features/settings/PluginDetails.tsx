@@ -48,9 +48,9 @@ export function PluginCommunityLine({id, stats}: {id: string; stats: PluginStats
 export function PluginRatingSelector({name, score, disabled, pending, onRate}: {name: string; score: number; disabled: boolean; pending: boolean; onRate: (score: number) => void}) {
   const [hovered, setHovered] = useState(0)
   return (
-    <div className="plugin-rating">
+    <section className="plugin-section plugin-rating">
       <div className="plugin-rating-heading">
-        <strong>我的评分</strong>
+        <h3>我的评分</h3>
         {score > 0 && <span role="status">已评 {score} 星</span>}
       </div>
       <div className="plugin-stars" role="group" aria-label={`为${name}评分`} aria-busy={pending} onPointerLeave={() => setHovered(0)}>
@@ -72,61 +72,67 @@ export function PluginRatingSelector({name, score, disabled, pending, onRate}: {
           </button>
         ))}
       </div>
-    </div>
+    </section>
   )
 }
 
-export function PluginDetails({entry, release, platform}: {entry: PluginEntry; release?: PluginRelease; platform: PluginPlatform}) {
+export function PluginDetails({entry, release, platform}: {entry: PluginEntry; release?: PluginRelease; platform?: PluginPlatform}) {
   return (
     <>
-      <p>{entry.description}</p>
-      <dl className="plugin-meta">
-        <div>
-          <dt>插件 ID</dt>
-          <dd>{entry.id}</dd>
-        </div>
-        {release && (
-          <>
-            <div>
-              <dt>插件版本</dt>
-              <dd>{release.version}</dd>
-            </div>
-            <div>
-              <dt>应用版本要求</dt>
-              <dd>{release.minAppVersion} 及以上</dd>
-            </div>
-            <div>
-              <dt>支持平台</dt>
-              <dd>{release.platforms.map(item => platformLabels[item]).join('、')}</dd>
-            </div>
-            <div>
-              <dt>当前设备</dt>
-              <dd>{platformLabels[platform]}</dd>
-            </div>
-            <div>
-              <dt>权限</dt>
-              <dd>{release.permissions.includes('recommendation-account') ? '通过 BiliMusic 读取已登录的推荐数据' : '无额外权限'}</dd>
-            </div>
-          </>
-        )}
-      </dl>
-      {release && release.changelog.length > 0 && (
-        <div className="plugin-changes">
-          <strong>更新记录</strong>
-          <ul>
-            {release.changelog.map((change, index) => (
-              <li key={index}>{change}</li>
-            ))}
-          </ul>
-        </div>
-      )}
       {(entry.screenshots?.length ?? 0) > 0 && (
-        <div className="plugin-screenshots">
-          {entry.screenshots?.map((asset, index) => (
-            <PluginImage key={asset} asset={asset} alt={`${entry.name}预览 ${index + 1}`} />
-          ))}
-        </div>
+        <section className="plugin-section">
+          <h3>预览</h3>
+          <div className="plugin-screenshots">
+            {entry.screenshots.map((asset, index) => (
+              <PluginImage key={asset} asset={asset} alt={`${entry.name}预览 ${index + 1}`} />
+            ))}
+          </div>
+        </section>
       )}
+      {release && release.changelog.length > 0 && (
+        <section className="plugin-section plugin-changes">
+          <h3>更新记录</h3>
+          <div className="plugin-release-note">
+            <strong>{release.version}</strong>
+            <ul>
+              {release.changelog.map((change, index) => (
+                <li key={index}>{change}</li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+      <section className="plugin-section">
+        <h3>插件信息</h3>
+        <dl className="plugin-meta">
+          {release && (
+            <>
+              <div>
+                <dt>适用平台</dt>
+                <dd>{release.platforms.map(item => platformLabels[item]).join('、')}</dd>
+              </div>
+              <div>
+                <dt>应用版本</dt>
+                <dd>{release.minAppVersion} 及以上</dd>
+              </div>
+              {platform && !release.platforms.includes(platform) && (
+                <div>
+                  <dt>当前设备</dt>
+                  <dd>{platformLabels[platform]}</dd>
+                </div>
+              )}
+              <div>
+                <dt>权限</dt>
+                <dd>{release.permissions.includes('recommendation-account') ? '读取已登录账号的推荐数据' : '无额外权限'}</dd>
+              </div>
+            </>
+          )}
+          <div>
+            <dt>插件 ID</dt>
+            <dd>{entry.id}</dd>
+          </div>
+        </dl>
+      </section>
     </>
   )
 }

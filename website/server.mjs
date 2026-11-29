@@ -8,7 +8,7 @@ import {policy} from './policy.mjs'
 import {HttpError} from './validation.mjs'
 import {admitFeedbackRequest, initializeFeedbackSubmissions, readFeedbackLookup, readFeedbackSubmission, saveFeedback} from './feedback-submission.mjs'
 import {createFeedbackAdmin, initializeFeedbackAdmin} from './feedback-admin.mjs'
-import {admitFeedbackLookup, admitFeedbackResolution, confirmFeedbackResolution, initializeFeedbackTracking, lookupFeedback, removeExpiredFeedback} from './feedback-tracking.mjs'
+import {admitFeedbackFollowUp, admitFeedbackLookup, admitFeedbackResolution, admitFeedbackUpdateLookup, confirmFeedbackResolution, initializeFeedbackTracking, lookupFeedback, lookupFeedbackUpdates, readFeedbackFollowUp, removeExpiredFeedback, saveFeedbackFollowUp} from './feedback-tracking.mjs'
 import {updaterManifest, validateUpdateDownload} from './updater.mjs'
 import {releases, resolveDownload} from './releases.mjs'
 import {apkDownloadPath, apkDownloadPrefix, serveApk} from './apk-downloads.mjs'
@@ -19,6 +19,7 @@ const port = Number(process.env.PORT || 3180)
 const origin = new URL(process.env.PUBLIC_ORIGIN || `http://localhost:${port}`).origin
 const root = resolve(fileURLToPath(new URL('./public/', import.meta.url)))
 const pluginRegistry = resolve(process.env.PLUGIN_REGISTRY_PATH || resolve(root, 'plugin-registry'))
+const pluginRegistryMetadataFiles = new Set(['index.json', 'catalog.json', 'index-v2.json', 'catalog-v2.json', 'trust.json'])
 const publisherName = '[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?'
 const pluginName = `${publisherName}\\.${publisherName}`
 const pluginPagePath = new RegExp(`^/plugins(?:/${pluginName}|/authors/${publisherName})?/?$`)
@@ -201,11 +202,16 @@ const server = http.createServer(async (req, res) => {
       }
       return json(200, {...download, ...(downloadStats ? {downloadStats} : {})})
     }
-    if (path === '/api/app/feedback/status') {
+    if (path === '/api/app/feedback/status' || path === '/api/app/feedback/updates') {
       if (req.method !== 'POST') throw new HttpError(405, '不支持此操作。')
       if (req.headers.origin !== undefined) throw new HttpError(403, '请通过 BiliMusic 客户端查询。')
       if (!pool) throw new HttpError(503, '反馈服务暂未连接，请稍后重试。')
-      await admitFeedbackLookup(pool, clientAddressHash(req))
+      const hash = clientAddressHash(req)
+      if (path === '/api/app/feedback/updates') {
+        await admitFeedbackUpdateLookup(pool, hash)
+        return json(200, await lookupFeedbackUpdates(pool, await readFeedbackLookup(req, 4096)))
+      }
+      await admitFeedbackLookup(pool, hash)
       return json(200, await lookupFeedback(pool, await readFeedbackLookup(req)))
     }
     if (path === '/api/app/feedback/resolution') {
@@ -215,7 +221,7 @@ const server = http.createServer(async (req, res) => {
       await admitFeedbackResolution(pool, clientAddressHash(req))
       return json(200, await confirmFeedbackResolution(pool, await readFeedbackLookup(req, 4096)))
     }
-    if (path === '/api/app/feedback') {
+    if (path === '/api/app/feedback' || path === '/api/app/feedback/follow-up') {
       if (req.method !== 'POST') throw new HttpError(405, '不支持此操作。')
       if (req.headers.origin !== undefined) throw new HttpError(403, '请通过 BiliMusic 客户端提交。')
       if (!pool) throw new HttpError(503, '反馈服务暂未连接，请稍后重试。')
@@ -229,6 +235,10 @@ const server = http.createServer(async (req, res) => {
       if (upload) activeFeedbackUploads += 1
       try {
         const hash = clientAddressHash(req)
+        if (path === '/api/app/feedback/follow-up') {
+          await admitFeedbackFollowUp(pool, hash)
+          return json(200, await saveFeedbackFollowUp(pool, await readFeedbackFollowUp(req)))
+        }
         await admitFeedbackRequest(pool, hash)
         const data = await readFeedbackSubmission(req, policy.version)
         const id = await saveFeedback(pool, data, policy.version, hash)
@@ -256,7 +266,7 @@ const server = http.createServer(async (req, res) => {
       relative = relative.slice('plugin-registry/'.length)
       registryFile = true
       directory = pluginRegistry
-      if (relative !== 'index.json' && relative !== 'catalog.json' && !packagePath.test(relative) && !pluginAssetPath.test(relative)) {
+      if (!pluginRegistryMetadataFiles.has(relative) && !packagePath.test(relative) && !pluginAssetPath.test(relative)) {
         throw new HttpError(404, '页面不存在。')
       }
     }

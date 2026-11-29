@@ -3,7 +3,7 @@ import {chmod, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile} 
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
 import {isDeepStrictEqual, parseArgs} from 'node:util'
-import {assetLimit, catalogLimit, getAssetPaths, getPackagePath, packageLimit, validateAuthor, validateCatalog, validatePackageForRelease, validatePluginEntry} from './schema.mjs'
+import {assetLimit, catalogLimit, getAssetPaths, getPackagePath, packageLimit, trustLimit, validateAuthor, validateCatalog, validateCatalogV2, validatePackageForRelease, validatePluginEntry, validateTrustMetadata} from './schema.mjs'
 
 const registryRoot = fileURLToPath(new URL('../../plugins/', import.meta.url))
 const maxPayload = Math.floor((catalogLimit * 3) / 4) - 128
@@ -125,19 +125,68 @@ function decodeBase64(text, maxBytes) {
   return bytes
 }
 
-async function verifyCatalog(reader, key, now, allowExpired = false) {
-  const envelope = JSON.parse(await reader('catalog.json', catalogLimit))
-  if (Object.keys(envelope).length !== 2) throw new Error('Invalid signed catalog envelope')
-  const payload = decodeBase64(envelope.payload, maxPayload)
-  const signature = decodeBase64(envelope.signature, 64)
-  if (signature.length !== 64 || !verify(null, payload, key, signature)) throw new Error('Invalid catalog signature')
+function signEnvelope(payload, signer, limit) {
+  const envelope = jsonBytes({payload: payload.toString('base64'), signature: sign(null, payload, signer).toString('base64')})
+  if (envelope.length > limit) throw new Error('The signed envelope exceeds its size limit')
+  return envelope
+}
 
+function verifyEnvelope(bytes, key, limit, label) {
+  const envelope = JSON.parse(bytes)
+  if (!envelope || Object.keys(envelope).length !== 2) throw new Error(`Invalid signed ${label} envelope`)
+  const payload = decodeBase64(envelope.payload, limit)
+  const signature = decodeBase64(envelope.signature, 64)
+  if (signature.length !== 64 || !verify(null, payload, key, signature)) throw new Error(`Invalid ${label} signature`)
+  return payload
+}
+
+async function verifyLegacyCatalog(reader, key, now, allowExpired = false) {
+  const signed = await reader('catalog.json', catalogLimit)
+  const payload = verifyEnvelope(signed, key, maxPayload, 'catalog')
   const index = await reader('index.json', maxPayload)
   if (!index.equals(payload)) throw new Error('Website index differs from signed catalog')
   const catalog = JSON.parse(payload)
   validateCatalog(catalog)
-  if (!allowExpired && catalog.expiresAt <= now) throw new Error('The plugin catalog has expired')
+  checkExpiry(catalog, now, allowExpired)
+  return {catalog, signed, index}
+}
 
+function openTrustMetadata(bytes, recoveryPublicKey) {
+  const trust = JSON.parse(verifyEnvelope(bytes, recoveryPublicKey, trustLimit, 'trust metadata'))
+  validateTrustMetadata(trust)
+  const raw = decodeBase64(trust.publicKey, 32)
+  if (raw.length !== 32 || raw.equals(getPublicKeyBytes(recoveryPublicKey))) {
+    throw new Error('Publishing and recovery keys must be distinct Ed25519 keys')
+  }
+  const publicKey = createPublicKey({key: Buffer.concat([publicKeyPrefix, raw]), format: 'der', type: 'spki'})
+  return {epoch: trust.epoch, publicKey}
+}
+
+async function verifyCatalogV2(reader, legacyPublicKey, recoveryPublicKey, now, allowExpired = false) {
+  // The root-signed trust object selects the key first. Epoch 0 uses the
+  // original public key embedded in existing clients.
+  const trust = await reader('trust.json', trustLimit).catch(error => {
+    if (error.code === 'ENOENT' || error.status === 404) return undefined
+    throw error
+  })
+  if (trust && !recoveryPublicKey) throw new Error('V2 trust metadata requires --recovery-public-key')
+  const {epoch, publicKey} = trust ? openTrustMetadata(trust, recoveryPublicKey) : {epoch: 0, publicKey: legacyPublicKey}
+  const signed = await reader('catalog-v2.json', catalogLimit)
+  const payload = verifyEnvelope(signed, publicKey, maxPayload, 'v2 catalog')
+  const wrapped = JSON.parse(payload)
+  const catalog = validateCatalogV2(wrapped)
+  if (wrapped.signingEpoch !== epoch) throw new Error('Catalog signing epoch does not match trust metadata')
+  checkExpiry(catalog, now, allowExpired)
+  const index = await reader('index-v2.json', maxPayload)
+  if (!index.equals(payload)) throw new Error('V2 website index differs from signed catalog')
+  return {catalog, epoch, publicKey}
+}
+
+function checkExpiry(catalog, now, allowExpired) {
+  if (!allowExpired && catalog.expiresAt <= now) throw new Error('The plugin catalog has expired')
+}
+
+async function verifyCatalogFiles(reader, catalog) {
   for (const plugin of catalog.plugins) {
     for (const release of plugin.releases) {
       const location = getPackagePath(plugin, release)
@@ -146,6 +195,19 @@ async function verifyCatalog(reader, key, now, allowExpired = false) {
       validatePackageForRelease(JSON.parse(bytes), plugin, release)
     }
     for (const path of getAssetPaths(plugin)) validateImage(path, await reader(path, assetLimit))
+  }
+}
+
+async function verifyCatalog(reader, legacyKey, now, {verifyV2 = false, recoveryPublicKey, allowExpiredLegacy = false} = {}) {
+  const {catalog: legacy} = await verifyLegacyCatalog(reader, legacyKey, now, allowExpiredLegacy)
+  await verifyCatalogFiles(reader, legacy)
+  if (!verifyV2) return legacy
+  const {catalog} = await verifyCatalogV2(reader, legacyKey, recoveryPublicKey, now)
+  if (legacy.revision === catalog.revision) {
+    if (!isDeepStrictEqual(legacy, catalog)) throw new Error('V2 catalog differs from the legacy catalog of the same revision')
+  } else {
+    checkPreviousCatalog(legacy, catalog)
+    await verifyCatalogFiles(reader, catalog)
   }
   return catalog
 }
@@ -182,7 +244,11 @@ function remoteReader(directory) {
     const url = new URL(path, base)
     const response = await fetch(url, {signal: AbortSignal.timeout(10000), redirect: 'error'})
     const size = response.headers.get('content-length')
-    if (!response.ok || !response.body || (size && Number(size) > limit)) throw new Error(`Unable to read ${url}`)
+    if (!response.ok || !response.body || (size && Number(size) > limit)) {
+      const error = new Error(`Unable to read ${url}`)
+      error.status = response.status
+      throw error
+    }
     const chunks = []
     let received = 0
     for await (const chunk of response.body) {
@@ -194,7 +260,7 @@ function remoteReader(directory) {
   }
 }
 
-async function writeCatalog(target, content, key) {
+async function writeCatalog(target, content, key, verification) {
   await mkdir(dirname(target), {recursive: true})
   const temporary = await mkdtemp(join(dirname(target), '.plugin-registry-'))
   try {
@@ -203,7 +269,7 @@ async function writeCatalog(target, content, key) {
       await mkdir(dirname(destination), {recursive: true})
       await writeFile(destination, bytes)
     }
-    const verified = await verifyCatalog(directoryReader(temporary), key, secondsNow())
+    const verified = await verifyCatalog(directoryReader(temporary), key, secondsNow(), verification)
     await chmod(temporary, 0o755)
     await rename(temporary, target)
     return verified
@@ -212,12 +278,48 @@ async function writeCatalog(target, content, key) {
   }
 }
 
-export async function buildCatalog({source = registryRoot, output, privateKey, revision, expiresAt, previous, firstRelease = false}) {
+async function checkPreviousPublication(reader, legacyPublicKey, recoveryPublicKey, catalog, epoch, publicKey, publishV2) {
+  const now = secondsNow()
+  const legacy = await verifyLegacyCatalog(reader, legacyPublicKey, now, true)
+  await verifyCatalogFiles(reader, legacy.catalog)
+  checkPreviousCatalog(legacy.catalog, catalog)
+  const hasV2 = await reader('catalog-v2.json', catalogLimit).then(
+    () => true,
+    error => {
+      if (error.code === 'ENOENT') return false
+      throw error
+    }
+  )
+  if (hasV2) {
+    if (!publishV2) throw new Error('Continue an existing V2 publication with --publish-v2')
+    const prior = await verifyCatalogV2(reader, legacyPublicKey, recoveryPublicKey, now, true)
+    if (epoch < prior.epoch) throw new Error('Catalog signing epoch cannot decrease')
+    if (epoch === prior.epoch && !sameKey(prior.publicKey, publicKey)) {
+      throw new Error('Changing the publishing key requires a new signing epoch')
+    }
+    await verifyCatalogFiles(reader, prior.catalog)
+    checkPreviousCatalog(prior.catalog, catalog)
+  }
+  return legacy
+}
+
+function sameKey(first, second) {
+  return getPublicKeyBytes(first).equals(getPublicKeyBytes(second))
+}
+
+export async function buildCatalog({source = registryRoot, output, privateKey, revision, expiresAt, previous, firstRelease = false, publishV2 = false, trust, recoveryPublicKey, legacyPrivateKey, previousPublicKey, preserveLegacy = false}) {
   if (!output || !privateKey || !Number.isSafeInteger(revision) || !Number.isSafeInteger(expiresAt) || expiresAt <= secondsNow()) {
     throw new Error('Build requires --output, --private-key, --revision and a future --expires timestamp')
   }
   if (firstRelease === Boolean(previous) || (firstRelease && revision !== 1)) {
     throw new Error('Use --first-release at revision 1, or provide --previous with the active registry')
+  }
+  if (!publishV2 && (trust || recoveryPublicKey || legacyPrivateKey || previousPublicKey || preserveLegacy)) {
+    throw new Error('Dual publication options require --publish-v2')
+  }
+  if (trust && !recoveryPublicKey) throw new Error('Trust metadata requires --recovery-public-key')
+  if (preserveLegacy && (!previous || !previousPublicKey || !trust || legacyPrivateKey)) {
+    throw new Error('Preserving the legacy catalog requires --previous, --previous-public-key and --trust without --legacy-private-key')
   }
   const target = resolve(output)
   try {
@@ -230,23 +332,74 @@ export async function buildCatalog({source = registryRoot, output, privateKey, r
   const {catalog, content} = await readRegistry(source, revision, expiresAt)
   const payload = jsonBytes(catalog)
   if (payload.length > maxPayload) throw new Error('The plugin catalog exceeds its size limit')
-  const key = await loadKey(privateKey, 'private')
-  const publicKey = createPublicKey(key)
-  if (previous) {
-    const priorCatalog = await verifyCatalog(directoryReader(previous), publicKey, secondsNow(), true)
-    checkPreviousCatalog(priorCatalog, catalog)
+  const signer = await loadKey(privateKey, 'private')
+  const publicKey = createPublicKey(signer)
+  const legacySigner = preserveLegacy ? undefined : legacyPrivateKey ? await loadKey(legacyPrivateKey, 'private') : signer
+  const legacyKey = previousPublicKey ? await loadKey(previousPublicKey, 'public') : createPublicKey(legacySigner)
+  if (legacySigner && !sameKey(createPublicKey(legacySigner), legacyKey)) {
+    throw new Error('Continuing legacy publication requires the original signing key or --preserve-legacy')
   }
-  const envelope = jsonBytes({payload: payload.toString('base64'), signature: sign(null, payload, key).toString('base64')})
-  if (envelope.length > catalogLimit) throw new Error('The signed catalog exceeds its size limit')
-  content.set('index.json', payload)
-  content.set('catalog.json', envelope)
-  return writeCatalog(target, content, publicKey)
+  const root = recoveryPublicKey ? await loadKey(recoveryPublicKey, 'public') : undefined
+  if (root && sameKey(root, legacyKey)) throw new Error('Legacy publishing and recovery keys must be distinct Ed25519 keys')
+  const trustBytes = trust ? await readFileBounded(trust, trustLimit) : undefined
+  const activation = trustBytes ? openTrustMetadata(trustBytes, root) : {epoch: 0, publicKey: legacyKey}
+  if (!sameKey(activation.publicKey, publicKey)) {
+    throw new Error('V2 signing key does not match the activated publishing key')
+  }
+
+  const readPrevious = previous ? directoryReader(previous) : undefined
+  const legacy = readPrevious ? await checkPreviousPublication(readPrevious, legacyKey, root, catalog, activation.epoch, publicKey, publishV2) : undefined
+  if (preserveLegacy) {
+    content.set('index.json', legacy.index)
+    content.set('catalog.json', legacy.signed)
+    for (const plugin of legacy.catalog.plugins) {
+      for (const path of getAssetPaths(plugin)) {
+        if (!content.has(path)) content.set(path, await readPrevious(path, assetLimit))
+      }
+    }
+  } else {
+    content.set('index.json', payload)
+    content.set('catalog.json', signEnvelope(payload, legacySigner, catalogLimit))
+  }
+  if (publishV2) {
+    const wrapped = jsonBytes({
+      schemaVersion: 2,
+      signingEpoch: activation.epoch,
+      revision,
+      expiresAt,
+      authors: catalog.authors,
+      plugins: catalog.plugins.map(entry => ({hostApiVersion: 1, entry})),
+      revoked: catalog.revoked
+    })
+    if (wrapped.length > maxPayload) throw new Error('The V2 plugin catalog exceeds its size limit')
+    content.set('index-v2.json', wrapped)
+    content.set('catalog-v2.json', signEnvelope(wrapped, signer, catalogLimit))
+    if (trustBytes) content.set('trust.json', trustBytes)
+  }
+  return writeCatalog(target, content, legacyKey, {verifyV2: publishV2, recoveryPublicKey: root, allowExpiredLegacy: preserveLegacy})
 }
 
-export async function verifyDistribution({directory, url, publicKey, now = secondsNow()}) {
+export async function verifyDistribution({directory, url, publicKey, recoveryPublicKey, verifyV2 = false, allowExpiredLegacy = false, now = secondsNow()}) {
   if (Boolean(directory) === Boolean(url) || !publicKey) throw new Error('Verify requires --public-key and exactly one of --directory or --url')
+  if (!verifyV2 && (recoveryPublicKey || allowExpiredLegacy)) throw new Error('Recovery verification options require --verify-v2')
   const reader = directory ? directoryReader(directory) : remoteReader(url)
-  return verifyCatalog(reader, await loadKey(publicKey, 'public'), now)
+  const root = recoveryPublicKey ? await loadKey(recoveryPublicKey, 'public') : undefined
+  const legacyKey = await loadKey(publicKey, 'public')
+  if (root && sameKey(root, legacyKey)) throw new Error('Legacy publishing and recovery keys must be distinct Ed25519 keys')
+  return verifyCatalog(reader, legacyKey, now, {verifyV2, recoveryPublicKey: root, allowExpiredLegacy})
+}
+
+export async function createTrustMetadata({output, recoveryPrivateKey, publicKey, epoch}) {
+  if (!output || !recoveryPrivateKey || !publicKey) throw new Error('Trust requires --output, --recovery-private-key, --public-key and --epoch')
+  const [rootSigner, publishingKey] = await Promise.all([loadKey(recoveryPrivateKey, 'private'), loadKey(publicKey, 'public')])
+  const rootKey = createPublicKey(rootSigner)
+  if (sameKey(publishingKey, rootKey)) throw new Error('Publishing and recovery keys must be distinct Ed25519 keys')
+  const trust = {schemaVersion: 1, epoch, publicKey: getPublicKeyBytes(publishingKey).toString('base64')}
+  validateTrustMetadata(trust)
+  const signed = signEnvelope(jsonBytes(trust), rootSigner, trustLimit)
+  openTrustMetadata(signed, rootKey)
+  await writeFile(output, signed, {flag: 'wx'})
+  return trust
 }
 
 async function createKeyPair(directory) {
@@ -272,7 +425,17 @@ async function main([command, ...args]) {
       previous: {type: 'string'},
       'first-release': {type: 'boolean'},
       'private-key': {type: 'string'},
-      'public-key': {type: 'string'}
+      'public-key': {type: 'string'},
+      'publish-v2': {type: 'boolean'},
+      'verify-v2': {type: 'boolean'},
+      trust: {type: 'string'},
+      epoch: {type: 'string'},
+      'recovery-private-key': {type: 'string'},
+      'recovery-public-key': {type: 'string'},
+      'legacy-private-key': {type: 'string'},
+      'previous-public-key': {type: 'string'},
+      'preserve-legacy': {type: 'boolean'},
+      'allow-expired-legacy': {type: 'boolean'}
     }
   })
   if (command === 'keygen') {
@@ -283,6 +446,16 @@ async function main([command, ...args]) {
   if (command === 'public-key') {
     if (!values['public-key']) throw new Error('Public-key requires --public-key')
     console.log(getPublicKeyBytes(await loadKey(values['public-key'], 'public')).toString('base64'))
+    return
+  }
+  if (command === 'trust') {
+    const trust = await createTrustMetadata({
+      output: values.output,
+      recoveryPrivateKey: values['recovery-private-key'],
+      publicKey: values['public-key'],
+      epoch: Number(values.epoch)
+    })
+    console.log(`Trust metadata: epoch ${trust.epoch}`)
     return
   }
 
@@ -299,14 +472,27 @@ async function main([command, ...args]) {
         revision: Number(values.revision),
         expiresAt: Math.floor(Date.parse(values.expires) / 1000),
         previous: values.previous,
-        firstRelease: values['first-release']
+        firstRelease: values['first-release'],
+        publishV2: values['publish-v2'],
+        trust: values.trust,
+        recoveryPublicKey: values['recovery-public-key'],
+        legacyPrivateKey: values['legacy-private-key'],
+        previousPublicKey: values['previous-public-key'],
+        preserveLegacy: values['preserve-legacy']
       })
       break
     case 'verify':
-      catalog = await verifyDistribution({directory: values.directory, url: values.url, publicKey: values['public-key']})
+      catalog = await verifyDistribution({
+        directory: values.directory,
+        url: values.url,
+        publicKey: values['public-key'],
+        recoveryPublicKey: values['recovery-public-key'],
+        verifyV2: values['verify-v2'],
+        allowExpiredLegacy: values['allow-expired-legacy']
+      })
       break
     default:
-      throw new Error('Use validate, build, verify, keygen, or public-key')
+      throw new Error('Use validate, build, verify, keygen, public-key, or trust')
   }
   console.log(`${command}: ${catalog.plugins.length} plugins, revision ${catalog.revision}`)
 }

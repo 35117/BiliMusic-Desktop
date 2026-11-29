@@ -3,20 +3,21 @@ import {useEffect, useRef, useState} from 'react'
 import type {Track} from '../../domain/track'
 import {lyricsWereCleared, type LyricCandidate, type StoredLyrics} from '../../domain/lyrics'
 import {hasTimedLyrics} from '../../domain/lrc'
-import {firstSongQuery} from '../../domain/songIdentity'
+import type {SongQuery} from '../../domain/songIdentity'
 import {accountEpoch} from '../../services/accountScope'
 import {clearStoredLyrics, commandErrorMessage, getStoredLyrics, searchLyrics} from '../../services/desktopApi'
 import {rankLyricCandidates} from '../../services/musicMatchRanking'
 import {accountQueryKey} from '../../services/queryKeys'
 import {isMobile} from '../../services/platform'
+import {lyricSearchQuery, rememberLyricSearchQuery} from './lyricSearchQuery'
 import {LyricsChooser} from './LyricsChooser'
 import {saveTrackLyrics} from './saveTrackLyrics'
 
 export function TrackLyricsDialog({track, stored: currentSelection, onClose, onSaved}: {readonly track: Track; readonly stored?: StoredLyrics | null; readonly onClose: () => void; readonly onSaved?: (lyrics: StoredLyrics) => void}) {
   const client = useQueryClient(),
     epoch = useRef(accountEpoch()).current
-  const [title, setTitle] = useState(() => firstSongQuery(track).title)
-  const [artist, setArtist] = useState(() => firstSongQuery(track).artist)
+  const [query, setQuery] = useState(() => lyricSearchQuery(track, epoch))
+  const {title, artist} = query
   const [manualOpen, setManualOpen] = useState(false),
     [manualText, setManualText] = useState('')
   const [results, setResults] = useState<LyricCandidate[]>([])
@@ -72,7 +73,7 @@ export function TrackLyricsDialog({track, stored: currentSelection, onClose, onS
     }
   }, [])
 
-  const save = async (work: () => Promise<StoredLyrics | undefined>) => {
+  const save = async (work: () => Promise<StoredLyrics | undefined>, selectedQuery?: SongQuery) => {
     if (pending.current || !valid()) return
     pending.current = true
     ++request.current
@@ -82,6 +83,7 @@ export function TrackLyricsDialog({track, stored: currentSelection, onClose, onS
     try {
       const value = await work()
       if (value && valid()) {
+        if (selectedQuery) rememberLyricSearchQuery(track, epoch, selectedQuery)
         const key = accountQueryKey('lyric-editor', track.id)
         void client.cancelQueries({queryKey: key, exact: true}, {revert: false})
         client.setQueryData(key, value)
@@ -95,7 +97,7 @@ export function TrackLyricsDialog({track, stored: currentSelection, onClose, onS
       if (valid()) setSaving(false)
     }
   }
-  const choose = (candidate: LyricCandidate, updateMetadata: boolean) => save(() => saveTrackLyrics(track, candidate, updateMetadata, client, valid))
+  const choose = (candidate: LyricCandidate, updateMetadata: boolean) => save(() => saveTrackLyrics(track, candidate, updateMetadata, client, valid), candidate.provider === 'local' ? undefined : query)
   const importLyrics = () => {
     const text = manualText.trim()
     if (!text) return Promise.resolve()
@@ -117,8 +119,8 @@ export function TrackLyricsDialog({track, stored: currentSelection, onClose, onS
     <LyricsChooser
       title={title}
       artist={artist}
-      onTitle={setTitle}
-      onArtist={setArtist}
+      onTitle={title => setQuery(previous => ({...previous, title}))}
+      onArtist={artist => setQuery(previous => ({...previous, artist}))}
       loading={loading}
       searched={searched}
       error={error || (snapshot.error ? commandErrorMessage(snapshot.error) : '')}

@@ -102,7 +102,7 @@ npm run tauri -- dev --config '{"identifier":"app.resonance.plugins.dev","build"
 1. **签名并核对产物。** 在维护者的发布环境运行 `node scripts/plugins/catalog.mjs validate`。从插件收录仓库的已审核提交构建候选目录。可使用上面的命令，并通过 `--source <收录仓库>/plugins` 指定源目录。使用生产私钥和未来有效期，并带 `--previous <上一版已签名目录>` 与递增的 `--revision`。第一版用 `--first-release`。运行 `verify --directory <候选目录> --public-key <public.pem>` 核对签名、文件和网站索引。
 2. **同步国内镜像。** 在 Gitee `yoaker/BiliMusic-Plugins` 的 `main` 中，将同一候选的完整产物树放到 `plugin-registry/`，检查暂存内容仅含公开目录、包和图片，再提交并推送。Git 提交将目录和所引用文件同时生效。等 Gitee 的 raw 地址能读取新版本后再进入官网切换。
 3. **切换官网目录。** 网站默认读取 `website/public/plugin-registry`。线上可把产物放在只读发布目录中，向容器配置 `PLUGIN_REGISTRY_PATH=/plugin-data/current`，挂载 `/plugin-data` 这个父目录。复制完整候选到新的版本子目录，确认容器能读取，然后原子切换 `current`。新旧目录均保留已经发布的包。
-4. **验收两个来源。** 应用内用签名的 `catalog.json` 校验版本、有效期和包摘要，官网用同批生成的 `index.json` 展示。分别核对两个来源，确保输出的 `revision` 与候选一致。再屏蔽 GitHub 验证浏览、安装与更新，最后模拟官网不可达验证 Gitee 回退。
+4. **验收两个来源。** 应用内用签名目录校验版本、有效期和包摘要，官网用同批生成的索引展示。发布 v2 时，核对 `catalog-v2.json` 和 `index-v2.json`，同时验收 v1 接口。分别核对两个来源，确保输出的 `revision` 与候选一致。再屏蔽 GitHub 验证浏览、安装与更新，最后模拟官网不可达验证 Gitee 回退。
 
 ```sh
 node scripts/plugins/catalog.mjs verify --url https://bilimusic.cn/plugin-registry/ --public-key <public.pem>
@@ -111,6 +111,29 @@ node scripts/plugins/catalog.mjs verify --url https://raw.giteeusercontent.com/y
 
 目录必须在有效期之前续签。客户端在已安装插件时会定期检查撤回记录。修复错误发布时，使用更高 `revision` 重新签发目录，按需在 `plugins/registry.json` 的 `revoked` 追加 `{id, version}` 并发布修复版。用户可以恢复到目录中兼容且未撤回的版本。保留上一版的签名目录用于比对和复核，客户端会拒绝回退到较低的目录序号。
 
+### 兼容旧客户端和已安装插件
+
+- `catalog.json`、`index.json` 和现有插件包保留 v1 格式。启用 `build --publish-v2` 时另外生成 `catalog-v2.json` 和 `index-v2.json`。应用、官网市场和统计接口都支持读取既有 v1 目录。
+- v2 目录为每项声明标注 `hostApiVersion`。目前工具签发 API 1，客户端独立略过更高版本的条目。以后可以扩展工具签发新的声明类型，v1 目录仍使用原有能力。给现有插件升级时，已发布的版本及其摘要保持原样。
+- 客户端重验本地包的真实内容，从签名目录核对版本和平台。旧安装若能按原格式还原并通过摘要校验，可以直接离线迁移。详情显示「待验证」时，可从签名目录重新安装该版本。修复保留启停设置，并且不重复计入下载。
+
+### 轮换或恢复发布密钥
+
+首次启用恢复能力前，在正式构建环境配置 `BILIMUSIC_PLUGIN_RECOVERY_PUBLIC_KEY`。它是独立 Ed25519 恢复公钥的原始 Base64，生成方式与当前发布公钥一致。发布公钥继续作为初始密钥。恢复私钥单独离线保存并做加密备份，日常签发只使用发布私钥。
+
+1. 先用当前发布密钥签发 v1 和 v2，使用 `build --publish-v2`。客户端把这一阶段视为授权序号 0。
+2. 轮换时，用恢复私钥授权新发布公钥。序号必须高于之前的授权。
+
+   ```sh
+   node scripts/plugins/catalog.mjs trust --epoch 1 \
+     --public-key <新发布公钥.pem> --recovery-private-key <离线恢复私钥.pem> \
+     --output <信任文件.json>
+   ```
+
+3. 用新发布私钥执行 `build --publish-v2 --trust <信任文件.json> --recovery-public-key <离线恢复公钥.pem>`，并按正常发布步骤传入 `--previous`、`--revision` 和有效期。例行轮换时用 `--legacy-private-key <旧发布私钥.pem>` 同时续签 v1。旧私钥不可用时，从已知可信的归档取上一版，传 `--preserve-legacy --previous-public-key <旧发布公钥.pem>`，原样保留归档中的 v1 目录和网站索引。
+4. 使用 `verify --verify-v2 --public-key <旧发布公钥.pem> --recovery-public-key <离线恢复公钥.pem>` 验证两个来源。保留的 v1 目录过期后，只在验证恢复发布时使用 `--allow-expired-legacy`。官网和镜像各自按完整发布目录切换，使 `trust.json`、新版目录和相应插件包一起可读。保留每次验证过的发布归档。
+
+配置了恢复公钥的客户端会比较两个来源的授权序号，并记住验证过的最高序号。更高序号可以接管旧密钥签发的目录，即使旧目录的修订号更大。授权已经更新而新版目录暂不可读时，客户端暂停插件，等对应目录验证成功后恢复。一直离线的设备须等到重新联网才能接收新授权。旧客户端仅能使用原公钥对应的 v1 目录。旧私钥不可用时，依赖 v1 的客户端须升级，才能收到新密钥续签的目录和后续撤回。官网市场和统计会继续使用 v2 数据。
 
 ## 下载量和评分
 

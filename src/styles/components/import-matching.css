@@ -34,7 +34,7 @@
 .large-dialog.import-match-large-dialog{display:flex;flex-direction:column;width:min(1000px,90vw);max-height:88dvh;padding:26px}.import-match-large-dialog :is(.import-match-search input,.import-match-copy>strong,.import-completion-copy strong){font-size:17px}.import-match-large-dialog .import-match-cover{flex-basis:156px;width:156px;height:96px}.import-match-large-dialog .import-match-use{min-height:44px;font-size:15px;padding-inline:14px}.import-match-large-dialog .import-match-results,.import-match-large-dialog .import-completion-results{min-height:120px}.import-match-large-dialog .import-match-content,.import-match-large-dialog .import-completion-content{max-height:calc(88dvh - 110px)}
 @media(max-width:600px){
  .collection-dialog.import-match-dialog{width:calc(100vw - 24px);padding:18px;max-height:86dvh}
- .collection-dialog.import-match-dialog.collection-dialog-mobile-sheet{width:100%;padding:0 16px max(14px,env(safe-area-inset-bottom));max-height:min(84dvh,calc(var(--visible-height,100dvh) - 64px));border-radius:22px 22px 0 0}
+ .collection-dialog.import-match-dialog.collection-dialog-mobile-sheet{width:100%;padding:0 16px max(14px,var(--safe-area-bottom,var(--native-safe-bottom,env(safe-area-inset-bottom,0px))));max-height:min(84dvh,calc(var(--visible-height,100dvh) - 64px));border-radius:22px 22px 0 0}
  .import-match-dialog.collection-dialog-mobile-sheet>.collection-sheet-handle{flex-shrink:0}
  .import-match-dialog.collection-dialog-mobile-sheet>header{padding:0 3px;margin-bottom:13px}
  .import-match-dialog>header h3{font-size:18px}.import-match-origin{padding:10px;gap:10px;margin-bottom:12px}.import-match-origin>.artwork{flex-basis:38px;width:38px;height:38px}

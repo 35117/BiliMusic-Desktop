@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
 const compiled = await build({
-  stdin: {contents: `export * from './src/domain/songIdentity'; export * from './src/services/desktopApi'; export * from './src/services/accountScope'; export * from './src/services/externalSongMatch'; export * from './src/services/musicMatchRanking'`, resolveDir: process.cwd()},
+  stdin: {
+    contents: `export * from './src/domain/songIdentity'; export * from './src/services/desktopApi'; export * from './src/services/accountScope'; export * from './src/services/externalSongMatch'; export * from './src/services/musicMatchRanking'; export * from './src/features/lyrics/lyricSearchQuery'`,
+    resolveDir: process.cwd()
+  },
   bundle: true,
   write: false,
   platform: 'node',
@@ -69,6 +72,33 @@ test('nested edition labels stay intact and bilingual aliases allow Unicode whit
   assert.equal(api.firstSongQuery({title: nested}).title, nested)
   assert.equal(api.songTitleIdentity(nested), api.songTitleIdentity('雨 (Live)'))
   assert.equal(api.firstSongQuery({title: '君の名は (Your\u2028Name)'}).title, '君の名は')
+})
+
+test('reopening lyric search keeps exact selected inputs, including a cleared artist', () => {
+  const current = {id: 'bilibili:BV1:1', title: '试听王菲《红豆》', artist: '王菲'}
+  const session = api.accountEpoch()
+  assert.deepEqual(api.lyricSearchQuery(current, session), {title: '红豆', artist: '王菲'})
+  const edited = {title: '红豆 (Live)', artist: ''}
+  api.rememberLyricSearchQuery(current, session, edited)
+  assert.deepEqual(api.lyricSearchQuery({...current, title: '红豆现场版'}, session), edited)
+  assert.deepEqual(api.lyricSearchQuery({...current, id: 'bilibili:BV1:2'}, session), {title: '红豆', artist: '王菲'})
+  const next = {title: '红豆', artist: '另一个歌手'}
+  api.rememberLyricSearchQuery(current, session, next)
+  assert.deepEqual(api.lyricSearchQuery(current, session), next)
+})
+
+test('automatic suggestions remain fresh and a previous account session cannot restore or write lyric inputs', () => {
+  globalThis.window = new EventTarget()
+  const current = {id: 'bilibili:BV2:1', title: '红豆', artist: '王菲'}
+  const previousSession = api.accountEpoch()
+  api.rememberLyricSearchQuery(current, previousSession, {title: '红豆', artist: '王菲'})
+  assert.deepEqual(api.lyricSearchQuery({...current, title: '流年'}, previousSession), {title: '流年', artist: '王菲'})
+  api.rememberLyricSearchQuery(current, previousSession, {title: '红豆 (Live)', artist: ''})
+  api.advanceAccountEpoch()
+  api.advanceAccountEpoch()
+  assert.deepEqual(api.lyricSearchQuery(current, previousSession), {title: '红豆', artist: '王菲'})
+  api.rememberLyricSearchQuery(current, previousSession, {title: '延迟结果', artist: ''})
+  assert.deepEqual(api.lyricSearchQuery(current, api.accountEpoch()), {title: '红豆', artist: '王菲'})
 })
 
 test('manual result ranking uses extracted identity but retains duration / source preferences', () => {

@@ -288,17 +288,10 @@ pub async fn download_track(
     } else {
         format!("AAC-{}k", (source.bandwidth + 500) / 1000)
     };
-    let target = directory.join(format!(
-        "{}-{}-{}-{}.{}",
-        safe_filename(&title),
-        bvid,
-        cid,
-        quality_tag,
-        extension
-    ));
+    let target = directory.join(download_filename(&title, &bvid, cid, &quality_tag, extension));
     let download_id = uuid::Uuid::new_v4().to_string();
-    let temporary = target.with_extension(format!("{download_id}.part"));
-    let converted = target.with_extension(format!("{download_id}.flac.part"));
+    let temporary = directory.join(format!(".download-{download_id}.part"));
+    let converted = directory.join(format!(".download-{download_id}.flac.part"));
     {
         let connection = database
             .0
@@ -452,8 +445,24 @@ fn audio_download_extension(mime: &str, codecs: &str) -> Option<&'static str> {
     }
 }
 
-fn safe_filename(title: &str) -> String {
-    let value: String = title
+// Leave room within the 255-byte limit for Android MediaStore's pending prefix.
+const MAX_DOWNLOAD_FILENAME_BYTES: usize = 235;
+
+fn download_filename(
+    title: &str,
+    bvid: &str,
+    cid: i64,
+    quality_tag: &str,
+    extension: &str,
+) -> String {
+    let suffix = format!("-{bvid}-{cid}-{quality_tag}.{extension}");
+    let title = safe_filename(title, MAX_DOWNLOAD_FILENAME_BYTES - suffix.len());
+    format!("{title}{suffix}")
+}
+
+fn safe_filename(title: &str, max_bytes: usize) -> String {
+    let mut value = String::new();
+    for character in title
         .chars()
         .filter(|character| {
             !matches!(
@@ -462,7 +471,12 @@ fn safe_filename(title: &str) -> String {
             ) && !character.is_control()
         })
         .take(80)
-        .collect();
+    {
+        if value.len() + character.len_utf8() > max_bytes {
+            break;
+        }
+        value.push(character);
+    }
     let value = value.trim().trim_matches('.');
     if value.is_empty() {
         "未命名歌曲".into()
@@ -536,7 +550,28 @@ mod tests {
     }
     #[test]
     fn filename_removes_cross_platform_reserved_characters() {
-        assert_eq!(super::safe_filename("a/b:c*?\"<>|"), "abc");
-        assert_eq!(super::safe_filename("..."), "未命名歌曲");
+        assert_eq!(super::safe_filename("a/b:c*?\"<>|", 80), "abc");
+        assert_eq!(super::safe_filename("...", 80), "未命名歌曲");
+    }
+
+    #[test]
+    fn download_filename_fits_media_store_without_cutting_multibyte_characters() {
+        use super::download_filename;
+
+        let bvid = "BV1v5wyzBESJ";
+        let cid = 25_704_793_303;
+        let suffix = format!("-{bvid}-{cid}-HiRes.flac");
+        for character in ["歌", "🎵"] {
+            let title = character.repeat(80);
+            let filename = download_filename(&title, bvid, cid, "HiRes", "flac");
+            assert!(format!(".pending-1795573281-{filename}").len() <= 255);
+            let truncated_title = filename.strip_suffix(&suffix).unwrap();
+            assert!(title.starts_with(truncated_title));
+            assert!(truncated_title.len() + character.len() + suffix.len() > 235);
+        }
+        assert_eq!(
+            download_filename("歌名", bvid, cid, "AAC-192k", "m4a"),
+            format!("歌名-{bvid}-{cid}-AAC-192k.m4a")
+        );
     }
 }

@@ -6,6 +6,7 @@ const installers = {
   queryKeys: 'installAccountQueryScope',
   localPlayback: 'installLocalPlayback',
   updates: 'startUpdateChecks',
+  feedbackUpdates: 'startFeedbackUpdateChecks',
   librarySync: 'startCloudSync',
   automaticLyrics: 'startAutomaticLyrics',
   listeningStatistics: 'startListeningStatistics',

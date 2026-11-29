@@ -10,6 +10,7 @@ permissions:
   contents: read
 env:
   BILIMUSIC_PLUGIN_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_PUBLIC_KEY }}
+  BILIMUSIC_PLUGIN_RECOVERY_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_RECOVERY_PUBLIC_KEY }}
 jobs:
   windows:
     runs-on: windows-latest
@@ -35,13 +36,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          # These versions and hashes match the locked Tauri CLI 2.11.4.
+          # These versions and hashes match the locked Tauri CLI 2.12.6.
           $cli = node -p "require('@tauri-apps/cli/package.json').version"
-          if ($cli -ne '2.11.4') { throw 'Update NSIS toolchain pins for the new Tauri CLI.' }
+          if ($cli -ne '2.12.6') { throw 'Update NSIS toolchain pins for the new Tauri CLI.' }
           $stage = Join-Path $env:RUNNER_TEMP 'bilimusic-nsis'
           New-Item -ItemType Directory -Force $stage | Out-Null
           foreach ($asset in @(
-            @{ Repo='tauri-apps/binary-releases'; Tag='nsis-3.11'; Name='nsis-3.11.zip'; Hash='EF7FF767E5CBD9EDD22ADD3A32C9B8F4500BB10D' },
+            @{ Repo='tauri-apps/binary-releases'; Tag='nsis-3.13'; Name='nsis-3.13.zip'; Hash='DB14F8AF2EA346B786C6AE19343F61AAF5E09B8E' },
             @{ Repo='tauri-apps/nsis-tauri-utils'; Tag='nsis_tauri_utils-v0.5.3'; Name='nsis_tauri_utils.dll'; Hash='75197FEE3C6A814FE035788D1C34EAD39349B860' }
           )) {
             for ($attempt=1; $attempt -le 4; $attempt++) {
@@ -54,10 +55,10 @@ jobs:
           }
           $tools = Join-Path $env:LOCALAPPDATA 'tauri'
           New-Item -ItemType Directory -Force $tools | Out-Null
-          Expand-Archive (Join-Path $stage 'nsis-3.11.zip') -DestinationPath $stage -Force
+          Expand-Archive (Join-Path $stage 'nsis-3.13.zip') -DestinationPath $stage -Force
           $nsis = Join-Path $tools 'NSIS'
           if (Test-Path $nsis) { Remove-Item $nsis -Recurse -Force }
-          Move-Item (Join-Path $stage 'nsis-3.11') $nsis
+          Move-Item (Join-Path $stage 'nsis-3.13') $nsis
           $plugins = Join-Path $nsis 'Plugins/x86-unicode/additional'
           New-Item -ItemType Directory -Force $plugins | Out-Null
           Copy-Item (Join-Path $stage 'nsis_tauri_utils.dll') $plugins

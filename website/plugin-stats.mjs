@@ -90,9 +90,14 @@ export function createPublishedPluginLookup(directory) {
   return async () => {
     try {
       const active = await realpath(directory)
-      const indexPath = join(active, 'index.json')
-      const catalogPath = join(active, 'catalog.json')
-      const files = await Promise.all([stat(indexPath), stat(catalogPath)])
+      const current = await stat(join(active, 'index-v2.json')).catch(error => {
+        if (error.code === 'ENOENT') return undefined
+        throw error
+      })
+      const suffix = current ? '-v2' : ''
+      const indexPath = join(active, `index${suffix}.json`)
+      const catalogPath = join(active, `catalog${suffix}.json`)
+      const files = await Promise.all([current ?? stat(indexPath), stat(catalogPath)])
       if (files.some(file => !file.isFile() || file.size > CATALOG_LIMIT)) throw new Error('Invalid registry files')
       const stamp = [active, ...files.flatMap(file => [file.dev, file.ino, file.size, file.mtimeMs])].join('\n')
       if (previous?.stamp === stamp) return previous.releases
@@ -103,9 +108,10 @@ export function createPublishedPluginLookup(directory) {
         throw new Error('Index does not match the signed publication')
       }
       const index = JSON.parse(indexBytes)
-      if (index.schemaVersion !== 1 || !Array.isArray(index.plugins) || index.plugins.length > 2_000) throw new Error('Invalid plugin index')
+      if (index.schemaVersion !== (current ? 2 : 1) || !Array.isArray(index.plugins) || index.plugins.length > 2_000) throw new Error('Invalid plugin index')
       const releases = new Map()
-      for (const plugin of index.plugins) {
+      for (const item of index.plugins) {
+        const plugin = current ? item.entry : item
         if (!matches(plugin.id, PLUGIN_ID) || !Array.isArray(plugin.releases) || plugin.releases.length > 100) throw new Error('Invalid plugin entry')
         const versions = plugin.releases.map(release => release.version)
         if (versions.some(version => !matches(version, VERSION))) throw new Error('Invalid plugin version')

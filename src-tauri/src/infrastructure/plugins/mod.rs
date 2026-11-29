@@ -1,10 +1,10 @@
+mod publication;
 mod schema;
 mod statistics;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use schema::{
-    CATALOG_LIMIT, Catalog, Contribution, Entry, PACKAGE_LIMIT, Package, Platform, verify_catalog,
-    verify_package,
+    Catalog, Contribution, Entry, PACKAGE_LIMIT, Package, Platform, Release, verify_package,
 };
 use semver::Version;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -20,7 +20,8 @@ use tokio::sync::Mutex;
 use url::Url;
 
 const PRIMARY: &str = "https://bilimusic.cn/plugin-registry/";
-const MIRROR: &str = "https://raw.giteeusercontent.com/yoaker/BiliMusic-Plugins/raw/main/plugin-registry/";
+const MIRROR: &str =
+    "https://raw.giteeusercontent.com/yoaker/BiliMusic-Plugins/raw/main/plugin-registry/";
 const STATISTICS: &str = "https://bilimusic.cn/api/v1/";
 const STATE_LIMIT: usize = 8 * 1024 * 1024;
 
@@ -67,6 +68,8 @@ struct Installed {
     entry: Entry,
     package: Package,
     enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    package_bytes: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -92,6 +95,7 @@ pub struct Snapshot {
 struct VerifiedCatalog {
     catalog: Catalog,
     payload: Vec<u8>,
+    format: publication::Format,
 }
 
 pub struct PluginRegistry {
@@ -99,6 +103,7 @@ pub struct PluginRegistry {
     version: Version,
     platform: Platform,
     key: Option<[u8; 32]>,
+    recovery_key: Option<[u8; 32]>,
     origins: Vec<Url>,
     statistics_origin: Option<Url>,
     client: OnceLock<Option<reqwest::Client>>,
@@ -123,9 +128,9 @@ impl PluginRegistry {
         } else {
             Platform::Linux
         };
-        let key = option_env!("BILIMUSIC_PLUGIN_PUBLIC_KEY")
-            .and_then(|value| STANDARD.decode(value.trim()).ok())
-            .and_then(|bytes| bytes.try_into().ok());
+        let key = configured_key(option_env!("BILIMUSIC_PLUGIN_PUBLIC_KEY"));
+        let recovery_key = configured_key(option_env!("BILIMUSIC_PLUGIN_RECOVERY_PUBLIC_KEY"))
+            .filter(|recovery| Some(recovery) != key.as_ref());
         let origins = [
             registry_origin(PRIMARY, option_env!("BILIMUSIC_PLUGIN_REGISTRY_URL")),
             registry_origin(MIRROR, option_env!("BILIMUSIC_PLUGIN_REGISTRY_MIRROR_URL")),
@@ -134,6 +139,7 @@ impl PluginRegistry {
         .flatten()
         .collect();
         let mut registry = Self::with_sources(path, version, platform, key, origins);
+        registry.recovery_key = recovery_key;
         registry.statistics_origin =
             registry_origin(STATISTICS, option_env!("BILIMUSIC_PLUGIN_STATS_URL"));
         registry
@@ -151,6 +157,7 @@ impl PluginRegistry {
             version,
             platform,
             key,
+            recovery_key: None,
             origins,
             statistics_origin: None,
             client: OnceLock::new(),
@@ -179,29 +186,8 @@ impl PluginRegistry {
 
     pub async fn refresh(&self) -> Result<Snapshot, PluginError> {
         let _guard = self.operations.lock().await;
-        let cached = self.cached_catalog();
-        let Some(key) = self.key.as_ref() else {
-            return Ok(self.snapshot_from(cached, false));
-        };
-        for origin in &self.origins {
-            let Some(bytes) = self.fetch(origin, "catalog.json", CATALOG_LIMIT).await else {
-                continue;
-            };
-            let Some((catalog, payload)) = verify_catalog(&bytes, key) else {
-                continue;
-            };
-            if catalog.expires_at <= time_now()
-                || !advances_catalog(cached.as_ref(), &catalog, &payload)
-            {
-                continue;
-            }
-            // An identical revision already exists on disk.
-            if cached.as_ref().is_none_or(|prior| prior.payload != payload) {
-                write_atomic(&self.catalog_path(), &bytes).map_err(|_| PluginError::Storage)?;
-            }
-            return Ok(self.snapshot_from(Some(VerifiedCatalog { catalog, payload }), true));
-        }
-        Ok(self.snapshot_from(cached, false))
+        let (catalog, online) = self.refresh_publication().await?;
+        Ok(self.snapshot_from(catalog, online))
     }
 
     pub async fn install(&self, id: &str, version: Version) -> Result<Snapshot, PluginError> {
@@ -234,41 +220,45 @@ impl PluginRegistry {
             .installed
             .iter()
             .find(|plugin| plugin.package.id == id);
+        let repairing = previous
+            .is_some_and(|plugin| plugin.package.version == version && !plugin.trusted_by(catalog));
         if previous.is_some_and(|plugin| {
             plugin.package.version.cmp_precedence(&version).is_ge()
                 && !catalog.is_revoked(id, &plugin.package.version)
-        }) {
+        }) && !repairing
+        {
             return Err(PluginError::AlreadyInstalled);
         }
         let path = release.path(id);
         let mut downloaded = None;
         for origin in &self.origins {
-            if let Some(package) = self
+            if let Some(bytes) = self
                 .fetch(origin, &path, release.size.min(PACKAGE_LIMIT))
                 .await
-                .and_then(|bytes| verify_package(&bytes, entry, release))
+                && let Some(package) = verify_package(&bytes, entry, release)
             {
-                downloaded = Some(package);
+                downloaded = Some((package, STANDARD.encode(bytes)));
                 break;
             }
         }
-        let package = downloaded.ok_or(PluginError::InvalidPackage)?;
+        let (package, package_bytes) = downloaded.ok_or(PluginError::InvalidPackage)?;
         if catalog.expires_at <= time_now() {
             return Err(PluginError::Expired);
         }
         let enabled = previous.is_none_or(|plugin| {
             plugin.enabled && !catalog.is_revoked(&plugin.package.id, &plugin.package.version)
         });
-        let mut entry = entry.clone();
-        entry.releases = vec![release.clone()];
         state.installed.retain(|plugin| plugin.package.id != id);
         enable_theme(&mut state.installed, &package.contribution, enabled);
         state.installed.push(Installed {
-            entry,
+            entry: installed_entry(entry, release),
             package,
             enabled,
+            package_bytes: Some(package_bytes),
         });
-        state.record_download(id, version);
+        if !repairing {
+            state.record_download(id, version);
+        }
         self.save_state(&state)?;
         Ok(self.snapshot_from(Some(cached), false))
     }
@@ -291,7 +281,7 @@ impl PluginRegistry {
             if !plugin.trusted_by(catalog) {
                 return Err(PluginError::InvalidPackage);
             }
-            if !plugin.compatible(self.platform, &self.version) {
+            if !plugin.compatible(catalog, self.platform, &self.version) {
                 return Err(PluginError::Incompatible);
             }
         }
@@ -311,18 +301,6 @@ impl PluginRegistry {
             self.save_state(&state)?;
         }
         Ok(self.snapshot_from(self.cached_catalog(), false))
-    }
-
-    fn catalog_path(&self) -> PathBuf {
-        self.path.join("catalog.json")
-    }
-
-    fn cached_catalog(&self) -> Option<VerifiedCatalog> {
-        let (catalog, payload) = verify_catalog(
-            &read_limited(&self.catalog_path(), CATALOG_LIMIT)?,
-            self.key.as_ref()?,
-        )?;
-        Some(VerifiedCatalog { catalog, payload })
     }
 
     fn read_state(&self) -> RegistryState {
@@ -345,19 +323,48 @@ impl PluginRegistry {
 
     fn snapshot_from(&self, cached: Option<VerifiedCatalog>, online: bool) -> Snapshot {
         let catalog = cached.map(|verified| verified.catalog);
-        let installed = self
-            .read_state()
+        let mut state = self.read_state();
+        if let Some(catalog) = &catalog {
+            let mut migrated = false;
+            for plugin in &mut state.installed {
+                if plugin.package_bytes.is_none()
+                    && let Some((entry, release)) = plugin.signed_release(catalog)
+                    && let Some(bytes) = plugin.verified_legacy_bytes(entry, release)
+                {
+                    plugin.package_bytes = Some(STANDARD.encode(bytes));
+                    migrated = true;
+                }
+            }
+            if migrated {
+                // Keep a usable snapshot even if the larger migrated state cannot be saved.
+                let _ = self.save_state(&state);
+            }
+        }
+        let installed = state
             .installed
             .into_iter()
-            .map(|installed| InstalledView {
-                revoked: catalog.as_ref().is_some_and(|catalog| {
-                    catalog.is_revoked(&installed.package.id, &installed.package.version)
-                }),
-                compatible: installed.compatible(self.platform, &self.version),
-                trusted: catalog
+            .map(|mut installed| {
+                let signed = catalog
                     .as_ref()
-                    .is_some_and(|catalog| installed.trusted_by(catalog)),
-                installed,
+                    .and_then(|catalog| installed.signed_release(catalog));
+                let trusted =
+                    signed.is_some_and(|(entry, release)| installed.verifies(entry, release));
+                let compatible = signed
+                    .is_some_and(|(_, release)| release.compatible(self.platform, &self.version));
+                let revoked = catalog.as_ref().is_some_and(|catalog| {
+                    catalog.is_revoked(&installed.package.id, &installed.package.version)
+                });
+                if let Some((entry, release)) = signed {
+                    installed.entry = installed_entry(entry, release);
+                }
+                // The frontend only needs the parsed package and trust flags.
+                installed.package_bytes = None;
+                InstalledView {
+                    installed,
+                    revoked,
+                    compatible,
+                    trusted,
+                }
             })
             .collect();
         let status = match &catalog {
@@ -406,29 +413,60 @@ async fn bounded_response(mut response: reqwest::Response, limit: usize) -> Opti
 }
 
 impl Installed {
-    fn trusted_by(&self, catalog: &Catalog) -> bool {
-        catalog
+    fn signed_release<'a>(&self, catalog: &'a Catalog) -> Option<(&'a Entry, &'a Release)> {
+        let entry = catalog
             .plugins
             .iter()
-            .find(|entry| entry.id == self.package.id)
-            .and_then(|entry| {
-                entry
-                    .releases
-                    .iter()
-                    .find(|release| release.version == self.package.version)
-            })
-            .is_some_and(|signed| {
-                self.entry.releases.iter().any(|release| {
-                    release.version == signed.version && release.sha256 == signed.sha256
-                })
-            })
+            .find(|entry| entry.id == self.package.id)?;
+        let release = entry
+            .releases
+            .iter()
+            .find(|release| release.version == self.package.version)?;
+        Some((entry, release))
     }
 
-    fn compatible(&self, platform: Platform, version: &Version) -> bool {
-        self.entry.releases.iter().any(|release| {
-            release.version == self.package.version && release.compatible(platform, version)
-        })
+    fn verifies(&self, entry: &Entry, release: &Release) -> bool {
+        let Some(encoded) = &self.package_bytes else {
+            return self.verified_legacy_bytes(entry, release).is_some();
+        };
+        if encoded.len() != release.size.div_ceil(3) * 4 {
+            return false;
+        }
+        STANDARD
+            .decode(encoded)
+            .ok()
+            .and_then(|bytes| verify_package(&bytes, entry, release))
+            .is_some_and(|package| package == self.package)
     }
+
+    fn verified_legacy_bytes(&self, entry: &Entry, release: &Release) -> Option<Vec<u8>> {
+        // The original publisher indented JSON with two spaces and appended a newline.
+        // Legacy installs stored only parsed data, so reuse it only if the exact signed
+        // bytes can be reconstructed in the original or compact serializer format.
+        let mut pretty = serde_json::to_vec_pretty(&self.package).ok()?;
+        pretty.push(b'\n');
+        if verify_package(&pretty, entry, release).is_some() {
+            return Some(pretty);
+        }
+        let compact = serde_json::to_vec(&serde_json::to_value(&self.package).ok()?).ok()?;
+        verify_package(&compact, entry, release).map(|_| compact)
+    }
+
+    fn trusted_by(&self, catalog: &Catalog) -> bool {
+        self.signed_release(catalog)
+            .is_some_and(|(entry, release)| self.verifies(entry, release))
+    }
+
+    fn compatible(&self, catalog: &Catalog, platform: Platform, version: &Version) -> bool {
+        self.signed_release(catalog)
+            .is_some_and(|(_, release)| release.compatible(platform, version))
+    }
+}
+
+fn installed_entry(entry: &Entry, release: &Release) -> Entry {
+    let mut installed = entry.clone();
+    installed.releases = vec![release.clone()];
+    installed
 }
 
 fn enable_theme(installed: &mut [Installed], contribution: &Contribution, enabled: bool) {
@@ -441,22 +479,8 @@ fn enable_theme(installed: &mut [Installed], contribution: &Contribution, enable
     }
 }
 
-fn advances_catalog(
-    previous: Option<&VerifiedCatalog>,
-    candidate: &Catalog,
-    payload: &[u8],
-) -> bool {
-    previous.is_none_or(
-        |previous| match candidate.revision.cmp(&previous.catalog.revision) {
-            std::cmp::Ordering::Less => false,
-            std::cmp::Ordering::Equal => payload == previous.payload,
-            std::cmp::Ordering::Greater => previous
-                .catalog
-                .revoked
-                .iter()
-                .all(|entry| candidate.revoked.contains(entry)),
-        },
-    )
+fn configured_key(value: Option<&str>) -> Option<[u8; 32]> {
+    STANDARD.decode(value?.trim()).ok()?.try_into().ok()
 }
 
 fn registry_origin(production: &str, local: Option<&str>) -> Option<Url> {

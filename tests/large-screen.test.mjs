@@ -60,6 +60,14 @@ test('manifest preparation is repeatable after regenerating or preparing twice',
   const once = editionManifest(manifest, true)
   assert.equal(editionManifest(once, true), once)
 })
+test('only the car player receives night-mode configuration changes in place', () => {
+  const input = manifest.replace('android:name=".MainActivity"', 'android:name=".MainActivity" android:configChanges="orientation|screenSize"')
+  const large = editionManifest(input, true)
+  assert.match(large, /android:name="\.CarPlayerActivity"[^>]*android:configChanges="orientation\|screenSize\|uiMode"/)
+  assert.doesNotMatch(large, /android:name="\.MainActivity"[^>]*uiMode/)
+  assert.doesNotMatch(editionManifest(input), /uiMode/)
+  assert.equal(editionManifest(large, true), large)
+})
 test('ordinary playlists and single search videos keep the shared resume threshold', async () => {
   const src = (await build({entryPoints: ['src/large-screen/playbackContext.ts'], bundle: true, write: false, format: 'esm'})).outputFiles[0].text
   const {playlistContext, collectionContext} = await import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`)
@@ -457,7 +465,7 @@ test('large-screen extensions keep the Search entry and gate recommendation rout
   assert.match(app, /exploreDetail \? 'search'/)
   assert.match(app, /exploreDetail && routeAvailable\(route\) && \(?\s*<>[\s\S]*?aria-label="返回搜索"[\s\S]*?<RecommendationView active\s*\/>[\s\S]*?<LargeBilibiliFeed navigate/)
   assert.match(app, /while \(previous && !routeAvailable\(previous\.route\)\)/)
-  assert.match(app, /onOpenExtensions=\{\(\) => navigate\(\{\s*kind: 'extensions'\s*\}\)\}[\s\S]*?<ExtensionsSettings\s*\/>/)
+  assert.match(app, /onOpenExtensions=\{\(\) => navigate\(\{\s*kind: 'extensions'\s*\}\)\}[\s\S]*?<ExtensionsSettings pluginId=\{pluginId\}[\s\S]*?kind: 'extensions', pluginId: id/)
   const library = await readFile('src/large-screen/Library.tsx', 'utf8')
   assert.match(library, /hasSearchExtensions && !query && <ExploreLanding[\s\S]*?onOpenRecommendation=\{\(\) => navigate\(\{\s*kind: 'recommendations'\s*\}\)\}/)
   assert.match(library, /onOpenBiliFeed=\{\(\) => navigate\(\{\s*kind: 'bili-feed'\s*\}\)\}/)

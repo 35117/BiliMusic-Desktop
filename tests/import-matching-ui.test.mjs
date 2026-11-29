@@ -32,7 +32,7 @@ const result = await build({
           librarySync: `export const hydrateVisibleTracks=async()=>{}`,
           TrackMenuButton: `import {createElement} from 'react';export const TrackMenuButton=p=>createElement('button',{'data-track-menu':p.track.id,'data-can-replace':Boolean(p.actions?.replaceVideo)},'更多操作')`,
           DownloadsView: `export const DownloadsView=()=>null`,
-          useTrackSelection: `export const useTrackSelection=()=>({selecting:false,exit(){},enter(){},ids:new Set()});export const BatchTrackActions=()=>null`,
+          useTrackSelection: `import {createElement} from 'react';export const useTrackSelection=()=>({selecting:globalThis.importUiSelecting,exit(){},enter(){},ids:new Set()});export const BatchTrackActions=()=>createElement('div',{className:'batch-actions'})`,
           ActionMenu: `import {createElement} from 'react';export const ActionMenu=({children})=>createElement('aside',null,children(()=>{}))`,
           platform: `export const isMobile=false,isIOS=false,isAndroid=false,isOHOS=false,isLargeScreen=false`,
           core: `export const isTauri=()=>false;export const invoke=async()=>null;export class Channel {}`
@@ -74,6 +74,17 @@ test('Bilibili copies can replace a video while completion still requires import
   const html = render(LibraryView, {playlist, onRematchImported() {}}, [])
   assert.equal(html.includes('data-can-replace="true"'), true)
   assert.equal(html.includes('补全未匹配'), false)
+})
+test('playlist browsing and multiple selection keep their actions in one sticky region', () => {
+  const html = render(LibraryView, {playlist})
+  assert.match(html, /class="playlist-sticky-toolbar"><div class="library-list-toolbar"/)
+  globalThis.importUiSelecting = true
+  try {
+    const selection = render(LibraryView, {playlist})
+    assert.match(selection, /class="playlist-sticky-toolbar"><div class="batch-actions"/)
+  } finally {
+    delete globalThis.importUiSelecting
+  }
 })
 test('imported, copied, regular and favorite playlists expose the same track organizer and custom order', () => {
   const localPlaylists = [

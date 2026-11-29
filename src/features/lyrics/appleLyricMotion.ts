@@ -85,8 +85,9 @@ export function wordMotion(elapsedMs: number, durationMs: number): {liftPx: numb
   const liftProgress = Math.min(1, elapsedMs / Math.max(650, durationMs))
   const glowProgress = Math.min(1, elapsedMs / Math.max(1, durationMs))
   const sustain = Math.max(0, Math.min(1, (durationMs - 350) / 900))
-  // Hold the sung word in place until the whole line gives way. Only the glow fades.
-  const liftPx = -Number(((1 - (1 - liftProgress) ** 2) * (0.85 + 0.3 * sustain)).toFixed(2))
+  // Ease in from rest at the word onset, then settle and hold until the line changes.
+  const easedLift = liftProgress * liftProgress * (3 - 2 * liftProgress)
+  const liftPx = Number((-easedLift * (0.85 + 0.3 * sustain)).toFixed(2)) || 0
   const glow = Number((Math.sin(glowProgress * Math.PI) * (0.26 + 0.28 * sustain)).toFixed(3))
   return {liftPx, glow}
 }

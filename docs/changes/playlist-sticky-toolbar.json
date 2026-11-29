@@ -1,0 +1,5 @@
+{
+  "kind": "changed",
+  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "android", "ios", "ohos", "linux-x64-deb", "linux-x64-appimage", "linux-arm64-deb", "linux-arm64-appimage"],
+  "summary": "滚动歌单和关联 B 站收藏夹时，顶部操作栏保持可见，方便排序、搜索和多选。"
+}

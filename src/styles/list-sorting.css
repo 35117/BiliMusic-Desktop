@@ -24,7 +24,7 @@
 .list-sort-menu>button[aria-checked="true"] { background:color-mix(in srgb,var(--cyan) 10%,var(--panel)); }
 .list-sort-menu>button[aria-checked="true"]>svg { color:var(--cyan); }
 .list-sort-menu>.sort-menu-note { display:block;margin-top:6px;padding:11px 11px 5px;border-top:1px solid var(--line);color:var(--muted);font-size:11px;line-height:1.6; }
-.action-menu-panel.list-sort-menu.action-menu-sheet { z-index:220;width:100%;padding:0 14px calc(16px + env(safe-area-inset-bottom)); }
+.action-menu-panel.list-sort-menu.action-menu-sheet { z-index:220;width:100%;padding:0 14px calc(16px + var(--safe-area-bottom,var(--native-safe-bottom,env(safe-area-inset-bottom,0px)))); }
 @media(max-width:620px) {
   .list-sort-menu>button[role="menuitemradio"] { min-height:48px;padding:12px;font-size:14px; }
 }

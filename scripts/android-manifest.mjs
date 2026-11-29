@@ -23,5 +23,11 @@ export function editionManifest(xml, large = false) {
       .replace(/>$/, ' android:exported="false" />')
     xml = xml.replace('</application>', `    ${player}\n    </application>`)
   }
-  return xml
+  // Let the player receive night-mode configuration updates without recreating the WebView.
+  return xml.replace(/<activity\b[^>]*android:name="\.CarPlayerActivity"[^>]*>/, tag => {
+    const existing = tag.match(/android:configChanges="([^"]*)"/)
+    const changes = new Set([...(existing ? existing[1].split('|') : []), 'uiMode'])
+    const attribute = `android:configChanges="${[...changes].join('|')}"`
+    return existing ? tag.replace(existing[0], attribute) : tag.replace('<activity', `<activity ${attribute}`)
+  })
 }

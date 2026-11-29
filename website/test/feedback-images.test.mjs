@@ -294,20 +294,34 @@ test(
       assert.deepEqual((await isolated.query('SELECT id,anonymous FROM feedback WHERE tracking_key_hash=$1', [trackingKeyHash])).rows, [{id: trackedId, anonymous: false}])
 
       const lookup = (key, requestHeaders = jsonHeaders) => submit(`${appEndpoint}/status`, {trackingKey: key}, requestHeaders)
+      const unknownKey = randomBytes(32).toString('base64url')
+      const updates = (trackingKeys, requestHeaders = jsonHeaders) => submit(`${appEndpoint}/updates`, {trackingKeys}, requestHeaders)
+      const followUpEndpoint = `${appEndpoint}/follow-up`
+      const followUp = (message, patch = {}, requestHeaders = jsonHeaders) => submit(followUpEndpoint, {trackingKey, requestId: randomUUID(), message, ...patch}, requestHeaders)
       assert.equal((await fetch(`${appEndpoint}/status`)).status, 405)
       assert.equal((await lookup(trackingKey, headers)).status, 403)
       assert.equal((await lookup(trackedId)).status, 400)
-      const unknown = await lookup(randomBytes(32).toString('base64url'))
+      const unknown = await lookup(unknownKey)
       assert.equal(unknown.status, 404)
       assert.equal((await unknown.json()).code, 'feedback_not_found')
       const trackingResponse = await lookup(trackingKey)
       assert.equal(trackingResponse.status, 200)
       assert.equal(trackingResponse.headers.get('cache-control'), 'no-store')
       const tracking = await trackingResponse.json()
-      assert.deepEqual(Object.keys(tracking).sort(), ['createdAt', 'id', 'replies', 'status'])
+      assert.deepEqual(Object.keys(tracking).sort(), ['canFollowUp', 'createdAt', 'id', 'replies', 'status'])
       assert.equal(tracking.id, trackedId)
       assert.equal(tracking.status, 'new')
+      assert.equal(tracking.canFollowUp, true)
       assert.deepEqual(tracking.replies, [])
+      assert.equal((await fetch(`${appEndpoint}/updates`)).status, 405)
+      assert.equal((await updates([trackingKey], headers)).status, 403)
+      assert.equal((await updates([...Array(51).fill(trackingKey)])).status, 400)
+      assert.deepEqual(await updates([trackingKey, unknownKey]).then(response => response.json()), [])
+      assert.equal((await followUp('仅客户端可发送', {}, headers)).status, 403)
+      assert.equal((await followUp('凭据不存在', {trackingKey: unknownKey})).status, 404)
+      assert.equal((await followUp('   ')).status, 400)
+      assert.equal((await followUp('😀'.repeat(1001))).status, 400)
+      assert.equal((await followUp('附带无效诊断', {diagnostic: {cookie: 'private'}})).status, 400)
       assert.equal((await fetch(admin)).status, 401)
       assert.equal((await fetch(`${admin}/${appId}`)).status, 401)
       const login = await fetch(`${admin}/session`, {method: 'POST', headers, body: JSON.stringify({username: 'fixture-admin', password})})
@@ -318,6 +332,12 @@ test(
       const trackedPath = '/' + trackedId
       assert.equal((await callAdmin(`/${explicitAnonymousId}/replies`, 'POST', {body: '无法发送到匿名回执'})).status, 400)
       assert.equal((await callAdmin(`${trackedPath}/notes`, 'POST', {body: '仅供同事排查', author: '管理员'})).status, 201)
+      assert.deepEqual(await updates([trackingKey]).then(response => response.json()), [])
+      const openFollowUp = await followUp('未完成时可以主动补充')
+      assert.equal(openFollowUp.status, 200)
+      const openEntry = (await openFollowUp.json()).followUps[0]
+      assert.equal(openEntry.body, '未完成时可以主动补充')
+      assert.deepEqual(await updates([trackingKey]).then(response => response.json()), [])
       assert.equal((await callAdmin(`${trackedPath}/replies`, 'POST', {body: '我们已收到这条反馈。'})).status, 201)
       const closingEdit = {category: feedback.category, title: feedback.title, message: feedback.message, status: 'closed', expected_updated_at: null}
       const missingReason = await callAdmin(trackedPath, 'PATCH', closingEdit)
@@ -326,6 +346,8 @@ test(
       assert.equal((await callAdmin(trackedPath, 'PATCH', {...closingEdit, reply: '关闭原因', expected_updated_at: '2026-11-28T13:00:00.000Z'})).status, 409)
       const beforeClosing = await lookup(trackingKey).then(response => response.json())
       assert.equal(beforeClosing.status, 'new')
+      assert.match(beforeClosing.updateRevision, /\.\d{6}Z$/)
+      assert.deepEqual(await updates([trackingKey, unknownKey, trackingKey]).then(response => response.json()), [{id: trackedId, updateRevision: beforeClosing.updateRevision}])
       assert.deepEqual(
         beforeClosing.replies.map(reply => reply.body),
         ['我们已收到这条反馈。']
@@ -337,9 +359,11 @@ test(
       assert.equal(closed.notes.length, 1)
       assert.equal(closed.replies.length, 2)
       const trackedClosed = await lookup(trackingKey).then(response => response.json())
-      assert.deepEqual(Object.keys(trackedClosed).sort(), ['createdAt', 'id', 'replies', 'status', 'statusChangedAt'])
+      assert.deepEqual(Object.keys(trackedClosed).sort(), ['canFollowUp', 'createdAt', 'followUps', 'id', 'replies', 'status', 'statusChangedAt', 'updateRevision'])
       assert.equal(trackedClosed.status, 'closed')
+      assert.equal(trackedClosed.canFollowUp, true)
       assert.ok(trackedClosed.statusChangedAt)
+      assert.ok(trackedClosed.updateRevision > beforeClosing.updateRevision)
       assert.deepEqual(
         trackedClosed.replies.map(reply => Object.keys(reply).sort()),
         [
@@ -366,6 +390,55 @@ test(
         ).json()
       ).item
       assert.equal(editedClosed.status_changed_at, closed.status_changed_at)
+      assert.equal((await lookup(trackingKey).then(response => response.json())).updateRevision, trackedClosed.updateRevision)
+
+      const requestId = randomUUID()
+      const operation = randomUUID()
+      const diagnostic = {schemaVersion: 1, operation, records: [{at: Date.now(), build: '0.4.7.1', event: {operation, area: 'playback', step: 'decode', outcome: 'failed'}}]}
+      const supplementInput = {trackingKey, requestId, message: '开发者回复后补交截图和诊断', diagnostic}
+      const screenshotImage = new Blob([png], {type: 'image/png'})
+      const postAttachment = image => fetch(followUpEndpoint, {method: 'POST', body: upload([image], supplementInput)})
+      assert.equal((await postAttachment(new Blob(['<svg/>'], {type: 'image/png'}))).status, 415)
+      const supplements = await Promise.all([postAttachment(screenshotImage), postAttachment(screenshotImage)])
+      assert.deepEqual(
+        supplements.map(response => response.status),
+        [200, 200]
+      )
+      const [supplement, retrySupplement] = await Promise.all(supplements.map(response => response.json()))
+      assert.deepEqual(supplement, retrySupplement)
+      assert.equal(supplement.updateRevision, trackedClosed.updateRevision)
+      assert.deepEqual(supplement.followUps, [
+        openEntry,
+        {
+          id: requestId,
+          createdAt: supplement.followUps[1].createdAt,
+          body: supplementInput.message,
+          imageCount: 1,
+          hasDiagnostic: true
+        }
+      ])
+      const conflict = await followUp('重复编号但内容不同', {requestId})
+      assert.equal(conflict.status, 409)
+      assert.equal((await conflict.json()).code, 'feedback_follow_up_conflict')
+      const reencodedPng = await sharp(png).png().toBuffer()
+      assert.equal((await postAttachment(new Blob([reencodedPng], {type: 'image/png'}))).status, 409)
+      const adminSupplement = (await fetch(`${admin}${trackedPath}`, {headers: auth}).then(response => response.json())).item.follow_ups[1]
+      assert.equal(adminSupplement.body, supplementInput.message)
+      assert.deepEqual(adminSupplement.diagnostic, diagnostic)
+      const supplementalImageUrl = `${admin}${trackedPath}/images/${adminSupplement.images[0].id}`
+      assert.equal((await fetch(supplementalImageUrl)).status, 401)
+      assert.equal((await fetch(`${admin}/${appId}/images/${adminSupplement.images[0].id}`, {headers: auth})).status, 404)
+      const supplementalImage = await fetch(supplementalImageUrl, {headers: auth})
+      assert.equal(supplementalImage.headers.get('content-type'), 'image/webp')
+      assert.equal((await sharp(Buffer.from(await supplementalImage.arrayBuffer())).metadata()).exif, undefined)
+      await isolated.query(`UPDATE feedback_lookup_limits SET count=8 WHERE address_hash=$1`, [`follow-up-item:${trackedId}`])
+      const limitedFollowUp = await followUp('单条反馈达到补充上限')
+      assert.equal(limitedFollowUp.status, 429)
+      assert.ok(Number(limitedFollowUp.headers.get('retry-after')) > 0)
+      assert.equal((await postAttachment(screenshotImage)).status, 200)
+      await isolated.query("UPDATE feedback_lookup_limits SET count=240 WHERE address_hash LIKE 'updates:%'")
+      assert.equal((await updates([trackingKey])).status, 429)
+      assert.equal((await lookup(trackingKey)).status, 200)
       const reopened = await callAdmin(trackedPath, 'PATCH', {
         ...closingEdit,
         status: 'in_progress',
@@ -496,6 +569,12 @@ test(
       assert.equal(oldItem.contact, 'fixture@example.com')
       assert.equal(oldItem.contact_email, null)
       assert.equal(oldItem.bilibili_uid, null)
+      const resolvedKey = randomBytes(32).toString('base64url')
+      await isolated.query(`UPDATE feedback SET anonymous=false,tracking_key_hash=$1,status='resolved',status_changed_at=clock_timestamp() WHERE id=$2`, [createHash('sha256').update(resolvedKey).digest('hex'), legacyId])
+      assert.equal((await lookup(resolvedKey).then(response => response.json())).canFollowUp, false)
+      const rejected = await followUp('已完成且还没有开发者回复', {trackingKey: resolvedKey})
+      assert.equal(rejected.status, 409)
+      assert.equal((await rejected.json()).code, 'feedback_follow_up_closed')
       const anonymousItem = (await fetch(`${admin}/${anonymousId}`, {headers: auth}).then(response => response.json())).item
       assert.equal(anonymousItem.bilibili_uid, null)
       assert.equal(anonymousItem.environment, null)
@@ -544,10 +623,15 @@ test(
         [trackedId]
       )
       await removeExpiredFeedback(isolated)
+      assert.equal((await lookup(trackingKey)).status, 200)
+      await isolated.query("UPDATE feedback SET last_follow_up_at=clock_timestamp()-interval '181 days' WHERE id=$1", [trackedId])
+      await removeExpiredFeedback(isolated)
       assert.equal((await lookup(trackingKey)).status, 404)
       assert.equal((await confirm()).status, 404)
       assert.equal((await isolated.query('SELECT 1 FROM feedback_resolution_answers WHERE feedback_id=$1', [trackedId])).rowCount, 0)
       assert.equal((await isolated.query('SELECT id FROM feedback_user_replies WHERE feedback_id=$1', [trackedId])).rowCount, 0)
+      assert.equal((await isolated.query('SELECT id FROM feedback_follow_ups WHERE feedback_id=$1', [trackedId])).rowCount, 0)
+      assert.equal((await isolated.query('SELECT id FROM feedback_follow_up_images WHERE feedback_id=$1', [trackedId])).rowCount, 0)
       assert.equal((await isolated.query('SELECT id FROM feedback_admin_notes WHERE feedback_id=$1', [trackedId])).rowCount, 0)
       assert.equal((await fetch(`${admin}/session`, {method: 'DELETE', headers: auth})).status, 204)
       assert.equal((await fetch(admin, {headers: auth})).status, 401)

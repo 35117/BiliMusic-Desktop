@@ -37,7 +37,7 @@
 .metadata-editor-form>footer>button { min-height:40px;padding:10px 16px;border:0;border-radius:11px;background:var(--base);color:var(--muted);font:inherit;font-size:12px; }
 .metadata-editor-form>footer>.save-button { display:flex;align-items:center;gap:7px;background:var(--cyan);color:var(--base);font-weight:600; }
 @media(max-width:680px){
- .mobile-metadata-page .mobile-page-content { padding:8px 18px max(24px,env(safe-area-inset-bottom)); }
+ .mobile-metadata-page .mobile-page-content { padding:8px 18px max(24px,var(--safe-area-bottom,var(--native-safe-bottom,env(safe-area-inset-bottom,0px)))); }
  .mobile-metadata-page .metadata-editor-content { padding:0;overflow:visible; }
  .metadata-track-preview { padding:12px 0 22px; }.metadata-track-preview>.artwork { width:64px;height:64px;flex-basis:64px; }
  .metadata-fields { gap:16px 12px; }.metadata-editor-form input { font-size:16px;min-height:47px; }

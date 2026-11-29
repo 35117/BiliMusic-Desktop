@@ -646,6 +646,15 @@
   overflow-wrap: break-word;
 }
 .feedback-history-item-title strong { color: var(--ink); }
+.feedback-row-unread {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--coral);
+  vertical-align: .15em;
+}
 .feedback-history time { font-size: .75rem; color: var(--muted); }
 .feedback-status-pill {
   padding: 4px 8px;
@@ -692,13 +701,33 @@
 }
 .feedback-replies { margin-top: 14px; }
 .feedback-replies h3 { margin: 0 0 8px; font-size: .875rem; }
+.feedback-conversation {
+  display: grid;
+  grid-gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .feedback-reply {
-  margin-top: 6px;
+  min-width: 0;
   padding: 8px 10px;
   border-radius: 8px;
   background: var(--panel);
   font-size: .875rem;
 }
+.feedback-reply[data-author="user"] { background: var(--panel-raised); }
+.feedback-reply-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  color: var(--muted);
+}
+.feedback-reply-heading strong {
+  margin-right: 8px;
+  font-size: .8125rem;
+}
+.feedback-reply[data-author="developer"] .feedback-reply-heading strong { color: var(--cyan); }
 .feedback-reply p {
   margin: 4px 0 0;
   color: var(--ink);
@@ -706,6 +735,53 @@
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
+.feedback-reply-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: .75rem;
+}
+.feedback-reply-attachments span {
+  display: inline-flex;
+  align-items: center;
+  margin: 4px 12px 0 0;
+}
+.feedback-reply-attachments svg { margin-right: 4px; }
+.feedback-follow-up {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.feedback-follow-up-entry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: .8125rem;
+}
+.feedback-follow-up-entry > .collection-flat-button {
+  min-height: 40px;
+  margin-right: 10px;
+  padding: 0 10px;
+  border-color: var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--cyan);
+}
+.feedback-follow-up-entry > .collection-flat-button:focus {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.feedback-follow-up-form .feedback-fieldset {
+  display: grid;
+  grid-gap: 12px;
+}
+.feedback-follow-up-form .feedback-field textarea { min-height: 82px; }
+.feedback-follow-up-form .feedback-history-confirmation-actions { justify-content: flex-end; }
+.feedback-follow-up-form .feedback-history-confirmation-actions > button { margin-top: 10px; }
+.feedback-mobile-page .feedback-follow-up-entry > .collection-flat-button { min-height: 44px; }
+.large-dialog.feedback-dialog .feedback-follow-up-entry > .collection-flat-button { min-height: 46px; }
 .feedback-history-confirmations {
   display: grid;
   grid-gap: 6px;

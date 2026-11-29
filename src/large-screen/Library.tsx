@@ -72,7 +72,8 @@ import type {ImportedEntry, ImportedEntriesSnapshot} from '../domain/importedEnt
 
 export type LibraryTab = 'playlists' | 'collections' | 'creators'
 export type Route =
-  | {kind: 'home' | 'library' | 'search' | 'offline' | 'settings' | 'extensions' | 'recommendations' | 'bili-feed'}
+  | {kind: 'home' | 'library' | 'search' | 'offline' | 'settings' | 'recommendations' | 'bili-feed'}
+  | {kind: 'extensions'; pluginId?: string}
   | {kind: 'player'; previewFrom?: Playlist}
   | {kind: 'playlist'; playlist: Playlist}
   | {kind: 'folder'; id: string; title: string; scope: LibraryTab}

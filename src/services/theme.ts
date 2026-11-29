@@ -1,10 +1,10 @@
-import {invoke, isTauri} from '@tauri-apps/api/core'
+import {addPluginListener, invoke, isTauri} from '@tauri-apps/api/core'
 import {getCurrentWindow} from '@tauri-apps/api/window'
 import {flushSync} from 'react-dom'
 import {create} from 'zustand'
 import {nextThemePreference, parseThemePreference, resolveTheme, THEME_STORAGE_KEY, type Theme, type ThemePreference} from '../domain/theme'
 import {subscribeMediaQuery} from '../shared/subscribeMediaQuery'
-import {isAndroid, isIOS, isOHOS} from './platform'
+import {isAndroid, isIOS, isLargeScreen, isOHOS} from './platform'
 
 export type {Theme, ThemePreference} from '../domain/theme'
 
@@ -22,9 +22,12 @@ function systemQuery(): MediaQueryList | undefined {
   }
 }
 
+const usesNativeSystemTheme = isAndroid && isLargeScreen && isTauri()
+let androidSystemTheme: Theme | undefined
 let systemSupported: boolean | undefined
 /** Resolved once: a WebView either understands the media query for its whole life. */
 export function systemThemeSupported(): boolean {
+  if (usesNativeSystemTheme) return true
   if (systemSupported === undefined) {
     // iOS answers the query too: the player plugin hands the window back to the
     // OS (`overrideUserInterfaceStyle = .unspecified`) for the `system`
@@ -36,8 +39,10 @@ export function systemThemeSupported(): boolean {
 }
 
 function systemTheme(): Theme {
+  if (androidSystemTheme) return androidSystemTheme
   const query = systemQuery()
-  return query && query.media !== 'not all' && query.matches ? 'dark' : 'light'
+  if (!query || query.media === 'not all') return usesNativeSystemTheme ? 'dark' : 'light'
+  return query.matches ? 'dark' : 'light'
 }
 
 /** `system` is meaningless where the media query cannot answer, so it degrades to dark. */
@@ -173,8 +178,17 @@ export const useThemeStore = create<{theme: Theme; preference: ThemePreference; 
 
 applyTheme(initialTheme, initialPreference)
 
-// While following the system, follow it live. Other preferences ignore the OS.
-if (systemThemeSupported()) {
+// Old car WebViews can be unable to read the system scheme, or read the host
+// application's own theme. Read Android configuration directly on this edition.
+if (usesNativeSystemTheme) {
+  const listener = addPluginListener<{theme?: Theme}>('android-player', 'system-theme', ({theme}) => {
+    if (theme !== 'light' && theme !== 'dark') return
+    androidSystemTheme = theme
+    resyncWithSystem()
+  })
+  void listener.catch(() => undefined)
+  import.meta.hot?.dispose(() => void listener.then(subscription => subscription.unregister()).catch(() => undefined))
+} else if (systemThemeSupported()) {
   const query = systemQuery()
   if (query) subscribeMediaQuery(query, resyncWithSystem)
 }

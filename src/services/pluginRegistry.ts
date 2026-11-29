@@ -67,7 +67,10 @@ export function pluginReleases(snapshot: PluginSnapshot, entry: PluginEntry, ins
   const latest = released.reduce<PluginRelease | undefined>((best, release) => (!best || compareVersions(release.version, best.version) > 0 ? release : best), undefined)
   const compatible = released.filter(release => release.platforms.includes(snapshot.platform) && compareVersions(release.minAppVersion, snapshot.appVersion) <= 0)
   const installable = compatible.reduce<PluginRelease | undefined>((best, release) => (!best || compareVersions(release.version, best.version) > 0 ? release : best), undefined)
-  return {latest, installable: installable && (!installed || installed.revoked || compareVersions(installable.version, installed.package.version) > 0) ? installable : undefined}
+  if (!installable || !installed || installed.revoked) return {latest, installable}
+  const comparison = compareVersions(installable.version, installed.package.version)
+  const available = comparison > 0 || (comparison === 0 && !installed.trusted)
+  return {latest, installable: available ? installable : undefined}
 }
 
 export function themeAccentPair(accent: string) {

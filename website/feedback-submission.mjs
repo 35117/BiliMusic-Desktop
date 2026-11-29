@@ -3,9 +3,9 @@ import sharp from 'sharp'
 import {HttpError, validateFeedback} from './validation.mjs'
 
 const MAX_TEXT_BYTES = 24_000
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024
+export const MAX_IMAGE_BYTES = 2 * 1024 * 1024
 const MAX_IMAGE_PIXELS = 10_000_000
-const MAX_IMAGES = 3
+export const MAX_IMAGES = 3
 const MAX_UPLOAD_BYTES = MAX_IMAGES * MAX_IMAGE_BYTES + MAX_TEXT_BYTES + 8192
 const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex')
 const HOURLY_FEEDBACK_LIMIT = 5
@@ -32,7 +32,7 @@ async function readBody(req, limit) {
   return Buffer.concat(chunks, size)
 }
 
-function parseFeedback(text, policyVersion) {
+function parseFeedback(text, validate) {
   if (Buffer.byteLength(text) > MAX_TEXT_BYTES) throw new HttpError(413, '反馈内容过长。')
   let body
   try {
@@ -40,7 +40,7 @@ function parseFeedback(text, policyVersion) {
   } catch {
     throw new HttpError(400, '反馈格式不正确。')
   }
-  return validateFeedback(body, policyVersion)
+  return validate(body)
 }
 
 export async function readFeedbackLookup(req, limit = 512) {
@@ -55,12 +55,16 @@ export async function readFeedbackLookup(req, limit = 512) {
   }
 }
 
-export async function readFeedbackSubmission(req, policyVersion) {
+export function readFeedbackSubmission(req, policyVersion) {
+  return readFeedbackPayload(req, body => validateFeedback(body, policyVersion))
+}
+
+export async function readFeedbackPayload(req, validate) {
   const type = req.headers['content-type'] || ''
   const mediaType = type.split(';', 1)[0].trim().toLowerCase()
   if (mediaType === 'application/json') {
     const body = await readBody(req, MAX_TEXT_BYTES)
-    return {feedback: parseFeedback(body.toString('utf8'), policyVersion), images: []}
+    return {feedback: parseFeedback(body.toString('utf8'), validate), images: []}
   }
   if (mediaType !== 'multipart/form-data') throw new HttpError(415, '请通过 BiliMusic 客户端提交。')
 
@@ -76,7 +80,7 @@ export async function readFeedbackSubmission(req, policyVersion) {
   if (typeof input !== 'string' || duplicate !== undefined || [...form.keys()].some(key => key !== 'feedback' && key !== 'images')) {
     throw new HttpError(400, '反馈格式不正确。')
   }
-  const feedback = parseFeedback(input, policyVersion)
+  const feedback = parseFeedback(input, validate)
   const images = form.getAll('images')
   if (images.length > MAX_IMAGES) throw new HttpError(400, '最多上传 3 张图片。')
   for (const image of images) {
@@ -112,7 +116,7 @@ async function normalizeImage(file) {
   return output
 }
 
-function normalizeImages(images) {
+export function normalizeImages(images) {
   const job = imageWork.then(async () => {
     const normalized = []
     for (const image of images) normalized.push(await normalizeImage(image))

@@ -1058,7 +1058,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
         <div className="lyrics-track-meta">
           <div className="lyrics-meta-heading">
             <span className="eyebrow coral">NOW PLAYING</span>
-            <ScrollingTrackTitle key={`${titleEpoch}:${titlePlayback}:${current.id}:${titleLink}:${titleAvailable}`} text={current.title} enabled={isMobile} copyLink={titleLink ? () => copyText(titleLink) : undefined} isCurrent={titleIsCurrent} />
+            <ScrollingTrackTitle key={`${titleEpoch}:${titlePlayback}:${current.id}:${titleLink}:${titleAvailable}`} text={current.title} enabled={titleAvailable} copyLink={titleLink ? () => copyText(titleLink) : undefined} isCurrent={titleIsCurrent} />
           </div>
           <div className="lyrics-meta-copy">
             <div className="lyrics-record-meta">
@@ -1294,17 +1294,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
           )}
         </div>
       )}
-      {open && chooserOpen && (
-        <TrackLyricsDialog
-          key={current.id}
-          track={current}
-          stored={stored}
-          onClose={() => setChooserOpen(false)}
-          onSaved={() => {
-            if (subtitles.active) subtitles.toggle()
-          }}
-        />
-      )}
+      {open && chooserOpen && <TrackLyricsDialog key={current.id} track={current} stored={stored} onClose={() => setChooserOpen(false)} onSaved={subtitles.clearOverride} />}
       {open && rateOpen && <MobilePlaybackRate onClose={() => setRateOpen(false)} />}
       {open && seasonOpen && season && <SeasonBrowser locateCurrent summary={season} onClose={() => setSeasonOpen(false)} />}
       {open && partsOpen && videoDetail && <MobilePartsPage locateCurrent detail={videoDetail} onBack={() => setPartsOpen(false)} />}

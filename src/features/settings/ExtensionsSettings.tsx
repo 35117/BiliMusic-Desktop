@@ -1,7 +1,7 @@
-import {useEffect, useState, type ReactNode} from 'react'
+import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {ChevronRight, Puzzle, RefreshCw, Search, X} from 'lucide-react'
 import {EXTENSIONS, useExtensionPreferences} from '../../services/extensions'
-import {isPluginActive, matchingPlugins, officialPluginId, pluginReleases, usePluginStore, type InstalledPlugin, type PluginCategory, type PluginEntry} from '../../services/pluginRegistry'
+import {isPluginActive, matchingPlugins, officialPluginId, pluginReleases, usePluginStore, type InstalledPlugin, type PluginCategory, type PluginEntry, type PluginSnapshot, type PluginStats} from '../../services/pluginRegistry'
 import {ExtensionDailyPreview} from './ExtensionDailyPreview'
 import {PluginCommunityLine, PluginDetails, PluginIcon, PluginRatingSelector} from './PluginDetails'
 import './extensions-settings.css'
@@ -32,7 +32,7 @@ export function ExtensionSettingsEntry({onOpen}: {readonly onOpen: () => void}) 
   )
 }
 
-export function ExtensionsSettings({onPreviewOpen}: {readonly onPreviewOpen?: () => void}) {
+export function ExtensionsSettings({pluginId, onOpenPlugin, onPreviewOpen}: {pluginId?: string; onOpenPlugin: (id: string, origin: HTMLButtonElement) => void; onPreviewOpen?: () => void}) {
   const snapshot = usePluginStore(state => state.snapshot)
   const stats = usePluginStore(state => state.stats)
   const busy = usePluginStore(state => state.busy)
@@ -41,133 +41,68 @@ export function ExtensionsSettings({onPreviewOpen}: {readonly onPreviewOpen?: ()
   const [tab, setTab] = useState<'market' | 'installed'>('market')
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<PluginCategory | 'all'>('all')
-  const [open, setOpen] = useState<string>()
-  const [remove, setRemove] = useState<string>()
   const entries = matchingPlugins(snapshot?.catalog, query, category)
-  const legacyOnly = EXTENSIONS.filter(extension => legacy.includes(extension.id) && !snapshot?.installed.some(plugin => plugin.package.id === officialPluginId(extension.id)))
-  const hasInstalled = Boolean(snapshot?.installed.length || legacyOnly.length)
+  const legacyEntries = EXTENSIONS.flatMap(extension => {
+    const id = officialPluginId(extension.id)
+    if (!id || !legacy.includes(extension.id) || snapshot?.installed.some(plugin => plugin.package.id === id)) return []
+    const published = snapshot?.catalog?.plugins.find(entry => entry.id === id)
+    const entry: PluginEntry = published ?? {
+      id,
+      name: extension.title,
+      description: `在搜索首页显示${extension.title}。`,
+      author: 'bilimusic',
+      category: extension.group,
+      keywords: [],
+      screenshots: [],
+      releases: []
+    }
+    return [{extension, entry}]
+  })
+  const hasInstalled = Boolean(snapshot?.installed.length || legacyEntries.length)
   const marketStatus = snapshot?.status
-  const ready = marketStatus === 'online' || marketStatus === 'cached'
-  const {refresh, install, setEnabled, uninstall, rate} = usePluginStore.getState()
+  const {refresh} = usePluginStore.getState()
   const selectTab = (next: typeof tab) => {
-    if (tab === next) return
     setTab(next)
-    setOpen(undefined)
-    setRemove(undefined)
     usePluginStore.setState({error: undefined})
   }
-  const installRelease = async (id: string, version: string) => {
-    const focus = document.activeElement
-    if (await install(id, version)) {
-      const old = EXTENSIONS.find(extension => officialPluginId(extension.id) === id)
-      if (old) useExtensionPreferences.getState().setEnabled(old.id, false)
-      restorePluginFocus(focus, `plugin-row-${id}`)
-    }
+  const openPlugin = (id: string, origin: HTMLButtonElement) => {
+    if (!busy) usePluginStore.setState({error: undefined})
+    onOpenPlugin(id, origin)
   }
 
   useEffect(() => {
     void refresh()
   }, [refresh])
 
-  function renderEntry(entry: PluginEntry, installed?: InstalledPlugin) {
-    if (!snapshot) return null
-    const published = snapshot.catalog?.plugins.find(item => item.id === entry.id)
-    const releases = published ? pluginReleases(snapshot, published, installed) : undefined
-    const target = releases?.installable
-    const detail = target ?? (installed ? installed.entry.releases[0] : (releases?.latest ?? entry.releases[0]))
-    const author = snapshot.catalog?.authors.find(author => author.id === entry.author)?.name ?? entry.author
-    const loading = busy === entry.id
-    const available = Boolean(ready && target)
-    const detailId = `plugin-detail-${entry.id}`
-    const expanded = open === entry.id
-    const updating = Boolean(installed && target)
-    const reviewPermissions = !installed && Boolean(target?.permissions.length)
-    const status = installed ? (installed.revoked ? '已撤回' : !installed.trusted ? '待验证' : !installed.compatible ? '当前设备不兼容' : installed.enabled ? '已启用' : '已停用') : releases?.latest && !target ? '当前设备或应用版本不兼容' : !releases?.latest ? '暂无可用版本' : ''
-    return (
-      <li className="plugin-entry" key={entry.id}>
-        <div className="plugin-row">
-          <button
-            type="button"
-            className="plugin-entry-main"
-            id={`plugin-row-${entry.id}`}
-            data-focus={detailId}
-            onClick={() => {
-              setOpen(expanded ? undefined : entry.id)
-              setRemove(undefined)
-            }}
-            aria-expanded={expanded}
-            aria-controls={expanded ? detailId : undefined}
-          >
-            <PluginIcon entry={entry} />
-            <span className="plugin-card-copy">
-              <strong>{entry.name}</strong>
-              <small>{author}</small>
-              <span className="plugin-description">{entry.description}</span>
-              {stats?.available && <PluginCommunityLine id={entry.id} stats={stats} />}
-            </span>
-            <ChevronRight aria-hidden="true" className="plugin-entry-chevron" size={16} />
-          </button>
-          <div className="plugin-row-actions">
-            {(available || loading) && target ? (
-              <button
-                className="plugin-primary"
-                type="button"
-                data-focus={`plugin-install-${entry.id}`}
-                disabled={Boolean(busy)}
-                aria-expanded={reviewPermissions ? expanded : undefined}
-                onClick={() => {
-                  if (reviewPermissions) setOpen(expanded ? undefined : entry.id)
-                  else void installRelease(entry.id, target.version)
-                }}
-              >
-                {loading ? (updating ? '更新中…' : '安装中…') : reviewPermissions ? '查看权限' : installed?.revoked ? '恢复可用版本' : updating ? '更新' : '安装'}
-              </button>
-            ) : status ? (
-              <small className="plugin-status" data-active={isPluginActive(installed)}>
-                {status}
-              </small>
-            ) : null}
-          </div>
-        </div>
-        {expanded && (
-          <div className="plugin-expanded" id={detailId}>
-            <PluginDetails entry={entry} release={detail} platform={snapshot.platform} />
-            {entry.id === 'bilimusic.daily' && <ExtensionDailyPreview open enabled={isPluginActive(installed)} onOpen={onPreviewOpen} />}
-            {installed?.trusted && installed.compatible && !installed.revoked && <PluginRatingSelector name={entry.name} score={stats?.myRatings[entry.id] ?? 0} disabled={Boolean(busy)} pending={busy === `rate:${entry.id}`} onRate={score => void rate(entry.id, score)} />}
-            {reviewPermissions && available && target && (
-              <button className="plugin-primary" type="button" data-focus={`plugin-confirm-${entry.id}`} disabled={Boolean(busy)} onClick={() => void installRelease(entry.id, target.version)}>
-                {loading ? '安装中…' : '确认安装'}
-              </button>
-            )}
-            {installed && tab === 'installed' && (
-              <div className="plugin-detail-actions">
-                <button type="button" data-focus={`plugin-enable-${entry.id}`} disabled={Boolean(busy) || (!installed.enabled && (installed.revoked || !installed.compatible || !installed.trusted))} onClick={() => void setEnabled(entry.id, !installed.enabled)}>
-                  {installed.enabled ? '停用' : '启用'}
-                </button>
-                <button
-                  type="button"
-                  className="plugin-danger"
-                  data-focus={`plugin-remove-${entry.id}`}
-                  disabled={Boolean(busy)}
-                  onClick={async event => {
-                    if (remove === entry.id) {
-                      const focus = event.currentTarget
-                      if (await uninstall(entry.id)) restorePluginFocus(focus, 'plugin-tab-installed')
-                    } else setRemove(entry.id)
-                  }}
-                >
-                  {remove === entry.id ? '确认卸载' : '卸载'}
-                </button>
-                {remove === entry.id && (
-                  <button type="button" onClick={() => setRemove(undefined)}>
-                    取消
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+  const row = (entry: PluginEntry, installed?: InstalledPlugin, legacyEnabled = false) => (
+    <li className="plugin-entry" key={entry.id}>
+      <button type="button" className="plugin-entry-main" id={pluginRowId(entry.id)} data-focus={pluginRowId(entry.id)} aria-label={`${entry.name}，插件详情`} onClick={event => openPlugin(entry.id, event.currentTarget)}>
+        <PluginIcon entry={entry} />
+        <span className="plugin-card-copy">
+          <strong>{entry.name}</strong>
+          <span className="plugin-author">{pluginAuthor(entry, snapshot)}</span>
+          <span className="plugin-description">{entry.description}</span>
+          {stats?.available && !legacyEnabled && <PluginCommunityLine id={entry.id} stats={stats} />}
+        </span>
+        {(installed || legacyEnabled) && (
+          <span className="plugin-status" data-active={legacyEnabled || isPluginActive(installed)}>
+            {legacyEnabled ? '旧版已启用' : installedStatus(installed)}
+          </span>
         )}
-      </li>
+        <ChevronRight aria-hidden="true" className="plugin-entry-chevron" size={18} />
+      </button>
+    </li>
+  )
+
+  if (pluginId) {
+    const installed = snapshot?.installed.find(item => item.package.id === pluginId)
+    const published = snapshot?.catalog?.plugins.find(entry => entry.id === pluginId)
+    const legacy = legacyEntries.find(item => item.entry.id === pluginId)
+    const entry = published ?? installed?.entry ?? legacy?.entry
+    return (
+      <section className="extension-settings" aria-label="插件详情">
+        {entry ? <PluginDetailPage key={pluginId} entry={entry} installed={installed} snapshot={snapshot} stats={stats} busy={busy} error={error} legacy={legacy?.extension} onPreviewOpen={onPreviewOpen} /> : <PluginEmpty>此插件已不在当前目录</PluginEmpty>}
+      </section>
     )
   }
 
@@ -237,7 +172,7 @@ export function ExtensionsSettings({onPreviewOpen}: {readonly onPreviewOpen?: ()
           {entries.length ? (
             <ul className="plugin-list">
               {entries.map(entry =>
-                renderEntry(
+                row(
                   entry,
                   snapshot?.installed.find(plugin => plugin.package.id === entry.id)
                 )
@@ -248,39 +183,10 @@ export function ExtensionsSettings({onPreviewOpen}: {readonly onPreviewOpen?: ()
           ) : null}
         </>
       ) : hasInstalled ? (
-        <>
-          {Boolean(snapshot?.installed.length) && <ul className="plugin-list">{snapshot?.installed.map(plugin => renderEntry(plugin.entry, plugin))}</ul>}
-          {legacyOnly.length > 0 && (
-            <div className="plugin-legacy">
-              <h2>旧版已启用</h2>
-              <ul className="plugin-list">
-                {legacyOnly.map(extension => {
-                  const id = officialPluginId(extension.id)
-                  const entry = snapshot?.catalog?.plugins.find(item => item.id === id)
-                  const target = entry && snapshot && pluginReleases(snapshot, entry).installable
-                  return (
-                    <li className="plugin-entry" key={extension.id}>
-                      <div className="plugin-row plugin-legacy-row">
-                        <strong>{extension.title}</strong>
-                        <div className="plugin-detail-actions">
-                          {ready && id && target && (
-                            <button type="button" disabled={Boolean(busy)} onClick={() => void installRelease(id, target.version)}>
-                              {busy === id ? '安装中…' : '安装插件'}
-                            </button>
-                          )}
-                          <button type="button" disabled={Boolean(busy)} onClick={() => useExtensionPreferences.getState().setEnabled(extension.id, false)}>
-                            停用
-                          </button>
-                        </div>
-                      </div>
-                      {extension.id === 'daily' && <ExtensionDailyPreview open enabled onOpen={onPreviewOpen} />}
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          )}
-        </>
+        <ul className="plugin-list">
+          {snapshot?.installed.map(plugin => row(plugin.entry, plugin))}
+          {legacyEntries.map(({entry}) => row(entry, undefined, true))}
+        </ul>
       ) : !busy ? (
         <PluginEmpty
           action={
@@ -296,12 +202,131 @@ export function ExtensionsSettings({onPreviewOpen}: {readonly onPreviewOpen?: ()
   )
 }
 
-function restorePluginFocus(previous: Element | null, targetId: string) {
-  requestAnimationFrame(() => {
-    if (!previous || document.activeElement === previous || document.activeElement === document.body) {
-      document.getElementById(targetId)?.focus({preventScroll: true})
-    }
-  })
+const pluginRowId = (id: string) => `plugin-row-${id}`
+
+function pluginAuthor(entry: PluginEntry, snapshot?: PluginSnapshot) {
+  return snapshot?.catalog?.authors.find(author => author.id === entry.author)?.name ?? (entry.author === 'bilimusic' ? 'BiliMusic' : entry.author)
+}
+
+function installedStatus(installed?: InstalledPlugin) {
+  if (!installed) return ''
+  if (installed.revoked) return '已撤回'
+  if (!installed.trusted) return '待验证'
+  if (!installed.compatible) return '当前设备不兼容'
+  return installed.enabled ? '已启用' : '已停用'
+}
+
+function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legacy, onPreviewOpen}: {entry: PluginEntry; installed?: InstalledPlugin; snapshot?: PluginSnapshot; stats?: PluginStats; busy?: string; error?: string; legacy?: (typeof EXTENSIONS)[number]; onPreviewOpen?: () => void}) {
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const actions = useRef<HTMLDivElement>(null)
+  const published = snapshot?.catalog?.plugins.find(plugin => plugin.id === entry.id)
+  const releases = snapshot && published && pluginReleases(snapshot, published, installed)
+  const target = releases?.installable
+  const ready = snapshot?.status === 'online' || snapshot?.status === 'cached'
+  const release = target ?? installed?.entry.releases[0] ?? releases?.latest
+  const repair = installed && !installed.trusted && target?.version === installed.package.version
+  const reviewPermissions = Boolean(target?.permissions.length && !installed)
+  const active = Boolean(legacy) || isPluginActive(installed)
+  const status = installedStatus(installed) || (legacy ? '旧版已启用' : releases?.latest && !target ? '当前设备或应用版本不兼容' : !releases?.latest ? '暂无可用版本' : '')
+  const {install, setEnabled, uninstall, rate} = usePluginStore.getState()
+
+  const focusAfterAction = (previous: HTMLElement) => {
+    requestAnimationFrame(() => {
+      if (document.activeElement !== previous && document.activeElement !== document.body) return
+      const next = actions.current?.querySelector<HTMLElement>('button:not([disabled])')
+      next?.focus({preventScroll: true})
+    })
+  }
+
+  return (
+    <article className="plugin-detail">
+      <div className="plugin-detail-intro">
+        <PluginIcon entry={entry} />
+        <div className="plugin-detail-identity">
+          <h2 id="plugin-detail-title" tabIndex={-1}>
+            {entry.name}
+          </h2>
+          <p className="plugin-author">{pluginAuthor(entry, snapshot)}</p>
+          {stats?.available && <PluginCommunityLine id={entry.id} stats={stats} />}
+        </div>
+      </div>
+      <p className="plugin-detail-description">{entry.description}</p>
+      {reviewPermissions && (ready || busy === entry.id) && <p className="plugin-permission-note">安装后将通过 BiliMusic 读取已登录账号的推荐数据。</p>}
+      {error && (
+        <p className="plugin-message plugin-error" role="alert">
+          {error}
+        </p>
+      )}
+      {!ready && snapshot && marketMessages[snapshot.status] && (
+        <p className="plugin-message" role="status">
+          {marketMessages[snapshot.status]}
+        </p>
+      )}
+      <div className="plugin-detail-actions" ref={actions}>
+        {target && ready && (
+          <button
+            className="plugin-primary"
+            type="button"
+            data-focus={`plugin-install-${entry.id}`}
+            disabled={Boolean(busy)}
+            onClick={async event => {
+              const previous = event.currentTarget
+              if (!(await install(entry.id, target.version))) return
+              const old = EXTENSIONS.find(extension => officialPluginId(extension.id) === entry.id)
+              if (old) useExtensionPreferences.getState().setEnabled(old.id, false)
+              focusAfterAction(previous)
+            }}
+          >
+            {busy === entry.id ? (repair ? '重新安装中…' : installed ? '更新中…' : '安装中…') : installed?.revoked ? '恢复可用版本' : repair ? '重新安装' : installed ? '更新' : reviewPermissions ? '确认安装' : '安装'}
+          </button>
+        )}
+        {installed && (
+          <>
+            <button type="button" data-focus={`plugin-enable-${entry.id}`} disabled={Boolean(busy) || (!installed.enabled && (installed.revoked || !installed.compatible || !installed.trusted))} onClick={() => void setEnabled(entry.id, !installed.enabled)}>
+              {installed.enabled ? '停用' : '启用'}
+            </button>
+            <button
+              type="button"
+              className="plugin-danger"
+              data-focus={`plugin-remove-${entry.id}`}
+              disabled={Boolean(busy)}
+              onClick={async event => {
+                if (!confirmRemove) {
+                  setConfirmRemove(true)
+                  return
+                }
+                const previous = event.currentTarget
+                if (await uninstall(entry.id)) {
+                  setConfirmRemove(false)
+                  focusAfterAction(previous)
+                }
+              }}
+            >
+              {confirmRemove ? '确认卸载' : '卸载'}
+            </button>
+            {confirmRemove && (
+              <button type="button" disabled={Boolean(busy)} onClick={() => setConfirmRemove(false)}>
+                取消
+              </button>
+            )}
+          </>
+        )}
+        {legacy && (
+          <button type="button" disabled={Boolean(busy)} onClick={() => useExtensionPreferences.getState().setEnabled(legacy.id, false)}>
+            停用
+          </button>
+        )}
+        {status && (
+          <span className="plugin-status" data-active={active}>
+            {status}
+          </span>
+        )}
+      </div>
+      {entry.id === 'bilimusic.daily' && <ExtensionDailyPreview open enabled={active} onOpen={onPreviewOpen} />}
+      {installed?.trusted && installed.compatible && !installed.revoked && <PluginRatingSelector name={entry.name} score={stats?.myRatings[entry.id] ?? 0} disabled={Boolean(busy)} pending={busy === `rate:${entry.id}`} onRate={score => void rate(entry.id, score)} />}
+      <PluginDetails entry={entry} release={release} platform={snapshot?.platform} />
+    </article>
+  )
 }
 
 function PluginEmpty({children, action}: {children: ReactNode; action?: ReactNode}) {

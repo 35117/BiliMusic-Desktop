@@ -547,12 +547,12 @@ function RateSetting() {
   )
 }
 function CaptionSetting({inSettings = false}: {readonly inSettings?: boolean}) {
-  const {active, toggle} = useBiliSubtitles()
+  const {preferred, togglePreference} = useBiliSubtitles()
   return (
-    <button type="button" className={inSettings ? 'large-setting-toggle' : 'large-caption-toggle'} aria-pressed={active} onClick={toggle}>
+    <button type="button" className={inSettings ? 'large-setting-toggle' : 'large-caption-toggle'} aria-pressed={preferred} onClick={togglePreference}>
       <Sparkles />
       <span>AI字幕</span>
-      {inSettings && <small>{active ? '已开启' : '未开启'}</small>}
+      {inSettings && <small>{preferred ? '已开启' : '未开启'}</small>}
     </button>
   )
 }
@@ -824,17 +824,7 @@ function LargeLyrics({track, toolsHost, density}: {readonly track: Track; readon
         </p>
       )}
       {toolsHost && createPortal(tools, toolsHost)}
-      {chooserOpen && (
-        <LargeLyricSearch
-          key={track.id}
-          track={track}
-          stored={stored.data}
-          onClose={() => setChooserOpen(false)}
-          onSaved={() => {
-            if (captions.active) captions.toggle()
-          }}
-        />
-      )}
+      {chooserOpen && <LargeLyricSearch key={track.id} track={track} stored={stored.data} onClose={() => setChooserOpen(false)} onSaved={captions.clearOverride} />}
       {biasOpen && canAdjustBias && (
         <LargeDialog title="歌词偏移" onClose={() => setBiasOpen(false)}>
           <p className="large-muted">{((stored.data?.biasMs || 0) / 1000).toFixed(1)} 秒</p>

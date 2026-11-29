@@ -13,15 +13,16 @@ const output = await build({
       name: 'title-hooks',
       setup(b) {
         b.onResolve({filter: /^react(?:\/jsx-runtime)?$/}, ({path}) => ({path, namespace: 'mock'}))
+        b.onResolve({filter: /^lucide-react$/}, ({path}) => ({path, namespace: 'mock'}))
+        b.onLoad({filter: /^lucide-react$/, namespace: 'mock'}, () => ({contents: `export const Check='check',CircleAlert='alert',Copy='copy'`}))
         b.onLoad({filter: /.*/, namespace: 'mock'}, ({path}) => ({
           contents:
             path === 'react/jsx-runtime'
-              ? 'export const jsx=(type,props)=>({type,props});export const jsxs=jsx;'
+              ? 'export const jsx=(type,props)=>({type,props});export const jsxs=jsx;export const Fragment="fragment";'
               : `export const useRef=value=>globalThis.titleFixture.ref(value)
                export const useState=value=>globalThis.titleFixture.state(value)
                export const useEffect=(effect,deps)=>globalThis.titleFixture.effect(effect,deps)
-               export const useLayoutEffect=useEffect
-               export const useId=()=>':track-title:'`
+               export const useLayoutEffect=useEffect`
         }))
       }
     }
@@ -74,6 +75,14 @@ function setup({width = 150, textWidth = 500, hidden = false, reduced = false, e
   doc.fonts = {ready: Promise.resolve()}
   const win = new EventTarget()
   win.matchMedia = () => media
+  const feedbackTimers = new Map()
+  let nextTimer = 0
+  win.setTimeout = callback => {
+    const timer = nextTimer++
+    feedbackTimers.set(timer, callback)
+    return timer
+  }
+  win.clearTimeout = timer => feedbackTimers.delete(timer)
   const queue = new Map(),
     writes = []
   let next = 0,
@@ -96,7 +105,7 @@ function setup({width = 150, textWidth = 500, hidden = false, reduced = false, e
     effects = []
   const f = (globalThis.titleFixture = {
     get scrolling() {
-      return states[2]
+      return states[1]
     }
   })
   let refIndex, stateIndex, effectIndex
@@ -145,6 +154,7 @@ function setup({width = 150, textWidth = 500, hidden = false, reduced = false, e
     track,
     queue,
     writes,
+    feedbackTimers,
     fixture: f,
     step(now) {
       const pending = [...queue.values()]
@@ -182,10 +192,9 @@ test('fitting titles remain static and width changes restart or remove motion', 
     assert.equal(f.fixture.scrolling, false)
     assert.equal(f.queue.size, 0)
     assert.equal(f.track.style.transform, '')
-    const button = f.fixture.element.props.children[0].props.children
-    assert.equal(button.props['aria-label'], '查看完整歌名：完整歌名用于滚动测试')
-    assert.equal(button.props['data-playback-space-pointer'], true)
-    assert.equal(button.props.children[0].props.children.props.children[1].props['aria-hidden'], 'true')
+    const title = f.fixture.element.props.children
+    assert.equal(title.type, 'span')
+    assert.equal(title.props.children.props.children[1].props['aria-hidden'], 'true')
   } finally {
     f.finish()
   }
@@ -200,33 +209,41 @@ test('video links preserve the exact Bilibili part and reject invalid identifier
   for (const invalid of ['', 'not-a-bv', `${bvid}/foo`, `${bvid}?p=8`]) assert.equal(bilibiliVideoLink({bvid: invalid, page: 2}), undefined)
 })
 
-test('opening copies the video link once, closing does not copy, and older replies stay hidden', async () => {
+test('each click copies the video link directly with inline feedback and no expanded title', async () => {
   const pending = []
   let current = true
-  const f = setup({copyLink: () => new Promise(resolve => pending.push(resolve)), isCurrent: () => current})
-  const toggle = () => f.fixture.element.props.children[0].props.children.props.onClick()
-  const reveal = () => f.fixture.render().props.children[1]
+  const f = setup({copyLink: () => new Promise((resolve, reject) => pending.push({resolve, reject})), isCurrent: () => current})
+  const [button, status] = f.fixture.element.props.children.props.children
+  const click = button.props.onClick
+  const renderFeedback = () => f.fixture.render().props.children.props.children[1].props.children
   try {
-    toggle()
-    assert.equal(pending.length, 1)
-    assert.equal(reveal().props.children[0].props.children, '完整歌名用于滚动测试')
-    toggle()
-    assert.equal(reveal(), false)
-    assert.equal(pending.length, 1)
-    toggle()
-    pending[0]()
+    assert.equal(button.props['aria-label'], '复制视频链接：完整歌名用于滚动测试')
+    assert.equal(button.props['data-playback-space-pointer'], true)
+    assert.equal(button.props['aria-expanded'], undefined)
+    assert.equal(status.props.role, 'status')
+    click()
+    click()
+    assert.equal(pending.length, 2)
+    pending[0].resolve()
     await Promise.resolve()
-    assert.equal(reveal().props.children[1].props.children, '')
-    pending[1]()
+    assert.equal(renderFeedback(), '')
+    pending[1].resolve()
     await Promise.resolve()
-    assert.equal(reveal().props.children[1].props.children, '已复制视频链接')
-    toggle()
-    reveal()
-    toggle()
+    assert.equal(renderFeedback(), '已复制视频链接')
+    const dismiss = f.feedbackTimers.values().next().value
+    dismiss()
+    assert.equal(renderFeedback(), '')
+    click()
+    pending[2].reject(new Error('clipboard unavailable'))
+    await Promise.resolve()
+    assert.equal(renderFeedback(), '复制失败，点击歌名重试')
+    click()
     current = false
-    pending[2]()
+    pending[3].resolve()
     await Promise.resolve()
-    assert.equal(reveal().props.children[1].props.children, '')
+    assert.equal(renderFeedback(), '')
+    click()
+    assert.equal(pending.length, 4)
   } finally {
     f.finish()
   }
@@ -335,7 +352,7 @@ test('reduced motion, cleanup and delayed font completion cannot restart a dispo
   assert.equal(f.queue.size, 0)
   f.finish()
 })
-test('desktop static titles, initial background and reduced-motion preferences retain content', () => {
+test('disabled titles, initial background and reduced-motion preferences retain content', () => {
   for (const options of [{enabled: false}, {reduced: true}, {hidden: true}]) {
     const f = setup(options)
     try {

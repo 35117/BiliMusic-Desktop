@@ -51,8 +51,11 @@ test('release selection respects native platform, version and active revocations
   assert.equal(pluginReleases(snapshot, entry).installable.version, '1.1.0')
   assert.equal(pluginReleases(snapshot, entry, installed).installable.version, '1.1.0')
   assert.equal(pluginReleases({...snapshot, appVersion: '0.4.6'}, entry).installable, undefined)
-  const revoked = {...snapshot, catalog: {...catalog, revoked: [{id, version: '1.1.0'}]}}
   const existing = {...installed, package: {...installed.package, version: '1.1.0'}}
+  assert.equal(pluginReleases(snapshot, entry, existing).installable, undefined)
+  assert.equal(pluginReleases(snapshot, entry, {...existing, trusted: false}).installable.version, '1.1.0')
+  const revoked = {...snapshot, catalog: {...catalog, revoked: [{id, version: '1.1.0'}]}}
+  assert.equal(pluginReleases(revoked, entry, {...existing, trusted: false}).installable, undefined)
   assert.equal(pluginReleases(revoked, entry, existing).installable, undefined)
   assert.equal(pluginReleases(revoked, entry, {...existing, revoked: true}).installable.version, '1.0.0')
 })

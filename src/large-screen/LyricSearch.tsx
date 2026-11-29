@@ -8,18 +8,19 @@ import {accountEpoch} from '../services/accountScope'
 import {clearStoredLyrics, commandErrorMessage, getStoredLyrics, searchLyrics} from '../services/desktopApi'
 import {lyricsWereCleared, type LyricCandidate, type StoredLyrics} from '../domain/lyrics'
 import {hasTimedLyrics} from '../domain/lrc'
-import {firstSongQuery} from '../domain/songIdentity'
+import type {SongQuery} from '../domain/songIdentity'
 import {rankLyricCandidates} from '../services/musicMatchRanking'
 import {LargeDialog} from './LargeDialog'
+import {lyricSearchQuery, rememberLyricSearchQuery} from '../features/lyrics/lyricSearchQuery'
 import {LyricMatchActions} from '../features/lyrics/LyricMatchActions'
 import {saveTrackLyrics} from '../features/lyrics/saveTrackLyrics'
 
 export function LargeLyricSearch({track, stored: present, onSaved, onClose}: {readonly track: Track; readonly stored?: StoredLyrics | null; readonly onSaved?: (value: StoredLyrics) => void; readonly onClose: () => void}) {
-  const initial = firstSongQuery(track),
-    epoch = useRef(accountEpoch()).current
-  const [title, setTitle] = useState(initial.title),
-    [artist, setArtist] = useState(initial.artist)
-  const [submitted, setSubmitted] = useState(initial),
+  const epoch = useRef(accountEpoch()).current
+  const [query, setQuery] = useState(() => lyricSearchQuery(track, epoch))
+  const {title, artist} = query
+  const changeQuery = (field: keyof SongQuery, value: string) => setQuery(previous => ({...previous, [field]: value}))
+  const [submitted, setSubmitted] = useState(query),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const [updateMetadata, setUpdateMetadata] = useMatchMetadataPreference()
@@ -37,7 +38,7 @@ export function LargeLyricSearch({track, stored: present, onSaved, onClose}: {re
   const selection = useQuery({queryKey: accountKeyAt(epoch, 'lyric-editor', track.id), queryFn: () => getStoredLyrics(track.id), enabled: present === undefined, staleTime: 0, retry: false})
   const stored = present === undefined ? selection.data : present
   const valid = () => alive.current && epoch === accountEpoch()
-  async function save(work: () => Promise<StoredLyrics | undefined>) {
+  async function save(work: () => Promise<StoredLyrics | undefined>, selectedQuery?: SongQuery) {
     if (saving.current || !valid()) return
     saving.current = true
     setBusy(true)
@@ -45,6 +46,7 @@ export function LargeLyricSearch({track, stored: present, onSaved, onClose}: {re
     try {
       const value = await work()
       if (value && valid()) {
+        if (selectedQuery) rememberLyricSearchQuery(track, epoch, selectedQuery)
         const key = accountKeyAt(epoch, 'lyric-editor', track.id)
         void client.cancelQueries({queryKey: key, exact: true}, {revert: false})
         client.setQueryData(key, value)
@@ -58,7 +60,7 @@ export function LargeLyricSearch({track, stored: present, onSaved, onClose}: {re
       if (valid()) setBusy(false)
     }
   }
-  const choose = (candidate: LyricCandidate) => save(() => saveTrackLyrics(track, candidate, updateMetadata, client, valid))
+  const choose = (candidate: LyricCandidate) => save(() => saveTrackLyrics(track, candidate, updateMetadata, client, valid), query)
   return (
     <LargeDialog
       title={stored && !lyricsWereCleared(stored) ? '更换歌词' : '匹配歌词'}
@@ -81,10 +83,10 @@ export function LargeLyricSearch({track, stored: present, onSaved, onClose}: {re
       >
         <div className="large-lyric-fields">
           <label className="large-search">
-            <input data-primary-focus aria-label="歌词搜索歌曲名" placeholder="歌曲名" value={title} onChange={e => setTitle(e.target.value)} />
+            <input data-primary-focus aria-label="歌词搜索歌曲名" placeholder="歌曲名" value={title} onChange={e => changeQuery('title', e.target.value)} />
           </label>
           <label className="large-search">
-            <input aria-label="歌词搜索歌手" placeholder="歌手（可选）" value={artist} onChange={e => setArtist(e.target.value)} />
+            <input aria-label="歌词搜索歌手" placeholder="歌手（可选）" value={artist} onChange={e => changeQuery('artist', e.target.value)} />
           </label>
         </div>
         <button className="large-primary" type="submit" disabled={!title.trim() || results.isFetching}>

@@ -230,4 +230,6 @@ img { -webkit-user-drag: none; }
 .update-settings button svg { width:15px;height:15px;flex:none; }
 @media(max-width:600px) { .update-settings .update-transfer { grid-column:1 / -1; } }
 .update-nav-dot { position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--coral);box-shadow:0 0 0 2px var(--base); }
+.rail-button .update-nav-dot[data-alongside-warning],.large-nav .update-nav-dot[data-alongside-warning] { right:auto;left:5px; }
+.feedback-unread-dot { display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;margin-left:6px;vertical-align:middle;background:var(--coral); }
 .update-settings button[aria-disabled="true"] { opacity:.55;cursor:default; }
