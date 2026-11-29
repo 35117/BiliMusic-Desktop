@@ -102,6 +102,10 @@ docker exec bilimusic-site node scripts/feedback.mjs status <反馈UUID> resolve
 
 macOS 发布时不仅要校验 DMG 校验和，还必须挂载最终 DMG，对其中 `.app` 执行 `codesign --verify --deep --strict` 并检查 `_CodeSignature/CodeResources`。该检查仅验证封装完整性，不意味着获得 Developer ID 认证、Apple 公证或 Gatekeeper 自动放行。
 
+### 发布插件市场
+
+`/plugins` 展示插件目录。静态产物由 `PLUGIN_REGISTRY_PATH` 指定，默认读取 `website/public/plugin-registry`。线上挂载含版本目录的父目录并设为只读。目录签名、Gitee 镜像和线上验收见 [插件发布](../docs/PLUGINS.md#维护与发布)。
+
 ### 声明同步
 
 网站 `/api/policy` 来自 `policy.mjs`；仓库根目录 `DISCLAIMER.md` 使用同一正文。变更正文时同时更新版本日期及 Markdown，避免声明分叉。许可文本本身不因免责声明被替换。
@@ -113,6 +117,14 @@ macOS 发布时不仅要校验 DMG 校验和，还必须挂载最终 DMG，对�
 ### 下载统计
 
 下载卡片的小字分别显示 Android、iOS、macOS、Windows 各平台累计下载量，下方显示全部平台总量；各平台计数跨安装包版本累积。`GET /api/v1/download-stats` 返回 PostgreSQL 聚合计数；通过当前声明验证的 `POST /api/v1/download` 在返回下载链接前执行原子累加。版本由服务端发行清单确定，切换版本不会丢失旧版本记录。仅统计官网发起次数，不代表文件下载完成或独立用户数，也不包含直接从 GitHub/Gitee 发起的下载；上线前数据不补计。只保存每个版本/平台/渠道一行计数和统计起始时间，不保存访问者记录。数据库不可用时统计显示不可用，下载链接照常返回。
+
+### 插件市场统计
+
+官网与客户端使用 `GET /api/v1/plugin-download-stats` 获取每个插件的累计下载量、平均评分和评分人数。客户端在插件下载校验并保存成功后提交随机下载回执，安装和更新都会计入对应插件。`POST /api/v1/plugin-downloads` 每批接收最多 20 条回执，重复提交同一回执仅计一次。统计不计网页查看次数，也不等同于独立用户数。
+
+`POST /api/v1/plugin-ratings` 接收 1 到 5 星评分。客户端只为已安装插件提供评分入口。同一插件的同一评分凭据修改原评分，不增加评分人数。服务端保存随机下载回执和评分凭据的 SHA-256 摘要，统计请求不包含 B 站 UID、设备标识或原始 IP。用于限流的网络摘要仅保留在当前分钟的内存窗口。统计数据库不可用时，官网隐藏计数，插件下载和安装照常进行。
+
+统计写入只接受已发布目录里的插件及版本。官网服务读取同一只读发布目录内的 `index.json` 和签名信封，检查展示索引与已校验的发布内容一致。旧版本的回执可在重新联网后补报。数据库表在网站启动时自动建立。
 
 ### 鸿蒙测试包
 

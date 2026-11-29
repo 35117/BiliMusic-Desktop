@@ -44,7 +44,7 @@ export function ExtensionDailyPreview({open, enabled, onOpen}: {readonly open: b
       )}
       {explain && (
         <p className="extension-preview-explain" role="status">
-          先勾选「每日推荐」，再点击预览前往搜索首页。
+          先安装并启用「每日推荐」，再点击预览前往搜索首页。
         </p>
       )}
     </div>

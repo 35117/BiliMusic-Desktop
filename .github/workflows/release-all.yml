@@ -16,6 +16,7 @@ on:
 permissions:
   contents: read
 env:
+  BILIMUSIC_PLUGIN_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_PUBLIC_KEY }}
   RELEASE_SOURCE: ${{ github.sha }}
   BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number }}
 jobs:

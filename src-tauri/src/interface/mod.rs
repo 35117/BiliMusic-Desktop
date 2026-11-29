@@ -12,6 +12,7 @@ pub mod media;
 pub mod playback;
 pub mod playback_cache;
 pub mod playlist_import;
+pub mod plugins;
 
 pub mod recommendation;
 

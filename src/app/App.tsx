@@ -331,7 +331,7 @@ export function App() {
   useEffect(() => {
     if (settingsActive && feedbackLoginRequested) requestFeedbackLogin(false)
   }, [settingsActive, feedbackLoginRequested])
-  const extensionsActive = !selectedCollection && activeNav === '扩展'
+  const extensionsActive = !selectedCollection && activeNav === '插件'
   const detailActive = !!selectedCollection || libraryDetail
   const pageAccount = accountEpoch()
   const recentHomeTracks = useListDataDuringNavigation(homeTracks.data, 'home-recent')
@@ -569,7 +569,7 @@ export function App() {
   }
   const openExtensions = () => {
     extensionsReturn.current = {preview: stagePreview(), scroll: settingsScroll.current?.scrollTop ?? 0}
-    setActiveNav('扩展')
+    setActiveNav('插件')
   }
   // A settings preview jumps to the search landing and rings the entry it shows.
   const openDailyPreview = () => {

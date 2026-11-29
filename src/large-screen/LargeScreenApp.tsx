@@ -331,7 +331,7 @@ export function LargeScreenApp() {
                 <button type="button" className="large-icon" aria-label="返回设置" onClick={back}>
                   <ArrowLeft />
                 </button>
-                <h1>扩展</h1>
+                <h1>插件</h1>
               </header>
               <ExtensionsSettings />
             </>

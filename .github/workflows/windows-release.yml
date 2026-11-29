@@ -8,6 +8,8 @@ on:
         default: main
 permissions:
   contents: read
+env:
+  BILIMUSIC_PLUGIN_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_PUBLIC_KEY }}
 jobs:
   windows:
     runs-on: windows-latest

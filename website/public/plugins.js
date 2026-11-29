@@ -1,0 +1,393 @@
+const registry = '/plugin-registry/'
+const categories = new Map([
+  ['recommendation', {label: '推荐', symbol: '♫'}],
+  ['hot-search', {label: '热搜', symbol: '↗'}],
+  ['theme', {label: '外观', symbol: '◒'}]
+])
+const platformNames = new Map([
+  ['macos', 'macOS'],
+  ['windows', 'Windows'],
+  ['linux', 'Linux'],
+  ['ios', 'iOS / iPadOS'],
+  ['android', 'Android 手机 / 平板'],
+  ['car', '车机 / TV'],
+  ['harmony', '鸿蒙']
+])
+const permissionNames = new Map([['recommendation-account', '使用推荐服务的账号状态']])
+const publisherName = '[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?'
+const pluginName = `${publisherName}\\.${publisherName}`
+const publisherPattern = new RegExp(`^${publisherName}$`)
+const pluginPattern = new RegExp(`^${pluginName}$`)
+const assetPattern = new RegExp(`^assets/${pluginName}/[a-z0-9][a-z0-9-]{0,63}\\.(?:png|jpe?g|webp)$`)
+
+const heading = document.querySelector('#plugin-heading')
+const title = document.querySelector('#plugin-title')
+const intro = document.querySelector('#plugin-intro')
+const searchBox = document.querySelector('#plugin-browse')
+const form = document.querySelector('#plugin-form')
+const query = document.querySelector('#plugin-query')
+const filters = document.querySelector('#plugin-filters')
+const content = document.querySelector('#plugin-content')
+const status = document.querySelector('#plugin-status')
+const back = document.querySelector('#plugin-back')
+const retry = document.querySelector('#plugin-retry')
+const paths = location.pathname.split('/').filter(Boolean)
+const authorPage = paths.length === 3 && paths[1] === 'authors'
+const pluginPage = paths.length === 2
+const params = new URLSearchParams(location.search)
+let category = categories.has(params.get('category')) ? params.get('category') : ''
+let statistics
+const numberFormat = new Intl.NumberFormat('zh-CN')
+const compactNumberFormat = new Intl.NumberFormat('zh-CN', {notation: 'compact', maximumFractionDigits: 1})
+
+function element(tag, className, text) {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text) node.textContent = text
+  return node
+}
+
+function link(label, href, className) {
+  const node = element('a', className, label)
+  node.href = href
+  return node
+}
+
+function marketPath(subpath = '') {
+  const normalized = new URLSearchParams()
+  if (params.get('q')) normalized.set('q', params.get('q').slice(0, query.maxLength))
+  if (category) normalized.set('category', category)
+  const search = normalized.toString()
+  return '/plugins' + subpath + (search ? `?${search}` : '')
+}
+
+function setStatus(message) {
+  status.textContent = message
+  status.hidden = !message
+}
+
+function authorLink(author, className) {
+  return link(author.name, marketPath(`/authors/${author.id}`), className)
+}
+
+function pluginIcon(plugin) {
+  const node = element('span', 'plugin-icon', categories.get(plugin.category)?.symbol || '♫')
+  node.setAttribute('aria-hidden', 'true')
+  node.dataset.category = plugin.category
+  if (assetPattern.test(plugin.icon)) {
+    const image = element('img')
+    image.alt = ''
+    image.src = registry + plugin.icon
+    image.addEventListener('error', () => image.remove(), {once: true})
+    node.append(image)
+  }
+  return node
+}
+
+function metricIcon(kind, filled = false) {
+  const namespace = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(namespace, 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('fill', filled ? 'currentColor' : 'none')
+  svg.setAttribute('stroke', 'currentColor')
+  svg.setAttribute('stroke-width', kind === 'rating' ? '1.8' : '1.6')
+  svg.setAttribute('stroke-linecap', 'round')
+  svg.setAttribute('stroke-linejoin', 'round')
+  const path = document.createElementNS(namespace, 'path')
+  path.setAttribute('d', kind === 'rating' ? 'M12 2.8l2.8 5.7 6.3.9-4.5 4.4 1 6.2-5.6-3-5.6 3 1-6.2-4.5-4.4 6.3-.9L12 2.8z' : 'M12 3.5v11m-4-4 4 4 4-4M5 20h14')
+  svg.append(path)
+  return svg
+}
+
+function metricNumber(value) {
+  const full = numberFormat.format(value)
+  const display = value < 100_000 ? full : compactNumberFormat.format(value)
+  const node = element('strong', 'plugin-metric-number', display)
+  if (display !== full) node.title = full
+  return node
+}
+
+function applyStatistics(node) {
+  const id = node.dataset.pluginStats
+  if (!statistics) return
+  const downloads = statistics.counts[id] ?? 0
+  const rating = statistics.ratings[id]
+  if (!Number.isSafeInteger(downloads) || downloads < 0) return
+  const hasRatings = rating && Number.isSafeInteger(rating.count) && rating.count > 0 && Number.isFinite(rating.average) && rating.average >= 1 && rating.average <= 5
+  const score = element('span', 'plugin-metric plugin-rating')
+  score.append(metricIcon('rating', hasRatings))
+  if (hasRatings) {
+    score.dataset.rated = ''
+    score.setAttribute('role', 'group')
+    score.setAttribute('aria-label', '平均评分及评分数')
+    const count = rating.count < 100_000 ? numberFormat.format(rating.count) : compactNumberFormat.format(rating.count)
+    score.append(element('strong', 'plugin-metric-number', rating.average.toFixed(1)), element('span', 'plugin-metric-label', `${count} 份`))
+  } else {
+    score.append(element('span', 'plugin-metric-label', '暂无评分'))
+  }
+  const total = element('span', 'plugin-metric plugin-download-count')
+  total.append(metricIcon('download'), metricNumber(downloads), element('span', 'plugin-metric-label', '次下载'))
+  node.replaceChildren(score, total)
+  node.hidden = false
+}
+
+function pluginStatistics(plugin) {
+  const node = element('div', 'plugin-statistics')
+  node.dataset.pluginStats = plugin.id
+  node.hidden = true
+  applyStatistics(node)
+  return node
+}
+
+async function loadStatistics() {
+  try {
+    const response = await fetch('/api/v1/plugin-download-stats')
+    if (!response.ok) return
+    const result = await response.json()
+    if (result.available !== true || !result.counts || !result.ratings) return
+    statistics = result
+    document.querySelectorAll('[data-plugin-stats]').forEach(applyStatistics)
+  } catch {
+    // Browsing the registry is independent of the statistics service.
+  }
+}
+
+function cards(plugins) {
+  const list = element('ul', 'plugin-list')
+  for (const plugin of plugins) {
+    const card = element('li', 'plugin-card')
+    const copy = element('div', 'plugin-card-copy')
+    const name = element('h3')
+    name.append(link(plugin.name, marketPath(`/${plugin.id}`), 'plugin-card-title'))
+    copy.append(name, authorLink(plugin.publisher, 'plugin-card-author'))
+    if (plugin.description) copy.append(element('p', '', plugin.description))
+    copy.append(pluginStatistics(plugin))
+    card.append(pluginIcon(plugin), copy)
+    list.append(card)
+  }
+  return list
+}
+
+function section(label) {
+  const block = document.createElement('section')
+  const heading = element('h2', '', label)
+  block.append(heading)
+  return block
+}
+
+function renderMarket(plugins) {
+  if (!plugins.length) {
+    setStatus('插件市场暂未发布插件。')
+    return
+  }
+  searchBox.hidden = false
+  query.value = params.get('q') || ''
+  const visibleCategories = [...categories].filter(([id]) => plugins.some(plugin => plugin.category === id))
+  if (!visibleCategories.some(([id]) => category === id)) category = ''
+  const groups = [['', {label: '全部'}], ...visibleCategories]
+  for (const [id, {label}] of groups) {
+    const button = element('button', '', label)
+    button.type = 'button'
+    button.dataset.category = id
+    button.addEventListener('click', () => {
+      category = id
+      search()
+    })
+    filters.append(button)
+  }
+  filters.hidden = groups.length <= 2
+
+  function search() {
+    const input = query.value.trim()
+    params.set('q', input)
+    history.replaceState(null, '', marketPath())
+    const terms = input.toLowerCase().split(/\s+/).filter(Boolean)
+    const compactQuery = terms.join('')
+    const matched = plugins.filter(plugin => {
+      if (category && category !== plugin.category) return false
+      const fields = [plugin.id, plugin.name, plugin.description, plugin.author, plugin.publisher.name, ...plugin.keywords].map(field => field.toLowerCase())
+      const text = fields.join(' ')
+      return terms.every(word => text.includes(word)) || fields.some(field => field.replace(/\s+/g, '').includes(compactQuery))
+    })
+    for (const button of filters.children) button.setAttribute('aria-pressed', String(button.dataset.category === category))
+    setStatus(matched.length ? '' : '没有找到匹配的插件。试试其他关键词或分类。')
+    content.replaceChildren(...(matched.length ? [cards(matched)] : []))
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+    search()
+  })
+  query.addEventListener('input', search)
+  search()
+}
+
+function renderRelease(release, latest) {
+  const version = `v${release.version}`
+  const block = element(latest ? 'div' : 'details', 'plugin-release')
+  block.append(element(latest ? 'h3' : 'summary', '', version))
+  const lines = element('ul')
+  for (const change of release.changelog) lines.append(element('li', '', change))
+  block.append(lines)
+  return block
+}
+
+function installation(plugin) {
+  const panel = element('aside')
+  panel.append(element('h2', '', '在应用内安装'), element('p', '', '应用内安装正在测试。测试版可在「设置 → 插件」中搜索插件名称或编号。'))
+  const id = element('code', 'plugin-id', plugin.id)
+  const button = element('button', 'button', '复制插件编号')
+  const feedback = element('p', 'plugin-sr-only')
+  feedback.setAttribute('role', 'status')
+  button.type = 'button'
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(plugin.id)
+      feedback.textContent = '已复制插件编号。'
+      button.textContent = '已复制'
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(id)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+      feedback.textContent = '已选中插件编号，请手动复制。'
+      button.textContent = '已选中，等待复制'
+    }
+  })
+  panel.append(id, button, feedback)
+
+  const release = plugin.releases[0]
+  const details = element('dl', 'plugin-details')
+  const fields = [
+    ['版本', release.version],
+    ['最低版本', `BiliMusic ${release.minAppVersion}`],
+    ['支持平台', release.platforms.map(platform => platformNames.get(platform) || platform).join('、')],
+    ['权限', release.permissions.map(permission => permissionNames.get(permission) || permission).join('、') || '无额外权限']
+  ]
+  for (const [label, value] of fields) details.append(element('dt', '', label), element('dd', '', value))
+  panel.append(details)
+  return panel
+}
+
+function renderPlugin(plugin) {
+  if (!plugin) {
+    renderMissing('找不到此插件', '它可能已下架。你可以返回市场查找其他插件。')
+    return
+  }
+  showHeading(plugin.name)
+  heading.classList.add('plugin-heading-detail')
+  title.prepend(pluginIcon(plugin))
+  const credit = element('div', 'plugin-attribution')
+  credit.append(authorLink(plugin.publisher, 'plugin-link'), pluginStatistics(plugin))
+  heading.insertBefore(credit, intro)
+  intro.textContent = plugin.description
+
+  const layout = element('div', 'plugin-detail')
+  const information = element('div')
+  const screenshots = plugin.screenshots.filter(path => assetPattern.test(path))
+  if (screenshots.length) {
+    const preview = section('界面预览')
+    const images = element('div', 'plugin-screenshots')
+    screenshots.forEach((path, index) => {
+      const image = element('img')
+      image.alt = `${plugin.name}界面截图 ${index + 1}`
+      image.loading = 'lazy'
+      image.src = registry + path
+      images.append(image)
+      image.addEventListener(
+        'error',
+        () => {
+          image.remove()
+          if (!images.childElementCount) preview.remove()
+        },
+        {once: true}
+      )
+    })
+    preview.append(images)
+    information.append(preview)
+  }
+  const history = plugin.releases.filter(release => release.changelog.length)
+  if (history.length) {
+    const versions = section('更新记录')
+    versions.append(...history.map((release, index) => renderRelease(release, index === 0)))
+    information.append(versions)
+  }
+  layout.append(information, installation(plugin))
+  content.replaceChildren(layout)
+}
+
+function renderAuthor(author, plugins) {
+  if (!author) {
+    renderMissing('找不到此作者', '作者可能已移除主页。你可以返回市场继续浏览。')
+    return
+  }
+  showHeading(author.name)
+  intro.textContent = author.description
+  intro.hidden = !author.description
+  if (typeof author.homepage === 'string' && /^https:\/\//i.test(author.homepage)) {
+    const url = new URL(author.homepage)
+    if (!url.username && !url.password) {
+      const homepage = link('访问作者网站', url, 'plugin-link')
+      homepage.rel = 'noopener noreferrer'
+      heading.append(homepage)
+    }
+  }
+  const authored = plugins.filter(plugin => plugin.author === author.id)
+  if (!authored.length) {
+    setStatus('该作者暂无已发布的插件。')
+    return
+  }
+  content.replaceChildren(element('h2', 'plugin-author-title', '发布的插件'), cards(authored))
+}
+
+function showHeading(label) {
+  document.title = `${label} · 插件市场 · BiliMusic`
+  title.textContent = label
+  heading.classList.remove('plugin-heading-market')
+  document.getElementById('plugin-submit').hidden = true
+  back.href = marketPath()
+  back.hidden = false
+  setStatus('')
+}
+
+function renderMissing(label, message) {
+  showHeading(label)
+  intro.textContent = message
+}
+
+async function loadMarket() {
+  retry.hidden = true
+  setStatus('正在加载插件目录…')
+  try {
+    const response = await fetch(registry + 'index.json', {cache: 'no-cache'})
+    if (response.status === 404) {
+      setStatus('插件市场暂未发布插件。')
+      return
+    }
+    if (!response.ok) throw new Error('Plugin index unavailable')
+    const index = await response.json()
+    if (index.schemaVersion !== 1 || !Number.isFinite(index.expiresAt) || index.expiresAt * 1000 <= Date.now()) {
+      throw new Error('Invalid or expired plugin index')
+    }
+    const authors = new Map(index.authors.filter(author => publisherPattern.test(author.id)).map(author => [author.id, author]))
+    const revoked = new Set((index.revoked || []).map(release => `${release.id}/${release.version}`))
+    const plugins = index.plugins.flatMap(plugin => {
+      const publisher = authors.get(plugin.author)
+      if (!publisher || !pluginPattern.test(plugin.id)) return []
+      const releases = plugin.releases.filter(release => !revoked.has(`${plugin.id}/${release.version}`))
+      return releases.length ? [{...plugin, publisher, releases, screenshots: plugin.screenshots || []}] : []
+    })
+    if (authorPage) renderAuthor(authors.get(paths[2]), plugins)
+    else if (pluginPage) renderPlugin(plugins.find(plugin => plugin.id === paths[1]))
+    else renderMarket(plugins)
+    if (plugins.length) void loadStatistics()
+  } catch {
+    setStatus('插件目录暂时无法加载，请稍后重试。')
+    retry.hidden = false
+  }
+}
+
+retry.addEventListener('click', loadMarket)
+loadMarket()

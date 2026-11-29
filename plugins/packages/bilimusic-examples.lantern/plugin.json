@@ -1,0 +1,31 @@
+{
+  "id": "bilimusic-examples.lantern",
+  "name": "灯笼橙",
+  "description": "将 BiliMusic 的强调色切换为暖橙。应用会按浅色和深色主题调整实际对比度。",
+  "author": "bilimusic-examples",
+  "category": "theme",
+  "keywords": [
+    "外观",
+    "主题",
+    "橙色"
+  ],
+  "releases": [
+    {
+      "version": "1.0.0",
+      "minAppVersion": "0.4.7",
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android",
+        "car",
+        "harmony"
+      ],
+      "permissions": [],
+      "changelog": [
+        "首次发布独立插件。"
+      ]
+    }
+  ]
+}

@@ -9,6 +9,8 @@ on:
 permissions:
   contents: read
 
+env:
+  BILIMUSIC_PLUGIN_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_PUBLIC_KEY }}
 jobs:
   checks:
     runs-on: macos-15

@@ -126,6 +126,11 @@ pub fn run() {
                     .ok()
                     .map(|path| path.join("music-hot-search-v1")),
             )?);
+            app.manage(infrastructure::plugins::PluginRegistry::new(
+                app.path().app_data_dir()?.join("plugins-v1"),
+                app.package_info().version.clone(),
+                &app.config().identifier,
+            ));
             global_shortcuts::start(app.handle().clone());
             #[cfg(desktop)]
             app.manage(mini_player::MiniPlayerState::default());
@@ -267,6 +272,13 @@ pub fn run() {
             interface::commands::bili_personalized_feed,
             interface::commands::bili_search_suggestions,
             interface::hot_search::hot_search_chart,
+            interface::plugins::plugin_snapshot,
+            interface::plugins::plugin_market_refresh,
+            interface::plugins::plugin_market_stats,
+            interface::plugins::plugin_rate,
+            interface::plugins::plugin_install,
+            interface::plugins::plugin_set_enabled,
+            interface::plugins::plugin_uninstall,
             interface::commands::search_history_list,
             interface::commands::search_history_clear,
             interface::commands::playlists_list,

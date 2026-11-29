@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>BiliMusic 插件开发预览</title>
+    <link rel="icon" href="/app-icon.png">
+    <link rel="stylesheet" href="/explore.css">
+    <link rel="stylesheet" href="/preview.css">
+    <script src="/preview.js" defer></script>
+  </head>
+  <body>
+    <header class="header">
+      <img src="/app-icon.png" width="32" height="32" alt="">
+      <h1>插件开发预览</h1>
+    </header>
+    <main class="workbench">
+      <aside class="controls" aria-label="预览设置">
+        <label for="device">设备</label>
+        <select id="device">
+          <option value="desktop">桌面</option>
+          <option value="mobile">手机</option>
+          <option value="large">车机 / TV</option>
+        </select>
+        <label for="theme">主题</label>
+        <select id="theme">
+          <option value="dark">深色</option>
+          <option value="light">浅色</option>
+        </select>
+        <label for="scenario">数据场景</label>
+        <select id="scenario">
+          <option value="ready">正常</option>
+          <option value="loading">加载中</option>
+          <option value="stale">过期缓存</option>
+          <option value="empty">空列表</option>
+          <option value="offline">请求失败</option>
+        </select>
+        <button type="button" id="reload">重载声明</button>
+        <output id="manifest-status" aria-live="polite"></output>
+      </aside>
+      <section class="stage" aria-label="功能预览">
+        <section id="device-frame" class="device-frame" data-layout="desktop" aria-label="页面预览">
+          <header class="frame-header" id="frame-heading">探索</header>
+          <div id="preview" class="explore-landing"></div>
+        </section>
+        <output class="event" id="action-event" aria-live="polite">页面操作将显示在这里</output>
+      </section>
+    </main>
+  </body>
+</html>

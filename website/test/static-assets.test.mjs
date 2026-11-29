@@ -4,13 +4,15 @@ import {spawn} from 'node:child_process'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {dirname, resolve} from 'node:path'
+import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
 
 const siteDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-async function startTestServer(port) {
+async function startTestServer(port, env = {}) {
   const proc = spawn(process.execPath, ['server.mjs'], {
     cwd: siteDir,
-    env: {...process.env, PORT: String(port), HOST: '127.0.0.1', PUBLIC_ORIGIN: `http://127.0.0.1:${port}`, DATABASE_URL: ''},
+    env: {...process.env, PORT: String(port), HOST: '127.0.0.1', PUBLIC_ORIGIN: `http://127.0.0.1:${port}`, DATABASE_URL: '', ...env},
     stdio: ['ignore', 'pipe', 'pipe']
   })
   for (let i = 0; i < 40; i++) {
@@ -51,5 +53,47 @@ test('static JPEG images return image/jpeg and support ETag 304 caching', async 
     assert.match(sitemap.headers.get('content-type') || '', /^application\/xml/)
   } finally {
     proc.kill('SIGTERM')
+  }
+})
+
+test('plugin pages and published files use their respective static routes and cache rules', async () => {
+  const directory = await mkdtemp(resolve(tmpdir(), 'bili-plugin-site-'))
+  const port = 33680 + Math.floor(Math.random() * 500)
+  const url = `http://127.0.0.1:${port}`
+  const hash = 'a'.repeat(64)
+  const packagePath = `packages/demo.sample/1.0.0/${hash}.json`
+  let proc
+  try {
+    await mkdir(resolve(directory, dirname(packagePath)), {recursive: true})
+    await writeFile(resolve(directory, packagePath), JSON.stringify({id: 'demo.sample'}))
+    await writeFile(resolve(directory, 'index.json'), JSON.stringify({schemaVersion: 1}))
+    await writeFile(resolve(directory, 'catalog.json'), JSON.stringify({payload: 'sample', signature: 'sample'}))
+    await writeFile(resolve(directory, 'internal.txt'), 'This file is outside the public registry paths.')
+    proc = await startTestServer(port, {PLUGIN_REGISTRY_PATH: directory})
+
+    for (const path of ['/plugins', '/plugins/demo.sample?q=demo.sample', '/plugins/authors/demo']) {
+      const page = await fetch(url + path)
+      assert.equal(page.status, 200)
+      assert.match(page.headers.get('content-type') || '', /^text\/html/)
+      assert.match(await page.text(), /<title>插件市场 · BiliMusic<\/title>/)
+    }
+    for (const name of ['index.json', 'catalog.json']) {
+      const catalog = await fetch(`${url}/plugin-registry/${name}`)
+      assert.equal(catalog.status, 200)
+      assert.equal(catalog.headers.get('cache-control'), 'no-cache')
+    }
+    const plugin = await fetch(`${url}/plugin-registry/${packagePath}`)
+    assert.equal(plugin.status, 200)
+    assert.match(plugin.headers.get('cache-control') || '', /immutable/)
+    assert.deepEqual(await plugin.json(), {id: 'demo.sample'})
+    assert.equal((await fetch(`${url}/plugin-registry/internal.txt`)).status, 404)
+    const stats = await fetch(`${url}/api/v1/plugin-download-stats`)
+    assert.equal(stats.status, 200)
+    assert.deepEqual(await stats.json(), {counts: {}, ratings: {}, available: false})
+    assert.equal((await fetch(`${url}/api/v1/plugin-downloads`, {method: 'POST'})).status, 503)
+    assert.equal((await fetch(`${url}/api/v1/plugin-ratings`, {method: 'POST', headers: {Origin: url}})).status, 403)
+  } finally {
+    proc?.kill('SIGTERM')
+    await rm(directory, {recursive: true, force: true})
   }
 })

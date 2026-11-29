@@ -13,10 +13,19 @@ import {updaterManifest, validateUpdateDownload} from './updater.mjs'
 import {releases, resolveDownload} from './releases.mjs'
 import {apkDownloadPath, apkDownloadPrefix, serveApk} from './apk-downloads.mjs'
 import {initializeDownloadStats, recordDownload, getDownloadStats} from './downloads.mjs'
+import {createPluginWriteLimiter, createPublishedPluginLookup, getPluginStats, initializePluginStats, readPluginStatsRequest, recordPluginDownloads, savePluginRating, validateDownloadReceipts, validateRating} from './plugin-stats.mjs'
 
 const port = Number(process.env.PORT || 3180)
 const origin = new URL(process.env.PUBLIC_ORIGIN || `http://localhost:${port}`).origin
 const root = resolve(fileURLToPath(new URL('./public/', import.meta.url)))
+const pluginRegistry = resolve(process.env.PLUGIN_REGISTRY_PATH || resolve(root, 'plugin-registry'))
+const publisherName = '[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?'
+const pluginName = `${publisherName}\\.${publisherName}`
+const pluginPagePath = new RegExp(`^/plugins(?:/${pluginName}|/authors/${publisherName})?/?$`)
+const pluginAssetPath = new RegExp(`^assets/${pluginName}/[a-z0-9][a-z0-9-]{0,63}\\.(?:png|jpe?g|webp)$`)
+const packagePath = new RegExp(`^packages/${pluginName}/[0-9]+\\.[0-9]+\\.[0-9]+/[0-9a-f]{64}\\.json$`)
+const readPublishedPlugins = createPublishedPluginLookup(pluginRegistry)
+const admitPluginWrite = createPluginWriteLimiter()
 const pool = process.env.DATABASE_URL ? new pg.Pool({connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 5000, statement_timeout: 5000}) : null
 if (pool && (process.env.IP_HASH_SECRET || '').length < 32) throw new Error('IP_HASH_SECRET must contain at least 32 characters')
 pool?.on('error', () => console.error('Database connection error'))
@@ -27,6 +36,7 @@ if (pool) {
     policy_version text NOT NULL, status text NOT NULL DEFAULT 'new', created_at timestamptz NOT NULL DEFAULT now());
     CREATE INDEX IF NOT EXISTS feedback_created_idx ON feedback(created_at DESC);`)
   await initializeDownloadStats(pool)
+  await initializePluginStats(pool)
   await initializeFeedbackSubmissions(pool)
   await initializeFeedbackTracking(pool)
   await initializeFeedbackAdmin(pool)
@@ -71,8 +81,8 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
-  const json = (status, data) => {
-    res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
+  const json = (status, data, cacheControl = 'no-store') => {
+    res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': cacheControl})
     res.end(JSON.stringify(data))
   }
   try {
@@ -134,6 +144,31 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/api/download-stats') {
       if (!pool) throw new HttpError(503, '下载统计暂不可用。')
       return json(200, await getDownloadStats(pool, releases.version))
+    }
+    if (req.method === 'GET' && path === '/api/plugin-download-stats') {
+      if (pool) {
+        try {
+          return json(200, await getPluginStats(pool), 'public, max-age=30')
+        } catch {
+          console.error('Plugin statistics unavailable')
+        }
+      }
+      return json(200, {counts: {}, ratings: {}, available: false})
+    }
+    if (path === '/api/plugin-downloads' || path === '/api/plugin-ratings') {
+      if (req.method !== 'POST') throw new HttpError(405, '不支持此操作。')
+      if (req.headers.origin !== undefined) throw new HttpError(403, '请通过 BiliMusic 客户端提交。')
+      if (!pool) throw new HttpError(503, '插件统计暂不可用，请稍后重试。')
+      const input = await readPluginStatsRequest(req)
+      if (path === '/api/plugin-downloads') {
+        const receipts = validateDownloadReceipts(input)
+        admitPluginWrite(clientAddressHash(req), 'download', receipts.length)
+        return json(200, {accepted: await recordPluginDownloads(pool, receipts, await readPublishedPlugins())})
+      }
+      const rating = validateRating(input)
+      admitPluginWrite(clientAddressHash(req), 'rating')
+      if (!(await readPublishedPlugins()).has(rating.id)) throw new HttpError(404, '找不到此插件。')
+      return json(200, await savePluginRating(pool, rating))
     }
     if (req.method === 'POST' && path === '/api/download') {
       if (req.headers.origin !== origin) throw new HttpError(403, '请通过本站下载入口操作。')
@@ -211,11 +246,24 @@ const server = http.createServer(async (req, res) => {
       )
     }
     const parsedUrl = new URL(req.url, 'http://localhost')
-    const relative = path === '/' ? 'index.html' : /^\/admin\/feedback\/?$/.test(path) ? 'feedback-admin.html' : decodeURIComponent(path).replace(/^\/+/, '')
+    let relative = decodeURIComponent(path).replace(/^\/+/, '')
+    let directory = root
+    let registryFile = false
+    if (path === '/') relative = 'index.html'
+    if (/^\/admin\/feedback\/?$/.test(path)) relative = 'feedback-admin.html'
+    if (pluginPagePath.test(path)) relative = 'plugins.html'
+    if (relative.startsWith('plugin-registry/')) {
+      relative = relative.slice('plugin-registry/'.length)
+      registryFile = true
+      directory = pluginRegistry
+      if (relative !== 'index.json' && relative !== 'catalog.json' && !packagePath.test(relative) && !pluginAssetPath.test(relative)) {
+        throw new HttpError(404, '页面不存在。')
+      }
+    }
     const adminPage = relative === 'feedback-admin.html'
     if (adminPage) res.setHeader('X-Robots-Tag', 'noindex')
-    const file = resolve(root, relative)
-    if (!file.startsWith(root + sep) || relative.split('/').some(x => x.startsWith('.'))) throw new HttpError(404, '页面不存在。')
+    const file = resolve(directory, relative)
+    if (!file.startsWith(directory + sep) || relative.split('/').some(x => x.startsWith('.'))) throw new HttpError(404, '页面不存在。')
     let info
     try {
       info = await stat(file)
@@ -227,7 +275,7 @@ const server = http.createServer(async (req, res) => {
     const etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`
     const isHtml = ext === '.html'
     const isAsset = relative.startsWith('assets/') || Boolean(parsedUrl.searchParams.get('v'))
-    const cacheControl = adminPage ? 'no-store' : isHtml ? 'no-cache' : isAsset ? 'public, max-age=86400, stale-while-revalidate=604800' : 'public, max-age=3600'
+    const cacheControl = registryFile ? (relative.startsWith('packages/') ? 'public, max-age=31536000, immutable' : 'no-cache') : adminPage ? 'no-store' : isHtml ? 'no-cache' : isAsset ? 'public, max-age=86400, stale-while-revalidate=604800' : 'public, max-age=3600'
     const headers = {
       'Content-Type': mime[ext] || 'application/octet-stream',
       'Cache-Control': cacheControl,

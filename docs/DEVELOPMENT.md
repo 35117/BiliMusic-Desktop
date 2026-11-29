@@ -19,6 +19,8 @@ npm run tauri dev
 
 `npm run dev` 仅提供浏览器界面预览。平台请求、数据库、下载与登录需要通过原生窗口运行。
 
+插件声明、独立预览工具和签名安装测试见 [插件开发](PLUGINS.md)。
+
 ```bash
 npm test
 npm run build

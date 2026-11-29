@@ -78,6 +78,8 @@ npm run tauri dev
 
 各平台环境、构建和测试步骤见 [开发指南](docs/DEVELOPMENT.md)。欢迎提交 [Issue](https://github.com/licpp/BiliMusic-Desktop/issues) 与 [Pull Request](https://github.com/licpp/BiliMusic-Desktop/pulls)。
 
+创建主题和向插件目录投稿见 [插件开发](docs/PLUGINS.md)。
+
 ## 开源许可
 
 采用 [MIT License](LICENSE)。第三方代码与依赖见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

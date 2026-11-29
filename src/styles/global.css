@@ -11,7 +11,7 @@
   --panel-raised: #10202c;
   --line: rgba(164, 191, 207, 0.12);
   --coral: #ff7358;
-  --cyan: #51dbea;
+  --cyan: var(--plugin-accent-dark, #51dbea);
   --blue: #54a7ff;
 }
 

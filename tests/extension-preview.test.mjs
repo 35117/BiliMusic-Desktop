@@ -6,90 +6,52 @@ import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 
 const require = createRequire(import.meta.url)
-
-const settingsMocks = new Map([
-  [
-    '../../services/extensions',
-    `
-    export { EXTENSIONS } from './src/services/extensions.ts'
-    export const useExtensionPreferences = selector => selector({ enabledIds: fixture.enabledIds, setEnabled() {} })
-  `
-  ]
-])
 const {
-  outputFiles: [settingsBundle]
+  outputFiles: [previewBundle]
 } = await build({
-  entryPoints: ['src/features/settings/ExtensionsSettings.tsx'],
+  entryPoints: ['src/features/settings/ExtensionDailyPreview.tsx'],
   bundle: true,
   write: false,
   format: 'cjs',
   platform: 'node',
   jsx: 'automatic',
   packages: 'external',
-  loader: {'.css': 'empty'},
-  plugins: [
-    {
-      name: 'extension-settings-preview-fixture',
-      setup(builder) {
-        builder.onResolve({filter: /.*/}, ({path}) => (settingsMocks.has(path) ? {path, namespace: 'fixture'} : undefined))
-        builder.onLoad({filter: /.*/, namespace: 'fixture'}, ({path}) => ({
-          contents: settingsMocks.get(path),
-          resolveDir: process.cwd()
-        }))
-      }
-    }
-  ]
+  loader: {'.css': 'empty'}
 })
-const loadSettings = new Function('module', 'require', 'fixture', settingsBundle.text)
+const module = {exports: {}}
+new Function('module', 'require', previewBundle.text)(module, require)
+const {ExtensionDailyPreview} = module.exports
+const card = /<span class="explore-card explore-daily"><span class="explore-card-mark explore-date" aria-hidden="true"><strong>\d{2}<\/strong><small>\d{2}月<\/small>/
+const opensSearch = () => {}
 
-function settings(enabledIds, onPreviewOpen) {
-  const module = {exports: {}}
-  loadSettings(module, require, {enabledIds})
-  return renderToStaticMarkup(createElement(module.exports.ExtensionsSettings, onPreviewOpen ? {onPreviewOpen} : {}))
+function preview(enabled, onOpen, open = true) {
+  return renderToStaticMarkup(createElement(ExtensionDailyPreview, {enabled, onOpen, open}))
 }
 
-const opensSearch = () => {}
-const card = /<span class="explore-card explore-daily"><span class="explore-card-mark explore-date" aria-hidden="true"><strong>\d{2}<\/strong><small>\d{2}月<\/small><\/span>/
-
-test('the search-page preview is always shown, switched on or not', () => {
-  for (const enabledIds of [[], ['feed'], ['daily', 'bili']]) {
-    const html = settings(enabledIds, opensSearch)
-    assert.match(html, /class="extension-preview"/, `${enabledIds} shows the preview`)
+test('daily recommendation shows the real exploration card when its plugin details open', () => {
+  for (const enabled of [false, true]) {
+    const html = preview(enabled, opensSearch)
     assert.match(html, card)
     assert.match(html, /搜索首页预览/)
-    assert.match(html, /aria-expanded="true"/)
-    assert.match(html, />收起</)
-    // The picture of the search page is not a second focus target of its own.
     assert.doesNotMatch(html, /data-focus="explore-daily"/)
-    assert.doesNotMatch(html, /class="extension-preview-explain"/)
   }
+  assert.equal(preview(false, opensSearch, false), '')
 })
 
 test('only an enabled daily recommendation leads to the search page', () => {
-  const off = settings([], opensSearch)
-  assert.match(off, /aria-disabled="true"/)
-  assert.match(off, /搜索首页预览 · 启用后可前往/)
-  assert.match(off, /aria-label="每日推荐尚未启用"/)
+  const disabled = preview(false, opensSearch)
+  assert.match(disabled, /aria-disabled="true"/)
+  assert.match(disabled, /搜索首页预览 · 启用后可前往/)
 
-  const on = settings(['daily'], opensSearch)
-  assert.match(on, /aria-disabled="false"/)
-  assert.match(on, /搜索首页预览 · 点击前往/)
-  assert.match(on, /aria-label="前往搜索首页查看每日推荐"/)
-  assert.match(on, /class="extension-preview-frame extension-preview-link"/)
+  const enabled = preview(true, opensSearch)
+  assert.match(enabled, /aria-disabled="false"/)
+  assert.match(enabled, /搜索首页预览 · 点击前往/)
+  assert.match(enabled, /aria-label="前往搜索首页查看每日推荐"/)
 })
 
-test('without a search stage to open the preview stays a picture', () => {
-  const html = settings(['daily'])
+test('car preview stays a picture without a search stage hook', () => {
+  const html = preview(true)
   assert.match(html, card)
   assert.match(html, /class="extension-preview-frame"/)
-  assert.doesNotMatch(html, /extension-preview-link|aria-disabled|aria-label="前往搜索首页查看每日推荐"/)
-  assert.match(html, />搜索首页预览</)
-})
-
-test('the daily checkbox label excludes the independent preview toggle', () => {
-  const html = settings([], opensSearch)
-  const dailyLabel = [...html.matchAll(/<label for="([^"]+)"[^>]*>([\s\S]*?)<\/label>/g)].find(([, , content]) => content.includes('每日推荐'))
-  assert.ok(dailyLabel)
-  assert.doesNotMatch(dailyLabel[2], /<button/)
-  assert.ok(html.includes(`<input id="${dailyLabel[1]}" type="checkbox"`))
+  assert.doesNotMatch(html, /extension-preview-link|aria-disabled/)
 })

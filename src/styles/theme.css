@@ -8,7 +8,7 @@
   color-scheme: light; color: #233346; background: #f2f5fa;
   --ink: #233346; --muted: #5d7084; --faint: #8492a2;
   --base: #f2f5fa; --panel: #ffffff; --panel-raised: #edf2f8;
-  --line: rgba(43,65,89,.12); --coral: #d95845; --cyan: #087d91; --blue: #3975bd; --range-track: #d6dfe8;
+  --line: rgba(43,65,89,.12); --coral: #d95845; --cyan: var(--plugin-accent-light, #087d91); --blue: #3975bd; --range-track: #d6dfe8;
 }
 .artwork { display: inline-grid; place-items: center; overflow: hidden; background: var(--panel-raised); color: var(--faint); }
 .artwork:not(:has(img)):not(.favorites-cover) { background: linear-gradient(145deg, color-mix(in srgb, var(--cyan) 13%, var(--panel-raised)) 0%, var(--panel-raised) 56%, color-mix(in srgb, var(--coral) 11%, var(--panel)) 100%); color: color-mix(in srgb, var(--ink) 44%, var(--faint)); }

@@ -1,6 +1,7 @@
+import {useMemo} from 'react'
 import {create} from 'zustand'
-import {useShallow} from 'zustand/react/shallow'
 import type {HotSearchSource} from './hotSearch'
+import {enabledPluginSearchIds, usePluginStore, type InstalledPlugin} from './pluginRegistry'
 
 type SearchExtension = {
   id: string
@@ -18,7 +19,7 @@ export const EXTENSIONS = [
 
 type ExtensionId = (typeof EXTENSIONS)[number]['id']
 const storageKey = 'extensions.enabled.v1'
-const searchIds: ReadonlySet<string> = new Set(EXTENSIONS.filter(extension => extension.placement === 'search').map(extension => extension.id))
+const noPlugins: InstalledPlugin[] = []
 
 function readEnabledIds(): string[] {
   try {
@@ -44,5 +45,7 @@ export const useExtensionPreferences = create<{
 }))
 
 export function useSearchExtensions() {
-  return useExtensionPreferences(useShallow(state => state.enabledIds.filter(id => searchIds.has(id))))
+  const legacy = useExtensionPreferences(state => state.enabledIds)
+  const installed = usePluginStore(state => state.snapshot?.installed ?? noPlugins)
+  return useMemo(() => enabledPluginSearchIds(installed, legacy), [installed, legacy])
 }

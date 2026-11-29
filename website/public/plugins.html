@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101216">
+  <meta name="description" content="浏览 BiliMusic 插件，了解功能、兼容性和作者，在应用内按需安装。">
+  <title>插件市场 · BiliMusic</title>
+  <link rel="icon" href="/assets/app-icon.png">
+  <link rel="stylesheet" href="/style.css?v=app-feedback-only-1">
+  <link rel="stylesheet" href="/plugins.css?v=4">
+  <script type="module" src="/plugins.js?v=4"></script>
+</head>
+<body class="plugin-site">
+  <header class="site-header">
+    <div class="nav">
+      <a href="/" class="brand" aria-label="BiliMusic 首页"><img src="/assets/app-icon.png" alt="" width="34" height="34">BiliMusic</a>
+      <nav aria-label="主导航">
+        <a href="/plugins" aria-current="page">插件市场</a>
+        <a href="/#download">下载应用</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap plugin-market">
+    <a id="plugin-back" href="/plugins" class="plugin-back" hidden>‹ 返回市场</a>
+    <div class="plugin-heading plugin-heading-market" id="plugin-heading">
+      <h1 id="plugin-title">插件市场</h1>
+      <p id="plugin-intro">应用内安装正在测试，正式版上线后可在「设置 → 插件」中安装。</p>
+      <a id="plugin-submit" class="plugin-link plugin-submit" href="https://github.com/licpp/BiliMusic-Plugins">投稿插件 <span aria-hidden="true">↗</span></a>
+    </div>
+    <div id="plugin-browse" hidden>
+      <form class="plugin-search" role="search" id="plugin-form">
+        <label class="plugin-sr-only" for="plugin-query">搜索插件</label>
+        <span class="plugin-search-icon" aria-hidden="true"></span>
+        <input id="plugin-query" name="q" type="search" maxlength="120" autocomplete="off" placeholder="搜索名称、作者或关键词">
+      </form>
+      <div class="plugin-filters" id="plugin-filters" role="group" aria-label="插件分类"></div>
+    </div>
+    <p class="plugin-status" id="plugin-status" role="status">正在加载插件目录…</p>
+    <button class="button" id="plugin-retry" type="button" hidden>重新加载</button>
+    <div id="plugin-content"></div>
+    <noscript><p class="plugin-status">请启用 JavaScript 浏览插件。</p></noscript>
+  </main>
+  <footer class="wrap plugin-footer"><a href="/">返回 BiliMusic 官网</a></footer>
+</body>
+</html>

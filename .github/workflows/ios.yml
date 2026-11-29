@@ -17,6 +17,8 @@ permissions:
 concurrency:
   group: ios-${{ github.ref_name }}
   cancel-in-progress: true
+env:
+  BILIMUSIC_PLUGIN_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_PUBLIC_KEY }}
 jobs:
   ios:
     runs-on: macos-15
