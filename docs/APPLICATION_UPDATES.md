@@ -42,6 +42,12 @@ npm run build:updater
 
 发布流程先上传并校验安装包、归档、签名，再激活 `updater.json`，同步到官网、Gitee 与 GitHub。不得把本地测试包写入线上清单。普通安装包的 `releases.json` 和现有回滚流程保持不变。
 
+## 上传前检查 Gitee 附件空间
+
+正式发布仍使用 `uv run scripts/publish_release.py --bundle <发布目录> --ssh-host <发布主机>`。脚本在传包到发布主机前预检 Gitee 容量，拿到服务器发布锁后再核对一次，随后由两个工作线程分别创建发行版、上传和校验附件。中断后使用同一候选继续，已有附件通过校验后会复用。日志记录暂存、来源校验、双站上传、下载检查及激活阶段的耗时。
+
+只查容量时运行 `uv run scripts/publish_release.py --bundle <发布目录> --preflight-only`。预检统计 Gitee API 可枚举的所有发行版附件，按实际上传的压缩文档包和新增文件计算空间，续跑时扣除已有附件。按普通仓库单文件 100 MB、总附件 1 GB 检查。平台的总配额还包括其他仓库附件，预检结果应视为发行版附件用量，仓库的总用量以 Gitee 后台为准。空间不足时查看失效附件，保留当前下载、更新及回退所需文件。 [Gitee 发行版附件限制](https://help.gitee.com/repository/release/create)
+
 ## 官网与统计
 
 网站新增：

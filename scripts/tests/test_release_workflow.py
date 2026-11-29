@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest.mock import Mock, MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from publish_release import ApiError, Publisher, deploy_site, stage_website_apks, public_download, publication_lock, release_content_type, fingerprint, cached_downloads_valid
+from publish_release import ApiError, GiteeUploadRejected, Publisher, deploy_site, stage_website_apks, public_download, publication_lock, release_content_type, fingerprint, cached_downloads_valid
 from release_packages import validate_bundle, verify_android_bridge, verify_android_libraries
 from prepare_release import prepare
 
@@ -610,6 +610,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             publisher = Publisher({'version': '0.3.4', 'source': 'a' * 40, 'revision': 'stable', 'assets': [{'name': 'app.apk', 'binary': True}]}, {}, directory)
             publisher.check_ci = Mock()
+            publisher.check_gitee_capacity = Mock()
             publisher.release = Mock(side_effect=lambda channel: {'id': channel})
             publisher.list_assets = Mock(return_value=[])
             barrier = threading.Barrier(2)
@@ -622,6 +623,72 @@ class ReleaseWorkflowTests(unittest.TestCase):
             recorded = json.loads((Path(directory) / 'report.json').read_text())
             self.assertTrue(all(channel + str(i) in recorded for channel in ('github', 'gitee') for i in range(15)))
             self.assertEqual(recorded['staged']['binaryAssets'], 2)
+
+    def test_gitee_capacity_counts_all_releases_and_only_new_bytes_on_resume(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plan = {'version': '0.4.7', 'tag': 'v0.4.7', 'source': 'a' * 40, 'revision': 'stable', 'assets': [
+                {'name': 'app.apk', 'size': 50, 'binary': True},
+                {'name': 'SHA256SUMS.txt', 'size': 10, 'binary': False},
+                {'name': 'license.json', 'size': 100, 'binary': False},
+            ]}
+            publisher = Publisher(plan, {}, directory)
+            publisher.api = Mock(side_effect=[
+                [{'id': index, 'tag_name': f'v0.3.{index}'} for index in range(1, 101)],
+                *([[]] * 99), [{'id': 1, 'name': 'older.apk', 'size': 120}],
+                [{'id': 101, 'tag_name': plan['tag']}],
+                [{'id': 2, 'name': 'app.apk', 'size': 50}, {'id': 3, 'name': 'SHA256SUMS.txt', 'size': 6}],
+            ])
+            documents = {'name': 'RELEASE_DOCUMENTS.tar.xz', 'size': 25, 'binary': False}
+            result = publisher.check_gitee_capacity(documents)
+            self.assertEqual(result['releaseAttachmentBytes'], 176)
+            self.assertEqual(result['additionalBytes'], 29)
+            self.assertEqual(result['projectedBytes'], 205)
+            self.assertEqual(result['attachmentCount'], 3)
+            self.assertIn('/releases?per_page=100&page=2', [call.args[1] for call in publisher.api.call_args_list])
+            self.assertTrue(all(len(call.args) == 2 for call in publisher.api.call_args_list))
+
+    def test_capacity_failure_stops_before_creating_releases_or_uploading(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plan = {'version': '0.4.7', 'tag': 'v0.4.7', 'source': 'a' * 40, 'revision': 'stable', 'assets': [
+                {'name': 'app.apk', 'size': 10, 'binary': True},
+            ]}
+            publisher = Publisher(plan, {}, directory)
+            publisher.api = Mock(side_effect=[
+                [{'id': 1, 'tag_name': 'v0.4.6'}], [{'id': 2, 'name': 'old.apk', 'size': 999_999_995}],
+            ])
+            publisher.check_ci = Mock()
+            publisher.release = Mock()
+            publisher.stage_asset = Mock()
+            with self.assertRaisesRegex(ValueError, 'Gitee needs 5 more bytes'):
+                publisher.stage()
+            publisher.check_ci.assert_not_called()
+            publisher.release.assert_not_called()
+            publisher.stage_asset.assert_not_called()
+            self.assertFalse(publisher.report['giteeCapacity']['fitsVisibleInventory'])
+
+    def test_oversized_gitee_file_is_reported_before_requesting_inventory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plan = {'version': '0.4.7', 'tag': 'v0.4.7', 'source': 'a' * 40, 'revision': 'stable', 'assets': [
+                {'name': 'large.AppImage', 'size': 100_000_001, 'binary': True},
+            ]}
+            publisher = Publisher(plan, {}, directory)
+            publisher.api = Mock()
+            with self.assertRaisesRegex(ValueError, 'exceeds 100 MB: large.AppImage'):
+                publisher.check_gitee_capacity(None)
+            publisher.api.assert_not_called()
+
+    def test_gitee_upload_rejection_reports_attachment_and_does_not_resend(self):
+        with tempfile.TemporaryDirectory() as directory:
+            asset = {'name': 'app.apk', 'size': 3, 'sha256': hashlib.sha256(b'apk').hexdigest(), 'binary': True}
+            publisher = Publisher({'version': '0.4.7', 'source': 'a' * 40, 'revision': 'stable'}, {}, directory)
+            assets = publisher.work / 'assets'
+            assets.mkdir()
+            (assets / asset['name']).write_bytes(b'apk')
+            publisher.list_assets = Mock(return_value=[])
+            publisher.api = Mock(side_effect=ApiError('gitee', 'POST', '/releases/1/attach_files', 400))
+            with self.assertRaisesRegex(GiteeUploadRejected, 'HTTP 400; app.apk .*Check Gitee repository attachment usage'):
+                publisher.stage_asset('gitee', {'id': 1}, asset)
+            publisher.api.assert_called_once()
 
     def test_fast_public_proof_requires_the_exact_staged_attachment(self):
         with tempfile.TemporaryDirectory() as directory:

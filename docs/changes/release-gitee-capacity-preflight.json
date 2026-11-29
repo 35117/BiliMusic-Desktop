@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "发布前检查 Gitee 附件容量，并记录双站并行上传和验收阶段的耗时。"
+}
