@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "修复 macOS 构建在 clippy 1.100 下的 lint 失败。",
+  "detail": "`TitleBarStyle` 实现了 `Copy`，恢复窗口装饰时不再对配置字段做多余的 clone；行为不变。"
+}
