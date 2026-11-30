@@ -23,9 +23,13 @@
   text-align: left;
   cursor: pointer;
 }
-.select-menu .select-menu-trigger:hover,
+.select-menu .select-menu-trigger:hover:not(:disabled),
 .select-menu .select-menu-trigger[aria-expanded='true'] {
   border-color: var(--cyan);
+}
+.select-menu .select-menu-trigger:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 .select-menu .select-menu-trigger:focus-visible {
   outline: 1px solid var(--cyan);
