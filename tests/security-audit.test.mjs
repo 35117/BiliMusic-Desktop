@@ -34,7 +34,7 @@ test('renderer injection sinks and plain-HTTP origins are reported', () => {
   assert.match(sourceIssues('src/a.tsx', 'return <div dangerouslySetInnerHTML={{__html: html}} />').join('\n'), /dangerouslySetInnerHTML/)
   assert.match(sourceIssues('src/a.ts', 'element.innerHTML = value').join('\n'), /HTML string assignment/)
   assert.match(sourceIssues('src/a.ts', 'eval(input)').join('\n'), /eval/)
-  assert.match(sourceIssues('src/a.ts', 'fetch("http://api.example.com")').join('\n'), /api.example.com/)
+  assert.ok(sourceIssues('src/a.ts', 'fetch("http://api.example.com")').join('\n').includes('api.example.com'))
   assert.deepEqual(sourceIssues('src/a.ts', 'fetch("http://127.0.0.1:1420")'), [])
   // Prose about a sink is not a sink.
   assert.deepEqual(sourceIssues('src/a.ts', '// never use innerHTML = value'), [])
