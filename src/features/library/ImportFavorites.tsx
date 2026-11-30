@@ -2,7 +2,7 @@ import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {useEffect, useRef, useState} from 'react'
 import {useQueryClient} from '@tanstack/react-query'
 import {invoke} from '@tauri-apps/api/core'
-import {ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, FileText, FolderHeart, FolderOpen, Layers, Link2, ListPlus, LoaderCircle, Minus, Music2, Pause, Play, RefreshCw, Search, Square, X, type LucideIcon} from 'lucide-react'
+import {ArrowLeft, ArrowRight, Check, ChevronRight, FileText, FolderHeart, FolderOpen, Layers, Link2, ListPlus, LoaderCircle, Minus, Music2, Pause, Play, RefreshCw, Search, Square, X, type LucideIcon} from 'lucide-react'
 import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage, inDesktopShell} from '../../services/desktopApi'
 import {isMobile} from '../../services/platform'
@@ -11,6 +11,7 @@ import {isSpotifyPlaylistLink, parseSongList, playlistLinkPlatform, type ImportP
 import {readSpotifyPlaylistFile} from '../../services/spotifyPlaylistImport'
 import {bootPlaylistImport, clearPlaylistImport, newPlaylistImport, pausePlaylistImport, runPlaylistImport, usePlaylistImport} from '../../services/playlistImport'
 import {Artwork} from '../../shared/Artwork'
+import {SelectMenu} from '../../shared/SelectMenu'
 import {formatDuration} from '../../shared/time'
 import {ImportedPlaylistCompletion} from './ImportedPlaylistCompletion'
 import {ReplacementDialog} from './ReplacementDialog'
@@ -388,29 +389,21 @@ function ImportFavoritesFlow({onClose, onImported, onViewCollections}: Omit<Impo
                       </button>
                     </div>
                     {spotifyPlaylists.length > 1 && (
-                      <label className="import-name-field import-spotify-select-field">
+                      <div className="import-name-field import-spotify-select-field">
                         选择歌单
                         <span className="import-spotify-select">
-                          <select
-                            value={spotifyIndex}
+                          <SelectMenu
+                            label="选择歌单"
+                            value={String(spotifyIndex)}
                             disabled={busy}
-                            onChange={event => {
-                              setSpotifyIndex(Number(event.currentTarget.value))
+                            options={[{value: '-1', label: '选择要导入的歌单', disabled: true}, ...spotifyPlaylists.map((playlist, index) => ({value: String(index), label: `${playlist.name} · ${playlist.songs.length} 首`}))]}
+                            onChange={value => {
+                              setSpotifyIndex(Number(value))
                               setName('')
                             }}
-                          >
-                            <option value={-1} disabled>
-                              选择要导入的歌单
-                            </option>
-                            {spotifyPlaylists.map((playlist, index) => (
-                              <option value={index} key={index}>
-                                {playlist.name} · {playlist.songs.length} 首
-                              </option>
-                            ))}
-                          </select>
-                          <ChevronDown size={15} aria-hidden="true" />
+                          />
                         </span>
-                      </label>
+                      </div>
                     )}
                     {spotifyStatus && (
                       <p className="import-hint" role="status">

@@ -13,6 +13,9 @@ export function ActionMenu({
   panelClassName = '',
   label = '更多操作',
   panel = false,
+  panelRole,
+  triggerClassName = '',
+  matchTriggerWidth = false,
   sheet = false,
   touchSheet = false,
   floating = false,
@@ -25,6 +28,9 @@ export function ActionMenu({
   readonly panelClassName?: string
   readonly label?: string
   readonly panel?: boolean
+  readonly panelRole?: 'menu' | 'dialog' | 'listbox'
+  readonly triggerClassName?: string
+  readonly matchTriggerWidth?: boolean
   readonly sheet?: boolean
   readonly touchSheet?: boolean
   readonly floating?: boolean
@@ -37,6 +43,7 @@ export function ActionMenu({
   const compact = useCompactLayout()
   const isSheet = !floating && (touchSheet || ((sheet || isMobile) && compact))
   const touch = isSheet && touchSheet
+  const overlayRole = panelRole ?? (panel ? 'dialog' : 'menu')
   const [position, setPosition] = useState<{left: number; top: number; anchorTop?: number} | null>(null)
   const open = Boolean(position)
   const sheetPresent = usePanelPresence(open && isSheet, 150)
@@ -60,6 +67,7 @@ export function ActionMenu({
     const element = menu.current
     if (!element || !position || isSheet || floating) return
     const place = () => {
+      if (matchTriggerWidth) element.style.minWidth = trigger.current ? `${trigger.current.getBoundingClientRect().width}px` : ''
       const {width, height} = element.getBoundingClientRect()
       const {style} = document.documentElement
       const clearance = (side: 'top' | 'right' | 'bottom' | 'left') => {
@@ -78,7 +86,7 @@ export function ActionMenu({
     const observer = new ResizeObserver(place)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [position, isSheet, floating])
+  }, [position, isSheet, floating, matchTriggerWidth])
   useEffect(() => {
     if ((!isSheet && !floating) || !position) return
     const unlock = lockAppForPortal()
@@ -134,10 +142,10 @@ export function ActionMenu({
         ref={trigger}
         type="button"
         disabled={disabled}
-        className="action-menu-trigger"
+        className={`action-menu-trigger ${triggerClassName}`.trim()}
         aria-label={label}
         title={label}
-        aria-haspopup={panel ? 'dialog' : 'menu'}
+        aria-haspopup={overlayRole}
         aria-expanded={Boolean(position)}
         onClick={event => {
           event.stopPropagation()
@@ -160,7 +168,7 @@ export function ActionMenu({
               data-overflow-panel
               data-touch-sheet={touch || undefined}
               className={`action-menu-panel ${panelClassName} ${isSheet ? 'action-menu-sheet' : ''}${floating ? ' action-menu-floating-panel' : ''}`}
-              role={panel ? 'dialog' : 'menu'}
+              role={overlayRole}
               aria-label={label}
               aria-modal={touch || undefined}
               onKeyDown={event => {

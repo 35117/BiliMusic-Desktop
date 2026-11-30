@@ -49,7 +49,7 @@ export function ShortcutSettings() {
           <div className="shortcut-global-setting shortcut-space-intercept">
             <div>
               <strong id="space-intercept-label">拦截空格操作</strong>
-              <small>鼠标点过歌曲、歌词或普通按钮后，按空格仍可使用窗口快捷键。</small>
+              <small>按空格不会误触按钮等交互控件</small>
             </div>
             <button
               type="button"

@@ -12,6 +12,7 @@ import {commandErrorMessage} from '../../services/userErrors'
 import {CollectionDialog} from '../../shared/CollectionDialog'
 import {copyText} from '../../shared/copyText'
 import {MobilePage} from '../../shared/MobilePage'
+import {SelectMenu} from '../../shared/SelectMenu'
 import {currentDisplayVersion} from '../../shared/version'
 import {FeedbackHistory} from './FeedbackHistory'
 import {FeedbackDiagnosticAttachment} from './FeedbackDiagnosticAttachment'
@@ -534,19 +535,12 @@ function FeedbackForm({draft, onClose, onLogin}: {readonly draft: FeedbackDraft;
         <fieldset disabled={sending} className="feedback-fieldset">
           <div className="feedback-fields">
             <div className="feedback-subject">
-              <label className="feedback-field">
+              <div className="feedback-field">
                 <span>类型</span>
                 <span className="feedback-select">
-                  <select tabIndex={0} value={category} onChange={event => setCategory(event.target.value as FeedbackCategory)}>
-                    {Object.entries(categories).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={16} aria-hidden="true" />
+                  <SelectMenu label="类型" value={category} options={Object.entries(categories).map(([value, label]) => ({value, label}))} onChange={value => setCategory(value as FeedbackCategory)} />
                 </span>
-              </label>
+              </div>
               <label className="feedback-field">
                 <span>标题</span>
                 <input value={title} maxLength={120} onChange={event => setTitle(event.target.value)} placeholder="用一句话概括" />

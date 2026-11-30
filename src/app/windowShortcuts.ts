@@ -18,36 +18,45 @@ const interactiveControl = `${pointerAction}, ${stateControl}, [role="menuitem"]
 const menu = '[role="menu"], [role="menubar"]'
 const shortcutEditor = '[data-shortcut-editor]'
 const modal = '[aria-modal="true"]'
+const textInputTypes = new Set(['text', 'search', 'email', 'password', 'number', 'tel', 'url'])
+const textEditing = (target: HTMLElement) => {
+  if (target.isContentEditable) return true
+  const field = target.closest('input, textarea')
+  return field?.tagName === 'TEXTAREA' || (field?.tagName === 'INPUT' && textInputTypes.has((field as HTMLInputElement).type || 'text'))
+}
 
 export function installWindowShortcuts() {
-  let pointerControl: Element | null = null
-  const clearPointer = () => {
-    pointerControl = null
-  }
-  const rememberPointer = (event: PointerEvent) => {
-    pointerControl = event.pointerType === 'mouse' && event.button === 0 ? ((event.target as Element)?.closest?.(pointerAction) ?? null) : null
-  }
-  const clearOnFocusChange = (event: FocusEvent) => {
-    if (event.target !== pointerControl) clearPointer()
-  }
   const shortcutFor = (event: KeyboardEvent) => (isMobile ? playerShortcut(event) : resolveShortcut(event, useShortcutStore.getState().bindings))
 
-  // Mouse-focused actions can yield Space to the window shortcut. A control
-  // reached by keyboard keeps its own activation behavior.
-  const playbackSpace = (event: KeyboardEvent) => {
-    const modified = event.metaKey || event.ctrlKey || event.altKey
-    if (event.key === 'Tab' || (!modified && /^(Arrow.*|Home|End|PageUp|PageDown)$/.test(event.key))) clearPointer()
-    if (event.key !== ' ' || modified || event.shiftKey || event.defaultPrevented || event.isComposing) return
-    const target = event.target as HTMLElement | null
-    if (!target?.matches || target !== document.activeElement || target.isContentEditable || target.closest(shortcutEditor) || target.closest(menu) || target.closest(playbackControl) || document.querySelector(modal)) return
-    const range = target.matches(playbackRange)
-    const pointerFocused = !isMobile && target === pointerControl && target.matches(pointerAction) && !target.closest(formControl) && !target.closest(stateControl) && useShortcutStore.getState().spaceIntercept
-    if (!range && !pointerFocused) return
-    const shortcut = shortcutFor(event)
-    if (!shortcut || (range && shortcut !== 'toggle')) return
+  // Text fields type a space and play/pause controls already map Space to
+  // playback. Every other focused control yields to the app-wide binding.
+  const interceptSpace = (event: KeyboardEvent, target: HTMLElement, shortcut: ShortcutAction) => {
+    if (textEditing(target) || target.closest(playbackControl)) return
     if ((!event.repeat || !discreteActions.has(shortcut)) && !run(shortcut)) return
     event.preventDefault()
     event.stopPropagation()
+  }
+
+  // Controls that already treat Space as play/pause keep the native key. Other
+  // focused controls must not consume Space before the app-wide binding runs.
+  const playbackSpace = (event: KeyboardEvent) => {
+    const modified = event.metaKey || event.ctrlKey || event.altKey
+    if (event.key !== ' ' || modified || event.shiftKey || event.defaultPrevented || event.isComposing) return
+    const target = event.target as HTMLElement | null
+    if (!target?.matches || target !== document.activeElement || target.closest(shortcutEditor) || target.closest(menu)) return
+    const shortcut = shortcutFor(event)
+    if (!shortcut) return
+    if (useShortcutStore.getState().spaceIntercept) {
+      // Interception also covers dialogs: an open dropdown inside a dialog must
+      // not take Space away from playback. Text fields, play/pause controls,
+      // menus and the shortcut editor stay exempt in `interceptSpace`.
+      interceptSpace(event, target, shortcut)
+      return
+    }
+    if (document.querySelector(modal) || target.isContentEditable || !target.matches(playbackRange) || shortcut !== 'toggle') return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat) run('toggle')
   }
   const handler = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement | null
@@ -110,9 +119,6 @@ export function installWindowShortcuts() {
     const state = useShortcutStore.getState()
     syncGlobalShortcuts(state.bindings, state.globalEnabled)
   }
-  window.addEventListener('pointerdown', rememberPointer, true)
-  window.addEventListener('focusin', clearOnFocusChange)
-  window.addEventListener('blur', clearPointer)
   window.addEventListener('keydown', playbackSpace, true)
   window.addEventListener('keydown', handler)
   const disableBrowserMenu = (event: MouseEvent) => suppressBrowserContextMenu(event, isMobile)
@@ -122,9 +128,6 @@ export function installWindowShortcuts() {
     stopGlobal()
     stopSync()
     if (!isMobile) syncGlobalShortcuts(useShortcutStore.getState().bindings, false)
-    window.removeEventListener('pointerdown', rememberPointer, true)
-    window.removeEventListener('focusin', clearOnFocusChange)
-    window.removeEventListener('blur', clearPointer)
     window.removeEventListener('keydown', playbackSpace, true)
     window.removeEventListener('keydown', handler)
     document.removeEventListener('contextmenu', disableBrowserMenu)
