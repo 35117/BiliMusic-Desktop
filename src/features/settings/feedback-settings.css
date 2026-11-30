@@ -179,6 +179,7 @@
   position: relative;
 }
 .feedback-select .select-menu-trigger {
+  display: flex;
   padding-right: 11px;
 }
 .feedback-select .select-menu-trigger > svg {
