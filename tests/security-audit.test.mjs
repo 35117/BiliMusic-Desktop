@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {capabilityIssues, cspIssues, sourceIssues, unsafeIssues, workflowIssues} from '../scripts/security-audit.mjs'
+
+const CSP = "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost"
+
+test('the shipped CSP shape passes', () => {
+  assert.deepEqual(cspIssues(CSP), [])
+})
+
+test('a CSP may not enable eval or widen script/default sources', () => {
+  assert.match(cspIssues("default-src 'self'; script-src 'self' 'unsafe-eval'").join('\n'), /unsafe-eval/)
+  assert.match(cspIssues('default-src *').join('\n'), /default-src allows every origin/)
+  assert.match(cspIssues("default-src 'self'; script-src https:").join('\n'), /script-src allows https:/)
+  assert.match(cspIssues('').join('\n'), /missing/)
+})
+
+test('capabilities are limited to reviewed permission namespaces', () => {
+  const capability = {
+    identifier: 'main-window',
+    description: 'main window',
+    windows: ['main'],
+    permissions: ['core:default', 'dialog:allow-open', 'android-player:default']
+  }
+  assert.deepEqual(capabilityIssues(capability), [])
+  assert.match(capabilityIssues({...capability, remote: {urls: ['https://example.com']}}).join('\n'), /remote content/)
+  assert.match(capabilityIssues({...capability, permissions: ['*']}).join('\n'), /wildcard/)
+  assert.match(capabilityIssues({...capability, permissions: ['shell:allow-execute']}).join('\n'), /unreviewed namespace/)
+  assert.match(capabilityIssues({...capability, windows: []}).join('\n'), /windows is empty/)
+})
+
+test('renderer injection sinks and plain-HTTP origins are reported', () => {
+  assert.deepEqual(sourceIssues('src/clean.tsx', 'const view = <div>{title}</div>'), [])
+  assert.match(sourceIssues('src/a.tsx', 'return <div dangerouslySetInnerHTML={{__html: html}} />').join('\n'), /dangerouslySetInnerHTML/)
+  assert.match(sourceIssues('src/a.ts', 'element.innerHTML = value').join('\n'), /HTML string assignment/)
+  assert.match(sourceIssues('src/a.ts', 'eval(input)').join('\n'), /eval/)
+  assert.match(sourceIssues('src/a.ts', 'fetch("http://api.example.com")').join('\n'), /api.example.com/)
+  assert.deepEqual(sourceIssues('src/a.ts', 'fetch("http://127.0.0.1:1420")'), [])
+  // Prose about a sink is not a sink.
+  assert.deepEqual(sourceIssues('src/a.ts', '// never use innerHTML = value'), [])
+  assert.deepEqual(sourceIssues('src/a.ts', '/** innerHTML = value is unsafe */'), [])
+})
+
+test('workflows must declare least-privilege permissions', () => {
+  assert.deepEqual(workflowIssues('ok.yml', 'name: ok\npermissions:\n  contents: read\non: push\n'), [])
+  assert.match(workflowIssues('no.yml', 'name: no\non: push\n').join('\n'), /no top-level permissions/)
+  assert.match(workflowIssues('target.yml', 'on:\n  pull_request_target:\npermissions:\n  contents: read\n').join('\n'), /pull_request_target/)
+  assert.match(workflowIssues('all.yml', 'permissions: write-all\n').join('\n'), /write-all/)
+})
+
+test('unsafe files must stay allowlisted and the allowlist must stay current', () => {
+  const allowlist = {'ffi.rs': 'Win32 calls'}
+  assert.deepEqual(unsafeIssues(['ffi.rs'], allowlist), [])
+  assert.match(unsafeIssues(['ffi.rs', 'new.rs'], allowlist).join('\n'), /new\.rs: uses unsafe/)
+  assert.match(unsafeIssues([], allowlist).join('\n'), /stale/)
+})

@@ -22,10 +22,11 @@ npm run tauri dev
 插件声明、独立预览工具和签名安装测试见 [插件开发](PLUGINS.md)。
 
 ```bash
-npm test
+npm run test
 npm run build
 npm run lint
 npm run format:check
+npm run security
 npm run audit:deps
 npm run cpd
 npm run ohos:lint
@@ -45,6 +46,23 @@ npm run check:rust:deps
 `npm run check:rust:lint` 以 `-D warnings` 运行 clippy，CI 与本地使用同一门槛。
 本机 npm 镜像若不实现 audit 接口，需加 `--registry=https://registry.npmjs.org`。
 
+`npm run security` 是依赖扫描之外的安全门槛：
+
+- ESLint 引入 `eslint-plugin-security` 与 `eslint-plugin-no-unsanitized`，拦截
+  `dangerouslySetInnerHTML`、`innerHTML` 赋值、`insertAdjacentHTML`、`eval` 和
+  `new Function`；动态 `import()` 只在测试/脚本里出现，不启用该规则。
+- `scripts/security-audit.mjs` 检查 Tauri CSP（禁止 `unsafe-eval`、通配来源和
+  `script-src https:`）、capabilities 只允许已审阅的权限命名空间、更新公钥与
+  `update-public-key.txt` 一致、渲染层没有注入 sink 和明文 HTTP 来源、Rust 的
+  `unsafe` 只出现在 `src-tauri/unsafe-allowlist.json` 列出的 FFI 文件、工作流都声明了
+  顶层 `permissions` 且不使用 `pull_request_target`、Android WebView 启用 HTTPS scheme。
+  新增 capabilities、使用 `unsafe` 或修改 CSP 时，必须同步修改对应允许列表并说明原因。
+- `secretlint` 用推荐规则扫描工作区里的凭据；`.env.example` 的占位符和测试夹具用
+  `secretlint-disable-next-line` 标注，不要整文件忽略。
+- GitHub 上另有 `security.yml`（CodeQL `security-extended` 与 PR Dependency Review）
+  和 Dependabot（npm、Cargo、Gradle、Docker、Actions）。`audit:deps`、Secretlint 与
+  策略审计仍在 `build.yml` 和 `android.yml` 里跑，本地与 CI 的命令一致。
+
 `npm run cpd` 用 jscpd 按 `.jscpd.json` 检查 TS/JS/CSS/Rust/Kotlin/Swift 的重复代码，
 只报告克隆位置，重复率超过 5% 才返回非零。默认设置（`min-lines 10`）当前基线是
 53 个克隆 / 0.56%（按行）；加 `--min-lines 5` 可以看到 1.3% 左右的细碎片段（主要是
@@ -63,6 +81,12 @@ npm run android:init
 cd src-tauri/gen/android
 ./gradlew :tauri-plugin-android-player:ktlintCheck
 ```
+
+Android 的安全 lint 用 `npm run android:lint`，它同时分析 app 与播放器插件，并要求本次运行
+产生新的报告；生成的 app 模块自带 `GestureBackNavigation`、`local.properties` 等与安全无关的
+error，所以不沿用 Gradle 的“任何 error 都失败”，只让导出的组件、`UnsafeIntentLaunch`、
+JavaScript 接口、SSL/TLS 校验等安全项阻塞。`SetJavaScriptEnabled` 出现在登录 WebView 中，
+以 `NOTE` 报告但不失败。
 
 HarmonyOS 的 ArkTS 代码用 DevEco Studio 自带的 Code Linter 检查（不需要先构建 HAP）：
 

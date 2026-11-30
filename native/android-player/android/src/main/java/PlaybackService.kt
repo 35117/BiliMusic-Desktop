@@ -1,5 +1,6 @@
 package app.bilimusic.player
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -855,6 +856,9 @@ class PlaybackService : MediaSessionService() {
         attachController()
     }
 
+    // The service dispatches media-button and foreground intents itself; delegating to
+    // MediaSessionService.onStartCommand would run Media3's handling a second time.
+    @SuppressLint("MissingSuperCall")
     override fun onStartCommand(
         intent: Intent?,
         flags: Int,
