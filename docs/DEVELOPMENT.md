@@ -59,9 +59,10 @@ npm run check:rust:deps
   新增 capabilities、使用 `unsafe` 或修改 CSP 时，必须同步修改对应允许列表并说明原因。
 - `secretlint` 用推荐规则扫描工作区里的凭据；`.env.example` 的占位符和测试夹具用
   `secretlint-disable-next-line` 标注，不要整文件忽略。
-- GitHub 上另有 `security.yml`（CodeQL `security-extended` 与 PR Dependency Review）
-  和 Dependabot（npm、Cargo、Gradle、Docker、Actions）。`audit:deps`、Secretlint 与
-  策略审计仍在 `build.yml` 和 `android.yml` 里跑，本地与 CI 的命令一致。
+- GitHub 上另有 `security.yml`（CodeQL `security-extended`）和 Dependabot（npm、Cargo、
+  Gradle、Docker、Actions）。上游仓库没有启用 Dependency graph，因此不依赖
+  Dependency Review；依赖公告仍由 `audit:deps`、`cargo deny` 和 Dependabot 告警覆盖。
+  Secretlint 与策略审计仍在 `build.yml` 和 `android.yml` 里跑，本地与 CI 的命令一致。
 
 `npm run cpd` 用 jscpd 按 `.jscpd.json` 检查 TS/JS/CSS/Rust/Kotlin/Swift 的重复代码，
 只报告克隆位置，重复率超过 5% 才返回非零。默认设置（`min-lines 10`）当前基线是
