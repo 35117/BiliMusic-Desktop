@@ -1,0 +1,5 @@
+{
+  "kind": "fixed",
+  "platforms": ["android-large", "android-large-armv7"],
+  "summary": "修复车机和电视安装需要授权的插件时，点击确认安装后未显示权限弹窗的问题。"
+}

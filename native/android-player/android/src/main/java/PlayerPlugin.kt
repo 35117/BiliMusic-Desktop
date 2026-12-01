@@ -166,19 +166,16 @@ class PlayerPlugin(
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        publishSystemTheme(newConfig)
-    }
-
-    private fun publishSystemTheme(configuration: Configuration) {
-        if (!hasListener(SYSTEM_THEME_EVENT)) return
-        val theme =
-            when (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) {
-                Configuration.UI_MODE_NIGHT_YES -> "dark"
-                Configuration.UI_MODE_NIGHT_NO -> "light"
-                else -> return
-            }
+        val theme = systemTheme(newConfig) ?: return
         trigger(SYSTEM_THEME_EVENT, JSObject().put("theme", theme))
     }
+
+    private fun systemTheme(configuration: Configuration): String? =
+        when (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) {
+            Configuration.UI_MODE_NIGHT_YES -> "dark"
+            Configuration.UI_MODE_NIGHT_NO -> "light"
+            else -> null
+        }
 
     // These storage commands are called by Rust only; they have no WebView ACL grant.
     @Command
@@ -552,9 +549,6 @@ class PlayerPlugin(
     @Command
     fun register_listener(invoke: Invoke) {
         super.registerListener(invoke)
-        if (invoke.getArgs().optString("event") == SYSTEM_THEME_EVENT) {
-            activity.runOnUiThread { publishSystemTheme(activity.resources.configuration) }
-        }
     }
 
     @Command
@@ -686,6 +680,10 @@ class PlayerPlugin(
                             .requestApplyInsets(it)
                     }
                 }
+            } else if (args.action == "systemTheme") {
+                val theme = systemTheme(activity.applicationContext.resources.configuration)
+                invoke.resolve(JSObject().put("theme", theme))
+                return@runOnUiThread
             } else if (args.action == "theme") {
                 val light = args.value > 0
                 val controller =

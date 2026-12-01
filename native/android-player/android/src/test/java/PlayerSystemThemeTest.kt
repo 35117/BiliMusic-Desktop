@@ -15,13 +15,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 29], manifest = Config.NONE, qualifiers = "notnight")
 class PlayerSystemThemeTest {
-    @Test fun listenerReceivesCurrentThemeAndSubsequentNightModeChanges() {
+    @Test fun readsSystemThemeAtStartupAndEmitsSubsequentNightModeChanges() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
         val plugin = PlayerPlugin(activity)
@@ -35,6 +36,8 @@ class PlayerSystemThemeTest {
         val invoke = Invoke(1, "register_listener", 2, 3, { _, _ -> }, """{"event":"system-theme","handler":4}""", mapper)
         plugin.register_listener(invoke)
         shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(emptyList<String>(), themes)
+        assertEquals("light", readTheme(plugin, mapper))
 
         val configuration = Configuration(activity.resources.configuration)
         configuration.uiMode = Configuration.UI_MODE_TYPE_CAR or Configuration.UI_MODE_NIGHT_YES
@@ -44,7 +47,29 @@ class PlayerSystemThemeTest {
         configuration.uiMode = Configuration.UI_MODE_TYPE_CAR or Configuration.UI_MODE_NIGHT_NO
         plugin.onConfigurationChanged(configuration)
 
-        assertEquals(listOf("light", "dark", "light"), themes)
+        assertEquals(listOf("dark", "light"), themes)
         controller.destroy()
+    }
+
+    @Test fun readsDarkSystemThemeAtStartup() {
+        RuntimeEnvironment.setQualifiers("+night")
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        assertEquals("dark", readTheme(PlayerPlugin(controller.get()), ObjectMapper()))
+        controller.destroy()
+    }
+
+    private fun readTheme(
+        plugin: PlayerPlugin,
+        mapper: ObjectMapper,
+    ): String? {
+        var theme: String? = null
+        val invoke =
+            Invoke(1, "control", 2, 3, { callback, data ->
+                assertEquals(2L, callback)
+                theme = JSONObject(data).getString("theme")
+            }, """{"action":"systemTheme"}""", mapper)
+        plugin.control(invoke)
+        shadowOf(Looper.getMainLooper()).idle()
+        return theme
     }
 }

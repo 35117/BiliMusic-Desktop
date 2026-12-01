@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["android", "android-large", "android-large-armv7"],
+  "summary": "修复 Android 手机、车机和电视在跟随系统外观时可能以错误主题启动的问题。",
+  "detail": "启动时主动读取 Android 日夜模式，运行中继续监听系统变化。手动选择的明亮或深色主题仍优先。"
+}

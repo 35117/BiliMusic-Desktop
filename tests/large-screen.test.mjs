@@ -467,3 +467,9 @@ test('large-screen Search and settings present executable plugin slots and views
   assert.match(app, /<EmbeddedExtensionPage/)
   assert.match(await readFile('src/large-screen/main.tsx', 'utf8'), /styles\/recommendations\.css/)
 })
+
+test('large-screen app renders the dialog that resolves plugin permission requests', async () => {
+  const app = await readFile('src/large-screen/LargeScreenApp.tsx', 'utf8')
+  assert.match(app, /import \{PluginPermissionDialog\} from '\.\.\/features\/plugins\/PluginPermissionDialog'/)
+  assert.match(app, /<PluginPermissionDialog\s*\/>/)
+})

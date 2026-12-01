@@ -4,7 +4,7 @@ import {flushSync} from 'react-dom'
 import {create} from 'zustand'
 import {nextThemePreference, parseThemePreference, resolveTheme, THEME_STORAGE_KEY, type Theme, type ThemePreference} from '../domain/theme'
 import {subscribeMediaQuery} from '../shared/subscribeMediaQuery'
-import {isAndroid, isIOS, isLargeScreen, isOHOS} from './platform'
+import {isAndroid, isIOS, isOHOS} from './platform'
 
 export type {Theme, ThemePreference} from '../domain/theme'
 
@@ -22,7 +22,7 @@ function systemQuery(): MediaQueryList | undefined {
   }
 }
 
-const usesNativeSystemTheme = isAndroid && isLargeScreen && isTauri()
+const usesNativeSystemTheme = isAndroid
 let androidSystemTheme: Theme | undefined
 let systemSupported: boolean | undefined
 /** Resolved once: a WebView either understands the media query for its whole life. */
@@ -178,15 +178,24 @@ export const useThemeStore = create<{theme: Theme; preference: ThemePreference; 
 
 applyTheme(initialTheme, initialPreference)
 
-// Old car WebViews can be unable to read the system scheme, or read the host
-// application's own theme. Read Android configuration directly on this edition.
+// Android WebViews may report the activity theme or lack the media query entirely.
+// Subscribe before reading the initial value so configuration changes stay covered.
 if (usesNativeSystemTheme) {
-  const listener = addPluginListener<{theme?: Theme}>('android-player', 'system-theme', ({theme}) => {
+  type SystemThemeResult = {theme?: Theme} | null
+  const applyNativeTheme = (result: SystemThemeResult) => {
+    const theme = result?.theme
     if (theme !== 'light' && theme !== 'dark') return
     androidSystemTheme = theme
     resyncWithSystem()
-  })
-  void listener.catch(() => undefined)
+  }
+  const listener = addPluginListener<SystemThemeResult>('android-player', 'system-theme', applyNativeTheme)
+  void listener
+    .catch(() => undefined)
+    .then(() => invoke<SystemThemeResult>('plugin:android-player|control', {action: 'systemTheme'}))
+    .then(result => {
+      if (!androidSystemTheme) applyNativeTheme(result)
+    })
+    .catch(() => undefined)
   import.meta.hot?.dispose(() => void listener.then(subscription => subscription.unregister()).catch(() => undefined))
 } else if (systemThemeSupported()) {
   const query = systemQuery()

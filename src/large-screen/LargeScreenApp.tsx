@@ -37,6 +37,7 @@ import {currentDisplayVersion} from '../shared/version'
 import {ExtensionsSettings} from '../features/settings/ExtensionsSettings'
 import {ExtensionTools} from '../features/plugins/Contributions'
 import {EmbeddedExtensionPage} from '../features/plugins/EmbeddedExtensionPage'
+import {PluginPermissionDialog} from '../features/plugins/PluginPermissionDialog'
 import {dismissEmbeddedView, useEmbeddedExtensionView} from '../features/plugins/embeddedView'
 
 type ReturnPoint = {route: Route; scroll: number; focus?: FocusBookmark}
@@ -400,6 +401,7 @@ export function LargeScreenApp() {
         )}
         <LargeDownloadDialogHost />
         <ExtensionTools />
+        <PluginPermissionDialog />
         <LargeKeyboardBar />
         <LargeSleep open={sleep} onClose={() => setSleep(false)} />
         {route.kind !== 'player' && playbackError ? (
