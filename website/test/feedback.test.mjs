@@ -1,7 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+import {lookupFeedback} from '../feedback-tracking.mjs'
 import {validateFeedback} from '../validation.mjs'
 const input = {category: 'bug', platform: 'macOS', title: '视频无法加载', message: '点击视频之后始终显示正在加载。', contact: '', version: '0.1.4', consent: true, policyVersion: '2026-10-26'}
+
+test('feedback status exposes the original description through a non-anonymous tracking key', async () => {
+  const trackingKey = 'a'.repeat(43)
+  const hash = createHash('sha256').update(trackingKey).digest('hex')
+  const description = '点击后没有声音。\n\n重新进入仍能复现。'
+  const pool = {
+    async query(sql, [key]) {
+      assert.ok(sql.includes('COALESCE(f.original_message,f.message) AS description'))
+      assert.ok(sql.includes('WHERE f.tracking_key_hash=$1 AND f.anonymous=false'))
+      return {rows: key === hash ? [{id: 'feedback-id', status: 'new', created_at: '2026-11-28', description, replies: [], follow_ups: [], can_follow_up: true, contact: 'private', tracking_key_hash: hash}] : []}
+    }
+  }
+  assert.deepEqual(await lookupFeedback(pool, {trackingKey}), {id: 'feedback-id', status: 'new', createdAt: '2026-11-28', description, canFollowUp: true, replies: []})
+  await assert.rejects(lookupFeedback(pool, {trackingKey: 'b'.repeat(43)}), {status: 404})
+  await assert.rejects(lookupFeedback(pool, {trackingKey, id: 'feedback-id'}), {status: 400})
+})
 test('legacy app feedback can omit the anonymous flag and contact details', () => {
   const result = validateFeedback(input, input.policyVersion)
   assert.equal(result.title, input.title)

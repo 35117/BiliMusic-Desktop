@@ -22,7 +22,7 @@ export type FeedbackInput = {
   images: FeedbackImage[]
 }
 
-export type TrackedFeedback = {localId: string; id?: string; title: string; createdAt: string}
+export type TrackedFeedback = {localId: string; id?: string; title: string; description?: string; createdAt: string}
 export type FeedbackResolutionAnswer = 'resolved' | 'unresolved'
 export type FeedbackResolution = {
   completionRevision: string
@@ -37,6 +37,7 @@ export type FeedbackUpdate = {localId: string; updateRevision: string}
 export type FeedbackStatus = {
   id: string
   status: 'new' | 'in_progress' | 'resolved' | 'closed'
+  description?: string
   createdAt: string
   statusChangedAt?: string
   completedAt?: string

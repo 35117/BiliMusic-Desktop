@@ -293,7 +293,7 @@ async fn submit(
             pending.as_ref().filter(|item| item.is_new),
             fingerprint.as_deref(),
         ) {
-            feedback_tracking::insert_pending(c, pending, fingerprint, body.title)
+            feedback_tracking::insert_pending(c, pending, fingerprint, body.title, body.message)
                 .map_err(CommandError::database)?;
         }
         Ok(())
@@ -746,6 +746,7 @@ mod tests {
                     &local,
                     &format!("feedback-{index}"),
                     "测试反馈",
+                    "这是原始反馈的详细描述。",
                 )
                 .map_err(CommandError::database)?;
                 if index == 51 {
@@ -1088,6 +1089,7 @@ mod tests {
                     assert_eq!(sent, &hash);
                 }
                 Json(json!({"id":RECEIPT,"status":"closed","createdAt":"2026-11-28T00:00:00.000Z",
+                    "description":"第一行原文。\n第二行原文。",
                     "completedAt":"2026-11-28T00:01:00.000Z",
                     "replies":[{"id":"r1","body":"感谢反馈","createdAt":"2026-11-28T00:01:00.000Z"}],
                     "trackingKey":key,"internalNote":"private"}))
@@ -1096,6 +1098,7 @@ mod tests {
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         let mut value = draft(&account.account_session);
         value["anonymous"] = json!(false);
+        value["message"] = json!("第一行原文。\n第二行原文。");
         value["bilibiliUid"] = json!("666");
         value["email"] = json!("does-not-send@example.com");
         for _ in 0..2 {
@@ -1116,7 +1119,8 @@ mod tests {
         let local = list.pop().unwrap();
         assert!(local.id.is_none());
         let local_wire = serde_json::to_value(&local).unwrap();
-        assert_eq!(local_wire.as_object().unwrap().len(), 3);
+        assert_eq!(local_wire.as_object().unwrap().len(), 4);
+        assert_eq!(local_wire["description"], value["message"]);
         database.switch(Some(43), Some("SESSDATA=other")).unwrap();
         let other = snapshot(&database).unwrap();
         assert!(
@@ -1148,6 +1152,7 @@ mod tests {
         .unwrap();
         let wire = serde_json::to_value(status).unwrap();
         assert_eq!(wire["status"], "closed");
+        assert_eq!(wire["description"], value["message"]);
         assert_eq!(wire["replies"][0]["body"], "感谢反馈");
         assert!(wire.get("trackingKey").is_none());
         assert!(wire.get("internalNote").is_none());
@@ -1177,8 +1182,14 @@ mod tests {
             is_new: true,
         };
         with_feedback_account(&database, &account.account_session, |connection, _| {
-            feedback_tracking::insert_pending(connection, &local, "pending", "测试待确认反馈")
-                .unwrap();
+            feedback_tracking::insert_pending(
+                connection,
+                &local,
+                "pending",
+                "测试待确认反馈",
+                "这是原始反馈的详细描述。",
+            )
+            .unwrap();
             Ok(())
         })
         .unwrap();

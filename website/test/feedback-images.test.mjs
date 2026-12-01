@@ -271,7 +271,8 @@ test(
 
       const trackingKey = randomBytes(32).toString('base64url')
       const trackingKeyHash = createHash('sha256').update(trackingKey).digest('hex')
-      const trackable = {...feedback, anonymous: false, shareBilibiliUid: true, bilibiliUid: uid, trackingKeyHash}
+      const originalDescription = '第一次点击时没有声音。\n\n重新进入页面后可以播放。'
+      const trackable = {...feedback, message: originalDescription, anonymous: false, shareBilibiliUid: true, bilibiliUid: uid, trackingKeyHash}
       const trackedHeaders = {...jsonHeaders, 'X-Forwarded-For': '192.0.2.80'}
       const trackedReceipts = await Promise.all(
         Array.from({length: 3}, async () => {
@@ -308,10 +309,11 @@ test(
       assert.equal(trackingResponse.status, 200)
       assert.equal(trackingResponse.headers.get('cache-control'), 'no-store')
       const tracking = await trackingResponse.json()
-      assert.deepEqual(Object.keys(tracking).sort(), ['canFollowUp', 'createdAt', 'id', 'replies', 'status'])
+      assert.deepEqual(Object.keys(tracking).sort(), ['canFollowUp', 'createdAt', 'description', 'id', 'replies', 'status'])
       assert.equal(tracking.id, trackedId)
       assert.equal(tracking.status, 'new')
       assert.equal(tracking.canFollowUp, true)
+      assert.equal(tracking.description, originalDescription)
       assert.deepEqual(tracking.replies, [])
       assert.equal((await fetch(`${appEndpoint}/updates`)).status, 405)
       assert.equal((await updates([trackingKey], headers)).status, 403)
@@ -359,7 +361,10 @@ test(
       assert.equal(closed.notes.length, 1)
       assert.equal(closed.replies.length, 2)
       const trackedClosed = await lookup(trackingKey).then(response => response.json())
-      assert.deepEqual(Object.keys(trackedClosed).sort(), ['canFollowUp', 'createdAt', 'followUps', 'id', 'replies', 'status', 'statusChangedAt', 'updateRevision'])
+      assert.deepEqual(Object.keys(trackedClosed).sort(), ['canFollowUp', 'createdAt', 'description', 'followUps', 'id', 'replies', 'status', 'statusChangedAt', 'updateRevision'])
+      assert.equal(trackedClosed.description, originalDescription)
+      assert.equal(closed.original_message, originalDescription)
+      assert.equal(closed.message, closingEdit.message)
       assert.equal(trackedClosed.status, 'closed')
       assert.equal(trackedClosed.canFollowUp, true)
       assert.ok(trackedClosed.statusChangedAt)

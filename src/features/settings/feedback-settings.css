@@ -665,6 +665,29 @@
   padding: 14px 0;
   border-top: 1px solid var(--line);
 }
+.feedback-history-description {
+  min-width: 0;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--panel-raised);
+}
+.feedback-history-detail .feedback-history-description h3 {
+  margin: 0 0 5px;
+  color: var(--muted);
+  font-size: .8125rem;
+}
+.feedback-history-detail .feedback-history-description p {
+  margin: 0;
+  color: var(--ink);
+  font-size: .875rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
 .feedback-progress {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

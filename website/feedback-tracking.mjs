@@ -162,7 +162,7 @@ async function lookupFeedbackByHash(db, hash) {
   const {
     rows: [item]
   } = await db.query(
-    `SELECT f.id,f.status,f.created_at,f.status_changed_at,
+    `SELECT f.id,f.status,f.created_at,f.status_changed_at,COALESCE(f.original_message,f.message) AS description,
     ${updateRevisionSql} AS update_revision,${canFollowUpSql} AS can_follow_up,
     CASE WHEN f.status='resolved' THEN ${completionRevisionSql} END AS completion_revision,
     ${feedbackResolutionHistory} AS resolutions,
@@ -181,11 +181,12 @@ async function lookupFeedbackByHash(db, hash) {
     [hash, REPLY_LIMIT, FOLLOW_UP_LIMIT]
   )
   if (!item) throw feedbackNotFound()
-  const {id, status, created_at: createdAt, status_changed_at: statusChangedAt, replies, completion_revision: completionRevision, resolutions, update_revision: updateRevision, can_follow_up: canFollowUp, follow_ups: followUps} = item
+  const {id, status, description, created_at: createdAt, status_changed_at: statusChangedAt, replies, completion_revision: completionRevision, resolutions, update_revision: updateRevision, can_follow_up: canFollowUp, follow_ups: followUps} = item
   const confirmation = completionRevision && resolutions.find(entry => entry.completionRevision === completionRevision)
   return {
     id,
     status,
+    description,
     createdAt,
     ...(statusChangedAt && {statusChangedAt}),
     ...(updateRevision && {updateRevision}),

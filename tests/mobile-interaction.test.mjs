@@ -38,7 +38,7 @@ test('a gesture commits only after release distance or release velocity passes i
   assert.equal(dragDismissDirection(-10, 1), 0)
 })
 
-test('mobile text editors keep the native context menu and touch selection', () => {
+test('mobile text editors and selectable text keep the native context menu and touch selection', () => {
   const original = {Element: globalThis.Element, document: globalThis.document, window: globalThis.window}
   const document = new EventTarget()
   let navigationChecks = 0
@@ -49,6 +49,7 @@ test('mobile text editors keep the native context menu and touch selection', () 
     closest(selector) {
       if (selector === 'input' && this.kind.startsWith('input:')) return {type: this.kind.split(':')[1]}
       if (selector.startsWith('textarea,') && ['textarea', 'editable-child'].includes(this.kind)) return this
+      if (selector.includes('[data-native-text-selection]') && this.kind === 'selectable-text') return this
       if (selector === '[data-swipe-tabs]') navigationChecks++
       return null
     }
@@ -61,7 +62,7 @@ test('mobile text editors keep the native context menu and touch selection', () 
       Object.defineProperty(event, 'target', {value: target})
       return event
     }
-    for (const kind of ['input:text', 'input:search', 'input:url', 'textarea', 'editable-child']) {
+    for (const kind of ['input:text', 'input:search', 'input:url', 'textarea', 'editable-child', 'selectable-text']) {
       const target = new Field(kind)
       const menu = eventFor('contextmenu', target)
       suppressBrowserContextMenu(menu, true)

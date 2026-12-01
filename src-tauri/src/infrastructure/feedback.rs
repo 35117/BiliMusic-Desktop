@@ -71,6 +71,8 @@ pub enum FeedbackStatusValue {
 pub struct FeedbackStatus {
     pub id: String,
     status: FeedbackStatusValue,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
     created_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     status_changed_at: Option<String>,

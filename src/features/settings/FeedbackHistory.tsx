@@ -284,6 +284,7 @@ function FeedbackHistoryRow({
   const notice = detail && 'error' in detail ? detail.error : '正在查询进度…'
   const resolution = status?.status === 'resolved' ? status.resolutionCheck : undefined
   const updateRevision = status?.updateRevision
+  const description = item.description?.trim() ? item.description : status?.description
 
   useEffect(() => {
     if (updateRevision) onStatusLoaded?.(item.localId, updateRevision)
@@ -316,6 +317,12 @@ function FeedbackHistoryRow({
       </button>
       {(open || status) && (
         <div id={id} className="feedback-history-detail" hidden={!open}>
+          {description?.trim() && (
+            <div className="feedback-history-description">
+              <h3>原始描述</h3>
+              <p data-native-text-selection>{description}</p>
+            </div>
+          )}
           {status ? (
             <>
               {status.status === 'closed' ? (
