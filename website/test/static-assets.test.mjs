@@ -57,6 +57,42 @@ test('static JPEG images return image/jpeg and support ETag 304 caching', async 
   }
 })
 
+test('home and market serve the new plugin sections with versioned assets', async () => {
+  const port = randomInt(34180, 34680)
+  const proc = await startTestServer(port)
+  const url = `http://127.0.0.1:${port}`
+  try {
+    const home = await (await fetch(url)).text()
+    assert.match(home, /id="features"[\s\S]*id="plugins"[\s\S]*id="download"/)
+    assert.match(home, /开放插件生态/)
+    assert.match(home, /data-copy-command/)
+
+    const market = await (await fetch(`${url}/plugins`)).text()
+    assert.match(market, /现已随 0\.5\.0 正式开放/)
+    assert.match(market, /id="plugin-developer"[^>]* hidden>/)
+    assert.match(market, /data-copy-command/)
+    assert.match(market, /init my-plugin --id author\.my-plugin --min-app-version 0\.5\.0\nnpx bilimusic-plugin dev my-plugin/)
+
+    for (const [page, asset, content] of [
+      [home, 'style.css?v=plugin-ecosystem-1', /\.plugin-capabilities/],
+      [home, 'app.js?v=plugin-ecosystem-1', /copy-command\.js\?v=1/],
+      [market, 'style.css?v=plugin-ecosystem-1', /\.command-copy/],
+      [market, 'plugins.css?v=5', /\.plugin-developer/],
+      [market, 'plugins.js?v=8', /copy-command\.js\?v=1/]
+    ]) {
+      assert.ok(page.includes(`"/${asset}"`), asset)
+      const response = await fetch(`${url}/${asset}`)
+      assert.equal(response.status, 200, asset)
+      assert.match(await response.text(), content, asset)
+    }
+    const copy = await fetch(`${url}/copy-command.js?v=1`)
+    assert.equal(copy.status, 200)
+    assert.match(await copy.text(), /navigator\.clipboard\.writeText/)
+  } finally {
+    proc.kill('SIGTERM')
+  }
+})
+
 test('plugin pages and published files use their respective static routes and cache rules', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'bili-plugin-site-'))
   const port = randomInt(33680, 34180)

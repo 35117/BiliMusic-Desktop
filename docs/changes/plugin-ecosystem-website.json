@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "官网首页和插件市场新增跨端插件介绍、开发者入口和可复制命令，README 与开发文档统一介绍 .bmplugin 和 v4 目录。"
+}

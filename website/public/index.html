@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="BiliMusic，独立开源的B站音乐与长音频播放器。导入歌单、匹配歌词和歌曲信息，按分类听合集，可选响度均衡与坚果云同步。支持电脑、手机、平板及车机 / TV，另提供 Linux 测试版。">
+  <meta name="description" content="BiliMusic，独立开源的B站音乐与长音频播放器。导入歌单、匹配歌词和歌曲信息，按分类听合集，可选响度均衡与坚果云同步，支持跨端插件按需扩展主题、页面与工具。支持电脑、手机、平板及车机 / TV，另提供 Linux 测试版。">
   <meta name="theme-color" content="#101216">
   <link rel="canonical" href="https://bilimusic.cn/">
   <meta property="og:type" content="website">
@@ -17,9 +17,9 @@
   <meta name="twitter:image" content="https://bilimusic.cn/assets/bilibili-feedback.jpg">
   <title>BiliMusic · 收藏好声音，随时接着听</title>
   <link rel="icon" href="/assets/app-icon.png">
-  <link rel="stylesheet" href="/style.css?v=app-feedback-only-1">
+  <link rel="stylesheet" href="/style.css?v=plugin-ecosystem-1">
   <link rel="stylesheet" href="/downloads.css?v=0.4.4">
-  <script type="module" src="/app.js?v=app-feedback-only-1"></script>
+  <script type="module" src="/app.js?v=plugin-ecosystem-1"></script>
 </head>
 <body>
   <header class="site-header">
@@ -68,7 +68,7 @@
         <span class="orbit-label">为每一次「我喜欢」留一个位置。</span>
       </div>
     </section>
-    <div class="principles wrap"><span>音乐，按你的方式。</span><p>整理B站收藏</p><p>听歌，也听书</p><p>歌词与专辑匹配</p><p>跨设备云同步</p></div>
+    <div class="principles wrap"><span>音乐，按你的方式。</span><p>整理B站收藏</p><p>听歌，也听书</p><p>歌词与专辑匹配</p><p>跨设备云同步</p><p>开放插件生态</p></div>
     <section class="experience wrap" id="features">
       <div class="section-heading"><div><p class="eyebrow">A PLACE FOR YOUR FAVORITES</p><h2>从收藏到日常，<br>让喜欢的声音更好听。</h2></div><p>一首歌、一部有声书，或一段陪伴。<br>把分散的好内容，整理成自己的聆听日常。</p></div>
       <div class="preview-tabs" role="tablist" aria-label="功能预览">
@@ -105,6 +105,29 @@
         <article><span>02 / 不止听歌</span><h3>长内容分章节，<br>想听哪段就听哪段。</h3><p>有声书、讲座和长音频，按合集分类浏览、展开分P，也能隐藏不想听的部分。点击续播，自动找到上次的内容和分类。</p></article>
         <article><span>03 / 更完整的音乐体验</span><h3>歌词跟上旋律，<br>音量也更均衡。</h3><p>批量匹配歌曲资料与歌词，保留手动选择。逐字歌词、翻译与音译按需显示，AI字幕可帮助校准时间。开启响度均衡，减少歌曲之间的音量落差。</p></article>
         <article><span>04 / 喜欢，随身带走</span><h3>换一台设备，<br>还是熟悉的歌单。</h3><p>主动连接坚果云，按需同步歌单、收藏、歌曲修改、歌词设置与播放记录，汇总同一账号的听歌统计。云同步默认关闭，BiliMusic云暂未开放。macOS、Windows与安卓支持应用内更新。</p></article>
+      </div>
+    </section>
+    <section class="plugin-ecosystem wrap" id="plugins" aria-labelledby="plugin-ecosystem-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">EXTENSIBLE BY DESIGN</p><h2 id="plugin-ecosystem-title">本体保持纯粹，<br>想象交给插件。</h2></div>
+        <p>不必把所有功能塞进主程序。主题、推荐、工具与创意玩法，按需装上，不喜欢随时卸掉。</p>
+      </div>
+      <div class="plugin-capabilities">
+        <article><p class="eyebrow">01 / 自由形态</p><h3>不止换色，更是一整套体验</h3><p>从整套配色、字体、图标与背景，到独立交互页面、歌词源与音频工具，都在隔离沙箱中安全运行。</p></article>
+        <article><p class="eyebrow">02 / 七端通用</p><h3>一次开发，全端随行</h3><p>统一 SDK 抹平桌面、手机、平板、车机与鸿蒙的差异。应用内「设置 → 插件」即搜即装，无需更新客户端也能独立升级。</p></article>
+        <article><p class="eyebrow">03 / 开放共创</p><h3>三行命令，把想法变成插件</h3><p>官方已在 npm 发布 <code>@bilimusic/plugin-sdk</code> 与 <code>@bilimusic/plugin-tools</code>，支持本地热重载调试，提交 PR 即可上架官网市场。</p></article>
+      </div>
+      <div class="plugin-ecosystem-actions">
+        <div class="command-copy" data-copy-command>
+          <code>npm i @bilimusic/plugin-sdk @bilimusic/plugin-tools &amp;&amp; npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.0</code>
+          <button class="button" type="button">复制命令</button>
+          <p class="command-copy-status" role="status"></p>
+        </div>
+        <div class="plugin-action-links">
+          <a class="button primary" href="/plugins">浏览插件市场 <span aria-hidden="true">↗</span></a>
+          <a class="quiet-link" href="https://github.com/licpp/BiliMusic-Desktop/blob/main/docs/plugin-platform/DEVELOPER.md">阅读开发文档 <span aria-hidden="true">↗</span></a>
+          <a class="quiet-link" href="https://github.com/licpp/BiliMusic-Plugins">投稿插件 <span aria-hidden="true">↗</span></a>
+        </div>
       </div>
     </section>
     <section class="download-section" id="download"><div class="wrap">
@@ -146,7 +169,7 @@
         <div id="past-release-changes"></div>
       </details>
     </section>
-    <section class="open-source wrap"><span class="open-symbol" aria-hidden="true">{ }</span><div><p class="eyebrow">BUILT IN THE OPEN</p><h2>开源，让每一个想法都有回响。</h2><p>独立开发，持续改进。代码、版本更新与开发讨论，都在 GitHub。</p></div><a class="button" href="https://github.com/licpp/BiliMusic-Desktop" target="_blank" rel="noopener noreferrer">前往 GitHub <span aria-hidden="true">↗</span></a></section>
+    <section class="open-source wrap"><span class="open-symbol" aria-hidden="true">{ }</span><div><p class="eyebrow">BUILT IN THE OPEN</p><h2>开源，让每一个想法都有回响。</h2><p>独立开源，持续演进。无论是提交代码、反馈建议，还是写下你的第一个插件，欢迎在 GitHub 与我们同行。</p></div><a class="button" href="https://github.com/licpp/BiliMusic-Desktop" target="_blank" rel="noopener noreferrer">前往 GitHub <span aria-hidden="true">↗</span></a></section>
   </main>
   <footer class="wrap"><div class="footer-top"><a href="#" class="brand"><img src="/assets/app-icon.png" alt="" width="28" height="28">BiliMusic</a><div><button type="button" class="text-button" data-policy>使用声明与隐私</button><a href="https://github.com/licpp/BiliMusic-Desktop" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div></div><p>BiliMusic 为独立开源项目，非哔哩哔哩官方产品。仅用于学习和测试，请于下载后24小时内删除。不提供任何破解内容，不内置、托管或销售媒体资源。第三方内容的权利归相应权利人所有；接口可访问不代表获得内容授权。请遵守适用法律、平台规则与授权范围，支持原创与正版。</p><div class="footer-bottom"><span>© 2026 BiliMusic Contributors · MIT License</span><span>留一点时间，听喜欢的音乐。</span></div></footer>
   <dialog id="policy-dialog" aria-labelledby="policy-title"><div class="dialog-heading"><div><p class="eyebrow">PLEASE READ BEFORE USE</p><h2 id="policy-title">使用声明与隐私说明</h2></div><button type="button" class="close-dialog" aria-label="关闭">×</button></div><div id="policy-content" class="policy-content" role="region" aria-label="使用声明正文" tabindex="0"><p>正在加载说明…</p></div><div id="download-consent" hidden><p id="download-availability" role="status"></p><label class="checkbox-label"><input id="download-accepted" type="checkbox"><span>我已阅读并理解以上说明，将在法律、平台规则及授权允许的范围内使用。</span></label><button type="button" id="confirm-download" class="button primary" disabled>同意并下载</button></div><button type="button" id="policy-close" class="button">我知道了</button></dialog>

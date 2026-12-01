@@ -2,7 +2,7 @@
 
 [返回设计目录](README.md) · [SDK 接口契约](SDK.md) · [包格式与分发](PACKAGE.md)
 
-这是实施时交付给作者的指南。这里的命令、SDK 和示例描述目标工作流。可执行插件验证使用本机开发宿主和测试目录。
+本指南适用于 BiliMusic 0.5.0 起的可执行插件。使用本机开发宿主和测试目录验证安装与运行。
 
 ## 选择插件形态
 
@@ -21,16 +21,20 @@
 
 ## 从独立目录开发
 
-1. 在 BiliMusic 源码目录之外运行 `bilimusic-plugin init`。选择 `作者.插件` 作为稳定 ID，填写用途、主要入口和支持平台，逐项标记必需与可选权限。只随某个平台生效的权限在清单中标明平台。 [清单格式](PACKAGE.md#包格式) · [权限与平台](PERMISSIONS.md)
-2. 运行 `bilimusic-plugin dev`，在已安装依赖的宿主源码根目录复制 CLI 打印的 macOS/Linux 或 PowerShell 启动命令。回环地址、临时公钥和独立应用标识由工具生成。运行中的宿主显示插件使用的权限，可查看该插件自己的日志。保存代码或页面资源后，本地重载产生新实例，便于检查关闭前实例和恢复草稿。
+```sh
+npm install @bilimusic/plugin-sdk @bilimusic/plugin-tools
+npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.0
+npx bilimusic-plugin dev my-plugin
+```
+
+1. 在 BiliMusic 源码目录之外运行示例中的 `init` 命令。将 `author.my-plugin` 改为自己的稳定 ID，填写用途、主要入口和支持平台，逐项标记必需与可选权限。只随某个平台生效的权限在清单中标明平台。 [清单格式](PACKAGE.md#包格式) · [权限与平台](PERMISSIONS.md)
+2. 运行 `bilimusic-plugin dev my-plugin`，在已安装依赖的宿主源码根目录复制 CLI 打印的 macOS/Linux 或 PowerShell 启动命令。回环地址、临时公钥和独立应用标识由工具生成。运行中的宿主显示插件使用的权限，可查看该插件自己的日志。保存代码或页面资源后，本地重载产生新实例，便于检查关闭前实例和恢复草稿。
 3. 用 `bilimusic-plugin validate` 校验命令、菜单和页面引用、SDK 版本及权限申请。先在 `bilimusic-plugin test` 的模拟环境跑纯逻辑和边界，再在实际桌面宿主里走授权、页面和原生能力。
 4. 用 `bilimusic-plugin build` 生成 `.bmplugin` 和内容摘要。从本机临时签名目录安装，重新验证表现，核对关闭开发模式之后仍可通过正常安装路径运行。
 
 ## 本机目录回归
 
-在独立的开发资料目录启动桌面宿主，用 `node scripts/plugins/local-catalog.mjs --serve --revision 1` 生成两份目录，使用命令输出的 `env` 配置这次调试宿主。目录用随机测试密钥签名。第一份包含旧版声明包和章节编辑器 1.0.0，第二份包含迁移后的六个插件、两个工具示例和章节编辑器 1.0.1。向输出的 `activateCandidate` 地址发送一个 `POST`，再在同一宿主刷新市场，确认无需更新客户端即可迁移、升级和回退。服务器仅绑定本机回环地址。运行结束后删除命令输出的临时目录。
-
-需要离线检查目录时省略 `--serve`。输出包含每个包的版本和摘要。用 `--output` 或 `BILIMUSIC_PLUGIN_LOCAL_DIRECTORY` 指定一个新目录，用 `--registry-source` 和 `--desktop` 可替换旧包与作者目录用于测试。
+开发单个插件时，用 `bilimusic-plugin dev` 输出的回环目录和宿主启动命令。测试同一宿主切换到新签名包、回退或处理目录失联时，使用 [平台验收矩阵](ACCEPTANCE.md) 和 [本机验证办法](LOCAL_VERIFICATION.md) 中的签名夹具。测试使用独立应用资料和临时密钥。
 
 ## 示例 · 章节编辑器
 
@@ -60,4 +64,4 @@ export function activate(sdk) {
 
 - 为每个所用能力测试成功、用户取消、缺少授权和宿主上下文切换。页面同时检查浅色、深色、窄窗口和键盘操作。重载、关闭和停用要清理订阅、任务及临时资源。
 - 用 SDK 模拟器复现网络返回和确定性数据。账号或设备依赖用实际宿主验证。提交截图时使用示例资料，日志中保留错误码和阶段。
-- 更新时递增插件版本，提交变更说明、源码提交号、依赖锁和构建摘要。权限扩张需要单独说明。作者继续向现有插件收录仓库投稿，维护者按 [签名与投稿流程](PACKAGE.md#作者和维护者工作流) 接收。
+- 更新时递增插件版本，提交变更说明、源码提交号、依赖锁和构建摘要。权限扩张需要单独说明。作者向 [BiliMusic-Plugins](https://github.com/licpp/BiliMusic-Plugins) 投稿，维护者按 [签名与投稿流程](PACKAGE.md#作者和维护者工作流) 接收。

@@ -1,3 +1,5 @@
+import './copy-command.js?v=1'
+
 const registry = '/plugin-registry/'
 const categories = new Map([
   ['recommendation', {label: '推荐', symbol: '♫'}],
@@ -36,6 +38,10 @@ const retry = document.querySelector('#plugin-retry')
 const paths = location.pathname.split('/').filter(Boolean)
 const authorPage = paths.length === 3 && paths[1] === 'authors'
 const pluginPage = paths.length === 2
+const marketPage = !authorPage && !pluginPage
+for (const marketOnly of document.querySelectorAll('#plugin-market-actions, #plugin-developer, #plugin-submit')) {
+  marketOnly.hidden = !marketPage
+}
 const params = new URLSearchParams(location.search)
 let category = categories.has(params.get('category')) ? params.get('category') : ''
 let statistics
@@ -237,7 +243,7 @@ function renderRelease(release, latest) {
 
 function installation(plugin) {
   const panel = element('aside')
-  panel.append(element('h2', '', '在应用内安装'), element('p', '', '应用内安装正在测试。测试版可在「设置 → 插件」中搜索插件名称或编号。'))
+  panel.append(element('h2', '', '在应用内安装'), element('p', '', '在「设置 → 插件」中搜索插件名称或编号。'))
   const id = element('code', 'plugin-id', plugin.id)
   const button = element('button', 'button', '复制插件编号')
   const feedback = element('p', 'plugin-sr-only')
@@ -371,7 +377,6 @@ function showHeading(label) {
   document.title = `${label} · 插件市场 · BiliMusic`
   title.textContent = label
   heading.classList.remove('plugin-heading-market')
-  document.getElementById('plugin-submit').hidden = true
   back.href = marketPath()
   back.hidden = false
   setStatus('')

@@ -18,7 +18,7 @@
 <p align="center">
   <a href="#下载">下载安装</a> ·
   <a href="#功能">功能介绍</a> ·
-  <a href="#插件">插件市场</a> ·
+  <a href="#插件与扩展">插件市场</a> ·
   <a href="#反馈">意见反馈</a> ·
   <a href="CHANGELOG.md">更新日志</a>
 </p>
@@ -52,13 +52,30 @@
 - **按自己的习惯播放**　拖动队列顺序，切换音质、倍速和随机播放，下载后可离线听。支持响度均衡、断点续播、视频、弹幕和全屏播放。
 - **在设备之间延续**　配置坚果云 WebDAV 后，按需同步歌单、收藏、歌曲修改、歌词设置和播放记录。也可汇总同一账号的听歌时长、常听歌曲与热力日历。云同步默认关闭。
 - **适合不同的屏幕**　电脑提供桌面歌词、迷你播放器和自定义快捷键。手机和平板支持后台播放和系统媒体控制。车机 / TV 使用适合触控和遥控器的大屏界面。
+- **按需扩展玩法**　通过跨端插件按需添加主题、自定义页面、榜单、歌词源与音频工具，保持主程序纯粹轻盈。
 - **在应用内更新**　macOS、Windows 和安卓版本可在应用内检查更新，查看更新说明后确认下载。iOS 和鸿蒙提供对应安装包的下载入口。
 
-## 插件
+## 插件与扩展
 
-BiliMusic 支持按需安装扩展，可在应用的「设置 → 插件」中发现和管理插件。欢迎社区开发与投稿。
+> 本体保持纯粹，个性与创意交给插件。
 
-[官网插件市场](https://bilimusic.cn/plugins) · [插件开发指南](docs/PLUGINS.md) · [插件投稿仓库](https://github.com/licpp/BiliMusic-Plugins)
+BiliMusic 是一套面向开放生态的**跨端可执行插件平台**——不止于换色或配置项，插件拥有独立的运行环境与自定义页面，可以在不改动主程序的情况下自由扩展玩法，并随市场独立更新。
+
+- **自由定制你的播放器**　支持完整主题（配色、字体、图标与背景）、自定义交互页面、探索卡片与榜单、第三方歌词源、章节与文件处理工具、音频采样等扩展形态。
+- **一次开发，七端通用**　同一份逻辑、响应式页面与签名 `.bmplugin` 包，可在 macOS、Windows、Linux、iOS、Android、车机 / TV 与 HarmonyOS 上按声明运行；底层差异由宿主统一抹平。
+- **按需安装，边界清晰**　在应用内「设置 → 插件」即可浏览、搜索、评分与一键更新；插件在隔离容器内运行，联网、读写与账号能力均按声明授权，随时可停用或撤销。
+
+### 开发者快速上手
+
+安装官方 SDK 与 CLI，在独立目录即可完成创建、热重载调试、模拟测试与打包，提一个 PR 即可同步上架官网插件市场与国内镜像：
+
+```sh
+npm install @bilimusic/plugin-sdk @bilimusic/plugin-tools
+npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.0
+npx bilimusic-plugin dev my-plugin
+```
+
+[官网插件市场](https://bilimusic.cn/plugins) · [插件开发指南](docs/plugin-platform/DEVELOPER.md) · [SDK 接口契约](docs/plugin-platform/SDK.md) · [投稿仓库 BiliMusic-Plugins](https://github.com/licpp/BiliMusic-Plugins)
 
 ## 反馈
 

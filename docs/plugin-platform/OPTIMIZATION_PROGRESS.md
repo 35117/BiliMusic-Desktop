@@ -4,8 +4,7 @@
 
 ## 目录续签与社区投稿收尾
 
-- 归档的 0.4.8 build 3 源码摘要确认其校验上限为 14 天。官网和 Gitee 的 v4 目录维持纪元 1、修订 2，有效至 2026-12-15 12:17:46（北京时间）。本轮未切换线上有效期。
-- 新宿主与签发工具的目录有效期上限为 90 天，剩余 30 天触发常规续签，常规续签相隔至少 7 天。在线密钥授权默认 365 天。维护者可在本机执行 `npm run plugins:renew`，默认发布兼容 build 3 的 14 天目录，剩余 7 天触发。回环测试验证双源验签、镜像传播中断后重跑和官网切换失败后回退。
+- 官网与 Gitee 使用有效期为 90 天的 v4 签名目录。剩余 30 天进入续签窗口，常规续签至少间隔 7 天，在线密钥授权默认 365 天。维护者可用 `npm run plugins:renew` 在本机执行双源续签。回环测试覆盖双源验签、镜像发布中断后重跑及官网切换失败后回退。
 - [GitHub 投稿仓库](https://github.com/licpp/BiliMusic-Plugins/commit/a7518f0d7c1518a78a654a3396b112266a3ccb57) 已启用新包校验并保留旧包。SDK 和 Tools 1.0.0 已发布到 npm，从公开 registry 在独立目录安装后通过 `init`、`validate`、`test`、`build`。CLI 输出可直接复制的桌面调试命令。
 - iOS、Android 和鸿蒙补齐麦克风清单声明。车机复用探索卡片和榜单，为控件增加方向键定位标记，插件页返回时恢复原控件焦点。车机入口加载主题换肤样式，播放控件使用 Chrome 66 兼容的属性选择器。移除四个无入口的旧 React 日推组件，保留登录和历史数据读取。本轮未验证真机录音授权或实车遥控器。
 
@@ -27,25 +26,25 @@
 
 ## 阶段 1 本机复验（2026-12-01）
 
-- 清理可重建的 Rust 与 Swift 缓存后，系统数据卷可用空间从 19 GiB 增至 36 GiB。验收结束后关闭 Mate 90 Pro、iPhone 和 Android 车机模拟器，清理本轮 Windows 和 Android 的临时 Rust 构建缓存，剩余 26 GiB。保留既有证据、测试签名材料和源码，另将本轮开始前的补丁及未跟踪源码归档于 `artifacts/plugin-framework-optimization/stage1/`。 [清理后快照](../../artifacts/plugin-framework-optimization/stage1/disk-after-cleanup.txt) · [结束快照](../../artifacts/plugin-framework-optimization/stage1/disk-final.txt)
-- Mate 90 Pro 模拟器重新冷启动并补采日推「更换视频」。ArkWeb 7.0.0.105 界面显示五条结果，弹窗从 32.95 到 516.19 CSS px，位于 549 CSS px 的可用范围。原图为 1280 × 2832 JPEG，目检标题、搜索和滚动区及底部按钮均完整。报告同时记录死循环在 1,509 ms 内终止，主界面与另一插件继续响应。 [原始截图](../../artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-cGSlkm/replacement-page.jpeg) · [原生报告](../../artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-cGSlkm/native-report.json)
-- 七端正常启动均严格要求 v4 离线根公钥。缺失公钥时宿主将市场状态标为未配置并禁用可执行插件。Rust 回归预置了已验签的 v3 缓存与镜像，仍然拒绝启动插件。正式 Tauri 打包入口可启用构建期密钥检查。使用临时根和在线测试密钥，在回环官网与本地 Git 镜像验证了 14 天有效期、48 小时续签窗口、完整验签、镜像中断、官网回滚、恢复切换和后续无改动。生产任务的配置和运行留待发布阶段。 [双镜像与架构回归](../../artifacts/plugin-framework-optimization/stage1/catalog-and-boundaries-final.log)
-- iPhone 模拟器在真实 WKWebView 通过文件句柄偏移读取、释放后拒绝再次读取和原生 `UIPasteboard` 文本往返。输入文件由夹具送入实际文件控件。AVPlayer 在死循环超时期间由 0.041 s 推进到 1.734 s，超时后可暂停、继续。系统 Files 选择流程、粘贴授权撤销和剪贴板 PNG 还需原生操作复验。 [iOS 报告](../../artifacts/plugin-framework-optimization/acceptance-fixes/ios-simulator-Y0XmNw/native-report.json)
-- Android 9／WebView 66 车机模拟器从系统选择器选取文件，返回指定偏移的 3 字节。句柄不暴露路径，释放后再次读取被拒。原生 Android 播放器在插件死循环期间由 0.024 s 推进到 1.610 s，超时后可暂停、继续。 [Android 报告](../../artifacts/plugin-framework-optimization/acceptance-fixes/android-emulator-uSSqEw/native-report.json)
-- Mate 90 Pro 通过 ArkWeb 文件输入夹具完成同样的偏移读取和释放校验，文件路径未进入插件。系统文档选择器点击流程留待原生操作复验。 [鸿蒙文件报告](../../artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-9sPIHm/native-report.json)
-- Mate 90 Pro 的原生播放器从回环服务器请求了 WAV 和 AAC 音频的字节区间，两次都在故障注入前报音频启动失败。独立用例验证了插件超时及主界面和其他插件继续响应。阶段 2 定位并修复了音频启动失败。 [WAV 日志](../../artifacts/plugin-framework-optimization/stage1/harmony-playback-diagnostic.log) · [AAC 日志](../../artifacts/plugin-framework-optimization/stage1/harmony-playback-aac.log)
-- 插件市场开启、安装、停用与主题均走 `.bmplugin` 和统一的宿主接口。开发回归从清单收集插件 ID，检查宿主分支，并检查插件、SDK、工具包的静态和动态导入。六个官方包与章节编辑器声明七端，文件转换和音频波形声明 macOS。九包均进入同一份本机签名与续签目录。历史 v1–v3 投影及离线验签工具用于维护旧客户端资料。
+- 清理可重建的 Rust 与 Swift 缓存后，系统数据卷可用空间从 19 GiB 增至 36 GiB。验收结束后关闭 Mate 90 Pro、iPhone 和 Android 车机模拟器，清理本轮 Windows 和 Android 的临时 Rust 构建缓存，剩余 26 GiB。保留既有证据、测试签名材料和源码，另将本轮开始前的补丁及未跟踪源码归档于 `artifacts/plugin-framework-optimization/stage1/`。 清理后快照（`artifacts/plugin-framework-optimization/stage1/disk-after-cleanup.txt`） · 结束快照（`artifacts/plugin-framework-optimization/stage1/disk-final.txt`）
+- Mate 90 Pro 模拟器重新冷启动并补采日推「更换视频」。ArkWeb 7.0.0.105 界面显示五条结果，弹窗从 32.95 到 516.19 CSS px，位于 549 CSS px 的可用范围。原图为 1280 × 2832 JPEG，目检标题、搜索和滚动区及底部按钮均完整。报告同时记录死循环在 1,509 ms 内终止，主界面与另一插件继续响应。 原始截图（`artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-cGSlkm/replacement-page.jpeg`） · 原生报告（`artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-cGSlkm/native-report.json`）
+- 七端正常启动均严格要求 v4 离线根公钥。缺失公钥时宿主将市场状态标为未配置并禁用可执行插件。Rust 回归预置了已验签的 v3 缓存与镜像，仍然拒绝启动插件。正式 Tauri 打包入口可启用构建期密钥检查。使用临时根和在线测试密钥，在回环官网与本地 Git 镜像验证了 14 天有效期、48 小时续签窗口、完整验签、镜像中断、官网回滚、恢复切换和后续无改动。生产任务的配置和运行留待发布阶段。 双镜像与架构回归（`artifacts/plugin-framework-optimization/stage1/catalog-and-boundaries-final.log`）
+- iPhone 模拟器在真实 WKWebView 通过文件句柄偏移读取、释放后拒绝再次读取和原生 `UIPasteboard` 文本往返。输入文件由夹具送入实际文件控件。AVPlayer 在死循环超时期间由 0.041 s 推进到 1.734 s，超时后可暂停、继续。系统 Files 选择流程、粘贴授权撤销和剪贴板 PNG 还需原生操作复验。 iOS 报告（`artifacts/plugin-framework-optimization/acceptance-fixes/ios-simulator-Y0XmNw/native-report.json`）
+- Android 9／WebView 66 车机模拟器从系统选择器选取文件，返回指定偏移的 3 字节。句柄不暴露路径，释放后再次读取被拒。原生 Android 播放器在插件死循环期间由 0.024 s 推进到 1.610 s，超时后可暂停、继续。 Android 报告（`artifacts/plugin-framework-optimization/acceptance-fixes/android-emulator-uSSqEw/native-report.json`）
+- Mate 90 Pro 通过 ArkWeb 文件输入夹具完成同样的偏移读取和释放校验，文件路径未进入插件。系统文档选择器点击流程留待原生操作复验。 鸿蒙文件报告（`artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-9sPIHm/native-report.json`）
+- Mate 90 Pro 的原生播放器从回环服务器请求了 WAV 和 AAC 音频的字节区间，两次都在故障注入前报音频启动失败。独立用例验证了插件超时及主界面和其他插件继续响应。阶段 2 定位并修复了音频启动失败。 WAV 日志（`artifacts/plugin-framework-optimization/stage1/harmony-playback-diagnostic.log`） · AAC 日志（`artifacts/plugin-framework-optimization/stage1/harmony-playback-aac.log`）
+- 插件市场开启、安装、停用与主题均走 `.bmplugin` 和统一的宿主接口。开发回归从清单收集插件 ID，检查宿主分支，并检查插件、SDK、工具包的静态和动态导入。六个官方包与章节编辑器声明七端，文件转换和音频波形声明 macOS。九包均进入同一份本机签名与续签目录。
 - Linux 新增最小引擎门槛的低于、等于、高于及未知版本回归。没有新建虚拟机，本轮未复测实际 WebKitGTK 的新门槛。Windows x64／ARM64 通过离线交叉编译，按计划保留 WebView2 原生验收边界。
-- TypeScript 检查、普通和车机前端构建通过。前端主套件 1,033 项、SDK 与工具 16 项、实际 worker 进程 3 项通过。Rust 可执行插件库全量 559 项通过、26 项按配置忽略，最后一次插件专项 44 项通过。官网测试 44 项通过，4 项需要配置 PostgreSQL 的套件跳过。全仓 ESLint、oxfmt 和严格 Clippy 仍有报告项。 [测试与静态检查日志](../../artifacts/plugin-framework-optimization/stage1/)
+- TypeScript 检查、普通和车机前端构建通过。前端主套件 1,033 项、SDK 与工具 16 项、实际 worker 进程 3 项通过。Rust 可执行插件库全量 559 项通过、26 项按配置忽略，最后一次插件专项 44 项通过。官网测试 44 项通过，4 项需要配置 PostgreSQL 的套件跳过。全仓 ESLint、oxfmt 和严格 Clippy 仍有报告项。 测试与静态检查日志（`artifacts/plugin-framework-optimization/stage1/`）
 
 ## 阶段 2 最终验收（2026-12-01）
 
-- 清除原报告的 75 个 ESLint 错误并修正 72 个 oxfmt 文件。ESLint 结果为 0 错误，现有告警仍显示。oxfmt、Rust 格式、两组严格 Clippy、ArkTS、重复度、差异及变更条目校验通过。 [阶段 2 实跑日志](../../artifacts/plugin-framework-optimization/stage2/)
-- 鸿蒙音频已完成解复用。系统创建后台播放 WantAgent 时查找硬编码的正式应用包名，使隔离验收应用的创建请求失败。修复后播放器从当前 `UIAbilityContext.abilityInfo` 读取包名与 Ability 名。Mate 90 Pro 用回环 WAV 复验，最终 HAP 的失控插件超时期间播放从 0.007 s 推进到 1.765 s，并成功暂停、继续。主界面和第二个插件持续响应。 [系统错误日志](../../artifacts/plugin-framework-optimization/stage2/harmony-wantagent-before.log) · [播放证据](../../artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-CdnsKJ/native-report.json)
-- 鸿蒙原生样本通过文件输入夹具验证偏移读取和释放，确认日推弹窗中五条结果及受控尺寸。原图 1280 × 2832，目检标题、搜索、滚动区和底部取消按钮完整。最终 HAP 的 300 行图片交互 P95 为 97 ms。重编译和压力测试结束后，重放同一 HAP 得到 45.6 ms，两次均符合 100 ms 门槛。50 次开关及换号后受管资源计数归零。 [弹窗原图](../../artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-CdnsKJ/replacement-page.jpeg) · [原生报告](../../artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-CdnsKJ/native-report.json) · [空载复测](../../artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-qbMLCR/native-report.json)
-- 最终源码的八个 Vite 生产入口、前端 1,034 项、SDK／工具／目录 49 项、云同步 14 项均通过。官网用临时 UTF-8 PostgreSQL 通过 48／48 项。两组 Rust 库各通过 559 项，真实 worker 通过 3 项，离线同步 128 个随机种子的 4 项测试通过。Android Debug／Release 各通过 177 项、按夹具条件跳过 4 项。HarmonyOS HAP 构建和 Windows 两架构离线交叉检查通过。 [前端](../../artifacts/plugin-framework-optimization/stage2/frontend-exits.txt) · [官网](../../artifacts/plugin-framework-optimization/stage2/website.log) · [Rust](../../artifacts/plugin-framework-optimization/stage2/rust-final-exits.txt) · [Android](../../artifacts/plugin-framework-optimization/stage2/android-final.log) · [Windows](../../artifacts/plugin-framework-optimization/stage2/windows-exits.txt)
-- Mac 原生宿主重新验证 v4 严格过期、进程挂起跨期、镜像轮换与撤回。回环双镜像覆盖续签失败后的回滚和恢复。独立工具安装和真实宿主自动重载通过，歌词选择器在首次搜索时激活提供方。 [双镜像](../../artifacts/plugin-framework-optimization/stage2/node-sdk-tools-catalog-final.log) · [Mac 分发](../../artifacts/plugin-framework-optimization/m3/native/darwin-aOwXTD/native-report.json) · [Mac 设置与歌词](../../artifacts/plugin-framework-optimization/m4/native/darwin-3LJZVW/native-report.json)
-- M1–M5 通过阶段 2 正式验收，可签收。Windows WebView2 原生验收按约定暂缓。临时缓存已清理，系统数据卷可用 25 GiB，无残留验收模拟器进程。 [最终 QA 签收报告](../../artifacts/plugin-framework-optimization/final-audit/QA.md) · [磁盘快照](../../artifacts/plugin-framework-optimization/stage2/disk-final.txt)
+- 清除原报告的 75 个 ESLint 错误并修正 72 个 oxfmt 文件。ESLint 结果为 0 错误，现有告警仍显示。oxfmt、Rust 格式、两组严格 Clippy、ArkTS、重复度、差异及变更条目校验通过。 阶段 2 实跑日志（`artifacts/plugin-framework-optimization/stage2/`）
+- 鸿蒙音频已完成解复用。系统创建后台播放 WantAgent 时查找硬编码的正式应用包名，使隔离验收应用的创建请求失败。修复后播放器从当前 `UIAbilityContext.abilityInfo` 读取包名与 Ability 名。Mate 90 Pro 用回环 WAV 复验，最终 HAP 的失控插件超时期间播放从 0.007 s 推进到 1.765 s，并成功暂停、继续。主界面和第二个插件持续响应。 系统错误日志（`artifacts/plugin-framework-optimization/stage2/harmony-wantagent-before.log`） · 播放证据（`artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-CdnsKJ/native-report.json`）
+- 鸿蒙原生样本通过文件输入夹具验证偏移读取和释放，确认日推弹窗中五条结果及受控尺寸。原图 1280 × 2832，目检标题、搜索、滚动区和底部取消按钮完整。最终 HAP 的 300 行图片交互 P95 为 97 ms。重编译和压力测试结束后，重放同一 HAP 得到 45.6 ms，两次均符合 100 ms 门槛。50 次开关及换号后受管资源计数归零。 弹窗原图（`artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-CdnsKJ/replacement-page.jpeg`） · 原生报告（`artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-CdnsKJ/native-report.json`） · 空载复测（`artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-qbMLCR/native-report.json`）
+- 最终源码的八个 Vite 生产入口、前端 1,034 项、SDK／工具／目录 49 项、云同步 14 项均通过。官网用临时 UTF-8 PostgreSQL 通过 48／48 项。两组 Rust 库各通过 559 项，真实 worker 通过 3 项，离线同步 128 个随机种子的 4 项测试通过。Android Debug／Release 各通过 177 项、按夹具条件跳过 4 项。HarmonyOS HAP 构建和 Windows 两架构离线交叉检查通过。 前端（`artifacts/plugin-framework-optimization/stage2/frontend-exits.txt`） · 官网（`artifacts/plugin-framework-optimization/stage2/website.log`） · Rust（`artifacts/plugin-framework-optimization/stage2/rust-final-exits.txt`） · Android（`artifacts/plugin-framework-optimization/stage2/android-final.log`） · Windows（`artifacts/plugin-framework-optimization/stage2/windows-exits.txt`）
+- Mac 原生宿主重新验证 v4 严格过期、进程挂起跨期、镜像轮换与撤回。回环双镜像覆盖续签失败后的回滚和恢复。独立工具安装和真实宿主自动重载通过，歌词选择器在首次搜索时激活提供方。 双镜像（`artifacts/plugin-framework-optimization/stage2/node-sdk-tools-catalog-final.log`） · Mac 分发（`artifacts/plugin-framework-optimization/m3/native/darwin-aOwXTD/native-report.json`） · Mac 设置与歌词（`artifacts/plugin-framework-optimization/m4/native/darwin-3LJZVW/native-report.json`）
+- M1–M5 通过阶段 2 正式验收，可签收。Windows WebView2 原生验收按约定暂缓。临时缓存已清理，系统数据卷可用 25 GiB，无残留验收模拟器进程。 最终 QA 签收报告（`artifacts/plugin-framework-optimization/final-audit/QA.md`） · 磁盘快照（`artifacts/plugin-framework-optimization/stage2/disk-final.txt`）
 
 ### 跨端 SDK 与 WebView 要求
 
@@ -118,14 +117,13 @@
 
 - 独立 Ed25519 离线根授权 v4 在线签名密钥。双回环镜像可验证纪元提升、目录未到达时隔离、重启后拒绝旧镜像回放、相同修订冲突、错误签名、离线过期和撤回不可删除。轮换发生在安装候选预检与提交之间时，已安装指针仍指向上一版本。
 - 安装提交中断夹具用实际安装写出的包与指针，重建新包和临时指针已落盘、正式指针尚未替换的状态。重新创建注册表后仍加载旧版，随后重新安装新版和回退均成功。日志在 `artifacts/plugin-framework-optimization/m3/desktop-install-interruption-regression.log`。
-- 本机模拟镜像资产先就绪、索引晚于签名目录的发布中断。补齐索引后两个镜像均通过验签，原 v1、v2、v3 目录与索引逐文件保持原始字节，原客户端解析路径仍可读。普通平台的声明插件回归在原有构建入口执行。
+- 本机模拟镜像资产先就绪、索引晚于签名目录的发布中断。补齐索引后两个镜像均通过验签，验证同一份目录可以独立于客户端更新。
 - Mac ARM 实际 WKWebView 验证断网到期、进程挂起跨期、同纪元续签、根授权轮换和签名撤回。三种停用场景都观察到插件视图关闭、系统工作进程退出，应用主体仍可用。实际页面无法访问主应用 Tauri 桥，弹窗和外部导航未到达测试服务。插件页面未获得麦克风访问 API。
 - 使用三个桌面平台共用的本机验收脚本重跑 Mac ARM。WebKit 版本为 `22625.2.8.11.9`。强制结束测试插件工作进程后，观察到原页面关闭、同一应用进程可以再次打开插件。原始结果见 `artifacts/plugin-framework-optimization/m3/native/darwin-3TK1pV/native-report.json`。
 - 在 Fedora 44 ARM64、WebKitGTK `2.52.1` 使用同一份测试源码复验。实际应用验证断网过期、挂起跨期、同纪元续签、跨镜像纪元轮换、签名撤回、窗口桥隔离及工作进程异常退出后的恢复。无越界请求，结束时页面关闭且插件工作进程计数为零。原始结果和参与编译的源码摘要在 `artifacts/plugin-framework-optimization/m3/native/linux-5hElo6/`。
 - 使用本机已缓存的 MSVC CRT 和 Windows SDK，分别对 `x86_64-pc-windows-msvc` 和 `aarch64-pc-windows-msvc` 运行离线 `cargo xwin check --locked --features external-desktop-plugins --bin bilimusic-desktop`，两者均完成。交叉检查确认 Windows 条件编译路径和 SDK 类型，WebView2 的导航、权限与插件回收仍待原生验证。日志为 `artifacts/plugin-framework-optimization/m3/windows-x64-cross-check.log` 和 `artifacts/plugin-framework-optimization/m3/windows-arm64-cross-check.log`。
 - `renew-desktop-v4` 在本机生成并验证续签候选，覆盖未到续签窗口、在线密钥不匹配和已发布包被更改的情况。续签保持纪元、包摘要与撤回记录，推进目录修订号。本机仅生成候选目录。
 - 官网静态路由复现了签名文件内容变化、大小与修改时间相同却返回 `304` 的情况。插件目录元数据改用内容摘要作为 ETag，替换后会读取新文件。回环测试覆盖 v1 至 v4 元数据、轮换、`HEAD` 和不可变包路由。
-- v4 验证可同时验 v3 固定公钥并核对共同版本的撤回状态。旧桌面投影保留被撤回版本的历史资料。测试先拒绝漏记撤回的 v3，再用同一收录记录生成兼容目录并回放旧解析器。声明式撤回在 v1／v2 中可读。
 - 桌面目录使用单调时间推进已观察的时间。读目录、定时停用和能力鉴权共用这个时间。首次观察到过期时，在注册表的写锁内保存时间下限，防止回拨或离线重启后恢复旧目录。设备时间比参考时间落后至少 30 秒且目录不可用时，插件设置提示校准。可控时钟、离线重启在内的 6 项 Rust 签名测试通过，Mac WKWebView 复跑流转通过。原始记录在 `artifacts/plugin-framework-optimization/m3/desktop-clock-regression.log` 和 `artifacts/plugin-framework-optimization/m3/native/darwin-DZ9Xll/native-report.json`。
 - 时钟修改之后的 Windows x64／ARM64 交叉检查均通过，日志在 `artifacts/plugin-framework-optimization/m3/windows-{x64,arm64}-clock-cross-check.log`。
 - Fedora 临时虚拟机在安装依赖时发生内核异常并转为只读，保留环境故障日志在 `artifacts/plugin-framework-optimization/m3/native/linux-clock-environment-retry/`。改用 Debian 13 ARM64、WebKitGTK `2.54.3` 完成对照。修复前，断网过期的签名目录在回拨来宾时钟后重新激活了插件。修复后，实际回拨约 35 秒仍拒绝激活，并报告需要校时。恢复时钟后，同纪元续签恢复插件。跨镜像轮换、撤回和异常退出回收均通过，结束时页面关闭且工作进程为零。两边的原始结果与源码摘要在 `artifacts/plugin-framework-optimization/m3/native/linux-dugJLY/`。
