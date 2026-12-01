@@ -1,0 +1,7 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "新增依赖、密钥、前端及原生安全检查。",
+  "detail": "为插件平台的 Android JNI 回调、桌面原生 WebView 裁剪和插件子进程资源限制补充 Rust unsafe 白名单审查理由。",
+  "pr": 47
+}

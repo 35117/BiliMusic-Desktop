@@ -1,9 +1,11 @@
 import js from '@eslint/js'
 import jsxA11y from 'eslint-plugin-jsx-a11y'
+import noUnsanitized from 'eslint-plugin-no-unsanitized'
 import promise from 'eslint-plugin-promise'
 import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
+import security from 'eslint-plugin-security'
 import sonarjs from 'eslint-plugin-sonarjs'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
@@ -45,10 +47,12 @@ export default tseslint.config(
     },
     plugins: {
       'jsx-a11y': jsxA11y,
+      'no-unsanitized': noUnsanitized,
       promise,
       react,
       'react-hooks': reactHooks,
       'react-refresh': reactRefresh,
+      security,
       sonarjs
     },
     settings: {react: {version: 'detect'}},
@@ -59,6 +63,17 @@ export default tseslint.config(
       ...react.configs.flat['jsx-runtime'].rules,
       ...reactHooks.configs.flat.recommended.rules,
       ...reactRefresh.configs.vite.rules,
+      ...security.configs.recommended.rules,
+      ...noUnsanitized.configs.recommended.rules,
+      // Object injection and timing-attack heuristics flag ordinary map and
+      // string comparisons all over the renderer; the rules are too coarse to
+      // separate an attack from a lookup and would train people to ignore the
+      // report.
+      'security/detect-object-injection': 'off',
+      'security/detect-possible-timing-attacks': 'off',
+      // Evaluated code in the renderer is never legitimate; the test harness
+      // opts out explicitly below.
+      'security/detect-eval-with-expression': 'error',
       ...sonarjs.configs.recommended.rules,
       // The React Compiler rules assume the code is compiled with React
       // Compiler; this project is not, and several of the flagged patterns are
@@ -88,11 +103,24 @@ export default tseslint.config(
     languageOptions: {
       globals: {...globals.browser, ...globals.node, ...globals.es2024}
     },
-    plugins: {promise, sonarjs},
+    plugins: {promise, security, sonarjs},
     rules: {
       ...promise.configs['flat/recommended'].rules,
+      ...security.configs.recommended.rules,
+      'security/detect-object-injection': 'off',
+      'security/detect-possible-timing-attacks': 'off',
+      // Build and test scripts launch tools and read fixture paths by design.
+      'security/detect-child-process': 'off',
+      'security/detect-non-literal-fs-filename': 'off',
       ...sonarjs.configs.recommended.rules
     }
+  },
+  {
+    // Browser code outside the React bundle still needs the DOM-sink rules;
+    // the dynamic `import()` in Node tests and build scripts does not.
+    files: ['public/**/*.js', 'website/public/**/*.js'],
+    plugins: {'no-unsanitized': noUnsanitized},
+    rules: {...noUnsanitized.configs.recommended.rules}
   },
   {
     // The player tests inject these names on `globalThis` before evaluating
@@ -121,6 +149,8 @@ export default tseslint.config(
     // production code paths.
     files: ['tests/**/*.mjs', 'website/test/**/*.mjs'],
     rules: {
+      'security/detect-eval-with-expression': 'off',
+      'security/detect-non-literal-require': 'off',
       'sonarjs/code-eval': 'off',
       'sonarjs/no-clear-text-protocols': 'off',
       'sonarjs/sql-queries': 'off'

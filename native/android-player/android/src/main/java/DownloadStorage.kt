@@ -134,8 +134,7 @@ internal class DownloadStorage(
             val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
             destination = DocumentsContract.createDocument(resolver, parent, mime, source.name)
                 ?: error("无法创建音乐文件，请检查文件夹权限与剩余空间")
-        } else {
-            check(Build.VERSION.SDK_INT >= 29) { "请先在设置中选择下载目录" }
+        } else if (Build.VERSION.SDK_INT >= 29) {
             if (skipExisting && hasMediaStoreFile(source)) return false
             destination = resolver.insert(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
@@ -146,6 +145,8 @@ internal class DownloadStorage(
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 },
             ) ?: error("无法保存到下载文件夹，请检查剩余空间")
+        } else {
+            error("请先在设置中选择下载目录")
         }
         try {
             resolver.openOutputStream(destination, "w")?.use { output -> source.inputStream().use { it.copyTo(output) } }

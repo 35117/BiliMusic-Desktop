@@ -1,0 +1,9 @@
+{
+  "global_shortcuts.rs": "Win32 RegisterHotKey/UnregisterHotKey FFI for the desktop global-shortcut bridge",
+  "global_shortcuts/carbon.rs": "macOS Carbon hotkey registration FFI",
+  "global_shortcuts/macos.rs": "macOS event-tap callback invoked by Carbon",
+  "interface/diagnostics.rs": "WebView2 COM calls and WebView handle access used only by diagnostics",
+  "ios_playback.rs": "C ABI bridge called by the Swift iOS player",
+  "window_lifecycle.rs": "macOS NSWindow corner-radius call through objc2",
+  "windows_taskbar.rs": "Win32 taskbar thumbnail and subclass FFI"
+}

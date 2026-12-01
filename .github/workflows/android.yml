@@ -61,6 +61,8 @@ jobs:
       - name: Kotlin style
         working-directory: src-tauri/gen/android
         run: ./gradlew :tauri-plugin-android-player:ktlintCheck --no-daemon
+      - name: Android security lint
+        run: node scripts/android-lint.mjs --no-daemon
       - run: node scripts/verify-frontend-build.mjs dist standard chrome91 android
       - uses: actions/cache@v4
         with:

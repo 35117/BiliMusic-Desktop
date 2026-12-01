@@ -6,14 +6,14 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.MotionEvent
-import android.widget.ImageButton
+import androidx.appcompat.widget.AppCompatImageButton
 
 // Keep the 44dp target even when the button has no idle background.
 internal class FloatingLyricsUnlockButton(
     context: Context,
     private val onRevealedChanged: (FloatingLyricsUnlockButton, Boolean) -> Unit,
     onUnlock: () -> Unit,
-) : ImageButton(context) {
+) : AppCompatImageButton(context) {
     private var revealed = true
     private val hideWhenIdle = Runnable { setRevealed(false) }
 
