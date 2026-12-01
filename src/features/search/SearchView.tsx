@@ -23,8 +23,7 @@ import {getSeason, seasonTracks} from '../../services/mediaSources'
 import {adoptSeasonQueue, playbackIntent, seasonPlaybackQueue, usePlayerStore} from '../player/playerStore'
 import {commandErrorMessage, getVideoParts, inDesktopShell, saveLibraryTrack, searchBilibili, toggleStoredFavorite} from '../../services/desktopApi'
 import type {BiliSearchItem, BiliVideoAccess, BiliVideoParts} from '../../domain/bilibili'
-import {biliPauseMessage, biliRequestPause, retryOnceUnlessBiliPaused} from '../../services/biliRequestStatus'
-import {getBilibiliFeed} from '../../services/biliFeed'
+import {retryOnceUnlessBiliPaused} from '../../services/biliRequestStatus'
 import {useVisibleVideoPages} from '../../shared/useVisibleVideoPages'
 import {LoadMore} from '../../shared/LoadMore'
 import {Artwork} from '../../shared/Artwork'
@@ -45,16 +44,13 @@ function readColumnPreference() {
 }
 
 type VideoResultsProps = {
-  readonly query?: string
+  readonly query: string
   readonly active?: boolean
   readonly onCollectionOpen?: (item: Collection) => void
-  readonly onVideoOpen?: (item: BiliSearchItem) => void
-  readonly onLogin?: () => void
 }
 
-function VideoResultsView({query, active = true, onCollectionOpen, onVideoOpen, onLogin}: VideoResultsProps) {
-  const personalized = query === undefined
-  const listKey = query ?? 'bili-personalized-feed'
+function VideoResultsView({query, active = true, onCollectionOpen}: VideoResultsProps) {
+  const listKey = query
   const [columns, setColumns] = useState(readColumnPreference)
   const [roomForColumns, setRoomForColumns] = useState(false)
   const twoColumns = columns && roomForColumns
@@ -73,7 +69,7 @@ function VideoResultsView({query, active = true, onCollectionOpen, onVideoOpen, 
   const [downloadResolving, setDownloadResolving] = useState<string>()
   const downloadIntent = useRef(0)
   const client = useQueryClient()
-  useQuery({queryKey: accountQueryKey('collections'), queryFn: listCollections, enabled: active && !onVideoOpen})
+  useQuery({queryKey: accountQueryKey('collections'), queryFn: listCollections, enabled: active})
   const resultsSection = useRef<HTMLElement>(null)
   const resultList = useRef<HTMLDivElement>(null)
   const play = usePlayerStore(state => state.playFromList)
@@ -91,22 +87,18 @@ function VideoResultsView({query, active = true, onCollectionOpen, onVideoOpen, 
     []
   )
   const result = useInfiniteQuery({
-    queryKey: personalized ? accountQueryKey('bili-personalized-feed') : accountQueryKey('bilibili-search', query),
+    queryKey: accountQueryKey('bilibili-search', query),
     initialPageParam: 1,
     queryFn: async ({pageParam}): Promise<{items: BiliSearchItem[]; total?: number; nextPage?: number}> => {
-      if (query === undefined) {
-        const page = await getBilibiliFeed(pageParam)
-        return {items: page.items, nextPage: page.nextPage ?? undefined}
-      }
       const page = await searchBilibili(query, pageParam)
       const more = page.items.length && page.page * page.pageSize < page.total
       return {items: page.items, total: page.total, nextPage: more ? page.page + 1 : undefined}
     },
     getNextPageParam: last => last.nextPage,
-    enabled: active && inDesktopShell && (personalized || Boolean(query)),
+    enabled: active && inDesktopShell && Boolean(query),
     staleTime: Infinity,
     refetchOnMount: false,
-    retry: personalized ? false : retryOnceUnlessBiliPaused
+    retry: retryOnceUnlessBiliPaused
   })
   const searchData = useListDataDuringNavigation(result.data, listKey)
   const loadingResults = result.isLoading || Boolean(result.data && !searchData)
@@ -256,33 +248,17 @@ function VideoResultsView({query, active = true, onCollectionOpen, onVideoOpen, 
   if (loadingResults)
     return (
       <section ref={resultsSection} className="search-results video-result-layout" data-columns={twoColumns || undefined}>
-        <ListSkeleton wide label={personalized ? '正在读取推荐' : '正在搜索视频'} />
+        <ListSkeleton wide label="正在搜索视频" />
       </section>
     )
-  const feedPause = personalized ? biliRequestPause(result.error) : undefined
-  const errorMessage = feedPause ? biliPauseMessage(feedPause) : commandErrorMessage(result.error)
-  if (feedPause?.reason === 'authRequired') {
-    return (
-      <EmptyState
-        icon={Waves}
-        title="登录 B 站后查看推荐"
-        action={
-          <button type="button" onClick={onLogin}>
-            前往账号设置
-          </button>
-        }
-      />
-    )
-  }
+  const errorMessage = commandErrorMessage(result.error)
   const retryResults = () => void (result.isFetchNextPageError ? result.fetchNextPage() : result.refetch())
-  const loadMore = result.hasNextPage && !rendered.more && (
-    <LoadMore busy={result.isFetchingNextPage} automatic={active && searchData === result.data && !result.isFetchNextPageError} onLoad={() => void result.fetchNextPage({cancelRefetch: false})} label={result.isFetchNextPageError ? '重试加载' : personalized ? '加载更多推荐' : '加载更多结果'} />
-  )
+  const loadMore = result.hasNextPage && !rendered.more && <LoadMore busy={result.isFetchingNextPage} automatic={active && searchData === result.data && !result.isFetchNextPageError} onLoad={() => void result.fetchNextPage({cancelRefetch: false})} label={result.isFetchNextPageError ? '重试加载' : '加载更多结果'} />
   if (result.isError && !items.length)
     return (
       <EmptyState
         icon={CircleAlert}
-        title={personalized ? '暂时无法获取推荐' : '搜索暂时不可用'}
+        title="搜索暂时不可用"
         detail={errorMessage}
         action={
           <button onClick={retryResults}>
@@ -292,7 +268,6 @@ function VideoResultsView({query, active = true, onCollectionOpen, onVideoOpen, 
         }
       />
     )
-  if (personalized && !items.length) return <EmptyState icon={ListVideo} title="暂无推荐视频" action={loadMore} />
   if (!items.length) return <EmptyState icon={SearchX} title="没有找到结果" detail="可以尝试歌曲名、歌手名或 BV 号" />
 
   const renderParts = (detail: BiliVideoParts) =>
@@ -324,36 +299,28 @@ function VideoResultsView({query, active = true, onCollectionOpen, onVideoOpen, 
     </button>
   )
 
-  const showLayout = roomForColumns || (!personalized && !isMobile)
+  const showLayout = roomForColumns || !isMobile
   return (
-    <section ref={resultsSection} className="search-results video-result-layout" aria-label={personalized ? 'B 站推荐视频' : '视频搜索结果'} data-columns={twoColumns || undefined}>
-      {(!personalized || showLayout) && (
-        <header className="search-results-toolbar" data-feed={personalized || undefined}>
-          {!personalized && <span>约 {searchData?.pages[0]?.total?.toLocaleString()} 个视频</span>}
-          {showLayout && (
-            <button type="button" className="search-layout-button" disabled={!roomForColumns} aria-pressed={twoColumns} onClick={toggleLayout} title={columns ? '切换为单列列表' : '切换为双列列表'}>
-              <Columns2 size={16} aria-hidden="true" />
-              双列
-            </button>
-          )}
-        </header>
-      )}
+    <section ref={resultsSection} className="search-results video-result-layout" aria-label="视频搜索结果" data-columns={twoColumns || undefined}>
+      <header className="search-results-toolbar">
+        <span>约 {searchData?.pages[0]?.total?.toLocaleString()} 个视频</span>
+        {showLayout && (
+          <button type="button" className="search-layout-button" disabled={!roomForColumns} aria-pressed={twoColumns} onClick={toggleLayout} title={columns ? '切换为单列列表' : '切换为双列列表'}>
+            <Columns2 size={16} aria-hidden="true" />
+            双列
+          </button>
+        )}
+      </header>
       {!partsDialog && notice}
       <div className="video-result-list" ref={resultList}>
         {rendered.rows.map(item => {
-          if (onVideoOpen)
-            return (
-              <article key={item.bvid} className="video-result-card">
-                <VideoResultRow title={item.title} coverUrl={item.coverUrl} durationSeconds={item.durationSeconds} uploaderName={item.uploaderName} playCount={item.playCount} publishedAt={item.publishedAt} focusId={`bili-feed-${item.bvid}`} onClick={() => onVideoOpen(item)} />
-              </article>
-            )
           const state = expanded[item.bvid]
           const open = !twoColumns && Boolean(state?.open)
           return (
             <SearchResultCard
               key={item.bvid}
               bvid={item.bvid}
-              active={active && !personalized}
+              active={active}
               detail={state?.detail}
               open={open}
               onContextMenu={e => {
@@ -547,10 +514,6 @@ function EmptyState({icon: Icon, title, detail, spinning, action}: {readonly ico
       {action}
     </div>
   )
-}
-
-export function BilibiliFeedView(props: Omit<VideoResultsProps, 'query'>) {
-  return <VideoResultsView {...props} />
 }
 
 const searchTabs = [

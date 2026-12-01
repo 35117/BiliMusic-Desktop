@@ -5,17 +5,19 @@ import {build} from 'esbuild'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 
+const extensionHost = `
+  export const hasExtensionHost = fixture.desktopHost
+  export const useDesktopExtensions = select => select({extensions: fixture.extensions, slots: fixture.slots, errors: {}})
+  export const slotKey = (plugin, slot) => plugin + ':' + slot
+  export const slotArtwork = () => undefined
+  export const extensionSlotVisibility = () => undefined
+  export const executeExtension = () => Promise.resolve()
+`
 const mocks = new Map([
-  ['@tanstack/react-query', 'export const useQuery = fixture.useQuery'],
-  ['../../services/desktopApi', 'export const inDesktopShell = true'],
-  [
-    '../../services/extensions',
-    `
-    export { EXTENSIONS } from './src/services/extensions.ts'
-    export const useSearchExtensions = () => fixture.enabledIds
-  `
-  ],
-  ['../../services/platform', 'export const isLargeScreen = fixture.largeScreen'],
+  ['../../services/platform', 'export const isLargeScreen = fixture.largeScreen, isMobile = fixture.mobile'],
+  ['../plugins/host', extensionHost],
+  ['./host', extensionHost],
+  ['./workspace', 'export const useExtensionTools = () => null'],
   ['../../shared/useCompactLayout', 'export const useTabletWidth = () => fixture.wide']
 ])
 const {
@@ -28,7 +30,7 @@ const {
   platform: 'node',
   jsx: 'automatic',
   packages: 'external',
-  loader: {'.css': 'empty'},
+  loader: {'.css': 'empty', '.png': 'dataurl'},
   plugins: [
     {
       name: 'search-extension-view-fixture',
@@ -45,22 +47,18 @@ const {
 const load = new Function('module', 'require', 'fixture', 'localStorage', output.text)
 const require = createRequire(import.meta.url)
 
-function landing(enabledIds, {active = true, wide = true, largeScreen = false, history = ['旅行']} = {}) {
-  const sources = []
-  const queries = []
+function landing({active = true, wide = true, mobile = !wide, desktopHost = true, largeScreen = false, history = ['旅行'], extensions = [], slots = {}} = {}) {
   const module = {exports: {}}
   load(
     module,
     require,
     {
-      enabledIds,
       wide,
+      mobile,
       largeScreen,
-      useQuery({queryKey: [, source], enabled}) {
-        queries.push(source)
-        if (enabled) sources.push(source)
-        return {isPending: true}
-      }
+      desktopHost,
+      extensions,
+      slots
     },
     {getItem: () => null}
   )
@@ -70,65 +68,90 @@ function landing(enabledIds, {active = true, wide = true, largeScreen = false, h
       history,
       onClearHistory() {},
       clearingHistory: false,
-      onSearch() {},
-      onOpenRecommendation() {},
-      onOpenBiliFeed() {}
+      onSearch() {}
     })
   )
-  return {html, sources, queries}
+  return {html}
 }
 
-test('enables recommendation entries independently and fetches no hot searches by default', () => {
-  const empty = landing([])
-  assert.doesNotMatch(empty.html, /explore-card|explore-hot/)
-  assert.deepEqual(empty.queries, [])
-  assert.match(empty.html, /最近搜索/)
-  assert.match(empty.html, /旅行/)
-  const daily = landing(['daily'])
-  assert.match(daily.html, /每日推荐/)
-  assert.doesNotMatch(daily.html, /B 站推荐/)
-  assert.deepEqual(daily.queries, [])
-  const feed = landing(['feed'])
-  assert.match(feed.html, /B 站推荐/)
-  assert.doesNotMatch(feed.html, /每日推荐/)
+const contributedRanking = (id, title, tabLabel) => ({
+  manifest: {id, contributes: {slots: [{id: 'chart', title, tabLabel, placement: 'explore.rankings', template: 'rankedList'}]}}
+})
+const contributedCard = (id, title) => ({
+  manifest: {id, contributes: {slots: [{id: 'card', title, placement: 'explore.cards', template: 'card'}]}}
 })
 
-test('shows and queries only enabled charts on a wide or large-screen layout', () => {
-  for (const options of [{wide: true}, {wide: false, largeScreen: true}]) {
-    const view = landing(['bili', 'netease'], options)
-    assert.deepEqual(view.sources, ['bilibili', 'netease'])
-    assert.match(view.html, /<h2[^>]+>热搜<\/h2>/)
-    assert.match(view.html, /网易云热搜/)
-    assert.doesNotMatch(view.html, /QQ 音乐热搜|热搜来源/)
+test('the search landing renders only installed executable contributions', () => {
+  const empty = landing()
+  assert.doesNotMatch(empty.html, /explore-card|explore-hot/)
+  assert.match(empty.html, /最近搜索/)
+  assert.match(empty.html, /旅行/)
+  const daily = landing({extensions: [contributedCard('example.daily', '每日推荐')]})
+  assert.match(daily.html, /每日推荐/)
+  assert.doesNotMatch(daily.html, /B 站推荐/)
+})
+
+test('ranking contributions are isolated by plugin ID and visible at narrow desktop and car widths', () => {
+  const extensions = [contributedRanking('example.bili', '热搜', 'B 站'), contributedRanking('example.qq', 'QQ 音乐热搜', 'QQ 音乐')]
+  const slots = {
+    'example.bili:chart': {rows: [{id: '1', title: 'B 站词条', keyword: 'B 站词条'}]},
+    'example.qq:chart': {rows: [{id: '1', title: 'QQ 词条', keyword: 'QQ 词条'}]}
+  }
+  for (const options of [
+    {wide: false, mobile: false},
+    {wide: false, largeScreen: true}
+  ]) {
+    const desktop = landing({...options, extensions, slots})
+    assert.equal((desktop.html.match(/aria-label="榜单"/g) ?? []).length, 1)
+    assert.doesNotMatch(desktop.html, /role="tablist"/)
+    assert.match(desktop.html, /B 站词条/)
+    assert.match(desktop.html, /QQ 词条/)
   }
 })
 
-test('only the selected visible mobile chart is mounted, and one source needs no picker', () => {
-  const single = landing(['qq'], {wide: false})
-  assert.match(single.html, /QQ 音乐热搜/)
-  assert.doesNotMatch(single.html, /热搜来源/)
-  assert.deepEqual(single.queries, ['qq'])
-  const multiple = landing(['bili', 'qq', 'netease'], {wide: false})
-  assert.match(multiple.html, /热搜来源/)
-  assert.match(multiple.html, /aria-pressed="true">B 站/)
-  assert.doesNotMatch(multiple.html, /data-source="(?:qq|netease)"/)
-  assert.deepEqual(multiple.queries, ['bilibili'])
-  assert.deepEqual(multiple.sources, ['bilibili'])
+test('four independent ranking plugins share phone tabs and control width independently of row columns', () => {
+  const extensions = [contributedRanking('bilimusic.bili', '热搜', 'B 站'), contributedRanking('bilimusic.qq', 'QQ 音乐热搜', 'QQ 音乐'), contributedRanking('bilimusic.netease', '网易云音乐热搜', '网易云'), contributedRanking('community.listen', '夏日乐评', '乐评')]
+  const slots = {
+    'bilimusic.bili:chart': {layout: {maxColumns: 2}, rows: []},
+    'bilimusic.qq:chart': {layout: {maxColumns: 2, span: 'auto'}, rows: []},
+    'community.listen:chart': {layout: {maxColumns: 1, span: 'full'}, rows: []}
+  }
+  const desktop = landing({extensions, slots})
+  assert.doesNotMatch(desktop.html, /role="tablist"/)
+  assert.match(desktop.html, /data-columns="1" data-span="full"><h2>夏日乐评/)
+  assert.match(desktop.html, /data-columns="2" data-span="auto"><h2>QQ 音乐热搜/)
+  assert.match(desktop.html, /data-columns="2" data-span="full"><h2>热搜/)
+  assert.ok(desktop.html.indexOf('夏日乐评') < desktop.html.indexOf('QQ 音乐热搜'))
+
+  const phone = landing({wide: false, mobile: true, extensions, slots})
+  assert.equal((phone.html.match(/role="tab"/g) ?? []).length, 4)
+  assert.match(phone.html, /aria-selected="false" tabindex="-1">乐评/)
+  assert.doesNotMatch(phone.html, /夏日乐评/)
+
+  const oldPlugin = contributedRanking('community.listen', '乐评热搜')
+  const oldPhone = landing({wide: false, mobile: true, extensions: [extensions[0], oldPlugin]})
+  assert.match(oldPhone.html, /aria-selected="false" tabindex="-1">乐评热搜/)
 })
 
-test('an inactive search page does not activate its charts', () => {
-  const view = landing(['bili', 'qq', 'netease'], {active: false})
+test('an unavailable native host does not render any rankings', () => {
+  const view = landing({wide: false, desktopHost: false, extensions: [contributedRanking('example.netease', '网易云音乐热搜')]})
+  assert.doesNotMatch(view.html, /榜单|网易云音乐/)
+})
+
+test('an inactive search page hides the landing page and search history', () => {
+  const view = landing({active: false, extensions: [contributedRanking('example.netease', '网易云音乐热搜')]})
   assert.match(view.html, /class="explore-landing" hidden=""/)
-  assert.deepEqual(view.sources, [])
+  assert.doesNotMatch(view.html, /最近搜索/)
 })
 
 test('a long search history only renders four shortcuts before recommendations and hot searches', () => {
   const history = Array.from({length: 30}, (_, i) => `超长搜索记录-${String(i).padStart(2, '0')}-原声合辑`)
-  const {html} = landing(['daily', 'bili'], {history})
+  const extensions = [contributedCard('example.daily', '每日推荐'), contributedRanking('example.bili', '热搜', 'B 站')]
+  const {html} = landing({history, extensions})
   assert.match(html, /aria-label="查看最近搜索" aria-haspopup="dialog" aria-expanded="false"/)
   assert.equal((html.match(/title="超长搜索记录-/g) ?? []).length, 4)
   assert.doesNotMatch(html, /超长搜索记录-04-/)
   assert.ok(html.indexOf('search-history-shortcuts') < html.indexOf('explore-recommendations'))
-  assert.match(html, /<h2[^>]+>热搜<\/h2>/)
-  assert.doesNotMatch(landing(['daily', 'bili'], {history: []}).html, /search-history-strip/)
+  assert.match(html, /<h2[^>]*>热搜<\/h2>/)
+  assert.doesNotMatch(landing({history: [], extensions}).html, /search-history-strip/)
 })

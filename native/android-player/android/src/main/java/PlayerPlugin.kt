@@ -11,6 +11,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.WebViewCompat
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -289,7 +290,7 @@ class PlayerPlugin(
 
     @Command
     fun diagnostic_environment(invoke: Invoke) {
-        val webview = runCatching { WebView.getCurrentWebViewPackage() }.getOrNull()
+        val webview = runCatching { WebViewCompat.getCurrentWebViewPackage(activity) }.getOrNull()
         val model =
             listOf(Build.MANUFACTURER, Build.MODEL)
                 .filter { it.isNotBlank() && it != Build.UNKNOWN }
@@ -325,16 +326,22 @@ class PlayerPlugin(
 
     // Called only by Rust; no frontend ACL permission is granted for this command.
     @Command
+    @Synchronized
     fun secret(invoke: Invoke) {
         try {
             val args = invoke.parseArgs(SecretArgs::class.java)
-            require(args.key.matches(Regex("sync-[0-9]+-(cloud|webdav)")))
-            val prefs = activity.getSharedPreferences("bilimusic-sync-secrets", Activity.MODE_PRIVATE)
+            val namespace =
+                when {
+                    args.key.matches(Regex("sync-[0-9]+-(cloud|webdav)")) -> "sync"
+                    args.key.matches(Regex("extension-[A-Za-z0-9_-]{43}")) -> "extensions"
+                    else -> throw IllegalArgumentException("Invalid secret key")
+                }
+            val prefs = activity.getSharedPreferences("bilimusic-$namespace-secrets", Activity.MODE_PRIVATE)
             val store =
                 java.security.KeyStore
                     .getInstance("AndroidKeyStore")
                     .apply { load(null) }
-            val alias = "bilimusic-sync-v1"
+            val alias = "bilimusic-$namespace-v1"
             if (!store.containsAlias(alias)) {
                 val generator = javax.crypto.KeyGenerator.getInstance("AES", "AndroidKeyStore")
                 generator.init(

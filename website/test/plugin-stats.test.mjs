@@ -54,6 +54,18 @@ test('stats look up historical plugin versions only from a consistent publicatio
     const replacement = generateKeyPairSync('ed25519').privateKey
     await writeFile(join(folder, 'catalog-v2.json'), JSON.stringify({payload: current.toString('base64'), signature: sign(null, current, replacement).toString('base64')}))
     assert.deepEqual([...(await read()).get('demo.sample')], ['3.0.0', '2.0.0', '1.0.0'])
+
+    const desktop = Buffer.from(JSON.stringify({schemaVersion: 3, plugins: [{id: 'demo.sample', releases: [{version: '4.0.0'}]}]}))
+    const desktopSigner = generateKeyPairSync('ed25519').privateKey
+    await writeFile(join(folder, 'index-v3.json'), desktop)
+    await writeFile(
+      join(folder, 'catalog-v3.json'),
+      JSON.stringify({
+        payload: desktop.toString('base64'),
+        signature: sign(null, desktop, desktopSigner).toString('base64')
+      })
+    )
+    assert.deepEqual([...(await read()).get('demo.sample')], ['4.0.0', '3.0.0', '2.0.0', '1.0.0'])
     await writeFile(join(folder, 'index-v2.json'), '{}')
     await assert.rejects(read(), {status: 503})
   } finally {

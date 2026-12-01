@@ -17,7 +17,7 @@ const result = await build({
   platform: 'node',
   jsx: 'automatic',
   external: ['react', 'react/jsx-runtime', '@tanstack/react-query'],
-  loader: {'.css': 'empty'},
+  loader: {'.css': 'empty', '.png': 'dataurl'},
   plugins: [
     {
       name: 'ui-boundaries',
@@ -32,13 +32,14 @@ const result = await build({
           librarySync: `export const hydrateVisibleTracks=async()=>{}`,
           TrackMenuButton: `import {createElement} from 'react';export const TrackMenuButton=p=>createElement('button',{'data-track-menu':p.track.id,'data-can-replace':Boolean(p.actions?.replaceVideo)},'更多操作')`,
           DownloadsView: `export const DownloadsView=()=>null`,
+          Contributions: `export const ExtensionCommands=()=>null`,
           useTrackSelection: `import {createElement} from 'react';export const useTrackSelection=()=>({selecting:globalThis.importUiSelecting,exit(){},enter(){},ids:new Set()});export const BatchTrackActions=()=>createElement('div',{className:'batch-actions'})`,
           ActionMenu: `import {createElement} from 'react';export const ActionMenu=({children})=>createElement('aside',null,children(()=>{}))`,
-          platform: `export const isMobile=false,isIOS=false,isAndroid=false,isOHOS=false,isLargeScreen=false`,
+          platform: `export const isMobile=false,isIOS=false,isAndroid=false,isOHOS=false,isLargeScreen=false,externalDesktopPlugins=false`,
           core: `export const isTauri=()=>false;export const invoke=async()=>null;export class Channel {}`
         }
         b.onResolve({filter: /@tauri-apps\/api\/core$/}, () => ({path: 'core', namespace: 'fixture'}))
-        b.onResolve({filter: /\/(playerStore|playlistImport|importedEntries|useCompactLayout|useLocateCurrentRow|sourceTitles|librarySync|TrackMenuButton|DownloadsView|useTrackSelection|ActionMenu|platform)$/}, a => ({path: a.path.split('/').at(-1), namespace: 'fixture'}))
+        b.onResolve({filter: /\/(playerStore|playlistImport|importedEntries|useCompactLayout|useLocateCurrentRow|sourceTitles|librarySync|TrackMenuButton|DownloadsView|Contributions|useTrackSelection|ActionMenu|platform)$/}, a => ({path: a.path.split('/').at(-1), namespace: 'fixture'}))
         b.onLoad({filter: /.*/, namespace: 'fixture'}, a => ({contents: mocks[a.path], loader: 'js'}))
       }
     }

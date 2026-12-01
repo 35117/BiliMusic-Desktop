@@ -1,52 +1,60 @@
 import {invoke, isTauri} from '@tauri-apps/api/core'
 import {create} from 'zustand'
+import type {CapabilityReason, Platform, PluginManifest} from '../../packages/plugin-sdk/sdk.mjs'
+import {meetsWebViewMinimum} from '../../packages/plugin-sdk/webview.mjs'
 import {compareVersions} from '../shared/version'
+import {clearLegacyPluginStorage, legacyPluginStorage} from './pluginPrivateStorage'
 
-export type PluginPlatform = 'macos' | 'windows' | 'linux' | 'ios' | 'android' | 'car' | 'harmony'
-export type PluginCategory = 'hot-search' | 'recommendation' | 'theme'
+export type PluginPlatform = Platform
+export type PluginCategory = 'hot-search' | 'recommendation' | 'theme' | 'tool' | 'integration'
 export type PluginPermission = 'recommendation-account'
+export type PluginGrant = {name: string; scope?: unknown}
+export type PluginPermissionRequest = PluginGrant & {required?: boolean; platforms?: PluginPlatform[]}
+export type PluginPermissionConsent = {
+  name: string
+  action: 'install' | 'update' | 'grant'
+  permissions: readonly PluginPermissionRequest[]
+  finish: (accepted: boolean, omitted?: readonly string[]) => void
+}
 export type PluginAuthor = {id: string; name: string; description: string; homepage?: string}
-export type PluginRelease = {version: string; minAppVersion: string; platforms: PluginPlatform[]; permissions: PluginPermission[]; changelog: string[]; size: number}
+type WebViewRequirements = Pick<PluginManifest, 'minWebView'>
+export type PluginRelease = WebViewRequirements & {
+  version: string
+  minAppVersion: string
+  platforms: PluginPlatform[]
+  permissions: (PluginPermission | PluginPermissionRequest)[]
+  changelog: string[]
+  size: number
+  format?: string
+  hostApiVersion?: number
+  dependencies?: {id: string; range: string; optional?: boolean; platforms?: PluginPlatform[]}[]
+}
 export type PluginEntry = {id: string; name: string; description: string; author: string; category: PluginCategory; keywords: string[]; icon?: string; screenshots: string[]; releases: PluginRelease[]}
-export type PluginContribution = {kind: 'rankedList'; provider: 'bilibili' | 'qq' | 'netease'} | {kind: 'recommendation'; provider: 'bilibili' | 'netease'} | {kind: 'theme'; tokens: {accent: string}}
 
 export type InstalledPlugin = {
   entry: PluginEntry
-  package: {id: string; version: string; contribution: PluginContribution}
+  package: {id: string; version: string; contribution: {kind: 'executable'}}
   enabled: boolean
   revoked: boolean
   compatible: boolean
   trusted: boolean
+  authorityIssue?: 'unavailable' | 'invalid' | 'trustChanged' | 'expired' | 'clockMismatch' | 'dependencyMissing'
+  executable?: boolean
+  grants?: PluginGrant[]
+  previousVersion?: string
+  pinned?: boolean
 }
 
 type Catalog = {expiresAt: number; authors: PluginAuthor[]; plugins: PluginEntry[]; revoked: {id: string; version: string}[]}
 type MarketStatus = 'online' | 'cached' | 'expired' | 'unavailable' | 'unconfigured'
-export type PluginSnapshot = {catalog: Catalog | null; status: MarketStatus; installed: InstalledPlugin[]; platform: PluginPlatform; appVersion: string}
+export type PluginSnapshot = {catalog: Catalog | null; status: MarketStatus; installed: InstalledPlugin[]; platform: PluginPlatform; appVersion: string; executableHost?: boolean; executablePermissions?: string[]; webViewVersion?: string; development?: boolean}
+type DesktopInstalled = Omit<InstalledPlugin, 'entry' | 'package'> & {id: string; version: string; entry?: PluginEntry}
+type NativeSnapshot = PluginSnapshot & {desktopCatalog?: Catalog | null; desktopInstalled?: DesktopInstalled[]}
 export type PluginRating = {average: number; count: number}
 export type PluginStats = {counts: Record<string, number>; ratings: Record<string, PluginRating>; available: boolean; myRatings: Record<string, number>}
 
-const officialPlugins = {
-  daily: 'bilimusic.daily',
-  feed: 'bilimusic.feed',
-  bili: 'bilimusic.bili',
-  qq: 'bilimusic.qq',
-  netease: 'bilimusic.netease'
-} as const
-
-export function officialPluginId(id: string): string | undefined {
-  return Object.prototype.hasOwnProperty.call(officialPlugins, id) ? officialPlugins[id as keyof typeof officialPlugins] : undefined
-}
-
-export function enabledPluginSearchIds(installed: InstalledPlugin[], legacy: string[]): string[] {
-  return Object.entries(officialPlugins).flatMap(([id, pluginId]) => {
-    const existing = installed.find(plugin => plugin.package.id === pluginId)
-    if (existing) return isPluginActive(existing) && existing.package.contribution.kind !== 'theme' ? [id] : []
-    return legacy.includes(id) ? [id] : []
-  })
-}
-
 export function isPluginActive(plugin: InstalledPlugin | undefined): boolean {
-  return Boolean(plugin?.enabled && plugin.compatible && plugin.trusted && !plugin.revoked)
+  return Boolean(plugin?.enabled && plugin.compatible && plugin.trusted && !plugin.revoked && plugin.authorityIssue !== 'dependencyMissing')
 }
 
 export function matchingPlugins(catalog: Catalog | null | undefined, query: string, filter: PluginCategory | 'all') {
@@ -65,53 +73,60 @@ export function matchingPlugins(catalog: Catalog | null | undefined, query: stri
 export function pluginReleases(snapshot: PluginSnapshot, entry: PluginEntry, installed?: InstalledPlugin) {
   const released = entry.releases.filter(release => !snapshot.catalog?.revoked.some(revocation => revocation.id === entry.id && revocation.version === release.version))
   const latest = released.reduce<PluginRelease | undefined>((best, release) => (!best || compareVersions(release.version, best.version) > 0 ? release : best), undefined)
-  const compatible = released.filter(release => release.platforms.includes(snapshot.platform) && compareVersions(release.minAppVersion, snapshot.appVersion) <= 0)
+  function incompatibility(release: PluginRelease) {
+    if (!release.platforms.includes(snapshot.platform)) return 'platform' as const
+    if (compareVersions(release.minAppVersion, snapshot.appVersion) > 0) return 'appVersion' as const
+    if (release.format !== 'bmplugin/1') return 'format' as const
+    if (snapshot.executableHost === false) return 'runtime' as const
+    if (release.hostApiVersion !== 1 && release.hostApiVersion !== 2) return 'hostApi' as const
+    const required = applicablePluginPermissions(release, snapshot.platform).filter(permission => permission.required !== false)
+    if (required.some(permission => permission.name === 'views.open') && !meetsWebViewMinimum(snapshot.webViewVersion, release.minWebView?.[snapshot.platform])) return 'webView' as const
+    if (required.some(permission => !supportsPluginPermission(snapshot, permission.name, release))) return 'capability' as const
+  }
+  const compatible = released.filter(release => !incompatibility(release))
   const installable = compatible.reduce<PluginRelease | undefined>((best, release) => (!best || compareVersions(release.version, best.version) > 0 ? release : best), undefined)
-  if (!installable || !installed || installed.revoked) return {latest, installable}
+  if (!installable || !installed || installed.revoked) {
+    return {latest, installable, incompatible: !installable && latest ? incompatibility(latest) : undefined}
+  }
   const comparison = compareVersions(installable.version, installed.package.version)
   const available = comparison > 0 || (comparison === 0 && !installed.trusted)
-  return {latest, installable: available ? installable : undefined}
-}
-
-export function themeAccentPair(accent: string) {
-  if (!/^#[0-9a-f]{6}$/i.test(accent)) return undefined
-  const channels = [1, 3, 5].map(offset => Number.parseInt(accent.slice(offset, offset + 2), 16))
-  const mix = (toward: number, accepts: (luminance: number) => boolean) => {
-    for (let step = 0; step <= 20; step++) {
-      const values = channels.map(channel => Math.round(channel + ((toward - channel) * step) / 20))
-      const linear = values.map(value => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4))
-      if (accepts(0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2])) return `rgb(${values.join(', ')})`
-    }
-    return accent
-  }
-  return {light: mix(0, luminance => luminance <= 0.14), dark: mix(255, luminance => luminance >= 0.42)}
-}
-
-function applyPluginTheme(installed: InstalledPlugin[]) {
-  if (typeof document === 'undefined') return
-  const active = installed.find(plugin => isPluginActive(plugin) && plugin.package.contribution.kind === 'theme')
-  const contribution = active?.package.contribution
-  const pair = contribution?.kind === 'theme' ? themeAccentPair(contribution.tokens.accent) : undefined
-  const style = document.documentElement.style
-  if (pair) {
-    style.setProperty('--plugin-accent-light', pair.light)
-    style.setProperty('--plugin-accent-dark', pair.dark)
-  } else {
-    style.removeProperty('--plugin-accent-light')
-    style.removeProperty('--plugin-accent-dark')
-  }
+  return {latest, installable: available ? installable : undefined, incompatible: undefined}
 }
 
 const absent: PluginSnapshot = {catalog: null, status: 'unavailable', installed: [], platform: 'linux', appVersion: '0.0.0'}
+export type PluginInstallPlan = {
+  id: string
+  snapshotDigest: string
+  installRevision: string
+  optionalIds: string[]
+  skipped: Record<string, string>
+  packages: {
+    id: string
+    name: string
+    author: {id: string; name: string; homepage?: string}
+    version: string
+    digest: string
+    required: boolean
+    alreadyActive: boolean
+    permissions: PluginPermissionRequest[]
+  }[]
+}
+export type InstallPlanConsent = {id: string; target: string; version: string; omitted: string[]; grants: Record<string, PluginGrant[]>}
 type PluginState = {
   snapshot?: PluginSnapshot
   stats?: PluginStats
   busy?: string
   error?: string
+  developmentErrors?: Record<string, string | undefined>
+  permissionConsent?: PluginPermissionConsent
   refresh: () => Promise<boolean>
   install: (id: string, version: string) => Promise<boolean>
+  applyInstallPlan: (consent: InstallPlanConsent) => Promise<boolean>
   setEnabled: (id: string, enabled: boolean) => Promise<boolean>
-  uninstall: (id: string) => Promise<boolean>
+  uninstall: (id: string, retainPrivate?: boolean) => Promise<boolean>
+  grantPermission: (id: string, permission: PluginPermissionRequest, signal?: AbortSignal) => Promise<boolean>
+  revokePermission: (id: string, name: string) => Promise<boolean>
+  rollback: (id: string, revision: string) => Promise<boolean>
   rate: (id: string, score: number) => Promise<void>
 }
 
@@ -122,8 +137,131 @@ let lastRefresh = 0
 let statsRequest: Promise<void> | undefined
 let ratingRevision = 0
 
+const permissionLabels: Record<string, string> = {
+  'views.open': '打开插件页面',
+  'views.contribute': '更新插件提供的界面内容',
+  'workspace.notify': '显示插件消息',
+  'workspace.external': '打开外部网站',
+  'player.read': '读取播放状态和队列',
+  'player.control': '控制播放',
+  'player.queue.write': '修改播放队列',
+  'catalog.search': '搜索与解析音乐',
+  'library.read': '读取音乐库',
+  'library.write': '修改音乐库',
+  'metadata.read': '查看歌曲信息',
+  'metadata.write': '修改歌曲信息',
+  'lyrics.read': '读取歌词',
+  'lyrics.write': '修改歌词',
+  'chapters.read': '读取章节',
+  'chapters.write': '修改章节',
+  'statistics.read': '查看听歌统计',
+  'downloads.read': '查看下载记录',
+  'downloads.request': '请求下载',
+  'downloads.manage': '管理下载',
+  'files.read': '读取选定文件',
+  'files.write': '写入选定文件',
+  'clipboard.read': '读取剪贴板',
+  'clipboard.write': '写入剪贴板',
+  'audio.capture': '使用麦克风',
+  'audio.current': '读取当前音频片段',
+  'audio.decode': '读取选定文件的音频',
+  'http.request': '访问网络',
+  'accounts.connect': '连接音乐服务',
+  'accounts.request': '向已连接的音乐服务发起请求',
+  'tasks.background': '安排定时任务',
+  'extensions.provide': '提供插件接口',
+  'extensions.call': '调用其他插件',
+  'recommendation-account': '读取已登录账号的推荐数据'
+}
+
+export function pluginPermissionLabel(permission: PluginPermission | PluginPermissionRequest) {
+  const name = typeof permission === 'string' ? permission : permission.name
+  return permissionLabels[name] ?? name
+}
+
+function requestPermissionConsent(request: Omit<PluginPermissionConsent, 'finish'>, signal?: AbortSignal) {
+  const state = usePluginStore.getState()
+  if (state.busy || state.permissionConsent || signal?.aborted) return Promise.resolve(undefined)
+
+  return new Promise<ReadonlySet<string> | undefined>(resolve => {
+    const cancel = () => finish(false)
+    const pending = {...request, finish}
+    function finish(accepted: boolean, omitted: readonly string[] = []) {
+      if (usePluginStore.getState().permissionConsent !== pending) return
+      signal?.removeEventListener('abort', cancel)
+      usePluginStore.setState({permissionConsent: undefined})
+      resolve(accepted ? new Set(request.permissions.filter(permission => request.action === 'grant' || permission.required !== false || !omitted.includes(permission.name)).map(permission => permission.name)) : undefined)
+    }
+    signal?.addEventListener('abort', cancel, {once: true})
+    usePluginStore.setState({permissionConsent: pending})
+  })
+}
+
+// Keep the consent preview aligned with native scope inheritance on upgrade.
+function coversPermissionScope(previous: unknown, requested: unknown): boolean {
+  if (Array.isArray(requested)) {
+    return Array.isArray(previous) && requested.every(value => previous.some(existing => coversPermissionScope(existing, value)))
+  }
+  if (requested && typeof requested === 'object') {
+    if (!previous || typeof previous !== 'object' || Array.isArray(previous)) return false
+    const oldScope = previous as Record<string, unknown>
+    const fields = Object.entries(requested)
+    return fields.length === Object.keys(oldScope).length && fields.every(([key, value]) => Object.prototype.hasOwnProperty.call(oldScope, key) && coversPermissionScope(oldScope[key], value))
+  }
+  return previous === requested
+}
+
+export function applicablePluginPermissions(release: PluginRelease | undefined, platform: PluginPlatform) {
+  return (release?.permissions ?? []).filter((permission): permission is PluginPermissionRequest => typeof permission !== 'string' && (!permission.platforms || permission.platforms.includes(platform)))
+}
+
+export function supportsPluginPermission(snapshot: PluginSnapshot | undefined, name: string, requirements?: WebViewRequirements): boolean {
+  return !missingPluginCapability(snapshot, name, requirements)
+}
+
+function missingPluginCapability(snapshot: PluginSnapshot | undefined, name: string, requirements?: WebViewRequirements): CapabilityReason | undefined {
+  if (name === 'views.open' && snapshot && !meetsWebViewMinimum(snapshot.webViewVersion, requirements?.minWebView?.[snapshot.platform])) return 'webview_incompatible'
+  if (snapshot?.executableHost === false) return 'implementation_missing'
+  if (snapshot?.executablePermissions && !snapshot.executablePermissions.includes(name)) return 'implementation_missing'
+}
+
+export function pluginCapability(snapshot: PluginSnapshot | undefined, permission: PluginPermissionRequest, requirements: WebViewRequirements, authorized: boolean, runtimeIssue?: CapabilityReason) {
+  const excluded = permission.platforms && (!snapshot || !permission.platforms.includes(snapshot.platform))
+  const missing: CapabilityReason | undefined = excluded ? 'platform_excluded' : (missingPluginCapability(snapshot, permission.name, requirements) ?? runtimeIssue)
+  if (missing) return {available: false, granted: false, reason: missing}
+  return authorized ? {available: true, granted: true} : {available: true, granted: false, reason: 'permission_required' as const}
+}
+
+function normalizeSnapshot(input: NativeSnapshot): PluginSnapshot {
+  const {desktopCatalog, desktopInstalled, ...snapshot} = input
+  snapshot.catalog = desktopCatalog
+    ? {
+        ...desktopCatalog,
+        plugins: desktopCatalog.plugins.flatMap(entry => {
+          const releases = entry.releases.filter(release => release.format === 'bmplugin/1')
+          return releases.length ? [{...entry, releases}] : []
+        })
+      }
+    : null
+  snapshot.installed = []
+  if (desktopInstalled?.length) {
+    const installed = new Map(snapshot.installed.map(plugin => [plugin.package.id, plugin]))
+    for (const row of desktopInstalled) {
+      const entry = row.entry ?? installed.get(row.id)?.entry ?? {id: row.id, name: row.id, description: '', author: '', category: 'tool', keywords: [], screenshots: [], releases: []}
+      installed.set(row.id, {...row, entry, package: {id: row.id, version: row.version, contribution: {kind: 'executable'}}, executable: true})
+    }
+    snapshot.installed = [...installed.values()]
+  }
+  return snapshot
+}
+
+export async function readPluginSnapshot(): Promise<PluginSnapshot> {
+  return native ? normalizeSnapshot(await invoke<NativeSnapshot>('plugin_snapshot')) : absent
+}
+
 function updateStats() {
   if (!native) return Promise.resolve()
+  if (usePluginStore.getState().snapshot?.development) return Promise.resolve()
   if (statsRequest) return statsRequest
   const revision = ratingRevision
   statsRequest = invoke<PluginStats>('plugin_market_stats')
@@ -138,16 +276,16 @@ function updateStats() {
 }
 
 async function run(command: string, busy: string, args?: Record<string, unknown>): Promise<boolean> {
-  if (usePluginStore.getState().busy) return false
+  const state = usePluginStore.getState()
+  if (state.busy || state.permissionConsent) return false
   if (command === 'plugin_market_refresh') lastRefresh = Date.now()
   usePluginStore.setState({busy, error: undefined})
   try {
-    const result = native ? await invoke<PluginSnapshot>(command, args) : absent
+    const result = native ? normalizeSnapshot(await invoke<NativeSnapshot>(command, args)) : absent
     const previous = usePluginStore.getState().snapshot
     if (command !== 'plugin_market_refresh' && previous?.status === 'online' && result.status === 'cached') {
       result.status = 'online'
     }
-    applyPluginTheme(result.installed)
     usePluginStore.setState({snapshot: result})
     return true
   } catch (error) {
@@ -167,6 +305,33 @@ export function initPluginRegistry() {
 export function installPluginMaintenance() {
   if (!native) return () => undefined
   let stopped = false
+  let active = false
+  const failed = new Map<string, string>()
+  let developmentTimer: ReturnType<typeof setInterval> | undefined
+  const reloadDevelopment = async () => {
+    const state = usePluginStore.getState()
+    if (stopped || active || !state.snapshot?.development || state.busy || state.permissionConsent) return
+    active = true
+    try {
+      if (!(await run('plugin_market_refresh', 'development'))) return
+      const snapshot = usePluginStore.getState().snapshot
+      if (stopped || !snapshot?.development) return
+      for (const installed of snapshot.installed) {
+        if (!installed.executable || !installed.enabled || !installed.trusted || installed.pinned) continue
+        const id = installed.package.id
+        const entry = snapshot.catalog?.plugins.find(item => item.id === id)
+        const next = entry && pluginReleases(snapshot, entry, installed).installable
+        if (next?.format !== 'bmplugin/1' || failed.get(id) === next.version) continue
+        // The verified native install stages the candidate and reuses only the approved grants.
+        const accepted = await run('plugin_executable_install', id, {id, version: next.version, grants: []})
+        const message = usePluginStore.getState().error
+        if (!accepted) failed.set(id, next.version)
+        usePluginStore.setState(state => ({developmentErrors: {...state.developmentErrors, [id]: accepted ? undefined : (message ?? '候选版本加载失败')}}))
+      }
+    } finally {
+      active = false
+    }
+  }
   const refreshInstalled = () => {
     if (stopped || document.visibilityState !== 'visible' || Date.now() - lastRefresh < refreshInterval) return
     const {snapshot, busy} = usePluginStore.getState()
@@ -175,11 +340,18 @@ export function installPluginMaintenance() {
       void updateStats()
     }
   }
-  void initPluginRegistry().then(refreshInstalled)
+  void initPluginRegistry().then(() => {
+    if (stopped) return
+    if (usePluginStore.getState().snapshot?.development) {
+      void reloadDevelopment()
+      developmentTimer = setInterval(() => void reloadDevelopment(), 650)
+    } else refreshInstalled()
+  })
   const timer = window.setInterval(refreshInstalled, refreshInterval)
   document.addEventListener('visibilitychange', refreshInstalled)
   return () => {
     stopped = true
+    clearInterval(developmentTimer)
     window.clearInterval(timer)
     document.removeEventListener('visibilitychange', refreshInstalled)
   }
@@ -192,14 +364,57 @@ export const usePluginStore = create<PluginState>(() => ({
     return run('plugin_market_refresh', 'refresh')
   },
   async install(id, version) {
-    const installed = await run('plugin_install', id, {id, version})
+    const snapshot = usePluginStore.getState().snapshot
+    const entry = snapshot?.catalog?.plugins.find(plugin => plugin.id === id)
+    const release = entry?.releases.find(item => item.version === version)
+    if (!entry || !snapshot || release?.format !== 'bmplugin/1') return false
+    let grants: PluginGrant[] = []
+    if (native) {
+      const permissions = applicablePluginPermissions(release, snapshot.platform).filter(permission => supportsPluginPermission(snapshot, permission.name, release))
+      const current = snapshot.installed.find(plugin => plugin.package.id === id)
+      const priorRelease = current?.executable ? current.entry.releases.find(item => item.version === current.package.version) : undefined
+      const priorRequests = new Set(applicablePluginPermissions(priorRelease, snapshot.platform).map(permission => permission.name))
+      const priorGrants = new Map(current?.grants?.map(grant => [grant.name, grant]))
+      const inherited = new Set(
+        permissions
+          .filter(permission => {
+            const grant = priorGrants.get(permission.name)
+            return grant && coversPermissionScope(grant.scope, permission.scope)
+          })
+          .map(permission => permission.name)
+      )
+      const changed = permissions.filter(permission => !inherited.has(permission.name) && (permission.required !== false || !current?.executable || priorGrants.has(permission.name) || (priorRelease && !priorRequests.has(permission.name))))
+      const approved = changed.length ? await requestPermissionConsent({name: entry.name, action: current ? 'update' : 'install', permissions: changed}) : new Set<string>()
+      if (!approved) return false
+      grants = permissions.filter(permission => approved.has(permission.name) || inherited.has(permission.name)).map(({name, scope}) => ({name, scope}))
+    }
+    const installed = await run('plugin_executable_install', id, {id, version, grants, legacyStorage: legacyPluginStorage(id)})
+    if (installed) void Promise.resolve(statsRequest).then(updateStats)
+    return installed
+  },
+  async applyInstallPlan(consent) {
+    const installed = await run('plugin_apply_install_plan', consent.target, {consent})
     if (installed) void Promise.resolve(statsRequest).then(updateStats)
     return installed
   },
   setEnabled: (id, enabled) => run('plugin_set_enabled', id, {id, enabled}),
-  uninstall: id => run('plugin_uninstall', id, {id}),
+  async uninstall(id, retainPrivate = true) {
+    const removed = await run('plugin_uninstall', id, {id, retainPrivate})
+    if (removed && !retainPrivate) clearLegacyPluginStorage(id)
+    return removed
+  },
+  async grantPermission(id, permission, signal) {
+    const {snapshot} = usePluginStore.getState()
+    const installed = snapshot?.installed.find(item => item.package.id === id)
+    const release = installed?.entry.releases.find(item => item.version === installed.package.version)
+    const name = installed?.entry.name ?? id
+    if (!native || !supportsPluginPermission(snapshot, permission.name, release) || !(await requestPermissionConsent({name, action: 'grant', permissions: [permission]}, signal)) || signal?.aborted) return false
+    return run('plugin_executable_grant', id, {id, grant: {name: permission.name, scope: permission.scope}})
+  },
+  revokePermission: (id, name) => run('plugin_executable_revoke', id, {id, name}),
+  rollback: (id, revision) => run('plugin_executable_rollback', id, {id, revision}),
   async rate(id, score) {
-    if (!native || usePluginStore.getState().busy) return
+    if (!native || usePluginStore.getState().busy || usePluginStore.getState().permissionConsent) return
     usePluginStore.setState({busy: `rate:${id}`, error: undefined})
     try {
       const rating = await invoke<PluginRating & {score: number}>('plugin_rate', {id, score})

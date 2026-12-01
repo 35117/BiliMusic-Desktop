@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>每日推荐</title><link rel="stylesheet" href="./style.css"><script type="module" src="./main.js"></script></head>
+<body>
+  <main aria-label="每日推荐">
+    <h1 class="view-title">每日推荐</h1>
+    <header id="hero" class="recommendation-banner" hidden>
+      <time id="date" class="recommendation-date"><strong id="date-day">--</strong><span id="date-month">/ --</span></time>
+      <div class="recommendation-banner-copy">
+        <h2>今日歌单</h2>
+        <div class="recommendation-banner-meta"><span class="recommendation-current-source"><span id="current-source"></span></span><span id="match-count"></span></div>
+      </div>
+      <div class="recommendation-banner-actions">
+        <button id="play" class="primary-action" type="button" disabled>播放全部</button>
+        <details id="tools" class="action-menu">
+          <summary class="action-menu-trigger" aria-label="更多推荐操作" title="更多推荐操作"></summary>
+          <div class="action-menu-panel recommendation-menu">
+            <button id="playlist" type="button"><span><strong>添加到歌单</strong><small>保存已匹配的歌曲</small></span></button>
+            <button id="queue" type="button"><span><strong>加入队列</strong><small>把已匹配的歌曲加入播放队列</small></span></button>
+            <button id="refresh" type="button"><span><strong>刷新今日推荐</strong><small>重新从推荐源获取列表</small></span></button>
+            <button id="match" type="button"><span><strong>匹配歌曲</strong><small>为尚未匹配的歌曲查找视频</small></span></button>
+            <button id="manage" type="button"><span><strong>推荐源设置</strong><small>重命名或管理当前推荐源</small></span></button>
+          </div>
+        </details>
+      </div>
+    </header>
+    <div id="source-strip" class="recommendation-sources" hidden>
+      <div id="sources" role="group" aria-label="推荐源"></div>
+      <button id="add-source" type="button" class="recommendation-source-add">添加推荐源</button>
+    </div>
+    <div id="notice" class="recommendation-alert" data-tone="quiet">
+      <span id="status" role="status">正在读取推荐源…</span>
+      <button id="retry" type="button" hidden>重试</button>
+      <button id="confirm" type="button" hidden>清空今日列表</button>
+      <button id="keep" type="button" hidden>保留</button>
+    </div>
+    <div id="connect-state" class="recommendation-empty recommendation-connect" hidden>
+      <span class="empty-icon" data-icon="calendar"></span>
+      <strong>连接网易云音乐</strong>
+      <p>在这里查看你的每日推荐。</p>
+      <button id="connect" class="connect-action" type="button">添加推荐源</button>
+    </div>
+    <section id="tracks" class="recommendation-tracks" aria-label="今日推荐歌曲" hidden>
+      <header><div><span class="eyebrow">TODAY'S PICKS</span><h3 id="track-heading">今日歌曲</h3></div><span id="song-count" class="recommendation-count"></span></header>
+      <p id="track-notice" class="recommendation-notice" hidden></p>
+      <ol id="songs" class="recommendation-list"></ol>
+      <p id="no-songs" class="recommendation-empty-line" hidden>今天还没有推荐歌曲。</p>
+    </section>
+  </main>
+  <dialog id="source-settings" aria-labelledby="source-settings-title">
+    <form method="dialog" class="dialog-header"><h2 id="source-settings-title">推荐源设置</h2><button class="close-dialog" data-icon="close" aria-label="关闭" value="cancel" type="submit"></button></form>
+    <form id="rename"><label for="source-label">显示名称</label><div class="form-actions"><input id="source-label" maxlength="40"><button class="connect-action" type="submit">保存</button></div></form>
+    <p class="source-note">移除账号会清除它在每日推荐中的缓存和匹配记录。</p>
+    <div class="form-actions"><button id="clear-source" type="button">清除推荐缓存</button><button id="remove-source" type="button">移除此推荐账号</button></div>
+    <div id="confirm-source" class="source-confirm" hidden><p id="confirm-note"></p><div class="form-actions"><button id="cancel-source" type="button">取消</button><button id="apply-source" type="button">确认</button></div></div>
+    <p id="source-status" role="status"></p>
+  </dialog>
+  <dialog id="choices" aria-labelledby="choices-title">
+    <header class="dialog-header"><h2 id="choices-title">更换 B 站视频</h2><button id="close-choices" class="close-dialog" data-icon="close" aria-label="关闭" type="button"></button></header>
+    <div class="replacement-origin">
+      <span id="replacement-cover" class="replacement-art" aria-hidden="true"></span>
+      <div><strong id="replacement-title"></strong><span id="replacement-artist"></span><span id="replacement-current" hidden></span></div>
+    </div>
+    <form id="search-form">
+      <span data-icon="search" aria-hidden="true"></span>
+      <input id="query" type="text" aria-label="搜索替换视频" placeholder="搜索视频，或粘贴 BV / 链接" autocomplete="off" maxlength="512">
+      <button id="clear-query" data-icon="close" aria-label="清空搜索" type="button" hidden></button>
+      <button id="submit-search" class="replacement-select" type="submit">搜索</button>
+    </form>
+    <p id="search-error" role="alert" hidden></p>
+    <div id="replacement-scroll">
+      <ul id="results" aria-label="视频搜索结果"></ul>
+      <p id="search-status" role="status"></p>
+      <button id="more-results" class="replacement-more" data-icon="down" type="button" hidden>更多结果</button>
+    </div>
+    <footer class="replacement-footer"><span id="replacement-saving" role="status" hidden>正在保存…</span><button id="cancel-choices" type="button">取消</button></footer>
+  </dialog>
+</body>
+</html>

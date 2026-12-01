@@ -101,6 +101,7 @@ impl CommandError {
         )
     }
 
+    #[cfg(any(not(feature = "external-desktop-plugins"), test))]
     pub fn recommendation_refresh_busy() -> Self {
         Self::new("recommendation_refresh_busy", "推荐正在刷新，请稍候", true)
     }
@@ -209,17 +210,21 @@ impl CommandError {
             RecommendationStoreError::DuplicateSource => {
                 Self::new("netease_source_exists", "该网易云账号已经添加", false)
             }
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             RecommendationStoreError::SourceChanged => Self::recommendation_source_changed(),
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             RecommendationStoreError::BindingStale => Self::new(
                 "recommendation_binding_stale",
                 "推荐匹配已变更，请重试",
                 false,
             ),
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             RecommendationStoreError::ManualBindingProtected => Self::new(
                 "recommendation_binding_conflict",
                 "自动匹配不会覆盖手动选择",
                 false,
             ),
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             RecommendationStoreError::InvalidState => {
                 Self::new("invalid_input", "推荐状态无效", false)
             }

@@ -295,9 +295,21 @@ pub fn change(
     name: &str,
     item: Option<Collection>,
 ) -> Result<(), String> {
-    init_folders(c).map_err(|e| e.to_string())?;
     let tx = c.transaction().map_err(|e| e.to_string())?;
-    let run = || -> Result<(), String> {
+    let candidates = change_in_transaction(&tx, action, id, name, item)?;
+    super::track_cleanup::collect_unreferenced(&tx, &candidates).map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+pub(crate) fn change_in_transaction(
+    tx: &Connection,
+    action: &str,
+    id: &str,
+    name: &str,
+    item: Option<Collection>,
+) -> Result<Vec<String>, String> {
+    init_folders(tx).map_err(|e| e.to_string())?;
+    let run = || -> Result<Vec<String>, String> {
         let folder_exists = |id: &str, creator: bool| -> Result<bool, String> {
             if id.is_empty() {
                 return Ok(true);
@@ -431,22 +443,20 @@ pub fn change(
                 }
             }
             "remove" => {
-                let candidates = super::track_cleanup::collection_candidates(&tx, id)
+                let candidates = super::track_cleanup::collection_candidates(tx, id)
                     .map_err(|e| e.to_string())?;
                 execute("DELETE FROM creator_notes WHERE bvid=?1", &[&id])?;
                 let removed = execute("DELETE FROM collections WHERE bvid=?1", &[&id])?;
-                prune_progress(&tx).map_err(|e| e.to_string())?;
+                prune_progress(tx).map_err(|e| e.to_string())?;
                 if removed > 0 {
-                    super::track_cleanup::collect_unreferenced(&tx, &candidates)
-                        .map_err(|e| e.to_string())?;
+                    return Ok(candidates);
                 }
             }
             _ => return Err("不支持的收藏操作".into()),
         }
-        Ok(())
+        Ok(Vec::new())
     };
-    run()?;
-    tx.commit().map_err(|e| e.to_string())
+    run()
 }
 #[cfg(test)]
 mod tests {

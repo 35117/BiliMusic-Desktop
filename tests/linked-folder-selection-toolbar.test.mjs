@@ -28,7 +28,7 @@ const {
           path: path.split('/').at(-1)
         }))
         builder.onLoad({filter: /useCompactLayout/, namespace: 'fixture'}, () => ({
-          contents: 'export const useCompactLayout = () => globalThis.linkedFolderCompact'
+          contents: 'export const useCompactLayout = () => globalThis.linkedFolderCompact; export const useTabletWidth = () => !globalThis.linkedFolderCompact'
         }))
         builder.onLoad({filter: /useTrackSelection/, namespace: 'fixture'}, () => ({
           contents: `export const BatchTrackActions = () => null;

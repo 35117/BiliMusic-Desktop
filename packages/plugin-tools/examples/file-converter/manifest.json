@@ -1,0 +1,19 @@
+{
+  "format": "bmplugin/1",
+  "id": "bilimusic-examples.file-converter",
+  "version": "1.0.0",
+  "hostApiVersion": 1,
+  "minAppVersion": "0.4.8",
+  "platforms": ["macos"],
+  "entry": "code/main.js",
+  "permissions": [
+    {"name": "views.open"},
+    {"name": "files.read", "scope": {"types": ["text/tab-separated-values", "text/plain"]}},
+    {"name": "files.write", "scope": {"types": ["text/csv"]}},
+    {"name": "clipboard.write", "required": false, "scope": {"types": ["text"]}}
+  ],
+  "contributes": {
+    "commands": [{"id": "open", "title": "表格格式转换", "placements": ["plugin.tools", "commandPalette"]}],
+    "views": [{"id": "converter", "title": "表格格式转换", "entry": "views/converter/index.html", "presentation": "panel"}]
+  }
+}

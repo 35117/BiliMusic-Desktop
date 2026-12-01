@@ -33,7 +33,7 @@ for (const [module, names] of Object.entries({
   TouchOptions: ['TouchOptions'],
   MobilePartsPage: ['MobilePartsPage'],
   CommentsPanel: ['CommentsPanel'],
-  LyricsChooser: ['LyricsChooser'],
+  TrackLyricsDialog: ['TrackLyricsDialog'],
   DanmakuCanvas: ['DanmakuCanvas'],
   SyncedVideo: ['SyncedVideo'],
   LyricsBiasControl: ['LyricsBiasControl']

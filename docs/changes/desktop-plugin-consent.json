@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "linux-x64-deb", "linux-x64-appimage", "linux-arm64-deb", "linux-arm64-appimage"],
+  "summary": "桌面插件授权改用可滚动的应用内窗口，清楚显示权限范围。",
+  "detail": "安装、更新及追加授权时按服务与操作列出权限，底部确认栏在小窗口里保持可见。支持从独立签名的桌面插件目录安装新格式插件。"
+}

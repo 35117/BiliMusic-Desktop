@@ -941,6 +941,19 @@ pub(crate) async fn remove_history(
     engine::remove_history_cloud(database, &cfg, &target, ids, session)
 }
 
+#[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+pub(crate) fn unlink_history_in_extension_transaction(
+    c: &rusqlite::Connection,
+    id: &str,
+) -> Result<Option<Vec<String>>, String> {
+    let cfg = config_from_connection(c)?.unwrap_or_default();
+    let ids = [id.to_owned()];
+    if history_delete::can_sync(&cfg) {
+        return Ok(None);
+    }
+    history_delete::unlink_rows(c, &ids).map(|(_, candidates)| Some(candidates))
+}
+
 #[cfg(test)]
 mod playback_gate_tests {
     #[tokio::test]

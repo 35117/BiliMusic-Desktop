@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {build} from 'esbuild'
+
+const stubs = {
+  '@tauri-apps/api/core': 'export const invoke = async (...args) => globalThis.extensionPlayerFixture.invoke(...args)',
+  '@tauri-apps/plugin-dialog': 'export const ask = () => false',
+  '../../services/accountScope': 'export const accountEpoch = () => 0',
+  '../../services/desktopApi': `
+    export const toTrackInput = track => track
+    export const fromStoredTrack = track => track
+    export const lyricMatchVersion = async () => 'first'
+    export const getVideoParts = () => null
+    export const searchLyrics = () => null
+    export const searchMetadataCatalog = () => null
+  `,
+  '../player/playerStore': `
+    export const usePlayerStore = {getState: () => globalThis.extensionPlayerFixture.player}
+    export const playbackRates = []
+    export const adoptSeasonQueue = () => null
+    export const logicalPlaybackIdentity = () => null
+    export const playbackIntent = () => null
+    export const seasonPlaybackQueue = () => null
+    export const updatePlaybackQueue = () => false
+  `,
+  '../../services/playlistImport': 'export const findImportCandidates = () => []; export const searchReplacementVideos = () => []',
+  '../../services/mediaSources': 'export const getSeason = () => null; export const seasonTracks = () => []',
+  '../../services/playbackChapters': 'export const listOfficialChapters = () => []; export const readSavedChapters = () => null; export const writeSavedChapters = () => null'
+}
+
+const {outputFiles} = await build({
+  stdin: {
+    contents:
+      "export {musicHandlers, playerSnapshot} from './src/features/plugins/music'; export {PluginSession} from './src/features/plugins/context'; export {rememberExternalSongs, issueEnrichment} from './src/features/plugins/externalEvidence'; export {applicationRoutes} from './src/features/plugins/serviceRoutes'",
+    resolveDir: process.cwd()
+  },
+  bundle: true,
+  write: false,
+  platform: 'node',
+  format: 'esm',
+  plugins: [
+    {
+      name: 'extension-player-test',
+      setup(plugin) {
+        plugin.onResolve({filter: /.*/}, args => (Object.hasOwn(stubs, args.path) ? {path: args.path, namespace: 'fixture'} : null))
+        plugin.onLoad({filter: /.*/, namespace: 'fixture'}, args => ({contents: stubs[args.path]}))
+      }
+    }
+  ]
+})
+const {musicHandlers, playerSnapshot, PluginSession, rememberExternalSongs, issueEnrichment, applicationRoutes} = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
+
+async function fixture(complete) {
+  const invokeCalls = []
+  const events = []
+  const player = {
+    queue: [],
+    progressSeconds: 0,
+    durationSeconds: 0,
+    enqueue(tracks) {
+      this.queue.push(...tracks)
+    }
+  }
+  const track = {id: 'track-id', title: 'Source title', durationSeconds: 180, source: {bvid: 'BV1234567890', cid: 123}}
+  const lyrics = {trackId: track.id, provider: 'netease', providerLyricId: '42'}
+  globalThis.window = new EventTarget()
+  window.addEventListener('bilimusic-lyrics-updated', event => events.push(event.detail))
+  window.addEventListener('bilimusic-data-changed', () => events.push('library'))
+  globalThis.extensionPlayerFixture = {
+    player,
+    invoke(name, input) {
+      invokeCalls.push({name, input})
+      if (name === 'account_session') return 'authorized-account'
+      assert.equal(name, 'extension_enrich_track')
+      return complete ? complete(player) : {track: {...track, title: 'Catalog title'}, lyrics, changed: true}
+    }
+  }
+  const session = new PluginSession('test', {id: 'test.extension'}, [{name: 'player.queue.write'}, {name: 'metadata.write'}, {name: 'lyrics.write'}])
+  const connection = session.handle('connection', {provider: 'netease'})
+  const trackRef = session.handle('track', track, track.id)
+  rememberExternalSongs(session, connection, 'netease', {dailySongs: [{id: 42, name: 'Catalog title', ar: [{name: 'Artist'}], al: {picUrl: 'http://p1.music.126.net/art.jpg'}}]}, applicationRoutes.get('netease.daily-songs').musicRecords)
+  rememberExternalSongs(session, connection, 'netease', {songs: [{id: '42', title: 'Old title', artists: ['Artist']}]}, applicationRoutes.get('netease.legacy-daily').musicRecords)
+  const proof = await issueEnrichment(session, track, {provider: 'netease', recordId: '42', connection}, {title: 'Catalog title', artists: ['Artist']})
+  const enrichment = {track: trackRef, revision: proof.revision, evidence: proof.enrichmentEvidence, fields: ['metadata', 'lyrics']}
+  const {queueRevision: revision} = playerSnapshot(session)
+  const execute = (enrich = [enrichment]) =>
+    musicHandlers['player.editQueue'](session, {
+      args: [{revision, edit: {kind: 'add', tracks: [trackRef], enrich}}],
+      context: {userInitiated: true},
+      signal: new AbortController().signal
+    })
+  return {execute, invokeCalls, player, track, events, lyrics, session, enrichment}
+}
+
+test('adding a verified track uses its exact source metadata and dispatches the stored lyric selection', async () => {
+  const env = await fixture()
+  await env.execute()
+  const write = env.invokeCalls.at(-1).input
+  assert.equal(write.expectedAccountSession, 'authorized-account')
+  assert.equal(write.expectedVersion, 'first')
+  assert.equal(write.song.songId, '42')
+  assert.equal(write.song.coverUrl, 'https://p1.music.126.net/art.jpg')
+  assert.equal(env.player.queue[0].title, 'Catalog title')
+  assert.deepEqual(env.events, [env.lyrics, 'library'])
+})
+
+test('a native metadata version conflict allows normal queue addition without replacing data', async () => {
+  const env = await fixture(() => {
+    throw {code: 'conflict'}
+  })
+  await env.execute()
+  assert.deepEqual(env.player.queue, [env.track])
+  assert.deepEqual(env.events, [])
+})
+
+test('a competing queue edit wins over pending asynchronous enrichment', async () => {
+  const env = await fixture(player => {
+    player.queue.push({id: 'different'})
+    throw {code: 'conflict'}
+  })
+  await assert.rejects(env.execute(), {code: 'conflict'})
+  assert.deepEqual(env.player.queue, [{id: 'different'}])
+})
+
+test('forged enrichment proofs and unrelated tracks cannot use the queue to write data', async () => {
+  const env = await fixture()
+  const other = env.session.handle('track', {...env.track, id: 'different'})
+  await assert.rejects(env.execute([env.enrichment, {...env.enrichment, evidence: 'forged'}]), {code: 'stale_context'})
+  await assert.rejects(env.execute([env.enrichment, {...env.enrichment, track: other}]), {code: 'invalid_argument'})
+  assert.deepEqual(env.invokeCalls, [])
+  assert.deepEqual(env.player.queue, [])
+})

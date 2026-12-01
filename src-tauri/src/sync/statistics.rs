@@ -12,6 +12,11 @@ use std::{
 };
 use tauri::{AppHandle, Manager, State};
 type Seconds = BTreeMap<String, f64>;
+#[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+mod plugin_query;
+#[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+pub(crate) use plugin_query::{PluginQuery, PluginQueryError, query_plugin};
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bucket {

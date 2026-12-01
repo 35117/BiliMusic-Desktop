@@ -51,13 +51,27 @@ export function LargeControls() {
   return (
     <div className="large-controls">
       <button className="large-icon" aria-label="上一首" disabled={!current} onClick={() => void usePlayerStore.getState().previous()}>
-        <SkipBack />
+        <span className="theme-control-icon" data-theme-icon="previous" aria-hidden="true">
+          <SkipBack />
+        </span>
       </button>
       <button className="large-play" data-primary-focus aria-label={status === 'playing' || busy ? '暂停' : '播放'} disabled={!current} onClick={() => void usePlayerStore.getState().toggle()}>
-        {busy ? <LoaderCircle className="spin" /> : status === 'playing' ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+        {busy ? (
+          <LoaderCircle className="spin" />
+        ) : status === 'playing' ? (
+          <span className="theme-control-icon" data-theme-icon="pause" aria-hidden="true">
+            <Pause fill="currentColor" />
+          </span>
+        ) : (
+          <span className="theme-control-icon" data-theme-icon="play" aria-hidden="true">
+            <Play fill="currentColor" />
+          </span>
+        )}
       </button>
       <button className="large-icon" aria-label="下一首" disabled={!current} onClick={() => void usePlayerStore.getState().next()}>
-        <SkipForward />
+        <span className="theme-control-icon" data-theme-icon="next" aria-hidden="true">
+          <SkipForward />
+        </span>
       </button>
     </div>
   )
@@ -317,7 +331,9 @@ export function LargePlayer({
           </button>
           <ChapterTrigger model={chapters} variant="text" />
           <button aria-label="队列" onClick={onQueue}>
-            <ListVideo />
+            <span className="theme-control-icon" data-theme-icon="queue" aria-hidden="true">
+              <ListVideo />
+            </span>
             <span>队列</span>
           </button>
           {current.importedEntry?.trackId === current.id && (

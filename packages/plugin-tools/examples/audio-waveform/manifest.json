@@ -1,0 +1,20 @@
+{
+  "format": "bmplugin/1",
+  "id": "bilimusic-examples.audio-waveform",
+  "version": "1.0.0",
+  "hostApiVersion": 1,
+  "minAppVersion": "0.4.8",
+  "platforms": ["macos"],
+  "entry": "code/main.js",
+  "permissions": [
+    {"name": "views.open"},
+    {"name": "files.read", "required": false, "scope": {"types": ["audio/*"]}},
+    {"name": "audio.capture", "required": false, "scope": {"maxDurationMs": 1800}},
+    {"name": "audio.current", "required": false, "scope": {"maxDurationMs": 1800}},
+    {"name": "audio.decode", "required": false, "scope": {"types": ["audio/*"], "maxDurationMs": 1800}}
+  ],
+  "contributes": {
+    "commands": [{"id": "open", "title": "音频波形", "placements": ["plugin.tools", "commandPalette"]}],
+    "views": [{"id": "waveform", "title": "音频波形", "entry": "views/waveform/index.html", "presentation": "panel"}]
+  }
+}

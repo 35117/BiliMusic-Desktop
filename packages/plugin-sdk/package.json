@@ -1,0 +1,48 @@
+{
+  "name": "@bilimusic/plugin-sdk",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "BiliMusic cross-platform extension SDK",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./sdk.d.mts",
+      "default": "./sdk.mjs"
+    },
+    "./view": {
+      "types": "./view.d.mts",
+      "default": "./view.mjs"
+    },
+    "./contract": {
+      "types": "./contract.d.mts",
+      "default": "./contract.mjs"
+    },
+    "./theme": {
+      "types": "./theme.d.mts",
+      "default": "./theme.mjs"
+    }
+  },
+  "files": [
+    "sdk.mjs",
+    "sdk.d.mts",
+    "view.mjs",
+    "view.d.mts",
+    "contract.mjs",
+    "contract.d.mts",
+    "theme.mjs",
+    "theme.d.mts",
+    "webview.mjs",
+    "webview.d.mts",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/licpp/BiliMusic-Desktop.git",
+    "directory": "packages/plugin-sdk"
+  },
+  "homepage": "https://github.com/licpp/BiliMusic-Desktop/blob/main/docs/plugin-platform/README.md",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

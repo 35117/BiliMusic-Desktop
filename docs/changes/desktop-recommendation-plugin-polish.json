@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "linux-x64-deb", "linux-x64-appimage", "linux-arm64-deb", "linux-arm64-appimage"],
+  "summary": "修复桌面推荐插件的封面、主题和双栏选中状态，恢复日推更换视频的完整操作。",
+  "detail": "日推使用推荐源的歌曲信息和歌词，保留已有手动编辑。首次安装插件时默认勾选可选权限，确认前可按需取消。"
+}

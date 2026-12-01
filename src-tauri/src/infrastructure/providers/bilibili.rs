@@ -12,8 +12,10 @@ pub(crate) use audio::prefer_progressive_startup;
 use audio::*;
 #[path = "bilibili_extras.rs"]
 mod extras;
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[path = "bilibili_feed.rs"]
 mod feed;
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 pub use feed::FeedPage;
 #[path = "bilibili_requests.rs"]
 mod requests;
@@ -1195,12 +1197,7 @@ impl BilibiliProvider {
         })
     }
 
-    // The wrappers exist for the native mobile hosts and the provider tests;
-    // desktop callers pick a quality explicitly through `_with_quality`.
-    #[cfg_attr(
-        not(any(target_os = "android", target_os = "ios", target_env = "ohos")),
-        allow(dead_code)
-    )]
+    #[cfg(test)]
     pub async fn playback_source(
         &self,
         bvid: &str,
@@ -1291,10 +1288,7 @@ impl BilibiliProvider {
         }
     }
 
-    #[cfg_attr(
-        not(any(target_os = "android", target_os = "ios", target_env = "ohos")),
-        allow(dead_code)
-    )]
+    #[cfg(test)]
     pub async fn video_source(&self, bvid: &str, cid: i64) -> Result<VideoSource, ProviderError> {
         self.video_source_with_quality(bvid, cid, 0, false).await
     }
@@ -1641,7 +1635,8 @@ impl BilibiliProvider {
         Url::parse(&format!("{API_ORIGIN}{path}")).expect("static API URL")
     }
 
-    pub(super) async fn hot_search(
+    #[cfg(any(not(feature = "external-desktop-plugins"), test))]
+    pub(crate) async fn hot_search(
         &self,
         limit: usize,
     ) -> Result<serde_json::Value, ProviderError> {
@@ -1651,6 +1646,48 @@ impl BilibiliProvider {
             .append_pair("platform", "web");
         self.get_data_with_priority(url, RequestPriority::Background)
             .await
+    }
+
+    #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+    pub(crate) async fn application_read(
+        &self,
+        path: &str,
+        query: std::collections::BTreeMap<String, String>,
+        authenticated: bool,
+        signed_query: bool,
+    ) -> Result<serde_json::Value, ProviderError> {
+        let (epoch, session) = self.request_session().await;
+        if authenticated && session.is_none() {
+            return Err(ProviderError::NotAuthenticated);
+        }
+        let mut url = self.api_url(path);
+        if signed_query {
+            let salt = self.wbi_salt(authenticated).await?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            let signed = wbi::signed_query(
+                query
+                    .iter()
+                    .map(|(key, value)| (key.as_str(), value.clone()))
+                    .collect(),
+                now,
+                &salt,
+            );
+            url.set_query(Some(&signed));
+        } else {
+            url.query_pairs_mut().extend_pairs(query);
+        }
+        self.check_request_epoch(epoch)?;
+        let priority = if authenticated {
+            RequestPriority::Foreground
+        } else {
+            RequestPriority::Background
+        };
+        let data = self.get_data_with_priority(url, priority).await?;
+        self.check_request_epoch(epoch)?;
+        Ok(data)
     }
 
     async fn get_data<T: DeserializeOwned>(&self, url: Url) -> Result<T, ProviderError> {

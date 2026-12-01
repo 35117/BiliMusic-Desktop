@@ -2,7 +2,9 @@ const registry = '/plugin-registry/'
 const categories = new Map([
   ['recommendation', {label: '推荐', symbol: '♫'}],
   ['hot-search', {label: '热搜', symbol: '↗'}],
-  ['theme', {label: '外观', symbol: '◒'}]
+  ['theme', {label: '外观', symbol: '◒'}],
+  ['tool', {label: '工具', symbol: '◇'}],
+  ['provider', {label: '内容来源', symbol: '♫'}]
 ])
 const platformNames = new Map([
   ['macos', 'macOS'],
@@ -264,7 +266,30 @@ function installation(plugin) {
     ['版本', release.version],
     ['最低版本', `BiliMusic ${release.minAppVersion}`],
     ['支持平台', release.platforms.map(platform => platformNames.get(platform) || platform).join('、')],
-    ['权限', release.permissions.map(permission => permissionNames.get(permission) || permission).join('、') || '无额外权限']
+    ...(release.minWebView
+      ? [
+          [
+            '页面 WebView',
+            release.platforms
+              .flatMap(platform => {
+                const minimum = release.minWebView[platform]
+                return minimum ? [`${platformNames.get(platform) || platform} ${minimum}+`] : []
+              })
+              .join('、')
+          ]
+        ]
+      : []),
+    [
+      '权限',
+      release.permissions
+        .map(permission => {
+          if (typeof permission === 'string') return permissionNames.get(permission) || permission
+          const supported = permission.platforms?.map(platform => platformNames.get(platform) || platform).join('、')
+          const scope = supported ? '（' + supported + '）' : ''
+          return `${permissionNames.get(permission.name) || permission.name}${permission.required === false ? '（可选）' : ''}${scope}`
+        })
+        .join('、') || '无额外权限'
+    ]
   ]
   for (const [label, value] of fields) details.append(element('dt', '', label), element('dd', '', value))
   panel.append(details)
@@ -357,30 +382,59 @@ function renderMissing(label, message) {
   intro.textContent = message
 }
 
+async function readMarketIndex(version) {
+  const filename = version === 1 ? 'index.json' : `index-v${version}.json`
+  const response = await fetch(registry + filename, {cache: 'no-cache'})
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error('Plugin index unavailable')
+  const index = await response.json()
+  if (index.schemaVersion !== version || !Number.isFinite(index.expiresAt) || index.expiresAt * 1000 <= Date.now()) {
+    throw new Error('Invalid or expired plugin index')
+  }
+  return {index, version}
+}
+
+async function readOlderMarket() {
+  for (const version of [3, 2, 1]) {
+    const available = await readMarketIndex(version)
+    if (available) return available
+  }
+  return null
+}
+
 async function loadMarket() {
   retry.hidden = true
   setStatus('正在加载插件目录…')
   try {
-    let response = await fetch(registry + 'index-v2.json', {cache: 'no-cache'})
-    const current = response.status !== 404
-    if (!current) response = await fetch(registry + 'index.json', {cache: 'no-cache'})
-    if (response.status === 404) {
+    const [newer, older] = await Promise.allSettled([readMarketIndex(4), readOlderMarket()])
+    const current = newer.status === 'fulfilled' ? newer.value : null
+    const legacy = older.status === 'fulfilled' ? older.value : null
+    if (!current && !legacy) {
+      if (newer.status === 'rejected' || older.status === 'rejected') throw new Error('Plugin index unavailable')
       setStatus('插件市场暂未发布插件。')
       return
     }
-    if (!response.ok) throw new Error('Plugin index unavailable')
-    const index = await response.json()
-    if (index.schemaVersion !== (current ? 2 : 1) || !Number.isFinite(index.expiresAt) || index.expiresAt * 1000 <= Date.now()) {
-      throw new Error('Invalid or expired plugin index')
+    const authors = new Map()
+    const pluginsById = new Map()
+    for (const published of [legacy, current].filter(Boolean)) {
+      const {index, version} = published
+      for (const author of index.authors) {
+        if (publisherPattern.test(author.id)) authors.set(author.id, author)
+      }
+      const revoked = new Set((index.revoked || []).map(release => `${release.id}/${release.version}`))
+      for (const item of index.plugins) {
+        const plugin = version === 2 ? item.entry : item
+        if (!pluginPattern.test(plugin.id)) continue
+        const authoritativeDesktop = version === 3 && (current || newer.status === 'rejected')
+        const releases = plugin.releases.filter(release => !revoked.has(`${plugin.id}/${release.version}`) && (!authoritativeDesktop || release.format !== 'bmplugin/1'))
+        const prior = pluginsById.get(plugin.id)
+        const combined = [...releases, ...(prior?.releases ?? [])]
+        if (combined.length) pluginsById.set(plugin.id, {...plugin, releases: combined})
+      }
     }
-    const authors = new Map(index.authors.filter(author => publisherPattern.test(author.id)).map(author => [author.id, author]))
-    const revoked = new Set((index.revoked || []).map(release => `${release.id}/${release.version}`))
-    const plugins = index.plugins.flatMap(item => {
-      const plugin = current ? item.entry : item
+    const plugins = Array.from(pluginsById.values()).flatMap(plugin => {
       const publisher = authors.get(plugin.author)
-      if (!publisher || !pluginPattern.test(plugin.id)) return []
-      const releases = plugin.releases.filter(release => !revoked.has(`${plugin.id}/${release.version}`))
-      return releases.length ? [{...plugin, publisher, releases, screenshots: plugin.screenshots || []}] : []
+      return publisher ? [{...plugin, publisher, screenshots: plugin.screenshots || []}] : []
     })
     if (authorPage) renderAuthor(authors.get(paths[2]), plugins)
     else if (pluginPage) renderPlugin(plugins.find(plugin => plugin.id === paths[1]))

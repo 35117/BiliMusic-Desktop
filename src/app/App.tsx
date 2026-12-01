@@ -5,7 +5,7 @@ import {useVerticalDismiss} from '../shared/useVerticalDismiss'
 import {usePanelPresence} from '../shared/usePanelPresence'
 import {usePanelReveal} from '../shared/usePanelReveal'
 import {useMobilePlayerSurface} from '../features/player/useMobilePlayerSurface'
-import {usePageMotion} from '../shared/pageMotion'
+import {animatePage, usePageMotion} from '../shared/pageMotion'
 import {ListSkeleton} from '../shared/ListSkeleton'
 import {afterListMotion} from '../shared/navigationListMotion'
 import {useListDataDuringNavigation, useListReveal} from '../shared/useListMotion'
@@ -47,18 +47,23 @@ import {UserRound, X, ArrowLeft, ArrowDownUp, Check, ChevronDown, ChevronRight, 
 import {startPlaybackOnLaunch, usePlayerStore} from '../features/player/playerStore'
 import {installWindowShortcuts} from './windowShortcuts'
 import {connectMediaSession} from '../features/player/mediaSession'
-import {BilibiliFeedView, SearchView} from '../features/search/SearchView'
-import {useSearchExtensions} from '../services/extensions'
+import {SearchView} from '../features/search/SearchView'
 import {ExtensionsSettings} from '../features/settings/ExtensionsSettings'
 import {SimpleSearchLanding} from '../features/search/SimpleSearchLanding'
 import {ExploreLanding} from '../features/search/ExploreLanding'
+import {ExtensionCommands, ExtensionTools, useHasExploreSlots} from '../features/plugins/Contributions'
+import {PluginPermissionDialog} from '../features/plugins/PluginPermissionDialog'
+import {EmbeddedExtensionPage} from '../features/plugins/EmbeddedExtensionPage'
+import {dismissEmbeddedView, useEmbeddedExtensionView} from '../features/plugins/embeddedView'
+import {EXTENSION_NAVIGATION} from '../features/plugins/workspace'
+import {seasonCollection} from '../services/mediaSources'
+import type {SeasonSummary} from '../domain/bilibili'
 import {ScopedSearchField} from '../features/search/ScopedSearchField'
 import {SearchField} from '../features/search/SearchField'
 import {useSearchHistory} from '../features/search/useSearchHistory'
 import {LibraryView, MusicLibraryView} from '../features/library/LibraryView'
 import {LyricsView} from '../features/lyrics/LyricsView'
 import {formatDuration} from '../shared/time'
-import {HighlightRing} from '../shared/HighlightRing'
 import {commandErrorMessage, createPlaylist, getVideoParts, saveLibraryTrack, FAVORITES_PLAYLIST, inDesktopShell, listPlaylists, listRecentTracks, toggleStoredFavorite} from '../services/desktopApi'
 import {CopyPlaybackDiagnostics, PlaybackErrorText} from '../features/player/PlaybackError'
 import {toTrack} from '../services/collectionTrack'
@@ -86,7 +91,6 @@ import {MiniPlayer} from '../features/player/MiniPlayer'
 import {DesktopTitleBar} from '../shared/DesktopTitleBar'
 import {desktopChrome} from '../services/desktopWindow'
 import {getMiniPlayerMode, miniPlayerSupported, setMiniPlayerMode} from '../services/immersiveWindow'
-import {RecommendationView} from '../features/recommendations/RecommendationView'
 import {PictureInPicture2} from 'lucide-react'
 
 const navigation = [
@@ -124,7 +128,6 @@ export function App() {
   const myNavigationLabel = ['我的', syncAttention, updateAvailable && '有新版本', feedbackUnread && '反馈有新进展'].filter(Boolean).join('，')
   const [playlistsExpanded, setPlaylistsExpanded] = useState(() => localStorage.getItem('playlists-expanded') !== 'false')
   const [sleepTimerOpen, setSleepTimerOpen] = useState(false)
-  const [spotlight, setSpotlight] = useState(false)
   const searchInput = useRef<HTMLInputElement>(null)
   const [selectedCollection, setSelectedCollection] = useState<Collection | null>(null)
   const [collectionResume, setCollectionResume] = useState<CollectionResumeRequest>()
@@ -136,14 +139,10 @@ export function App() {
   const activeStageScroll = () => stageFrame.current?.querySelector<HTMLElement>(':scope > .stage-scroll:not([hidden])')
   const previewHost = useRef<HTMLDivElement>(null)
   const searchReturn = useRef<ReturnType<typeof captureStagePreview>>(undefined)
-  const recommendationReturn = useRef<ReturnType<typeof captureStagePreview>>(undefined)
   const extensionsReturn = useRef<{preview: ReturnType<typeof captureStagePreview>; scroll: number}>(undefined)
   const pluginListReturn = useRef<{preview: ReturnType<typeof captureStagePreview>; scroll: number; focusId: string}>(undefined)
   const settingsScroll = useRef<HTMLDivElement>(null)
   const pluginScroll = useRef<HTMLDivElement>(null)
-  const recommendationEntry = useRef<HTMLButtonElement>(null)
-  const biliFeedEntry = useRef<HTMLButtonElement>(null)
-  const exploreFocus = useRef<'每日推荐' | 'B 站推荐'>(undefined)
   const stagePreview = () => (isMobile ? captureStagePreview(stageFrame.current) : undefined)
   const collectionHistory = useRef<{item: Collection | null; scroll: number; lyrics: boolean; search: string; preview?: ReturnType<typeof captureStagePreview>}[]>([])
   const libraryReturn = useRef<{nav: string; preview?: ReturnType<typeof captureStagePreview>} | null>(null)
@@ -199,13 +198,33 @@ export function App() {
       setLyricsOpen(false)
       libraryReturn.current = null
       searchReturn.current = undefined
-      recommendationReturn.current = undefined
-      exploreFocus.current = undefined
     }
     window.addEventListener('bilimusic-account-changing', clear)
     return () => window.removeEventListener('bilimusic-account-changing', clear)
   }, [])
-  const [activeNav, setActiveNav] = useState('此刻')
+  const [activeNav, setBaseNav] = useState('此刻')
+  const setActiveNav = useCallback((nav: string) => {
+    dismissEmbeddedView(false)
+    setBaseNav(nav)
+  }, [])
+  const embeddedView = useEmbeddedExtensionView(state => state.current)
+  const embeddedOrigin = useRef<{view: string; collection: Collection | null} | undefined>(undefined)
+  const embeddedActive = Boolean(embeddedView && (embeddedOrigin.current?.view !== embeddedView.view || selectedCollection === embeddedOrigin.current.collection || !selectedCollection))
+  useLayoutEffect(() => {
+    if (!embeddedView) {
+      const returned = Boolean(embeddedOrigin.current)
+      embeddedOrigin.current = undefined
+      const destination = returned && activeStageScroll()
+      if (destination) {
+        const animation = animatePage(destination, 'switch', isMobile)
+        return () => animation?.cancel()
+      }
+      return
+    }
+    embeddedOrigin.current = {view: embeddedView.view, collection: selectedCollection}
+    searchInput.current?.blur()
+    setSearchFocused(false)
+  }, [embeddedView])
   const [feedbackLoginRequested, requestFeedbackLogin] = useState(false)
   const [libraryTab, setLibraryTab] = useState<'saved' | 'recent' | 'downloads'>('saved')
   const [query, setQuery] = useState('')
@@ -318,27 +337,24 @@ export function App() {
   const activeFolder = activeNav.startsWith('collections:') ? activeNav.slice('collections:'.length) : undefined
   const activeCreatorFolder = activeNav.startsWith('creator-folder:') ? activeNav.slice('creator-folder:'.length) : undefined
   const libraryDetail = activeNav.startsWith('playlist:') || activeFolder !== undefined || activeCreatorFolder !== undefined
-  const searchActive = activeNav === '探索' && !selectedCollection
-  const enabledSearchExtensions = useSearchExtensions()
-  const showDaily = enabledSearchExtensions.includes('daily')
-  const showBiliFeed = enabledSearchExtensions.includes('feed')
+  const searchActive = activeNav === '探索' && !selectedCollection && !embeddedActive
+  const hasExploreSlots = useHasExploreSlots()
   const searchLabel = '搜索'
   const exploreLandingActive = searchActive && !submittedQuery
-  const spotlightActive = spotlight && exploreLandingActive && showDaily && !lyricsOpen
-  const homeActive = !selectedCollection && (activeNav === '此刻' || (compact && activeNav === '收藏库'))
-  const hubActive = !selectedCollection && !compact && activeNav === '收藏库'
-  const musicActive = !selectedCollection && activeNav === '音乐库'
-  const recommendationActive = showDaily && !selectedCollection && activeNav === '每日推荐'
-  const biliFeedActive = showBiliFeed && !selectedCollection && activeNav === 'B 站推荐'
-  const exploreDetail = recommendationActive || biliFeedActive
-  const creatorsActive = !selectedCollection && activeNav === '关注'
-  const settingsActive = !selectedCollection && activeNav === '我的'
+  const basePageVisible = !selectedCollection && !embeddedActive
+  const homeActive = basePageVisible && (activeNav === '此刻' || (compact && activeNav === '收藏库'))
+  const hubActive = basePageVisible && !compact && activeNav === '收藏库'
+  const musicActive = basePageVisible && activeNav === '音乐库'
+  const creatorsActive = basePageVisible && activeNav === '关注'
+  const settingsActive = basePageVisible && activeNav === '我的'
+  const settingsRetained = settingsActive || (Boolean(embeddedView) && activeNav === '我的')
   useEffect(() => {
     if (settingsActive && feedbackLoginRequested) requestFeedbackLogin(false)
   }, [settingsActive, feedbackLoginRequested])
   const pluginId = activeNav.startsWith('plugin:') ? activeNav.slice('plugin:'.length) : undefined
-  const extensionsActive = !selectedCollection && (activeNav === '插件' || Boolean(pluginId))
-  const detailActive = !!selectedCollection || libraryDetail
+  const extensionsSelected = activeNav === '插件' || Boolean(pluginId)
+  const extensionsActive = basePageVisible && extensionsSelected
+  const detailActive = !embeddedActive && (Boolean(selectedCollection) || libraryDetail)
   const pageAccount = accountEpoch()
   const recentHomeTracks = useListDataDuringNavigation(homeTracks.data, 'home-recent')
   const loadingRecentHome = homeTracks.isLoading || Boolean(homeTracks.data && !recentHomeTracks)
@@ -346,40 +362,14 @@ export function App() {
   const recentHomeTable = useRef<HTMLDivElement>(null)
   const recentHomeRows = useListRows(recentHomeTracks || [], 'home-recent', {active: recentHomeActive})
   useListReveal(recentHomeTable, loadingRecentHome, Boolean(recentHomeTracks?.length), recentHomeActive)
-  const pageKey = selectedCollection ? `collection:${selectedCollection.bvid}` : searchActive ? `search:${submittedQuery}` : activeNav
-  const pageDepth = Number(libraryDetail) + Number(Boolean(pluginId)) + Number(extensionsActive || activeNav === '每日推荐' || activeNav === 'B 站推荐' || (activeNav === '探索' && Boolean(submittedQuery))) + (selectedCollection ? collectionHistory.current.length : 0)
-  const backPreview = selectedCollection
-    ? collectionHistory.current.at(-1)?.preview
-    : libraryDetail
-      ? libraryReturn.current?.preview
-      : exploreDetail
-        ? recommendationReturn.current
-        : extensionsActive
-          ? pluginId
-            ? pluginListReturn.current?.preview
-            : extensionsReturn.current?.preview
-          : searchActive && submittedQuery
-            ? searchReturn.current
-            : undefined
+  const pageKey = embeddedActive ? `extension-view:${embeddedView?.view}` : selectedCollection ? `collection:${selectedCollection.bvid}` : searchActive ? `search:${submittedQuery}` : activeNav
+  const pageDepth = Number(libraryDetail) + Number(Boolean(pluginId)) + Number(extensionsActive || (activeNav === '探索' && Boolean(submittedQuery))) + (selectedCollection ? collectionHistory.current.length : 0) + Number(Boolean(embeddedView))
+  const backPreview =
+    selectedCollection && !embeddedActive ? collectionHistory.current.at(-1)?.preview : libraryDetail ? libraryReturn.current?.preview : extensionsActive ? (pluginId ? pluginListReturn.current?.preview : extensionsReturn.current?.preview) : searchActive && submittedQuery ? searchReturn.current : undefined
   useLayoutEffect(() => {
     if (previewHost.current) mountStagePreview(previewHost.current, backPreview)
   }, [backPreview])
-  usePageMotion(isMobile ? stageFrame : extensionsActive ? pluginScroll : searchActive ? searchScroll : contentScroll, pageKey, pageDepth, isMobile, undefined, pageDepth > 0)
-  useLayoutEffect(() => {
-    if (!exploreLandingActive || !exploreFocus.current) return
-    const entry = exploreFocus.current === '每日推荐' ? recommendationEntry : biliFeedEntry
-    exploreFocus.current = undefined
-    entry.current?.focus({preventScroll: true})
-  }, [exploreLandingActive])
-  useEffect(() => {
-    if (!spotlight) return
-    if (!spotlightActive) {
-      setSpotlight(false)
-      return
-    }
-    const timer = window.setTimeout(() => setSpotlight(false), 2800)
-    return () => window.clearTimeout(timer)
-  }, [spotlight, spotlightActive])
+  usePageMotion(isMobile ? stageFrame : extensionsActive ? pluginScroll : searchActive ? searchScroll : contentScroll, pageKey, pageDepth, isMobile, undefined, pageDepth > 0 && !embeddedActive)
   useLayoutEffect(() => {
     const settings = settingsScroll.current
     if (!settingsActive || !settings || !extensionsReturn.current) return
@@ -402,10 +392,7 @@ export function App() {
     const target = document.getElementById(previous.focusId) ?? scroller.querySelector<HTMLElement>('.plugin-tabs button[aria-pressed="true"]')
     target?.focus({preventScroll: true})
   }, [extensionsActive, pluginId])
-  useEffect(() => {
-    if ((activeNav === '每日推荐' && !showDaily) || (activeNav === 'B 站推荐' && !showBiliFeed)) setActiveNav('探索')
-  }, [activeNav, showDaily, showBiliFeed])
-  const navIsActive = (label: string) => activeNav === label || (exploreDetail && label === '探索') || (extensionsActive && label === '我的') || (libraryDetail && label === (compact ? '此刻' : '收藏库'))
+  const navIsActive = (label: string) => activeNav === label || (extensionsActive && label === '我的') || (libraryDetail && label === (compact ? '此刻' : '收藏库'))
   useEffect(resetCollection, [activeNav])
 
   const openLibraryPage = (nav: string) => {
@@ -586,19 +573,24 @@ export function App() {
       setSearchFocused(keepInputFocus)
     }
   }
+  useEffect(() => {
+    const navigate = (event: Event) => {
+      const target = (event as CustomEvent<{kind: 'search'; query: string} | {kind: 'playlist'; id: string} | {kind: 'collection'; collection: SeasonSummary} | {kind: 'account'}>).detail
+      if (target.kind === 'search') openSearch(target.query)
+      if (target.kind === 'playlist') openPlaylist(target.id)
+      if (target.kind === 'collection') openCollection(seasonCollection(target.collection), embeddedActive && selectedCollection ? 'collection' : undefined)
+      if (target.kind === 'account') {
+        resetCollection()
+        setLyricsOpen(false)
+        setActiveNav('我的')
+      }
+    }
+    window.addEventListener(EXTENSION_NAVIGATION, navigate)
+    return () => window.removeEventListener(EXTENSION_NAVIGATION, navigate)
+  })
   const openSearchInput = () => {
     // iOS only shows the keyboard when focus happens within the original tap.
     focusSearch(() => openSearch(), searchInput)
-  }
-  const openExploreDetail = (page: '每日推荐' | 'B 站推荐') => {
-    recommendationReturn.current = stagePreview()
-    searchInput.current?.blur()
-    setSearchFocused(false)
-    setActiveNav(page)
-  }
-  const closeExploreDetail = () => {
-    exploreFocus.current = recommendationActive ? '每日推荐' : 'B 站推荐'
-    openSearch()
   }
   const openExtensions = () => {
     pluginListReturn.current = undefined
@@ -610,12 +602,6 @@ export function App() {
     setActiveNav(`plugin:${id}`)
   }
   const closeExtensionsPage = () => setActiveNav(pluginId ? '插件' : '我的')
-  // A settings preview jumps to the search landing and rings the entry it shows.
-  const openDailyPreview = () => {
-    exploreFocus.current = '每日推荐'
-    openSearch('')
-    setSpotlight(true)
-  }
   const runSearch = (value: string) => {
     const normalized = value.trim()
     if (!normalized) {
@@ -745,19 +731,19 @@ export function App() {
         setSearchFocused(false)
         return
       }
-      if (selectedCollection) {
+      if (selectedCollection && !embeddedActive) {
         event.preventDefault()
         closeCollection()
+        return
+      }
+      if (embeddedActive) {
+        event.preventDefault()
+        dismissEmbeddedView(true, true)
         return
       }
       if (libraryDetail) {
         event.preventDefault()
         closeLibraryPage()
-        return
-      }
-      if (exploreDetail) {
-        event.preventDefault()
-        closeExploreDetail()
         return
       }
       if (extensionsActive) {
@@ -777,7 +763,7 @@ export function App() {
     }
     window.addEventListener('bilimusic-back', back)
     return () => window.removeEventListener('bilimusic-back', back)
-  }, [lyricsOpen, importOpen, searchFocused, libraryDetail, selectedCollection, submittedQuery, activeNav, exploreDetail, extensionsActive, pluginId, miniMode])
+  }, [lyricsOpen, importOpen, searchFocused, libraryDetail, selectedCollection, submittedQuery, activeNav, extensionsActive, pluginId, miniMode, embeddedActive])
 
   const browseInert = lyricsPresent
   const wideTabletDock = tabletPlayer && !compactPlayer
@@ -879,16 +865,30 @@ export function App() {
           <div className="dock-controls">
             <PlaybackModeButton />
             <button data-playback-space-pointer aria-label="上一首" onClick={() => void previous()}>
-              <SkipBack size={19} fill="currentColor" />
+              <span className="theme-control-icon" data-theme-icon="previous" aria-hidden="true">
+                <SkipBack size={19} fill="currentColor" />
+              </span>
             </button>
             <button data-playback-space-pointer data-playback-toggle aria-label={status === 'playing' || status === 'buffering' || status === 'resolving' ? '暂停' : '播放'} className="play-toggle" onClick={() => void toggle()}>
-              {status === 'playing' || status === 'buffering' || status === 'resolving' ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+              {status === 'playing' || status === 'buffering' || status === 'resolving' ? (
+                <span className="theme-control-icon" data-theme-icon="pause" aria-hidden="true">
+                  <Pause fill="currentColor" />
+                </span>
+              ) : (
+                <span className="theme-control-icon" data-theme-icon="play" aria-hidden="true">
+                  <Play fill="currentColor" />
+                </span>
+              )}
             </button>
             <button data-playback-space-pointer aria-label="下一首" onClick={() => void next()}>
-              <SkipForward size={19} fill="currentColor" />
+              <span className="theme-control-icon" data-theme-icon="next" aria-hidden="true">
+                <SkipForward size={19} fill="currentColor" />
+              </span>
             </button>
             <button ref={(isMobile ? !compactPlayer || expanded === lyricsOpen : immersiveDesktop === desktopLyrics) ? queueTrigger : undefined} className={queueOpen ? 'queue-control active' : 'queue-control'} aria-label="播放队列" aria-expanded={queueOpen} onClick={toggleQueue}>
-              <ListMusic size={18} />
+              <span className="theme-control-icon" data-theme-icon="queue" aria-hidden="true">
+                <ListMusic size={18} />
+              </span>
             </button>
           </div>
           <PlayerProgress chapters={detailDock ? chapters.items : undefined} endControl={phoneChapters ? <ChapterTrigger model={chapters} variant="time" /> : undefined} />
@@ -898,6 +898,7 @@ export function App() {
             {(isMobile || immersiveDesktop) && <div id="lyrics-dock-actions" className="lyrics-dock-actions" inert={wideTabletDock && !lyricsOpen} />}
             <Volume2 size={18} />
             <RangeControl data-playback-space-range aria-label="音量" min="0" max="1" step="0.01" value={volume} onChange={event => setVolume(Number(event.target.value))} />
+            {!isMobile && current && <ExtensionCommands placement="player.toolbar" getSelection={() => ({tracks: [current]})} />}
           </div>
         )}
         {expanded && tabletPlayer && <div id="lyrics-tablet-dock-actions" className="lyrics-dock-actions" />}
@@ -915,6 +916,8 @@ export function App() {
       }}
     >
       {desktopChrome && !miniMode && <DesktopTitleBar />}
+      <ExtensionTools />
+      <PluginPermissionDialog />
       <div hidden={miniMode} className={`app-shell ${queueOpen ? 'queue-visible' : ''} ${desktopLyrics ? 'desktop-lyrics-present' : immersivePresent && !compactPlayer ? 'lyrics-immersive frame-browser' : ''}`}>
         {isMobile && immersivePresent && !compactPlayer && <LyricsBackdrop cover={current?.coverUrl} className="immersive-backdrop" open={lyricsOpen} />}
         <aside inert={browseInert || (queueSheet && queueOpen)} className="rail" aria-label="主导航">
@@ -938,11 +941,7 @@ export function App() {
                   onClick={() => {
                     libraryReturn.current = null
                     if (label === '探索') {
-                      if (exploreDetail) {
-                        closeExploreDetail()
-                      } else {
-                        openSearch()
-                      }
+                      openSearch()
                       return
                     }
                     setActiveNav(label)
@@ -1056,9 +1055,16 @@ export function App() {
         <main inert={browseInert || (queueSheet && queueOpen)} className="content-stage" data-stage-route={pageKey} data-edge-back={isMobile && backPreview ? '' : undefined}>
           {isMobile && <div className="stage-back-preview" ref={previewHost} aria-hidden="true" inert />}
           <div ref={stageFrame} className="stage-route-frame" data-edge-track>
-            {exploreDetail || extensionsActive ? (
+            {embeddedActive && embeddedView ? (
               <header className="topbar recommendation-topbar">
-                <button type="button" aria-label={pluginId ? '返回插件列表' : extensionsActive ? '返回设置' : '返回搜索'} onClick={extensionsActive ? closeExtensionsPage : closeExploreDetail}>
+                <button type="button" aria-label="返回上一页" onClick={() => dismissEmbeddedView(true, true)}>
+                  <ArrowLeft size={19} />
+                </button>
+                <h1 className="embedded-extension-heading">{embeddedView.title}</h1>
+              </header>
+            ) : extensionsActive ? (
+              <header className="topbar recommendation-topbar">
+                <button type="button" aria-label={pluginId ? '返回插件列表' : '返回设置'} onClick={closeExtensionsPage}>
                   <ArrowLeft size={19} />
                 </button>
                 <h1>{pluginId ? '插件详情' : activeNav}</h1>
@@ -1095,7 +1101,7 @@ export function App() {
                       inputRef={searchInput}
                       value={query}
                       focused={searchFocused}
-                      history={exploreLandingActive && enabledSearchExtensions.length ? [] : searchHistory}
+                      history={exploreLandingActive && hasExploreSlots ? [] : searchHistory}
                       onFocus={() => {
                         setSearchFocused(true)
                         resetCollection()
@@ -1132,22 +1138,9 @@ export function App() {
               </form>
             )}
 
+            {embeddedActive && embeddedView && <EmbeddedExtensionPage key={embeddedView.view} view={embeddedView} sidePanel={!isMobile && queuePresent ? queuePanel : undefined} blocked={miniMode || lyricsPresent || (isMobile && queuePresent)} />}
             <div className="stage-scroll" ref={searchScroll} hidden={!searchActive}>
-              {enabledSearchExtensions.length === 0 ? (
-                !submittedQuery && <SimpleSearchLanding onSearch={runSearch} />
-              ) : (
-                <ExploreLanding
-                  active={exploreLandingActive}
-                  history={searchHistory}
-                  onClearHistory={clearHistory}
-                  clearingHistory={clearingHistory}
-                  onSearch={runSearch}
-                  onOpenRecommendation={() => openExploreDetail('每日推荐')}
-                  recommendationRef={recommendationEntry}
-                  onOpenBiliFeed={() => openExploreDetail('B 站推荐')}
-                  biliFeedRef={biliFeedEntry}
-                />
-              )}
+              {!hasExploreSlots ? !submittedQuery && <SimpleSearchLanding onSearch={runSearch} /> : <ExploreLanding active={exploreLandingActive} history={searchHistory} onClearHistory={clearHistory} clearingHistory={clearingHistory} onSearch={runSearch} />}
               {submittedQuery && <SearchView key={submittedQuery} query={submittedQuery} active={searchActive} onCollectionOpen={openCollection} />}
             </div>
             <div className="stage-scroll" ref={contentScroll} hidden={!detailActive}>
@@ -1346,16 +1339,6 @@ export function App() {
                 </>
               )}
             </RetainedStagePage>
-            {showDaily && (
-              <RetainedStagePage key={`recommendation:${pageAccount}`} active={recommendationActive} swipe>
-                <RecommendationView active={recommendationActive} />
-              </RetainedStagePage>
-            )}
-            {showBiliFeed && (
-              <RetainedStagePage key={`bili-feed:${pageAccount}`} active={biliFeedActive} swipe>
-                <BilibiliFeedView active={biliFeedActive} onCollectionOpen={openCollection} onLogin={() => setActiveNav('我的')} />
-              </RetainedStagePage>
-            )}
             {!compact && (
               <RetainedStagePage key={`hub:${pageAccount}`} active={hubActive} swipe>
                 {hub}
@@ -1368,7 +1351,7 @@ export function App() {
               <CreatorsView followed onOpen={openCollection} onOpenFolder={openCreatorFolder} />
             </RetainedStagePage>
             <div className="stage-scroll" ref={settingsScroll} hidden={!settingsActive}>
-              {settingsActive && (
+              {settingsRetained && (
                 <MyView
                   loginRequested={feedbackLoginRequested}
                   onOpenDownloads={() => {
@@ -1379,9 +1362,9 @@ export function App() {
                 />
               )}
             </div>
-            {extensionsActive && (
-              <div className="stage-scroll" ref={pluginScroll}>
-                <ExtensionsSettings pluginId={pluginId} onOpenPlugin={openPlugin} onPreviewOpen={openDailyPreview} />
+            {extensionsSelected && (
+              <div className="stage-scroll" ref={pluginScroll} hidden={!extensionsActive}>
+                <ExtensionsSettings pluginId={pluginId} onOpenPlugin={openPlugin} />
               </div>
             )}
           </div>
@@ -1551,7 +1534,6 @@ export function App() {
           </div>
         )}
         <TrackActionsHost />
-        <HighlightRing target={recommendationEntry} active={spotlightActive} />
       </div>
       {miniMode && <MiniPlayer busy={miniBusy} onRestore={(lyrics, queue) => void changeMiniMode(false, lyrics, queue)} onFavorite={() => void toggleCurrentFavorite()} favoritePending={favoritePending} onError={cause => setActionError(commandErrorMessage(cause))} />}
       {miniMode && (actionError || playbackError) && (

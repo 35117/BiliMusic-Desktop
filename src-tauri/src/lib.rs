@@ -16,6 +16,7 @@ mod mini_player;
 mod native_playback;
 #[cfg(target_env = "ohos")]
 mod ohos_playback;
+pub mod plugin_runtime;
 mod sync;
 #[cfg(desktop)]
 mod tray_player;
@@ -26,10 +27,10 @@ mod windows_taskbar;
 use infrastructure::database::Database;
 use infrastructure::media_proxy::MediaProxy;
 use infrastructure::providers::bilibili::BilibiliProvider;
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
+use infrastructure::providers::hot_search::HotSearchProvider;
 use infrastructure::providers::lrclib::LrclibProvider;
-use infrastructure::providers::{
-    hot_search::HotSearchProvider, music_catalog::MusicCatalogProvider,
-};
+use infrastructure::providers::music_catalog::MusicCatalogProvider;
 use infrastructure::repositories::auth::AuthRepository;
 use tauri::Manager;
 
@@ -63,6 +64,7 @@ pub fn run() {
                     "floating-lyrics-unlock",
                     tray_player::LABEL,
                 ])
+                .with_filter(|label| !label.starts_with("plugin-page-"))
                 .with_state_flags(
                     tauri_plugin_window_state::StateFlags::SIZE
                         | tauri_plugin_window_state::StateFlags::POSITION
@@ -74,11 +76,15 @@ pub fn run() {
             show_main_window(app);
         }));
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(tauri_plugin_android_player::init());
+    let builder = builder
+        .plugin(tauri_plugin_android_player::init())
+        .plugin(plugin_runtime::init_android_pages());
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(tauri_plugin_ios_player::init());
     #[cfg(target_env = "ohos")]
-    let builder = builder.plugin(tauri_plugin_ohos_player::init());
+    let builder = builder
+        .plugin(tauri_plugin_ohos_player::init())
+        .plugin(plugin_runtime::init_ohos_pages());
     #[cfg(not(target_env = "ohos"))]
     let builder = builder.plugin(tauri_plugin_dialog::init()).plugin(
         tauri_plugin_opener::Builder::new()
@@ -120,6 +126,7 @@ pub fn run() {
             app.manage(bilibili);
             app.manage(LrclibProvider::new()?);
             app.manage(MusicCatalogProvider::new()?);
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             app.manage(HotSearchProvider::new(
                 app.path()
                     .app_cache_dir()
@@ -131,6 +138,10 @@ pub fn run() {
                 app.package_info().version.clone(),
                 &app.config().identifier,
             ));
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            app.manage(interface::plugin_platform::PluginHost::default());
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            app.manage(interface::plugin_service::PluginServices::default());
             global_shortcuts::start(app.handle().clone());
             #[cfg(desktop)]
             app.manage(mini_player::MiniPlayerState::default());
@@ -269,16 +280,93 @@ pub fn run() {
             interface::commands::library_history_presence,
             interface::commands::library_remove_history,
             interface::commands::bili_search,
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::commands::bili_personalized_feed,
             interface::commands::bili_search_suggestions,
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::hot_search::hot_search_chart,
             interface::plugins::plugin_snapshot,
             interface::plugins::plugin_market_refresh,
             interface::plugins::plugin_market_stats,
             interface::plugins::plugin_rate,
-            interface::plugins::plugin_install,
             interface::plugins::plugin_set_enabled,
             interface::plugins::plugin_uninstall,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugins::plugin_executable_install,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugins::plugin_install_plan,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugins::plugin_apply_install_plan,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugins::plugin_executable_grant,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugins::plugin_executable_revoke,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugins::plugin_executable_rollback,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugins::plugin_executable_rollback_preview,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_active,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_safe_mode,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_set_safe_mode,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_runtime_status,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_retry_runtime,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_theme,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_dispatch,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_task_scope,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_complete,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_focus_main,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_library::extension_library_commit,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_stop_all,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_pages::extension_open_view,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_pages::extension_layout_view,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_pages::extension_close_view,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_pages::extension_post_view,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_pages::extension_view_appearance,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_io::extension_http,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_io::extension_service,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_service::extension_account_info,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_service::extension_account_list,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_service::extension_account_connect,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_service::extension_account_disconnect,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_service::extension_account_request,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_storage::plugin_storage,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_settings::plugin_settings,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_io::extension_read_file,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_io::extension_write_file,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_io::extension_open_external,
+            #[cfg(any(desktop, target_os = "ios"))]
+            interface::plugin_io::clipboard::extension_clipboard,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::track_enrichment::extension_enrich_track,
             interface::commands::search_history_list,
             interface::commands::search_history_clear,
             interface::commands::playlists_list,
@@ -330,14 +418,23 @@ pub fn run() {
             interface::recommendation::netease_web_login_cancel,
             interface::recommendation::recommendation_sources,
             interface::recommendation::recommendation_daily,
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::recommendation::recommendation_refresh,
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::recommendation::recommendation_bind,
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::recommendation::recommendation_bind_manual,
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::recommendation::recommendation_prepare_tracks,
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::recommendation::recommendation_match_fail,
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::recommendation::recommendation_match_reset,
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::recommendation::recommendation_source_rename,
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::recommendation::recommendation_source_remove,
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::recommendation::recommendation_clear_all,
             interface::account::bili_favorite_folders,
             interface::account::bili_subscribed_seasons,
@@ -379,6 +476,14 @@ pub fn run() {
         .on_window_event(|window, event| {
             #[cfg(desktop)]
             if window.label() == "main"
+                && matches!(event, tauri::WindowEvent::Focused(true))
+                && let Some(registry) =
+                    window.try_state::<infrastructure::plugins::PluginRegistry>()
+            {
+                registry.recheck_desktop_authority();
+            }
+            #[cfg(desktop)]
+            if window.label() == "main"
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
             {
                 // Keep the main WebView alive when hiding; otherwise exit the
@@ -395,6 +500,12 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to build BiliMusic")
         .run(|app, event| {
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            if matches!(event, tauri::RunEvent::Resumed)
+                && let Some(registry) = app.try_state::<infrastructure::plugins::PluginRegistry>()
+            {
+                registry.recheck_desktop_authority();
+            }
             if matches!(event, tauri::RunEvent::Exit)
                 && let Some(diagnostics) =
                     app.try_state::<infrastructure::diagnostics::Diagnostics>()
@@ -402,8 +513,11 @@ pub fn run() {
                 diagnostics.flush_on_exit();
             }
             #[cfg(desktop)]
-            if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
+            if let tauri::RunEvent::ExitRequested { code, ref api, .. } = event {
                 floating_lyrics::remember_placement(app);
+                if let Some(host) = app.try_state::<interface::plugin_platform::PluginHost>() {
+                    host.defer_exit(app, code, api);
+                }
             }
             #[cfg(target_os = "macos")]
             if matches!(event, tauri::RunEvent::Reopen { .. }) {

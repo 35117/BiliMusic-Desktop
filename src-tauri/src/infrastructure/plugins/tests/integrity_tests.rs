@@ -13,7 +13,7 @@ fn release_from_bytes(id: &str, bytes: &[u8], files: &mut Files) -> Value {
     json!({
         "version": "1.0.0",
         "minAppVersion": "0.4.7",
-        "platforms": ["macos"],
+        "platforms": ["macos", "android"],
         "permissions": [],
         "changelog": ["Initial version"],
         "sha256": hash,

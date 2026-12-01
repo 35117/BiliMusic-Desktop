@@ -2,10 +2,12 @@ use super::account::check_account_session;
 use crate::domain::track::SourceIdentity;
 use crate::infrastructure::database::Database;
 use crate::infrastructure::media_proxy::MediaProxy;
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
+use crate::infrastructure::providers::bilibili::FeedPage;
 pub(super) use crate::infrastructure::providers::bilibili::valid_bvid;
 use crate::infrastructure::providers::bilibili::{
-    BilibiliProvider, CommentItem, CommentPage, DanmakuItem, FeedPage, PlaybackSource,
-    ProviderError, RequestPriority, SearchPage, VideoPart, VideoParts, VideoSource,
+    BilibiliProvider, CommentItem, CommentPage, DanmakuItem, PlaybackSource, ProviderError,
+    RequestPriority, SearchPage, VideoPart, VideoParts, VideoSource,
 };
 use crate::infrastructure::providers::lrclib::{LrclibProvider, LyricCandidate};
 use crate::infrastructure::providers::music_catalog::{CatalogCandidate, MusicCatalogProvider};
@@ -220,6 +222,7 @@ pub async fn bili_search(
     result.map_err(CommandError::bilibili)
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
 pub async fn bili_personalized_feed(
     provider: State<'_, BilibiliProvider>,

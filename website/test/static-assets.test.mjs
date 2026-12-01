@@ -5,7 +5,7 @@ import {randomInt} from 'node:crypto'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {dirname, resolve} from 'node:path'
-import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {mkdir, mkdtemp, rename, rm, utimes, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 
 const siteDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -63,17 +63,26 @@ test('plugin pages and published files use their respective static routes and ca
   const url = `http://127.0.0.1:${port}`
   const hash = 'a'.repeat(64)
   const packagePath = `packages/demo.sample/1.0.0/${hash}.json`
+  const desktopPackagePath = `packages/demo.sample/2.0.0/${hash}.bmplugin`
+  const desktopPackage = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff])
   const metadata = {
     'index.json': {schemaVersion: 1},
     'catalog.json': {payload: 'v1', signature: 'sample'},
     'index-v2.json': {schemaVersion: 2},
     'catalog-v2.json': {payload: 'v2', signature: 'sample'},
-    'trust.json': {payload: 'trust', signature: 'sample'}
+    'trust.json': {payload: 'trust', signature: 'sample'},
+    'index-v3.json': {schemaVersion: 3},
+    'catalog-v3.json': {payload: 'v3', signature: 'sample'},
+    'index-v4.json': {schemaVersion: 4},
+    'catalog-v4.json': {payload: 'v4', signature: 'sample'},
+    'trust-desktop.json': {payload: 'epoch1', signature: 'sample'}
   }
   let proc
   try {
     await mkdir(resolve(directory, dirname(packagePath)), {recursive: true})
+    await mkdir(resolve(directory, dirname(desktopPackagePath)), {recursive: true})
     await writeFile(resolve(directory, packagePath), JSON.stringify({id: 'demo.sample'}))
+    await writeFile(resolve(directory, desktopPackagePath), desktopPackage)
     await writeFile(resolve(directory, 'internal.txt'), 'This file is outside the public registry paths.')
     proc = await startTestServer(port, {PLUGIN_REGISTRY_PATH: directory})
     assert.equal((await fetch(`${url}/plugin-registry/trust.json`)).status, 404)
@@ -103,6 +112,32 @@ test('plugin pages and published files use their respective static routes and ca
     assert.equal(plugin.status, 200)
     assert.match(plugin.headers.get('cache-control') || '', /immutable/)
     assert.deepEqual(await plugin.json(), {id: 'demo.sample'})
+    const desktop = await fetch(`${url}/plugin-registry/${desktopPackagePath}`)
+    assert.equal(desktop.status, 200)
+    assert.equal(desktop.headers.get('content-type'), 'application/octet-stream')
+    assert.match(desktop.headers.get('cache-control') || '', /immutable/)
+    assert.deepEqual(Buffer.from(await desktop.arrayBuffer()), desktopPackage)
+
+    const trustFile = resolve(directory, 'trust-desktop.json')
+    const trustUrl = `${url}/plugin-registry/trust-desktop.json`
+    const stamp = new Date('2026-01-01T00:00:00Z')
+    await utimes(trustFile, stamp, stamp)
+    const initialTrust = await fetch(trustUrl)
+    const previousTag = initialTrust.headers.get('etag')
+    assert.deepEqual(await initialTrust.json(), metadata['trust-desktop.json'])
+    const nextTrust = {...metadata['trust-desktop.json'], payload: 'epoch2'}
+    const staging = resolve(directory, 'next-trust.json')
+    await writeFile(staging, JSON.stringify(nextTrust))
+    await utimes(staging, stamp, stamp)
+    await rename(staging, trustFile)
+    const rotatedTrust = await fetch(trustUrl, {headers: {'If-None-Match': previousTag}})
+    assert.equal(rotatedTrust.status, 200)
+    assert.notEqual(rotatedTrust.headers.get('etag'), previousTag)
+    assert.deepEqual(await rotatedTrust.json(), nextTrust)
+    const head = await fetch(trustUrl, {method: 'HEAD'})
+    assert.equal(head.headers.get('etag'), rotatedTrust.headers.get('etag'))
+    assert.equal(await head.text(), '')
+
     assert.equal((await fetch(`${url}/plugin-registry/internal.txt`)).status, 404)
     const stats = await fetch(`${url}/api/v1/plugin-download-stats`)
     assert.equal(stats.status, 200)

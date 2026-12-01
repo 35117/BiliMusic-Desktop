@@ -1,0 +1,42 @@
+{
+  "light": {
+    "background": "#fff6e8",
+    "surface": "#fffaf2",
+    "surfaceRaised": "#faebd6",
+    "textPrimary": "#36231b",
+    "textMuted": "#655045",
+    "border": "#e7cbb8",
+    "accent": "#993f13",
+    "accentForeground": "#fff6e8",
+    "selection": "#f9d7b2",
+    "focus": "#a64f16",
+    "danger": "#ad382b",
+    "warning": "#855615",
+    "success": "#326044"
+  },
+  "dark": {
+    "background": "#20160f",
+    "surface": "#291d15",
+    "surfaceRaised": "#38271d",
+    "textPrimary": "#fff0dc",
+    "textMuted": "#cfb6a2",
+    "border": "#56382a",
+    "accent": "#ffb573",
+    "accentForeground": "#2b170d",
+    "selection": "#5a3524",
+    "focus": "#ffc18a",
+    "danger": "#ff9983",
+    "warning": "#ffd081",
+    "success": "#a6cf9c"
+  },
+  "fonts": {
+    "mono": "assets/lantern-digits.woff2"
+  },
+  "icons": {
+    "play": "assets/play.png"
+  },
+  "backgrounds": {
+    "app": "assets/glow.png",
+    "lyrics": "assets/glow.png"
+  }
+}

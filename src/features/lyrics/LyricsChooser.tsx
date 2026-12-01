@@ -21,6 +21,9 @@ type Props = {
   readonly error: string
   readonly warning: string
   readonly candidates: LyricCandidate[]
+  readonly sources: readonly {key: string; title: string}[]
+  readonly activeSource: string
+  readonly onSource: (provider: string) => void
   readonly stored: StoredLyrics | null
   readonly onSearch: () => Promise<void>
   readonly onChoose: (candidate: LyricCandidate, updateMetadata: boolean) => Promise<void>
@@ -34,7 +37,7 @@ type Props = {
   readonly onImport: () => Promise<void>
 }
 export function LyricsChooser(p: Props) {
-  const [platform, setPlatform] = useState('all')
+  const [platform, setPlatform] = useState<'all' | 'netease' | 'qq' | 'lrclib'>('all')
   const [updateMetadata, setUpdateMetadata] = useMatchMetadataPreference()
   const dialog = useRef<HTMLDivElement>(null)
   useOverlayDismiss(dialog, !isMobile, p.onClose)
@@ -55,7 +58,9 @@ export function LyricsChooser(p: Props) {
       </label>
     </LyricMatchActions>
   )
-  const candidates = p.candidates.filter(candidate => platform === 'all' || candidate.provider === platform)
+  const builtInLabels = {all: '全部平台', netease: '网易云', qq: 'QQ 音乐', lrclib: 'LRCLIB'} as const
+  const source = p.sources.find(item => item.key === p.activeSource)
+  const candidates = p.candidates.filter(candidate => Boolean(source) || platform === 'all' || candidate.provider === platform)
   const tools = (
     <div className="lyrics-lookup-tools">
       <ActionMenu
@@ -63,27 +68,44 @@ export function LyricsChooser(p: Props) {
         icon={
           <>
             <ListFilter size={16} />
-            <span>{platform === 'all' ? '全部平台' : platform === 'netease' ? '网易云' : platform === 'qq' ? 'QQ 音乐' : 'LRCLIB'}</span>
+            <span>{source?.title ?? builtInLabels[platform]}</span>
           </>
         }
         sheet
       >
-        {close =>
-          ['all', 'netease', 'qq', 'lrclib'].map(value => (
-            <button
-              key={value}
-              role="menuitemradio"
-              aria-checked={platform === value}
-              onClick={() => {
-                setPlatform(value)
-                close()
-              }}
-            >
-              {value === 'all' ? '全部平台' : value === 'netease' ? '网易云' : value === 'qq' ? 'QQ 音乐' : 'LRCLIB'}
-              {platform === value && <Check size={16} />}
-            </button>
-          ))
-        }
+        {close => (
+          <>
+            {(['all', 'netease', 'qq', 'lrclib'] as const).map(value => (
+              <button
+                key={value}
+                role="menuitemradio"
+                aria-checked={!source && platform === value}
+                onClick={() => {
+                  if (source) p.onSource('')
+                  setPlatform(value)
+                  close()
+                }}
+              >
+                {builtInLabels[value]}
+                {!source && platform === value && <Check size={16} />}
+              </button>
+            ))}
+            {p.sources.map(item => (
+              <button
+                key={item.key}
+                role="menuitemradio"
+                aria-checked={source?.key === item.key}
+                onClick={() => {
+                  p.onSource(item.key)
+                  close()
+                }}
+              >
+                {item.title}
+                {source?.key === item.key && <Check size={16} />}
+              </button>
+            ))}
+          </>
+        )}
       </ActionMenu>
       <button type="button" className="lyrics-paste-action" aria-expanded={p.manualOpen} onClick={toggleManual}>
         <ClipboardPaste size={16} />
@@ -154,7 +176,7 @@ export function LyricsChooser(p: Props) {
               </span>
               <span className="candidate-features">
                 <small>
-                  {candidate.provider === 'netease' ? '网易云' : candidate.provider === 'qq' ? 'QQ 音乐' : 'LRCLIB'} · {hasTimedLyrics(candidate.syncedLyrics) ? '逐行' : '文本'}
+                  {candidate.sourceLabel ?? (candidate.provider === 'local' ? '本地' : builtInLabels[candidate.provider])} · {hasTimedLyrics(candidate.syncedLyrics) ? '逐行' : '文本'}
                 </small>
                 <span className="lyric-language-tags">
                   {candidate.romanizedLyrics && (

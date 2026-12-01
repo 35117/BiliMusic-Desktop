@@ -12,6 +12,7 @@ import { util } from '@kit.ArkTS';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { webview } from '@kit.ArkWeb';
 import { Artwork } from './Artwork';
 import { AutomaticResumePolicy, playbackStartPosition } from './ResumePolicy';
 import { putWebDAV, WebDAVUpload } from './WebDAV';
@@ -49,6 +50,7 @@ interface DiagnosticEnvironment {
   osBuild: string;
   apiLevel: number;
   deviceModel: string;
+  webviewVersion?: string;
 }
 interface PlaybackDiagnosticEvent {
   operation: string; area: string; step: string; outcome: string; engine: string;
@@ -391,6 +393,12 @@ export class PlayerPlugin {
         apiLevel: deviceInfo.sdkApiVersion,
         deviceModel: deviceInfo.productModel,
       };
+      try {
+        const version = /\bArkWeb\/([0-9.]+)/.exec(webview.WebviewController.getDefaultUserAgent());
+        if (version) environment.webviewVersion = version[1];
+      } catch (_) {
+        // The runtime can still be initializing during early diagnostics.
+      }
       native.tauriOhosPluginResponse(request.id, true, JSON.stringify(environment));
       return;
     }
@@ -693,7 +701,8 @@ export class PlayerPlugin {
 
   private async startBackground(): Promise<void> {
     if (this.background) return;
-    const want: Want = { bundleName: 'app.bilimusic.harmony', abilityName: 'EntryAbility' };
+    const ability = this.context.abilityInfo;
+    const want: Want = { bundleName: ability.bundleName, abilityName: ability.name };
     const agent = await wantAgent.getWantAgent({ wants: [want], operationType: wantAgent.OperationType.START_ABILITY,
       requestCode: 0, wantAgentFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG] });
     await backgroundTaskManager.startBackgroundRunning(this.context, backgroundTaskManager.BackgroundMode.AUDIO_PLAYBACK, agent);
@@ -1140,7 +1149,9 @@ export class PlayerPlugin {
   }
 
   private async secret(args: Args): Promise<SecretResult> {
-    if (!args.key?.startsWith('sync-')) throw new Error('Invalid credential key');
+    if (!args.key || (!args.key.startsWith('sync-') && !/^extension-[A-Za-z0-9_-]{43}$/.test(args.key))) {
+      throw new Error('Invalid credential key');
+    }
     const encoder = new util.TextEncoder();
     const query: asset.AssetMap = new Map();
     query.set(asset.Tag.ALIAS, encoder.encodeInto(args.key));

@@ -201,23 +201,26 @@ impl PluginRegistry {
         let key = {
             let _state_guard = self.operations.lock().await;
             let mut state = self.read_state();
-            let installed = state
-                .installed
-                .iter()
-                .find(|plugin| plugin.package.id == id)
-                .ok_or(PluginError::NotInstalled)?;
-            let catalog = self
-                .cached_catalog()
-                .ok_or(PluginError::Unavailable)?
-                .catalog;
-            if catalog.is_revoked(id, &installed.package.version) {
-                return Err(PluginError::Revoked);
-            }
-            if !installed.trusted_by(&catalog) {
-                return Err(PluginError::InvalidPackage);
-            }
-            if !installed.compatible(&catalog, self.platform, &self.version) {
-                return Err(PluginError::Incompatible);
+            let desktop = self.check_desktop_rating(id)?;
+            if !desktop {
+                let installed = state
+                    .installed
+                    .iter()
+                    .find(|plugin| plugin.package.id == id)
+                    .ok_or(PluginError::NotInstalled)?;
+                let catalog = self
+                    .cached_catalog()
+                    .ok_or(PluginError::Unavailable)?
+                    .catalog;
+                if catalog.is_revoked(id, &installed.package.version) {
+                    return Err(PluginError::Revoked);
+                }
+                if !installed.trusted_by(&catalog) {
+                    return Err(PluginError::InvalidPackage);
+                }
+                if !installed.compatible(&catalog, self.platform, &self.version) {
+                    return Err(PluginError::Incompatible);
+                }
             }
             match state.ratings.get(id) {
                 Some(vote) => vote.key.clone(),

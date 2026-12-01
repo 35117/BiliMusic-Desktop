@@ -4,6 +4,7 @@ import {HideAction} from '../../shared/VisibilityControls'
 import {useVisibilityRules} from '../../services/contentVisibility'
 import {accountQueryKey} from '../../services/queryKeys'
 import {useQueryClient} from '@tanstack/react-query'
+import {ExtensionCommands} from '../plugins/Contributions'
 import {Captions, Download, FolderPlus, ListMusic, ListVideo, Pencil, Play, RefreshCw, Trash2} from 'lucide-react'
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
@@ -206,6 +207,7 @@ export function TrackActionsHost() {
               加入播放队列
             </button>
             {menu.visibilityScope && <HideAction track={menu.track} scope={menu.visibilityScope} rules={visibilityRules} onDone={() => useTrackActions.setState({menu: null})} />}
+            <ExtensionCommands placement="track.context" menu onInvoke={closeMenu} getSelection={() => ({tracks: [menu.track]})} />
             <button role="menuitem" onClick={() => chooseTrackPlaylist([menu.track])}>
               <FolderPlus size={15} />
               收藏到歌单…

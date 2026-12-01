@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os'
 import {dirname, join, sep} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {checkAndroidTemplate, jniKeepRules, patchEmptyCookies, patchRustWebViewFile, WRY_GLUE_CLASSES} from '../scripts/android-glue.mjs'
+import {withPluginRenderer} from '../scripts/android-manifest.mjs'
 
 // Shape of wry 0.55.1's RustWebView.kt getCookies; wry 0.57 returns "" instead.
 const WRY_055 = `    fun getCookies(url: String): String {
@@ -51,6 +52,14 @@ test('the keep file is generated for the packaged identifier', () => {
   assert.match(rules, /^-keep class com\.example\.app\.RustWebView \{ \*; \}$/m)
   assert.match(rules, /^# THIS FILE IS AUTO-GENERATED\. DO NOT MODIFY!!$/m)
   assert.ok(!rules.includes('app.bilimusic.mobile'))
+})
+
+test('Android prepares a private renderer with a valid and idempotent process declaration', () => {
+  const original = '<manifest><application><service android:name="PlaybackService" /></application></manifest>'
+  const prepared = withPluginRenderer(original)
+  assert.match(prepared, /android:name="app\.bilimusic\.plugins\.PluginSurfaceService"\s+android:process=":plugin_renderer" android:exported="false"/)
+  assert.match(prepared, /android:name="PlaybackService"/)
+  assert.equal(withPluginRenderer(prepared), prepared)
 })
 
 test('an empty cookie lookup falls back to an empty string', () => {

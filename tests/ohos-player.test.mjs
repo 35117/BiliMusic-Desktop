@@ -28,6 +28,7 @@ const output = await build({
               : `
       export const wantAgent = globalThis.ohosTest.wantAgent;
       export const deviceInfo = { sdkApiVersion: 26 };
+      export const webview = { WebviewController: {getDefaultUserAgent: () => 'Chrome/144.0.0.0 ArkWeb/7.0.0.105 Mobile'} };
       export const hilog = { info() {}, error() {}, warn() {} };
       export const http = globalThis.ohosTest.http;
       export const connection = { hasDefaultNetSync: () => globalThis.ohosTest.networkOnline() };
@@ -282,16 +283,18 @@ function setup() {
     }
   }
   // wantAgent is a separate named export in AbilityKit.
+  const abilityInfo = {bundleName: 'app.bilimusic.localqa', name: 'PlaybackTestAbility'}
   h.wantAgent = {
     OperationType: {START_ABILITY: 1},
     WantAgentFlags: {UPDATE_PRESENT_FLAG: 1},
-    async getWantAgent() {
+    async getWantAgent({wants}) {
+      assert.deepEqual(wants, [{bundleName: abilityInfo.bundleName, abilityName: abilityInfo.name}])
       return {}
     }
   }
   const module = {exports: {}}
   new Function('require', 'module', 'exports', finalCode)(createRequire(import.meta.url), module, module.exports)
-  const plugin = new module.exports.PlayerPlugin({async startAbility() {}})
+  const plugin = new module.exports.PlayerPlugin({abilityInfo, async startAbility() {}})
   let id = 0
   const command = async (name, args = {}) => {
     const current = ++id

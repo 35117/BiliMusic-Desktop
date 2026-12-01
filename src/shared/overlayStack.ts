@@ -3,6 +3,16 @@ import type {SlideTiming} from './slideNavigation'
 type BackSlide = {element: HTMLElement; timing: SlideTiming}
 type Overlay = {element: HTMLElement; dismiss: (timing?: SlideTiming) => void}
 const layers: Overlay[] = []
+const presenceListeners = new Set<() => void>()
+
+export const hasActiveOverlay = (except?: HTMLElement | null) => layers.some(layer => layer.element !== except)
+
+export function subscribeOverlayPresence(listener: () => void) {
+  presenceListeners.add(listener)
+  return () => {
+    presenceListeners.delete(listener)
+  }
+}
 
 export function registerOverlay(element: HTMLElement, dismiss: Overlay['dismiss'], raise = false) {
   if (raise) {
@@ -15,9 +25,13 @@ export function registerOverlay(element: HTMLElement, dismiss: Overlay['dismiss'
   }
   const layer = {element, dismiss}
   layers.push(layer)
+  for (const listener of presenceListeners) listener()
   return () => {
     const index = layers.indexOf(layer)
-    if (index >= 0) layers.splice(index, 1)
+    if (index >= 0) {
+      layers.splice(index, 1)
+      for (const listener of presenceListeners) listener()
+    }
   }
 }
 

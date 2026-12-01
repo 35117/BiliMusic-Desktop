@@ -35,7 +35,7 @@ const environmentLabels = {
   apiLevel: '系统 API',
   largeScreen: '应用形态'
 }
-const diagnosticAreas = {playback: '播放', video: '视频', sync: '同步', download: '下载', startup: '启动'}
+const diagnosticAreas = {playback: '播放', video: '视频', sync: '同步', download: '下载', startup: '启动', plugin: '插件'}
 const diagnosticOutcomes = {started: '开始', succeeded: '成功', failed: '失败', skipped: '跳过', cancelled: '取消'}
 const diagnosticFields = {
   code: '错误码',
@@ -51,7 +51,9 @@ const diagnosticFields = {
   requestedQuality: '请求音质',
   http: 'HTTP',
   bytes: '字节数',
-  domain: '范围'
+  domain: '范围',
+  pluginId: '插件 ID',
+  pluginVersion: '插件版本'
 }
 
 let selectedId = ''

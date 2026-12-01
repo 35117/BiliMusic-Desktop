@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import test from 'node:test'
+import {build, transform} from 'esbuild'
+
+const {outputFiles} = await build({
+  entryPoints: ['src/features/plugins/embeddedView.ts'],
+  bundle: true,
+  write: false,
+  platform: 'node',
+  format: 'esm',
+  plugins: [
+    {
+      name: 'embedded-view-invoke',
+      setup(plugin) {
+        plugin.onResolve({filter: /^@tauri-apps\/api\/core$/}, args => ({path: args.path, namespace: 'fixture'}))
+        plugin.onLoad({filter: /.*/, namespace: 'fixture'}, () => ({
+          contents: 'export const invoke = (command, payload) => globalThis.embeddedViewFixture(command, payload)'
+        }))
+      }
+    }
+  ]
+})
+const {beginEmbeddedView, dismissEmbeddedView, forgetEmbeddedView, hideEmbeddedView, layoutEmbeddedView, useEmbeddedExtensionView} = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
+
+const first = {instance: 'instance-a', view: 'view-a', title: '第一个页面'}
+const second = {instance: 'instance-b', view: 'view-b', title: '第二个页面'}
+
+function fixture(t) {
+  const operations = [],
+    frames = []
+  class Origin {
+    isConnected = true
+    focusCount = 0
+    closest() {
+      return null
+    }
+    focus() {
+      this.focusCount++
+    }
+  }
+  const origin = new Origin()
+  globalThis.HTMLElement = Origin
+  globalThis.document = {activeElement: origin, getElementById: () => null}
+  globalThis.window = {matchMedia: () => ({matches: false})}
+  globalThis.requestAnimationFrame = callback => frames.push(callback)
+  globalThis.embeddedViewFixture = async (command, payload) => operations.push({command, payload})
+  t.after(() => {
+    dismissEmbeddedView(false)
+    for (const key of ['HTMLElement', 'document', 'window', 'requestAnimationFrame', 'embeddedViewFixture']) delete globalThis[key]
+  })
+  return {operations, frames, origin}
+}
+
+test('a page that finishes opening after navigation closes its native surface', t => {
+  const {operations} = fixture(t)
+  const finish = beginEmbeddedView()
+  dismissEmbeddedView(false)
+  assert.equal(finish(first), false)
+  assert.equal(useEmbeddedExtensionView.getState().current, undefined)
+  assert.deepEqual(operations, [{command: 'extension_close_view', payload: {instance: first.instance, view: first.view}}])
+})
+
+test('replacing a page closes only the old surface and back restores the original focus', t => {
+  const {operations, frames, origin} = fixture(t)
+  assert.ok(beginEmbeddedView()(first))
+  globalThis.document.activeElement = null
+  assert.ok(beginEmbeddedView()(second))
+  forgetEmbeddedView(first.instance, first.view)
+  assert.equal(useEmbeddedExtensionView.getState().current?.view, second.view)
+  dismissEmbeddedView()
+  frames.forEach(frame => frame())
+  assert.equal(origin.focusCount, 1)
+  assert.deepEqual(
+    operations.map(({payload}) => payload.view),
+    [first.view, second.view]
+  )
+})
+
+test('native layout requests advance the revision through resize, hide and re-entry', async t => {
+  const {operations} = fixture(t)
+  assert.ok(beginEmbeddedView()(first))
+  const current = useEmbeddedExtensionView.getState().current
+  const bounds = {x: 120, y: 180, width: 760, height: 560}
+  await layoutEmbeddedView(current, bounds)
+  await layoutEmbeddedView(current, null)
+  await layoutEmbeddedView(current, bounds, {focus: true})
+  assert.deepEqual(
+    operations.map(({payload}) => payload.layout.bounds),
+    [bounds, null, bounds]
+  )
+  const revisions = operations.map(({payload}) => payload.layout.revision)
+  assert.ok(revisions[0] < revisions[1] && revisions[1] < revisions[2])
+  assert.equal(operations[2].payload.layout.focus, true)
+})
+
+test('a side drawer changes clipping independently of the page viewport', async t => {
+  const {operations} = fixture(t)
+  assert.ok(beginEmbeddedView()(first))
+  const current = useEmbeddedExtensionView.getState().current
+  const bounds = {x: 62, y: 100, width: 800, height: 520}
+  await layoutEmbeddedView(current, bounds)
+  await layoutEmbeddedView(current, bounds, {clipRight: 560})
+  await layoutEmbeddedView(current, bounds)
+  assert.deepEqual(
+    operations.map(({payload}) => payload.layout.bounds),
+    [bounds, bounds, bounds]
+  )
+  assert.deepEqual(
+    operations.map(({payload}) => payload.layout.clipRight),
+    [undefined, 560, undefined]
+  )
+})
+
+test('back begins native exit before teardown and cleanup cannot hide during the fade', async t => {
+  const {operations} = fixture(t)
+  const end = Promise.withResolvers()
+  globalThis.embeddedViewFixture = (command, payload) => {
+    operations.push({command, payload})
+    return command === 'extension_layout_view' ? end.promise : Promise.resolve()
+  }
+  assert.ok(beginEmbeddedView()(first))
+  const current = useEmbeddedExtensionView.getState().current
+  dismissEmbeddedView(false, true)
+  hideEmbeddedView(current)
+  assert.equal(useEmbeddedExtensionView.getState().current, undefined)
+  assert.deepEqual(
+    operations.map(({payload}) => payload.layout.motion),
+    ['exit']
+  )
+  end.resolve()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(
+    operations.map(({command}) => command),
+    ['extension_layout_view', 'extension_close_view']
+  )
+})
+
+test('reduced motion closes the native view immediately', t => {
+  const {operations} = fixture(t)
+  globalThis.window.matchMedia = () => ({matches: true})
+  assert.ok(beginEmbeddedView()(first))
+  dismissEmbeddedView(false, true)
+  assert.deepEqual(
+    operations.map(({command}) => command),
+    ['extension_close_view']
+  )
+})
+
+test('the raw native page initialization script needs no syntax lowering for car WebView 66', async () => {
+  const source = await readFile(new URL('../src-tauri/src/plugin_runtime/page.js', import.meta.url), 'utf8')
+  const [legacy, modern] = await Promise.all([transform(source, {target: 'chrome66'}), transform(source, {target: 'esnext'})])
+  assert.equal(legacy.code, modern.code)
+})
+
+test('legacy native page animations release their filled transform after entry', async () => {
+  const source = await readFile(new URL('../src-tauri/src/plugin_runtime/page.js', import.meta.url), 'utf8')
+  const animate = source.slice(source.indexOf('  function animateView('), source.indexOf('  const colorVariables'))
+  const start = new Function(
+    'document',
+    'setTimeout',
+    `
+    const embedded = true, motionDuration = 150, currentAppearance = {}
+    let viewAnimation, firstReveal = true
+    ${animate}
+    return animateView
+  `
+  )
+  const animation = {
+    pause() {
+      this.playState = 'paused'
+    },
+    play() {
+      this.playState = 'running'
+    },
+    cancel() {
+      this.cancelled = true
+    }
+  }
+  const motion = start({documentElement: {animate: () => animation}}, () => {})
+  motion('prepare')
+  motion('enter')
+  assert.equal(animation.playState, 'running')
+  animation.onfinish()
+  assert.equal(animation.cancelled, true)
+})
+
+test('returning from a car plugin page restores a remounted ranked-list control', t => {
+  const {frames, origin} = fixture(t)
+  origin.id = 'extension-ranking-author.plugin:chart-row-1'
+  assert.ok(beginEmbeddedView()(first))
+  origin.isConnected = false
+  const replacement = {
+    focusCount: 0,
+    closest: () => null,
+    focus() {
+      this.focusCount++
+    }
+  }
+  globalThis.document.getElementById = id => (id === origin.id ? replacement : null)
+  dismissEmbeddedView()
+  frames.forEach(frame => frame())
+  assert.equal(replacement.focusCount, 1)
+})
+
+test('the car explore route mounts the two shared slots with directional focus anchors', async () => {
+  const [library, landing, slots, car] = await Promise.all(['../src/large-screen/Library.tsx', '../src/features/search/ExploreLanding.tsx', '../src/features/plugins/Contributions.tsx', '../src/large-screen/LargeScreenApp.tsx'].map(path => readFile(new URL(path, import.meta.url), 'utf8')))
+  assert.match(library, /showExplore && <ExploreLanding/)
+  assert.match(landing, /placement="explore.cards"/)
+  assert.match(landing, /<ExploreRankings/)
+  assert.match(slots, /data-focus=\{`extension-card-/)
+  assert.match(slots, /data-focus=\{`extension-ranking-/)
+  assert.match(car, /data-focus="extension-page-back"/)
+})

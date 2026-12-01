@@ -192,13 +192,18 @@ fn ensure_active(
 pub async fn bili_linked_create(
     database: State<'_, Database>,
     name: String,
+    expected_account_session: String,
 ) -> Result<PlaylistRecord, CommandError> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 40 {
         return Err(CommandError::validation("B 站歌单名称需为 1 到 40 个字符"));
     }
     let _operation = UPDATE.lock().await;
-    let active = session(&*database.0.lock().map_err(CommandError::database)?)?;
+    let active = {
+        let connection = database.0.lock().map_err(CommandError::database)?;
+        super::account::check_account_session(&connection, &expected_account_session)?;
+        session(&connection)?
+    };
     let provider = BilibiliProvider::new().map_err(CommandError::provider)?;
     provider
         .set_session_cookie(Some(active.cookie.clone()))

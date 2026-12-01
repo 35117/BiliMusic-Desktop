@@ -28,23 +28,8 @@ pub struct MatchSnapshot {
 /// Includes the explicit override values and the full local lyric selection.
 /// A network enrichment cannot trample an edit made while it was loading.
 pub(super) fn pair_version(c: &Connection, track_id: &str) -> Result<String, CommandError> {
-    let metadata = c.query_row(
-        "SELECT title,artist,album,cover_url FROM metadata_overrides WHERE track_id=?1",
-        [track_id],
-        |r| {
-            Ok([
-                r.get::<_, Option<String>>(0)?,
-                r.get(1)?,
-                r.get(2)?,
-                r.get(3)?,
-            ])
-        },
-    );
-    let metadata = match metadata {
-        Ok(value) => Some(value),
-        Err(rusqlite::Error::QueryReturnedNoRows) => None,
-        Err(error) => return Err(CommandError::database(error)),
-    };
+    let metadata =
+        LibraryRepository::metadata_overrides(c, track_id).map_err(CommandError::database)?;
     let lyrics = LyricsRepository::get(c, track_id).map_err(CommandError::database)?;
     Ok(causal::hash(
         &serde_json::to_vec(&(metadata, lyrics.as_ref().map(token)))

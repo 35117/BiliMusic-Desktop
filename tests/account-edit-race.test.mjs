@@ -54,7 +54,7 @@ const scope = {
   document: new EventTarget()
 }
 const icons = ['Download', 'FolderPlus', 'ListMusic', 'ListVideo', 'MoreHorizontal', 'Pencil', 'Play', 'Trash2']
-const components = ['DownloadDialogHost', 'MetadataDialog', 'PlaylistPicker']
+const components = ['DownloadDialogHost', 'MetadataDialog', 'PlaylistPicker', 'ExtensionCommands']
 for (const key of [...icons, ...components]) scope[key] = key
 scope.document.body = {}
 scope.commandErrorMessage = String

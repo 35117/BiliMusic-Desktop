@@ -1,4 +1,4 @@
-export function artworkThumbnail(src?: string): string | undefined {
+export function artworkThumbnail(src?: string, size: 'thumbnail' | 'preview' = 'thumbnail'): string | undefined {
   if (!src) return
   let url: URL
   try {
@@ -9,13 +9,14 @@ export function artworkThumbnail(src?: string): string | undefined {
   if (url.protocol !== 'https:' || url.search || url.hash) return
 
   const {hostname, pathname} = url
+  const width = size === 'preview' ? 320 : 160
   if (/^i\d+\.hdslb\.com$/.test(hostname) && /^\/bfs\/[^@]+\.(?:jpe?g|png|webp)$/i.test(pathname)) {
-    return `${url.href}@160w.jpg`
+    return `${url.href}@${width}w.jpg`
   }
   if (/^p\d+\.music\.126\.net$/.test(hostname) && /\.(?:jpe?g|png|webp)$/i.test(pathname)) {
-    return `${url.href}?param=160y160`
+    return `${url.href}?param=${width}y${width}`
   }
   if (hostname === 'y.gtimg.cn' && /^\/music\/photo_new\/T002R(?:180x180|300x300|500x500|800x800)M000\w+\.jpg$/.test(pathname)) {
-    return url.href.replace(/T002R\d+x\d+M000/, 'T002R150x150M000')
+    return url.href.replace(/T002R\d+x\d+M000/, size === 'preview' ? 'T002R300x300M000' : 'T002R150x150M000')
   }
 }

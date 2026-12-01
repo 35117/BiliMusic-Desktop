@@ -1,0 +1,21 @@
+.stage-scroll.embedded-extension-view {
+  padding: 0;
+  overflow: hidden;
+}
+
+.embedded-extension-heading {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .embedded-extension-heading {
+    animation: embedded-heading-enter 190ms cubic-bezier(.2,.75,.25,1) both;
+  }
+}
+
+@keyframes embedded-heading-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}

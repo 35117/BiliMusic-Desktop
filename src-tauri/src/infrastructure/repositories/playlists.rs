@@ -170,7 +170,21 @@ impl PlaylistRepository {
         ordered: &[String],
     ) -> rusqlite::Result<bool> {
         let tx = connection.transaction()?;
-        let current = Self::tracks(&tx, playlist_id)?;
+        let changed = Self::reorder_in_transaction(&tx, root, playlist_id, expected, ordered)?;
+        if changed {
+            tx.commit()?;
+        }
+        Ok(changed)
+    }
+
+    pub(crate) fn reorder_in_transaction(
+        tx: &Connection,
+        root: &Path,
+        playlist_id: &str,
+        expected: &[String],
+        ordered: &[String],
+    ) -> rusqlite::Result<bool> {
+        let current = Self::tracks(tx, playlist_id)?;
         if !current.iter().map(|track| &track.id).eq(expected)
             || expected.iter().collect::<std::collections::BTreeSet<_>>()
                 != ordered.iter().collect()
@@ -180,18 +194,17 @@ impl PlaylistRepository {
         }
         let favorite = playlist_id == FAVORITES_PLAYLIST_ID;
         if favorite {
-            favorite_order::save(&tx, root, ordered)?;
+            favorite_order::save(tx, root, ordered)?;
         } else if expected != ordered {
-            if playlist_id.starts_with("import:")
-                && imported_entries::has_entries(&tx, playlist_id)?
+            if playlist_id.starts_with("import:") && imported_entries::has_entries(tx, playlist_id)?
             {
-                let entries = imported_entries::entry_ids_by_track(&tx, playlist_id)
+                let entries = imported_entries::entry_ids_by_track(tx, playlist_id)
                     .map_err(rusqlite::Error::InvalidParameterName)?;
                 let order = ordered
                     .iter()
                     .map(|id| entries.get(id).unwrap_or(id).clone())
                     .collect::<Vec<_>>();
-                playlist_order::save(&tx, root, playlist_id, &order)?;
+                playlist_order::save(tx, root, playlist_id, &order)?;
             } else {
                 let mut update = tx.prepare(
                     "UPDATE playlist_items SET position=?3 WHERE playlist_id=?1 AND track_id=?2 AND position<>?3",
@@ -201,9 +214,9 @@ impl PlaylistRepository {
                 }
             }
         }
-        super::list_preferences::init(&tx)?;
+        super::list_preferences::init(tx)?;
         super::list_preferences::save_in_transaction(
-            &tx,
+            tx,
             &[super::list_preferences::Preference {
                 entity: if favorite {
                     "view:favorites".into()
@@ -215,7 +228,6 @@ impl PlaylistRepository {
             }],
         )
         .map_err(rusqlite::Error::InvalidParameterName)?;
-        tx.commit()?;
         Ok(true)
     }
 
@@ -339,6 +351,16 @@ impl PlaylistRepository {
         append: bool,
     ) -> rusqlite::Result<()> {
         let tx = connection.unchecked_transaction()?;
+        Self::add_tracks_in_transaction(&tx, playlist_id, track_ids, append)?;
+        tx.commit()
+    }
+
+    pub(crate) fn add_tracks_in_transaction(
+        tx: &Connection,
+        playlist_id: &str,
+        track_ids: &[String],
+        append: bool,
+    ) -> rusqlite::Result<()> {
         let mut seen = std::collections::HashSet::new();
         let ids = track_ids
             .iter()
@@ -348,7 +370,7 @@ impl PlaylistRepository {
             // An explicit add brings the selected batch to the front. The key stays unique.
             for id in ids.into_iter().rev() {
                 tx.execute("DELETE FROM favorites WHERE track_id=?1", [id])?;
-                LibraryRepository::set_favorite(&tx, id, true)?;
+                LibraryRepository::set_favorite(tx, id, true)?;
             }
         } else if !ids.is_empty() {
             let start: i64 = if append {
@@ -386,7 +408,7 @@ impl PlaylistRepository {
                 [playlist_id],
             )?;
         }
-        tx.commit()
+        Ok(())
     }
 
     pub fn remove_track(
@@ -414,7 +436,7 @@ impl PlaylistRepository {
         }
     }
 
-    fn unlink_track(
+    pub(crate) fn unlink_track(
         connection: &Connection,
         playlist_id: &str,
         track: &str,
@@ -439,10 +461,7 @@ impl PlaylistRepository {
         Self::ensure_custom(id)?;
         connection.execute_batch("SAVEPOINT playlist_delete")?;
         let result = (|| {
-            let candidates = super::track_cleanup::playlist_candidates(connection, id)?;
-            super::imported_entries::remove(connection, id, None)
-                .map_err(rusqlite::Error::InvalidParameterName)?;
-            connection.execute("DELETE FROM playlists WHERE id=?1", params![id])?;
+            let candidates = Self::unlink_playlist(connection, id)?;
             super::track_cleanup::collect_unreferenced(connection, &candidates)?;
             Ok(())
         })();
@@ -454,6 +473,18 @@ impl PlaylistRepository {
                 Err(e)
             }
         }
+    }
+
+    pub(crate) fn unlink_playlist(
+        connection: &Connection,
+        id: &str,
+    ) -> rusqlite::Result<Vec<String>> {
+        Self::ensure_custom(id)?;
+        let candidates = super::track_cleanup::playlist_candidates(connection, id)?;
+        super::imported_entries::remove(connection, id, None)
+            .map_err(rusqlite::Error::InvalidParameterName)?;
+        connection.execute("DELETE FROM playlists WHERE id=?1", [id])?;
+        Ok(candidates)
     }
 
     pub fn rename(connection: &Connection, id: &str, name: &str) -> rusqlite::Result<()> {

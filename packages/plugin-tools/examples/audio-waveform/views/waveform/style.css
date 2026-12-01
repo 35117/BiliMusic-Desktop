@@ -1,0 +1,8 @@
+:root { color-scheme: light dark; font: 15px/1.55 system-ui, sans-serif; color: CanvasText; background: Canvas; }
+body { margin: 0; }
+main { margin-inline: auto; max-width: 40rem; padding: clamp(.9rem, 4vw, 2rem); }
+h1 { font-size: 1.2rem; margin: 0 0 1rem; }
+.controls { display: flex; flex-wrap: wrap; gap: .45rem; }
+button { font: inherit; border-radius: .4rem; padding: .35rem .65rem; }
+canvas { display: block; box-sizing: border-box; width: 100%; margin-top: .8rem; border: 1px solid GrayText; border-radius: .45rem; color: var(--bm-accent, #247f78); }
+:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }

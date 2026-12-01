@@ -1,0 +1,17 @@
+:root {
+  color-scheme: light dark;
+  font: 15px/1.5 system-ui, sans-serif;
+  background: var(--bm-background, Canvas);
+  color: var(--bm-textPrimary, CanvasText);
+}
+
+body { margin: 0; }
+main { width: min(100%, 36rem); margin: auto; padding: clamp(1rem, 4vw, 2rem); box-sizing: border-box; }
+h1 { font-size: 1.25rem; font-weight: 650; margin: 0 0 1rem; overflow-wrap: anywhere; }
+form { display: grid; gap: .55rem; }
+textarea { resize: vertical; font: inherit; padding: .65rem; border: 1px solid var(--bm-border, GrayText); border-radius: .5rem; }
+.actions { display: flex; justify-content: flex-end; gap: .5rem; }
+button { font: inherit; border: 1px solid var(--bm-border, GrayText); border-radius: .5rem; padding: .35rem .75rem; }
+button[type=submit]:enabled { border-color: transparent; color: var(--bm-accentForeground, white); background: var(--bm-accent, #236c66); }
+#status { min-height: 1.5rem; margin: .6rem 0 0; }
+:focus-visible { outline: 2px solid var(--bm-focus, #2a7d80); outline-offset: 2px; }

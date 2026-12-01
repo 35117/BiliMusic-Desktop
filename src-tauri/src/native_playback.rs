@@ -206,6 +206,7 @@ fn validate_scope(
     Ok(active)
 }
 
+#[cfg(any(target_os = "android", target_os = "ios"))]
 pub(crate) async fn resolve(app: &tauri::AppHandle, payload: Value) -> Result<Value, CommandError> {
     resolve_with_guard(app, payload, || true).await
 }

@@ -15,10 +15,10 @@ const {
 })
 const module = {exports: {}}
 new Function('module', 'require', bundle.text)(module, createRequire(import.meta.url))
-const {enabledPluginSearchIds, matchingPlugins, pluginReleases, themeAccentPair} = module.exports
+const {matchingPlugins, pluginCapability, pluginReleases, supportsPluginPermission} = module.exports
 
 const id = 'bilimusic.bili'
-const release = (version, platforms = ['car'], minAppVersion = '0.4.7') => ({version, platforms, minAppVersion})
+const release = (version, platforms = ['car'], minAppVersion = '0.4.7') => ({version, platforms, minAppVersion, format: 'bmplugin/1', hostApiVersion: 2})
 const entry = {
   id,
   name: 'B 站热搜',
@@ -60,19 +60,56 @@ test('release selection respects native platform, version and active revocations
   assert.equal(pluginReleases(revoked, entry, {...existing, revoked: true}).installable.version, '1.0.0')
 })
 
-test('old extensions remain until installed, and disabled or untrusted installs take precedence', () => {
-  assert.deepEqual(enabledPluginSearchIds([], []), [])
-  assert.deepEqual(enabledPluginSearchIds([], ['daily', 'bili', 'unknown']), ['daily', 'bili'])
-  assert.deepEqual(enabledPluginSearchIds([installed], ['daily']), ['daily', 'bili'])
-  for (const state of [{revoked: true}, {trusted: false}, {enabled: false}, {compatible: false}]) {
-    assert.deepEqual(enabledPluginSearchIds([{...installed, ...state}], ['daily', 'bili']), ['daily'])
+test('an executable release requires both author platform support and a native runtime', () => {
+  const executable = {
+    ...entry,
+    releases: [
+      {...release('2.0.0', ['android', 'ios']), format: 'bmplugin/1', hostApiVersion: 1},
+      {...release('1.0.0', ['macos']), format: 'bmplugin/1', hostApiVersion: 1}
+    ]
   }
+  assert.equal(pluginReleases({...snapshot, platform: 'android', executableHost: true}, executable).installable.version, '2.0.0')
+  assert.equal(pluginReleases({...snapshot, platform: 'macos', executableHost: true}, executable).installable.version, '1.0.0')
+  assert.equal(pluginReleases({...snapshot, platform: 'android', executableHost: false}, executable).incompatible, 'runtime')
+  assert.equal(pluginReleases({...snapshot, platform: 'car', executableHost: true}, executable).incompatible, 'platform')
 })
 
-test('theme tokens only accept colors and adapt extremes to the current color scheme', () => {
-  assert.equal(themeAccentPair('url(https://example.invalid)'), undefined)
-  assert.equal(themeAccentPair('#000000').light, 'rgb(0, 0, 0)')
-  assert.equal(themeAccentPair('#ffffff').dark, 'rgb(255, 255, 255)')
-  assert.notEqual(themeAccentPair('#000000').dark, 'rgb(0, 0, 0)')
-  assert.notEqual(themeAccentPair('#ffffff').light, 'rgb(255, 255, 255)')
+test('only missing required capabilities that apply to the current platform prevent installation', () => {
+  const mobile = {...snapshot, platform: 'ios', executableHost: true, executablePermissions: ['views.open']}
+  const required = {name: 'files.read'}
+  const version = {...release('1.0.0', ['ios', 'macos']), format: 'bmplugin/1', hostApiVersion: 1}
+  const plugin = permissions => ({...entry, releases: [{...version, permissions}]})
+  const result = pluginReleases(mobile, plugin([required]))
+  assert.equal(result.installable, undefined)
+  assert.equal(result.incompatible, 'capability')
+  assert.equal(pluginReleases(mobile, plugin([{...required, required: false}])).installable.version, '1.0.0')
+  assert.equal(pluginReleases(mobile, plugin([{...required, platforms: ['macos']}])).installable.version, '1.0.0')
+  assert.equal(pluginReleases(mobile, plugin([{name: 'views.open'}])).installable.version, '1.0.0')
+})
+
+test('a required page selects a compatible signed release using only the active WebView platform', () => {
+  const permissions = [{name: 'views.open'}]
+  const older = {...release('1.0.0', ['car', 'android']), format: 'bmplugin/1', hostApiVersion: 2, permissions}
+  const newer = {...older, version: '2.0.0', minWebView: {car: '74.0.1', android: '110'}}
+  const car = {...snapshot, webViewVersion: '74', executablePermissions: ['views.open']}
+  assert.equal(pluginReleases(car, {...entry, releases: [older, newer]}).installable?.version, '1.0.0')
+  assert.equal(pluginReleases(car, {...entry, releases: [newer]}).incompatible, 'webView')
+  assert.equal(pluginReleases({...car, webViewVersion: undefined}, {...entry, releases: [newer]}).incompatible, 'webView')
+  assert.equal(pluginReleases({...car, webViewVersion: ['74', '0', '1', '0'].join('.')}, {...entry, releases: [newer]}).installable?.version, '2.0.0')
+  const device = {...car, platform: 'android', webViewVersion: '109'}
+  const optional = {...newer, permissions: [{name: 'views.open', required: false}, {name: 'views.contribute'}]}
+  device.executablePermissions.push('views.contribute')
+  assert.equal(pluginReleases(device, {...entry, releases: [optional]}).installable?.version, '2.0.0')
+  assert.equal(supportsPluginPermission(device, 'views.open', optional), false)
+  assert.equal(supportsPluginPermission(device, 'views.contribute', optional), true)
+  assert.deepEqual(pluginCapability(device, {name: 'views.open'}, optional, true), {available: false, granted: false, reason: 'webview_incompatible'})
+  assert.deepEqual(pluginCapability(device, {name: 'views.contribute'}, optional, false), {available: true, granted: false, reason: 'permission_required'})
+  assert.equal(pluginCapability(device, {name: 'files.write'}, optional, false).reason, 'implementation_missing')
+  assert.equal(pluginCapability(device, {name: 'files.write', platforms: ['macos']}, optional, false).reason, 'platform_excluded')
+})
+
+test('file-style catalog releases cannot be installed on any supported platform', () => {
+  const platforms = ['macos', 'windows', 'linux', 'ios', 'android', 'car', 'harmony']
+  const older = {...entry, releases: [{...release('1.0.0', platforms), format: 'declaration/1'}]}
+  for (const platform of platforms) assert.equal(pluginReleases({...snapshot, platform}, older).incompatible, 'format')
 })

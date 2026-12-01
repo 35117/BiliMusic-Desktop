@@ -12,16 +12,15 @@ use axum::{
 use futures_util::StreamExt;
 use reqwest::Client;
 use std::pin::Pin;
+#[cfg(any(target_os = "ios", test))]
+use std::sync::atomic::AtomicBool;
 type BlockProgress = (Arc<Vec<u8>>, bool, Option<String>);
 type BlockReceiver = tokio::sync::watch::Receiver<BlockProgress>;
 type BlockStream =
     Pin<Box<dyn futures_util::Stream<Item = Result<axum::body::Bytes, std::io::Error>> + Send>>;
 use std::{
     collections::HashMap,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
 use tauri::{Emitter, Manager};
@@ -83,6 +82,7 @@ struct ProxyServer {
 pub struct MediaProxy {
     server: Mutex<ProxyServer>,
     health_client: Client,
+    #[cfg(any(target_os = "ios", test))]
     background_idle: AtomicBool,
     state: ProxyState,
 }
@@ -131,6 +131,7 @@ impl MediaProxy {
                 .pool_max_idle_per_host(0)
                 .timeout(Duration::from_millis(700))
                 .build()?,
+            #[cfg(any(target_os = "ios", test))]
             background_idle: AtomicBool::new(false),
             state,
         })
@@ -150,6 +151,7 @@ impl MediaProxy {
     // iOS may defunct a listening socket while paused/suspended without terminating
     // axum's accept task. Refreshing the CDN client cannot repair that listener.
     pub async fn ensure_running(&self) -> std::io::Result<()> {
+        #[cfg(any(target_os = "ios", test))]
         self.background_idle.store(false, Ordering::SeqCst);
         let mut server = self.server.lock().await;
         let healthy = if server.task.is_some() {
@@ -188,17 +190,11 @@ impl MediaProxy {
     }
     // Background parking is driven by the iOS host and the proxy tests; other
     // platforms keep the listener alive for the whole process.
-    #[cfg_attr(
-        not(any(target_os = "ios", target_os = "android", target_env = "ohos")),
-        allow(dead_code)
-    )]
+    #[cfg(any(target_os = "ios", test))]
     pub fn set_background_idle(&self, idle: bool) {
         self.background_idle.store(idle, Ordering::SeqCst);
     }
-    #[cfg_attr(
-        not(any(target_os = "ios", target_os = "android", target_env = "ohos")),
-        allow(dead_code)
-    )]
+    #[cfg(any(target_os = "ios", test))]
     pub async fn park_if_idle(&self) {
         let mut server = self.server.lock().await;
         // A queued background callback must not close a listener just revived by play.

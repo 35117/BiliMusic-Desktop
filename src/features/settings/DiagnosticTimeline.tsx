@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react'
 import type {DiagnosticArea, DiagnosticRecord, DiagnosticStep} from '../../services/diagnostics'
 
-const areas: Record<DiagnosticArea, string> = {playback: '播放', video: '视频', download: '下载', sync: '同步', startup: '启动'}
+const areas: Record<DiagnosticArea, string> = {playback: '播放', video: '视频', download: '下载', sync: '同步', startup: '启动', plugin: '插件'}
 
 const steps: Record<DiagnosticStep, string> = {
   resolve: '解析曲目',
@@ -28,7 +28,14 @@ const steps: Record<DiagnosticStep, string> = {
   'webview-ready': '界面启动',
   'webview-process': 'WebView 进程',
   'process-exit': '应用进程退出',
-  'previous-startup': '上次启动'
+  'previous-startup': '上次启动',
+  'plugin-activate': '激活',
+  'plugin-queue': '请求排队',
+  'plugin-execute': '执行',
+  'plugin-capability': '调用宿主接口',
+  'plugin-render': '打开插件页面',
+  'plugin-deactivate': '停用及回收',
+  'plugin-exit': '插件进程退出'
 }
 
 const outcomes = {started: '开始', succeeded: '完成', failed: '异常', cancelled: '取消', skipped: '跳过'}
@@ -69,7 +76,7 @@ export function DiagnosticTimeline({records, error, detailed, onOpen}: {readonly
                 <time dateTime={date.toISOString()}>{date.toLocaleTimeString('zh-CN', {hour12: false})}</time>
                 <div>
                   <strong>{diagnosticHeading(record)}</strong>
-                  <small>{[event.code, event.bvid, event.cid && `CID ${event.cid}`, event.elapsedMs === undefined ? '' : `${event.elapsedMs} ms`].filter(Boolean).join(' · ')}</small>
+                  <small>{[event.pluginId, event.pluginVersion, event.code, event.bvid, event.cid && `CID ${event.cid}`, event.elapsedMs === undefined ? '' : `${event.elapsedMs} ms`].filter(Boolean).join(' · ')}</small>
                   {detailed && (
                     <small>
                       {[

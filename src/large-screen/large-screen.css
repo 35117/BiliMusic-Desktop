@@ -22,6 +22,9 @@ html[data-layout="large"],html[data-layout="large"] body,html[data-layout="large
 .large-version { flex:none;color:var(--faint);font-size:12px;padding:16px 14px 0; }
 .large-nav .large-attention { width:14px;height:14px;color:var(--coral);position:absolute;right:5px;top:10px; }
 .large-main { min-width:0;min-height:0;overflow:auto;padding:18px 36px 36px;scrollbar-width:thin;overscroll-behavior:contain; }
+.large-main[hidden] { display:none; }
+.large-extension-page { display:flex;flex-direction:column;overflow:hidden; }
+.large-extension-page .embedded-extension-view { flex:1;min-height:0; }
 .large-topbar { display:flex;align-items:center;justify-content:space-between;margin:0 -8px 12px; }
 [data-layout="large"] .large-sync { font-size:.85rem;min-height:46px; }
 [data-layout="large"] .large-sync svg { width:18px;height:18px; }
@@ -113,7 +116,7 @@ html[data-layout="large"],html[data-layout="large"] body,html[data-layout="large
 .large-dock-actions { display:flex;align-items:center;justify-content:flex-end;min-width:0; }
 [data-layout="large"] .large-dock-actions button { flex:none;gap:0;white-space:nowrap; }
 .large-dock-actions>button+button { margin-left:4px; }
-.large-dock-actions button>svg { margin-right:8px; }
+.large-dock-actions button>svg,.large-dock-actions .theme-control-icon { margin-right:8px; }
 .large-dock-actions small { margin-left:6px;color:var(--faint); }
 .large-shell.player-open { grid-template-rows:minmax(0,1fr); }
 .large-shell.player-open>.large-main { padding:0; }

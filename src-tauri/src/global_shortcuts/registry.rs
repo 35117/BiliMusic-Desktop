@@ -1,5 +1,7 @@
+#[cfg(any(windows, target_os = "macos", test))]
 use super::GlobalBinding;
 use serde::Serialize;
+#[cfg(any(windows, target_os = "macos", test))]
 use std::collections::{HashMap, HashSet};
 
 #[derive(Default, Debug, Serialize)]
@@ -14,43 +16,42 @@ pub struct BindingError {
     pub message: String,
 }
 
+#[cfg(any(windows, target_os = "macos", test))]
 pub struct ActiveBinding {
     pub action: String,
     // Only the Windows message pump matches registrations; macOS dispatches
     // through the captured callback and reads just `action`.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg(any(windows, test))]
     pub modifiers: u32,
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg(any(windows, test))]
     pub key: u32,
 }
 
+#[cfg(any(windows, test))]
 impl ActiveBinding {
-    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn matches_message(&self, parameter: isize) -> bool {
         self.modifiers == parameter as u32 & 0xf && self.key == (parameter as u32 >> 16) & 0xffff
     }
 }
 
+#[cfg(any(windows, target_os = "macos", test))]
 pub trait Registrar {
     fn unregister(&mut self, id: i32);
     fn register(&mut self, id: i32, modifiers: u32, key: u32) -> Result<(), u32>;
 }
 
 #[derive(Clone, Copy)]
+#[cfg(any(windows, target_os = "macos", test))]
 pub enum Platform {
-    // Selected only by the Windows `replace` helper; macOS builds still need
-    // the variant because the key table and tests cover both platforms.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg(any(windows, test))]
     Windows,
-    // Only selected by the macOS module; Windows builds still need the variant
-    // because the key table and tests cover both platforms.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    #[cfg(any(target_os = "macos", test))]
     Mac,
 }
 
 // The Windows entry point; other platforms register through `replace_for`
 // with their own platform, but the tests exercise this one everywhere.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(any(windows, test))]
 pub fn replace(
     bindings: &[GlobalBinding],
     registrar: &mut impl Registrar,
@@ -58,6 +59,7 @@ pub fn replace(
     replace_for(bindings, registrar, Platform::Windows)
 }
 
+#[cfg(any(windows, target_os = "macos", test))]
 pub fn replace_for(
     bindings: &[GlobalBinding],
     registrar: &mut impl Registrar,
@@ -76,7 +78,9 @@ pub fn replace_for(
             | (u32::from(binding.shift) << 2)
             | (u32::from(binding.meta) << 3);
         let key = match platform {
+            #[cfg(any(windows, test))]
             Platform::Windows => virtual_key(&binding.code),
+            #[cfg(any(target_os = "macos", test))]
             Platform::Mac => mac_key(&binding.code),
         };
         let Some(key) = key else {
@@ -123,7 +127,9 @@ pub fn replace_for(
                         id,
                         ActiveBinding {
                             action: binding.action.clone(),
+                            #[cfg(any(windows, test))]
                             modifiers,
+                            #[cfg(any(windows, test))]
                             key,
                         },
                     );
@@ -148,6 +154,7 @@ pub fn replace_for(
 
 // macOS virtual key codes are physical ANSI keyboard positions, rather than
 // Windows VK values. Keypad Enter is a separate key on macOS.
+#[cfg(any(target_os = "macos", test))]
 fn mac_key(code: &str) -> Option<u32> {
     Some(match code {
         "KeyA" => 0,
@@ -240,6 +247,7 @@ fn mac_key(code: &str) -> Option<u32> {
     })
 }
 
+#[cfg(any(windows, test))]
 fn virtual_key(code: &str) -> Option<u32> {
     if let Some(letter) = code.strip_prefix("Key").filter(|value| value.len() == 1) {
         return letter

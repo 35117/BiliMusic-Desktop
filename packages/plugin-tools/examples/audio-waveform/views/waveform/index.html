@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>音频波形</title>
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="page.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>音频波形</h1>
+      <div class="controls">
+        <button type="button" data-action="file">打开文件</button>
+        <button type="button" data-action="current">当前曲目</button>
+        <button type="button" data-action="microphone">麦克风</button>
+      </div>
+      <canvas id="waveform" width="640" height="160" aria-label="音频波形图"></canvas>
+      <p id="status" role="status"></p>
+    </main>
+  </body>
+</html>

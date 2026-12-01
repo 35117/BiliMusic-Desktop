@@ -48,8 +48,11 @@ const song = (id, position, extra = {}) => ({
 })
 
 test('the shared daily recommendations page does not read or display playback history', async () => {
-  const page = await readFile(new URL('../src/features/recommendations/RecommendationView.tsx', import.meta.url), 'utf8')
-  assert.doesNotMatch(page, /listRecentTracks|home-recent|最近播放/)
+  const plugin = new URL('../plugins/desktop/bilimusic.daily/', import.meta.url)
+  for (const entry of ['views/main.mjs', 'code/main.mjs']) {
+    const source = await readFile(new URL(entry, plugin), 'utf8')
+    assert.doesNotMatch(source, /listRecentTracks|home-recent|最近播放/)
+  }
 })
 
 test('the recommendation day changes at 06:00 Asia/Shanghai, not at UTC midnight', () => {

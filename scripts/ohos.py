@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -103,6 +104,8 @@ def overlay():
     # Changes to shared Rust modules are immediately visible, without copying.
     for name in ('src', 'build.rs', 'icons'):
         link(ROOT / 'src-tauri' / name, APP / name)
+    link(ROOT / 'src', APP.parent / 'src')
+    link(ROOT / 'packages/plugin-sdk', APP.parent / 'packages/plugin-sdk')
     link(BASE / 'frontend', APP.parent / 'dist')
     manifest = (ROOT / 'src-tauri/Cargo.toml').read_text()
     # Preserve all common dependencies from the authoritative manifest. Platform
@@ -110,9 +113,14 @@ def overlay():
     common, rest = manifest.split('[target.', 1)
     common = re.sub(r'^tauri-plugin-(dialog|opener) = .*\n', '', common, flags=re.M)
     common = common.replace('features = ["macos-private-api"]', 'features = []')
+    plugins = [re.search(rf'^{name} = .+$', rest, re.M) for name in ('rquickjs', 'image', 'percent-encoding')]
+    if not all(plugins):
+        raise RuntimeError('The shared manifest lacks dependencies of the OHOS plugin host')
     profiles = '[profile.release]' + rest.split('[profile.release]', 1)[1].split('[patch.crates-io]', 1)[0]
-    common += 'napi-ohos = "1.2"\nnapi-derive-ohos = "1.2"\n'
+    common += 'napi-ohos = { version = "1.2", features = ["tokio_rt"] }\nnapi-derive-ohos = "1.2"\n'
     common += f'tauri-plugin-ohos-player = {{ path = {json.dumps(str(ROOT / "native/ohos-player"))} }}\n'
+    common += "\n[target.'cfg(target_env = \"ohos\")'.dependencies]\n" + '\n'.join(dep.group() for dep in plugins) + '\n'
+    common += f'wry = {{ path = {json.dumps(str(SOURCES / "wry"))} }}\n'
     patches = '\n[patch.crates-io]\n'
     for name in ('tauri', 'tauri-build', 'tauri-codegen', 'tauri-macros', 'tauri-utils', 'tauri-runtime', 'tauri-runtime-wry'):
         patches += f'{name} = {{ path = {json.dumps(str(SOURCES / "tauri/crates" / name))} }}\n'
@@ -157,6 +165,7 @@ def prepare_hap():
         shutil.copy2(HAP_ICON, media / 'app_icon.png')
     ets = entry / 'src/main/ets/entryability'
     shutil.copy2(ROOT / 'platforms/ohos/EntryAbility.ets', ets / 'EntryAbility.ets')
+    shutil.copy2(ROOT / 'platforms/ohos/PluginPages.ets', ets / 'PluginPages.ets')
     shutil.copy2(ROOT / 'platforms/ohos/code-linter.json5', project / 'code-linter.json5')
     shutil.copy2(ROOT / 'native/ohos-player/ohos/PlayerPlugin.ets', ets / 'PlayerPlugin.ets')
     (ets / 'NativeQueue.ets').write_text((ROOT / 'native/ohos-player/ohos/NativeQueue.ets').read_text().replace('../../../src/domain/shuffle', './Shuffle'))
@@ -175,15 +184,6 @@ def prepare_hap():
         'libbilimusic_lib.so': 'file:./src/main/cpp/types/libbilimusic_lib',
         '@ohos-rs/ability': 'file:../vendor/ability.har',
     }}, indent=2))
-    # Templates are JSON5, parsed by the Node bundled with DevEco, not by regex.
-    script = """
-const fs=require('fs'); const JSON5=require(process.argv[1]); const root=process.argv[2];
-const edit=(file,fn)=>{const path=root+'/'+file; const value=JSON5.parse(fs.readFileSync(path,'utf8'));fn(value);fs.writeFileSync(path,JSON.stringify(value,null,2)+'\\n')};
-edit('build-profile.json5',v=>{for(const p of v.app.products){delete p.signingConfig;p.compatibleSdkVersion='6.0.0(20)';p.targetSdkVersion='26.0.0';}});
-edit('AppScope/app.json5',v=>{v.app.bundleName='app.bilimusic.harmony';v.app.icon='$media:app_icon';v.app.versionName='0.3.0';v.app.versionCode=30000;});
-edit('entry/src/main/module.json5',v=>{v.module.abilities[0].icon='$media:app_icon';v.module.abilities[0].startWindowIcon='$media:app_icon';v.module.abilities[0].backgroundModes=['audioPlayback'];v.module.requestPermissions=[{name:'ohos.permission.INTERNET'},{name:'ohos.permission.GET_NETWORK_INFO'},{name:'ohos.permission.KEEP_BACKGROUND_RUNNING'}];});
-edit('entry/src/main/resources/base/element/string.json',v=>{for(const s of v.string){if(s.name==='EntryAbility_label'||s.name==='module_desc')s.value='BiliMusic';}});
-"""
     env, _ = sdk_env('aarch64')
     studio = Path(env.get('DEVECO_HOME', '/Applications/DevEco-Studio.app/Contents'))
     sdk = Path(env['OHOS_HOME'])
@@ -197,11 +197,7 @@ edit('entry/src/main/resources/base/element/string.json',v=>{for(const s of v.st
         raise RuntimeError('Frontend and native bundle versions must match')
     app_version = json.dumps({'version': version, 'code': mobile_version(version)['androidVersionCode'], 'target': target_sdk})
     json5 = studio / 'tools/hvigor/hvigor-ohos-plugin/node_modules/json5'
-    script = script.replace("const root=process.argv[2];", "const root=process.argv[2]; const version=JSON.parse(process.argv[3]);")
-    script = script.replace("delete p.signingConfig;", "if(!v.app.signingConfigs?.some(c=>c.name===p.signingConfig))delete p.signingConfig;")
-    script = script.replace("p.targetSdkVersion='26.0.0'", 'p.targetSdkVersion=version.target')
-    script = script.replace("v.app.versionName='0.3.0';v.app.versionCode=30000;", 'v.app.versionName=version.version;v.app.versionCode=version.code;')
-    run(['node', '-e', script, json5, project, app_version], env=env)
+    run(['node', ROOT / 'scripts/ohos-manifest.mjs', json5, project, app_version], env=env)
 
 
 def sdk_env(target):
@@ -223,6 +219,10 @@ def sdk_env(target):
         write_text(wrapper, f'#!/bin/sh\nexec "{sdk}/native/llvm/bin/{compiler}" --target={arch}-linux-ohos --sysroot="{sdk}/native/sysroot" -D__MUSL__ "$@"\n')
         wrapper.chmod(0o755)
     underscore = triple.replace('-', '_')
+    env.setdefault('LIBCLANG_PATH', str(sdk / 'native/llvm/lib'))
+    env.setdefault(f'BINDGEN_EXTRA_CLANG_ARGS_{underscore}', shlex.join([
+        f'--target={arch}-linux-ohos', f'--sysroot={sdk}/native/sysroot', '-D__MUSL__',
+    ]))
     env.update({f'CC_{underscore}': str(wrappers / f'{arch}-clang'), f'CXX_{underscore}': str(wrappers / f'{arch}-clang++'),
                 f'AR_{underscore}': str(sdk / 'native/llvm/bin/llvm-ar'), f'RANLIB_{underscore}': str(sdk / 'native/llvm/bin/llvm-ranlib'),
                 f'CXXSTDLIB_{underscore}': 'c++', f'CARGO_TARGET_{underscore.upper()}_LINKER': str(wrappers / f'{arch}-clang')})

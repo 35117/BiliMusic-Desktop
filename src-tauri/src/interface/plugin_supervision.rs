@@ -1,0 +1,189 @@
+use crate::infrastructure::diagnostics::{Area, Diagnostics, Input, Outcome, Step};
+use crate::plugin_runtime::PluginFailure;
+use std::{
+    collections::{HashMap, VecDeque},
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Manager};
+
+const FAULT_WINDOW: Duration = Duration::from_secs(5 * 60);
+const FAULT_LIMIT: usize = 3;
+const SAMPLE_WINDOW: Duration = Duration::from_secs(60);
+const SAMPLES_PER_STAGE: u8 = 2;
+const SAMPLES_PER_WINDOW: u16 = 128;
+
+#[derive(Clone, Copy)]
+pub(super) enum StopReason {
+    Disabled,
+    Updated,
+    Revoked,
+    CatalogUnavailable,
+    PermissionChanged,
+    AccountChanged,
+    SafeMode,
+    Shutdown,
+}
+
+impl StopReason {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Disabled => "disabled",
+            Self::Updated => "updated",
+            Self::Revoked => "revoked",
+            Self::CatalogUnavailable => "catalogUnavailable",
+            Self::PermissionChanged => "permissionChanged",
+            Self::AccountChanged => "accountChanged",
+            Self::SafeMode => "safeMode",
+            Self::Shutdown => "shutdown",
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Faults(HashMap<(String, String), VecDeque<Instant>>);
+
+impl Faults {
+    fn prune(&mut self, now: Instant) {
+        self.0.retain(|_, faults| {
+            faults.retain(|fault| now.saturating_duration_since(*fault) < FAULT_WINDOW);
+            !faults.is_empty()
+        });
+    }
+
+    pub(super) fn record(&mut self, id: &str, digest: &str, now: Instant) {
+        self.prune(now);
+        let faults = self.0.entry((id.into(), digest.into())).or_default();
+        if faults.len() == FAULT_LIMIT {
+            faults.pop_front();
+        }
+        faults.push_back(now);
+    }
+
+    pub(super) fn cooling_down(&mut self, id: &str, digest: &str, now: Instant) -> bool {
+        self.prune(now);
+        self.0
+            .get(&(id.into(), digest.into()))
+            .is_some_and(|faults| faults.len() == FAULT_LIMIT)
+    }
+
+    pub(super) fn retry(&mut self, id: &str, digest: &str) {
+        self.0.remove(&(id.into(), digest.into()));
+    }
+}
+
+pub(super) struct DiagnosticSamples {
+    since: Instant,
+    total: [u16; 2],
+    by_plugin: HashMap<(String, Step, bool), u8>,
+}
+
+impl Default for DiagnosticSamples {
+    fn default() -> Self {
+        Self {
+            since: Instant::now(),
+            total: [0; 2],
+            by_plugin: HashMap::new(),
+        }
+    }
+}
+
+impl DiagnosticSamples {
+    pub(super) fn allow(&mut self, plugin: &str, step: Step, failed: bool, now: Instant) -> bool {
+        if now.saturating_duration_since(self.since) >= SAMPLE_WINDOW {
+            self.since = now;
+            self.total = [0; 2];
+            self.by_plugin.clear();
+        }
+        let total = &mut self.total[usize::from(failed)];
+        if *total == SAMPLES_PER_WINDOW {
+            return false;
+        }
+        let count = self
+            .by_plugin
+            .entry((plugin.into(), step, failed))
+            .or_default();
+        if *count == SAMPLES_PER_STAGE {
+            return false;
+        }
+        *count += 1;
+        *total += 1;
+        true
+    }
+}
+
+pub(super) fn diagnostic_event(
+    app: &AppHandle,
+    operation: &str,
+    id: &str,
+    version: &str,
+    step: Step,
+    elapsed: Duration,
+    failure: Option<&PluginFailure>,
+) {
+    let outcome = match failure.map(|error| error.code.as_str()) {
+        None => Outcome::Succeeded,
+        Some("cancelled" | "user_cancelled" | "stale_context") => Outcome::Cancelled,
+        Some(_) => Outcome::Failed,
+    };
+    let host = app.state::<super::PluginHost>();
+    if !host.samples.lock().is_ok_and(|mut samples| {
+        samples.allow(id, step, outcome == Outcome::Failed, Instant::now())
+    }) {
+        return;
+    }
+    let mut event = Input::new(operation, Area::Plugin, step, outcome);
+    event.plugin_id = Some(id.into());
+    event.plugin_version = Some(version.into());
+    event.elapsed_ms = Some(elapsed.as_millis() as u64);
+    if outcome == Outcome::Failed {
+        event.code = failure.map(|error| {
+            match error.code.as_str() {
+                "timeout" => "plugin_timeout",
+                "limit_exceeded" => "plugin_limit_exceeded",
+                "busy" => "plugin_busy",
+                "plugin_worker_exit" => "plugin_worker_exit",
+                "permission_denied" => "permission_denied",
+                _ => "plugin_failed",
+            }
+            .into()
+        });
+    }
+    app.state::<Diagnostics>().record(None, event);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cooldown_is_per_digest_and_expires_or_retries_independently() {
+        let mut faults = Faults::default();
+        let time = Instant::now();
+        for _ in 0..FAULT_LIMIT {
+            faults.record("author.tool", "digest1", time);
+        }
+        faults.record("author.tool", "digest2", time);
+        assert!(faults.cooling_down("author.tool", "digest1", time));
+        assert!(!faults.cooling_down("author.tool", "digest2", time));
+        faults.retry("author.tool", "digest2");
+        assert!(faults.cooling_down("author.tool", "digest1", time));
+        assert!(!faults.cooling_down("author.tool", "digest1", time + FAULT_WINDOW));
+    }
+
+    #[test]
+    fn routine_traffic_does_not_spend_failure_samples() {
+        let mut samples = DiagnosticSamples::default();
+        let time = samples.since;
+        for _ in 0..SAMPLES_PER_STAGE {
+            assert!(samples.allow("author.tool", Step::PluginExecute, false, time));
+        }
+        assert!(!samples.allow("author.tool", Step::PluginExecute, false, time));
+        assert!(samples.allow("author.tool", Step::PluginExecute, true, time));
+        assert!(samples.allow(
+            "author.tool",
+            Step::PluginExecute,
+            false,
+            time + SAMPLE_WINDOW
+        ));
+    }
+}

@@ -54,6 +54,7 @@ pub struct NeteaseProfile {
     pub nickname: String,
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NeteaseSong {
@@ -231,30 +232,13 @@ impl NeteaseProvider {
         Ok(NeteaseProfile { user_id, nickname })
     }
 
+    #[cfg(any(not(feature = "external-desktop-plugins"), test))]
     pub async fn daily_songs(
         &self,
         music_u: &str,
         csrf: &str,
     ) -> Result<Vec<NeteaseSong>, NeteaseError> {
-        let (data, _) = self
-            .send(
-                self.client
-                    .post(format!("{}/api/v3/discovery/recommend/songs", self.origin))
-                    .header("Cookie", cookie_header(music_u, csrf))
-                    .header("Referer", "https://music.163.com/")
-                    .header("Origin", "https://music.163.com")
-                    .form(&[
-                        ("csrf_token", csrf),
-                        ("limit", "30"),
-                        ("offset", "0"),
-                        ("total", "true"),
-                        ("n", "1000"),
-                    ]),
-                Some((music_u, csrf)),
-                "daily",
-            )
-            .await?;
-        check_code(&data)?;
+        let data = self.daily_response(music_u, csrf).await?;
         let rows = data["data"]["dailySongs"]
             .as_array()
             .or_else(|| data["data"]["recommend"].as_array())
@@ -262,6 +246,54 @@ impl NeteaseProvider {
             .or_else(|| data["dailySongs"].as_array())
             .ok_or(NeteaseError::Protocol)?;
         Ok(rows.iter().filter_map(song_from).take(500).collect())
+    }
+
+    #[cfg(any(not(feature = "external-desktop-plugins"), test))]
+    async fn daily_response(&self, music_u: &str, csrf: &str) -> Result<Value, NeteaseError> {
+        self.authenticated_form(
+            "/api/v3/discovery/recommend/songs",
+            music_u,
+            csrf,
+            [
+                ("limit", "30"),
+                ("offset", "0"),
+                ("total", "true"),
+                ("n", "1000"),
+            ],
+        )
+        .await
+    }
+
+    pub(crate) async fn authenticated_form<K, V>(
+        &self,
+        path: &str,
+        music_u: &str,
+        csrf: &str,
+        fields: impl IntoIterator<Item = (K, V)>,
+    ) -> Result<Value, NeteaseError>
+    where
+        K: AsRef<str>,
+        V: AsRef<str>,
+    {
+        let mut data = fields
+            .into_iter()
+            .map(|(key, value)| (key.as_ref().to_owned(), value.as_ref().to_owned()))
+            .collect::<Vec<_>>();
+        data.push(("csrf_token".into(), csrf.to_owned()));
+        let (data, _) = self
+            .send(
+                self.client
+                    .post(format!("{}{path}", self.origin))
+                    .header("Cookie", cookie_header(music_u, csrf))
+                    .header("Referer", "https://music.163.com/")
+                    .header("Origin", "https://music.163.com")
+                    .form(&data),
+                Some((music_u, csrf)),
+                "account_read",
+            )
+            .await?;
+        check_code(&data)?;
+        Ok(data)
     }
 
     async fn send(
@@ -407,6 +439,7 @@ fn now_millis() -> u64 {
         .unwrap_or_default()
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 fn song_from(value: &Value) -> Option<NeteaseSong> {
     let id = value["id"]
         .as_i64()

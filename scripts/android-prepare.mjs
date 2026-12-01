@@ -1,6 +1,6 @@
 // Run after `tauri android init`. Keep generated Gradle scaffolding reproducible.
 import {readFile, writeFile, mkdir, cp} from 'node:fs/promises'
-import {editionManifest} from './android-manifest.mjs'
+import {editionManifest, withPluginRenderer} from './android-manifest.mjs'
 import {checkAndroidTemplate, jniKeepRules, patchRustWebViewFile} from './android-glue.mjs'
 const generated = new URL('../src-tauri/gen/android/', import.meta.url)
 const base = new URL('app/src/main/', generated)
@@ -13,7 +13,7 @@ await checkAndroidTemplate(generated, appPackage)
 // The release shrinker does not see Rust's JNI calls into the wry glue and would
 // strip the methods they target. `app/build.gradle.kts` applies every `.pro` file
 // in the app directory, so this file lands in the release build automatically.
-await writeFile(new URL('../src-tauri/gen/android/app/proguard-bilimusic-jni.pro', import.meta.url), jniKeepRules(appPackage))
+await writeFile(new URL('../src-tauri/gen/android/app/proguard-bilimusic-jni.pro', import.meta.url), jniKeepRules(appPackage) + '\n-keep class app.bilimusic.plugins.PluginSurfaceBridge { *; }\n')
 console.log('Android: the wry JNI glue is kept through release shrinking.')
 
 // A login page has no cookies yet, so the first `cookies_for_url` gets null from
@@ -54,7 +54,7 @@ tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.c
 console.log('Android: the Kotlin glue is patched before it compiles.')
 const manifest = new URL('AndroidManifest.xml', base)
 let xml = await readFile(manifest, 'utf8')
-xml = editionManifest(xml, largeScreen)
+xml = withPluginRenderer(editionManifest(xml, largeScreen))
 xml = xml.replace(/ android:networkSecurityConfig="[^"]*"/g, '')
 xml = xml.replace(/<application\b/, '<application android:networkSecurityConfig="@xml/bilimusic_network_security"')
 // Keep the current WebView and video when the app requests landscape.
@@ -66,6 +66,7 @@ xml = xml.replace(/<activity\b[^>]*>/g, activity => {
   return existing ? activity.replace(existing[0], attribute) : activity.replace('<activity', `<activity ${attribute}`)
 })
 await writeFile(manifest, xml)
+await cp(new URL('../src-tauri/android/plugin-host/', import.meta.url), new URL('java/app/bilimusic/plugins/', base), {recursive: true})
 await mkdir(new URL('res/xml/', base), {recursive: true})
 await writeFile(
   new URL('res/xml/bilimusic_network_security.xml', base),

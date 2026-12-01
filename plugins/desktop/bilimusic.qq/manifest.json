@@ -1,0 +1,59 @@
+{
+  "format": "bmplugin/1",
+  "id": "bilimusic.qq",
+  "version": "2.0.1",
+  "hostApiVersion": 1,
+  "minAppVersion": "0.4.8",
+  "platforms": [
+    "macos",
+    "windows",
+    "linux",
+    "ios",
+    "android",
+    "car",
+    "harmony"
+  ],
+  "entry": "code/main.js",
+  "permissions": [
+    {
+      "name": "views.contribute",
+      "required": true
+    },
+    {
+      "name": "http.request",
+      "required": true,
+      "scope": {
+        "allow": [
+          {
+            "origin": "https://u.y.qq.com",
+            "pathPrefix": "/cgi-bin/musicu.fcg",
+            "methods": [
+              "POST"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "search",
+        "title": "搜索热搜词"
+      },
+      {
+        "id": "refresh",
+        "title": "刷新热搜"
+      }
+    ],
+    "slots": [
+      {
+        "id": "chart",
+        "title": "QQ 音乐热搜",
+        "tabLabel": "QQ 音乐",
+        "placement": "explore.rankings",
+        "template": "rankedList"
+      }
+    ]
+  }
+}

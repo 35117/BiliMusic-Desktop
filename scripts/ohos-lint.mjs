@@ -53,6 +53,7 @@ write('entry/src/main/module.json5', '{"module": {"name": "entry", "type": "entr
 const playerSources = join(root, 'native/ohos-player/ohos')
 for (const name of readdirSync(playerSources).filter(name => name.endsWith('.ets'))) cpSync(join(playerSources, name), join(ets, name))
 cpSync(join(root, 'platforms/ohos/EntryAbility.ets'), join(ets, 'EntryAbility.ets'))
+cpSync(join(root, 'platforms/ohos/PluginPages.ets'), join(ets, 'PluginPages.ets'))
 // The generated project compiles the shared deck domain as Shuffle.ets and
 // rewrites the import that points at the frontend tree.
 write('entry/src/main/ets/Shuffle.ets', readFileSync(join(root, 'src/domain/shuffle.ts'), 'utf8'))
@@ -71,6 +72,7 @@ const sources = new Map(
     .map(name => [name, join(playerSources, name)])
 )
 sources.set('EntryAbility.ets', join(root, 'platforms/ohos/EntryAbility.ets'))
+sources.set('PluginPages.ets', join(root, 'platforms/ohos/PluginPages.ets'))
 sources.set('Shuffle.ets', join(root, 'src/domain/shuffle.ts'))
 const findings = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : []
 for (const file of findings) {

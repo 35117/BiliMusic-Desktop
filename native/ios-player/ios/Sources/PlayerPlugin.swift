@@ -62,6 +62,11 @@ struct SecretArgs: Decodable {
 }
 
 struct ExportArgs: Decodable { let path: String }
+struct ExtensionClipboardArgs: Decodable {
+    let read: Bool
+    let type: String
+    let value: String?
+}
 struct ListenerArgs: Decodable { let event: String
     let handler: Channel
 }
@@ -956,6 +961,14 @@ class PlayerPlugin: Plugin {
             }
             presenter.present(share, animated: true)
             invoke.resolve()
+        }
+    }
+
+    // Only the Rust application calls this after checking the plugin grant and consent.
+    @objc public func extension_clipboard(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(ExtensionClipboardArgs.self)
+        onMain {
+            invoke.resolve(ExtensionClipboard.perform(args))
         }
     }
 

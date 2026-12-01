@@ -50,7 +50,7 @@ export function CollectionDialog({title, onClose, children, className = '', mobi
     const unlock = lockAppForPortal()
     const keyboard = (event: KeyboardEvent) => {
       if (event.key !== 'Tab' || !isTopOverlay(layer.current)) return
-      const controls = Array.from(layer.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary'))
+      const controls = Array.from(layer.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[tabindex="0"]'))
       const index = controls.indexOf(document.activeElement as HTMLElement)
       if ((event.shiftKey && index <= 0) || (!event.shiftKey && index === controls.length - 1)) {
         event.preventDefault()

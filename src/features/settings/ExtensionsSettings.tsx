@@ -1,8 +1,15 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react'
+import {invoke} from '@tauri-apps/api/core'
+import {ask} from '@tauri-apps/plugin-dialog'
+import {accountEpoch} from '../../services/accountScope'
+import {commandErrorMessage} from '../../services/userErrors'
 import {ChevronRight, Puzzle, RefreshCw, Search, X} from 'lucide-react'
-import {EXTENSIONS, useExtensionPreferences} from '../../services/extensions'
-import {isPluginActive, matchingPlugins, officialPluginId, pluginReleases, usePluginStore, type InstalledPlugin, type PluginCategory, type PluginEntry, type PluginSnapshot, type PluginStats} from '../../services/pluginRegistry'
-import {ExtensionDailyPreview} from './ExtensionDailyPreview'
+import {diagnosticsRecent, type DiagnosticRecord} from '../../services/diagnostics'
+import {applicablePluginPermissions, isPluginActive, matchingPlugins, pluginPermissionLabel, pluginReleases, supportsPluginPermission, usePluginStore, type InstalledPlugin, type PluginCategory, type PluginEntry, type PluginSnapshot, type PluginStats} from '../../services/pluginRegistry'
+import {ExtensionCommands} from '../plugins/Contributions'
+import {hasExtensionHost, useDesktopExtensions} from '../plugins/host'
+import {DiagnosticTimeline} from './DiagnosticTimeline'
+import {PluginInstallPlan} from './PluginInstallPlan'
 import {PluginCommunityLine, PluginDetails, PluginIcon, PluginRatingSelector} from './PluginDetails'
 import './extensions-settings.css'
 
@@ -10,7 +17,9 @@ const categories = [
   {id: 'all', name: '全部'},
   {id: 'recommendation', name: '推荐'},
   {id: 'hot-search', name: '热搜'},
-  {id: 'theme', name: '外观'}
+  {id: 'theme', name: '外观'},
+  {id: 'tool', name: '工具'},
+  {id: 'integration', name: '集成'}
 ] as const
 const marketMessages = {
   online: '',
@@ -32,33 +41,16 @@ export function ExtensionSettingsEntry({onOpen}: {readonly onOpen: () => void}) 
   )
 }
 
-export function ExtensionsSettings({pluginId, onOpenPlugin, onPreviewOpen}: Readonly<{pluginId?: string; onOpenPlugin: (id: string, origin: HTMLButtonElement) => void; onPreviewOpen?: () => void}>) {
+export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?: string; onOpenPlugin: (id: string, origin: HTMLButtonElement) => void}>) {
   const snapshot = usePluginStore(state => state.snapshot)
   const stats = usePluginStore(state => state.stats)
   const busy = usePluginStore(state => state.busy)
   const error = usePluginStore(state => state.error)
-  const legacy = useExtensionPreferences(state => state.enabledIds)
   const [tab, setTab] = useState<'market' | 'installed'>('market')
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<PluginCategory | 'all'>('all')
   const entries = matchingPlugins(snapshot?.catalog, query, category)
-  const legacyEntries = EXTENSIONS.flatMap(extension => {
-    const id = officialPluginId(extension.id)
-    if (!id || !legacy.includes(extension.id) || snapshot?.installed.some(plugin => plugin.package.id === id)) return []
-    const published = snapshot?.catalog?.plugins.find(entry => entry.id === id)
-    const entry: PluginEntry = published ?? {
-      id,
-      name: extension.title,
-      description: `在搜索首页显示${extension.title}。`,
-      author: 'bilimusic',
-      category: extension.group,
-      keywords: [],
-      screenshots: [],
-      releases: []
-    }
-    return [{extension, entry}]
-  })
-  const hasInstalled = Boolean(snapshot?.installed.length || legacyEntries.length)
+  const hasInstalled = Boolean(snapshot?.installed.length)
   const marketStatus = snapshot?.status
   const {refresh} = usePluginStore.getState()
   const selectTab = (next: typeof tab) => {
@@ -74,7 +66,7 @@ export function ExtensionsSettings({pluginId, onOpenPlugin, onPreviewOpen}: Read
     void refresh()
   }, [refresh])
 
-  const row = (entry: PluginEntry, installed?: InstalledPlugin, legacyEnabled = false) => (
+  const row = (entry: PluginEntry, installed?: InstalledPlugin) => (
     <li className="plugin-entry" key={entry.id}>
       <button type="button" className="plugin-entry-main" id={pluginRowId(entry.id)} data-focus={pluginRowId(entry.id)} aria-label={`${entry.name}，插件详情`} onClick={event => openPlugin(entry.id, event.currentTarget)}>
         <PluginIcon entry={entry} />
@@ -82,11 +74,11 @@ export function ExtensionsSettings({pluginId, onOpenPlugin, onPreviewOpen}: Read
           <strong>{entry.name}</strong>
           <span className="plugin-author">{pluginAuthor(entry, snapshot)}</span>
           <span className="plugin-description">{entry.description}</span>
-          {stats?.available && !legacyEnabled && <PluginCommunityLine id={entry.id} stats={stats} />}
+          {stats?.available && <PluginCommunityLine id={entry.id} stats={stats} />}
         </span>
-        {(installed || legacyEnabled) && (
-          <span className="plugin-status" data-active={legacyEnabled || isPluginActive(installed)}>
-            {legacyEnabled ? '旧版已启用' : installedStatus(installed)}
+        {installed && (
+          <span className="plugin-status" data-active={isPluginActive(installed)}>
+            {installedStatus(installed)}
           </span>
         )}
         <ChevronRight aria-hidden="true" className="plugin-entry-chevron" size={18} />
@@ -97,11 +89,10 @@ export function ExtensionsSettings({pluginId, onOpenPlugin, onPreviewOpen}: Read
   if (pluginId) {
     const installed = snapshot?.installed.find(item => item.package.id === pluginId)
     const published = snapshot?.catalog?.plugins.find(entry => entry.id === pluginId)
-    const legacy = legacyEntries.find(item => item.entry.id === pluginId)
-    const entry = published ?? installed?.entry ?? legacy?.entry
+    const entry = published ?? installed?.entry
     return (
       <section className="extension-settings" aria-label="插件详情">
-        {entry ? <PluginDetailPage key={pluginId} entry={entry} installed={installed} snapshot={snapshot} stats={stats} busy={busy} error={error} legacy={legacy?.extension} onPreviewOpen={onPreviewOpen} /> : <PluginEmpty>此插件已不在当前目录</PluginEmpty>}
+        {entry ? <PluginDetailPage key={pluginId} entry={entry} installed={installed} snapshot={snapshot} stats={stats} busy={busy} error={error} /> : <PluginEmpty>此插件已不在当前目录</PluginEmpty>}
       </section>
     )
   }
@@ -121,6 +112,7 @@ export function ExtensionsSettings({pluginId, onOpenPlugin, onPreviewOpen}: Read
           <RefreshCw size={17} aria-hidden="true" />
         </button>
       </div>
+      {tab === 'installed' && hasExtensionHost && <PluginSafeMode />}
       {tab === 'market' && (
         <>
           <div className="plugin-search">
@@ -183,10 +175,7 @@ export function ExtensionsSettings({pluginId, onOpenPlugin, onPreviewOpen}: Read
           ) : null}
         </>
       ) : hasInstalled ? (
-        <ul className="plugin-list">
-          {snapshot?.installed.map(plugin => row(plugin.entry, plugin))}
-          {legacyEntries.map(({entry}) => row(entry, undefined, true))}
-        </ul>
+        <ul className="plugin-list">{snapshot?.installed.map(plugin => row(plugin.entry, plugin))}</ul>
       ) : !busy ? (
         <PluginEmpty
           action={
@@ -202,6 +191,59 @@ export function ExtensionsSettings({pluginId, onOpenPlugin, onPreviewOpen}: Read
   )
 }
 
+function PluginSafeMode() {
+  const [enabled, setEnabled] = useState<boolean>()
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true
+    void invoke<boolean>('extension_safe_mode').then(
+      value => {
+        if (active) setEnabled(value)
+      },
+      () => {
+        if (active) setFailed(true)
+      }
+    )
+    return () => {
+      active = false
+    }
+  }, [])
+  const toggle = async () => {
+    if (enabled === undefined || saving) return
+    setSaving(true)
+    setFailed(false)
+    try {
+      await invoke('extension_set_safe_mode', {enabled: !enabled})
+      setEnabled(!enabled)
+      window.dispatchEvent(new Event('bilimusic-plugin-safe-mode-changed'))
+    } catch {
+      setFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <>
+      {enabled !== undefined && (
+        <button className="plugin-secondary" type="button" aria-pressed={enabled} disabled={saving} onClick={() => void toggle()}>
+          {enabled ? '退出插件安全模式' : '开启插件安全模式'}
+        </button>
+      )}
+      {enabled && (
+        <p className="plugin-message" role="status">
+          插件安全模式已开启，可执行插件已暂停。
+        </p>
+      )}
+      {failed && (
+        <p className="plugin-message plugin-error" role="alert">
+          暂时无法读取或切换插件安全模式。
+        </p>
+      )}
+    </>
+  )
+}
+
 const pluginRowId = (id: string) => `plugin-row-${id}`
 
 function pluginAuthor(entry: PluginEntry, snapshot?: PluginSnapshot) {
@@ -211,24 +253,78 @@ function pluginAuthor(entry: PluginEntry, snapshot?: PluginSnapshot) {
 function installedStatus(installed?: InstalledPlugin) {
   if (!installed) return ''
   if (installed.revoked) return '已撤回'
+  if (installed.authorityIssue === 'dependencyMissing') return '需要的插件依赖暂不可用'
+  if (installed.authorityIssue === 'expired') return '目录已过期，请联网刷新'
+  if (installed.authorityIssue === 'clockMismatch') return '系统时间有偏差，请校准后刷新'
+  if (installed.authorityIssue === 'trustChanged') return '等待新版签名目录'
+  if (installed.authorityIssue === 'invalid') return '目录校验失败'
+  if (installed.authorityIssue === 'unavailable') return '插件目录暂不可用'
   if (!installed.trusted) return '待验证'
   if (!installed.compatible) return '当前设备不兼容'
   return installed.enabled ? '已启用' : '已停用'
 }
 
-function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legacy, onPreviewOpen}: Readonly<{entry: PluginEntry; installed?: InstalledPlugin; snapshot?: PluginSnapshot; stats?: PluginStats; busy?: string; error?: string; legacy?: (typeof EXTENSIONS)[number]; onPreviewOpen?: () => void}>) {
+const compatibilityMessages = {
+  platform: '作者未将此插件开放给当前平台',
+  appVersion: '请更新应用后再安装此插件',
+  runtime: '当前客户端暂不支持运行此插件',
+  hostApi: '当前应用的插件 API 版本不符合要求',
+  capability: '当前设备缺少此插件所需的能力',
+  webView: '当前 WebView 版本不满足插件要求',
+  format: '此安装包的插件格式不受客户端支持'
+} satisfies Record<NonNullable<ReturnType<typeof pluginReleases>['incompatible']>, string>
+
+function PluginDetailPage({entry, installed, snapshot, stats, busy, error}: Readonly<{entry: PluginEntry; installed?: InstalledPlugin; snapshot?: PluginSnapshot; stats?: PluginStats; busy?: string; error?: string}>) {
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [clearPrivate, setClearPrivate] = useState(false)
   const actions = useRef<HTMLDivElement>(null)
   const published = snapshot?.catalog?.plugins.find(plugin => plugin.id === entry.id)
   const releases = snapshot && published && pluginReleases(snapshot, published, installed)
   const target = releases?.installable
   const ready = snapshot?.status === 'online' || snapshot?.status === 'cached'
-  const release = target ?? installed?.entry.releases[0] ?? releases?.latest
+  const installedRelease = installed?.entry.releases.find(item => item.version === installed.package.version)
+  const release = target ?? installedRelease ?? releases?.latest
   const repair = installed && !installed.trusted && target?.version === installed.package.version
-  const reviewPermissions = Boolean(target?.permissions.length && !installed)
-  const active = Boolean(legacy) || isPluginActive(installed)
-  const status = installedStatus(installed) || (legacy ? '旧版已启用' : releases?.latest && !target ? '当前设备或应用版本不兼容' : !releases?.latest ? '暂无可用版本' : '')
-  const {install, setEnabled, uninstall, rate} = usePluginStore.getState()
+  const needsConsent = target && snapshot ? applicablePluginPermissions(target, snapshot.platform).filter(permission => supportsPluginPermission(snapshot, permission.name, target)) : []
+  const reviewPermissions = needsConsent.length > 0 && !installed
+  const active = isPluginActive(installed)
+  const minimum = snapshot && release?.minWebView?.[snapshot.platform]
+  const webViewVersion = snapshot?.webViewVersion ? '为 ' + snapshot.webViewVersion : '版本无法识别'
+  const webViewDetail = minimum && `需要 WebView ${minimum} 或更高版本，当前${webViewVersion}`
+  const unavailable = releases?.incompatible === 'webView' && webViewDetail ? webViewDetail : releases?.incompatible ? compatibilityMessages[releases.incompatible] : ''
+  const status = installedStatus(installed) || unavailable || (!releases?.latest ? '暂无可用版本' : '')
+  const {install, setEnabled, uninstall, rate, grantPermission, revokePermission, rollback} = usePluginStore.getState()
+  const permissions = snapshot ? applicablePluginPermissions(installedRelease, snapshot.platform) : []
+  const developmentError = usePluginStore(state => state.developmentErrors?.[entry.id])
+  const [plannedVersion, setPlannedVersion] = useState<string>()
+  const [checkingRollback, setCheckingRollback] = useState(false)
+
+  async function confirmRollback() {
+    if (checkingRollback || busy) return
+    const account = accountEpoch()
+    setCheckingRollback(true)
+    try {
+      const preview = await invoke<{revision: string; version: string; settingsKeys: string[]; otherAccounts: number}>('plugin_executable_rollback_preview', {id: entry.id})
+      if (account !== accountEpoch()) return
+      const settings = preview.settingsKeys.length ? `恢复后会变更这些设置：${preview.settingsKeys.join('、')}。` : ''
+      const others = preview.otherAccounts ? `另外 ${preview.otherAccounts} 个本机账号的设置也会恢复。` : ''
+      const detail = [settings, others].filter(Boolean).join('\n')
+      if (
+        (await ask(detail ? `${detail}\n当前版本和设置会保留，以便恢复。` : '当前版本会保留，以便恢复。', {
+          title: `恢复到 ${preview.version}`,
+          okLabel: '恢复版本',
+          cancelLabel: '取消'
+        })) &&
+        account === accountEpoch()
+      ) {
+        await rollback(entry.id, preview.revision)
+      }
+    } catch (cause) {
+      if (account === accountEpoch()) usePluginStore.setState({error: commandErrorMessage(cause)})
+    } finally {
+      setCheckingRollback(false)
+    }
+  }
 
   const focusAfterAction = (previous: HTMLElement) => {
     requestAnimationFrame(() => {
@@ -251,10 +347,45 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legac
         </div>
       </div>
       <p className="plugin-detail-description">{entry.description}</p>
-      {reviewPermissions && (ready || busy === entry.id) && <p className="plugin-permission-note">安装后将通过 BiliMusic 读取已登录账号的推荐数据。</p>}
-      {error && (
+      {reviewPermissions && (ready || busy === entry.id) && <p className="plugin-permission-note">{needsConsent.map(pluginPermissionLabel).join('、')}</p>}
+      {installed?.executable && <ExtensionCommands plugin={entry.id} placement="plugin.tools" />}
+      {installed?.executable && permissions.length > 0 && (
+        <section className="plugin-section">
+          <h3>管理权限</h3>
+          <ul className="plugin-permission-list">
+            {permissions.map(permission => {
+              const granted = installed.grants?.some(item => item.name === permission.name) ?? false
+              const supported = supportsPluginPermission(snapshot, permission.name, installedRelease)
+              return (
+                <li key={permission.name}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={granted}
+                      disabled={Boolean(busy) || (!granted && !supported)}
+                      onChange={() => {
+                        if (granted) void revokePermission(entry.id, permission.name)
+                        else void grantPermission(entry.id, permission)
+                      }}
+                    />
+                    {pluginPermissionLabel(permission)}
+                  </label>
+                  {!supported ? <small>{(permission.name === 'views.open' && webViewDetail) || '当前设备暂不支持'}</small> : permission.required !== false && <small>运行所需</small>}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+      {installed?.previousVersion && (
+        <button type="button" className="plugin-secondary" disabled={Boolean(busy) || checkingRollback} onClick={() => void confirmRollback()}>
+          恢复到 {installed.previousVersion}
+        </button>
+      )}
+      {installed?.executable && hasExtensionHost && <PluginRuntimeDetails plugin={entry.id} version={installed.package.version} />}
+      {!plannedVersion && (developmentError || error) && (
         <p className="plugin-message plugin-error" role="alert">
-          {error}
+          {developmentError || error}
         </p>
       )}
       {!ready && snapshot && marketMessages[snapshot.status] && (
@@ -262,8 +393,9 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legac
           {marketMessages[snapshot.status]}
         </p>
       )}
+      {plannedVersion && <PluginInstallPlan target={entry.id} version={plannedVersion} onClose={() => setPlannedVersion(undefined)} />}
       <div className="plugin-detail-actions" ref={actions}>
-        {target && ready && (
+        {target && ready && !plannedVersion && (
           <button
             className="plugin-primary"
             type="button"
@@ -271,10 +403,13 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legac
             disabled={Boolean(busy)}
             onClick={event => {
               const previous = event.currentTarget
+              if (target.dependencies?.some(edge => !edge.platforms || (snapshot && edge.platforms.includes(snapshot.platform)))) {
+                usePluginStore.setState({error: undefined})
+                setPlannedVersion(target.version)
+                return
+              }
               void install(entry.id, target.version).then(installed => {
                 if (!installed) return
-                const old = EXTENSIONS.find(extension => officialPluginId(extension.id) === entry.id)
-                if (old) useExtensionPreferences.getState().setEnabled(old.id, false)
                 focusAfterAction(previous)
               })
             }}
@@ -294,11 +429,12 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legac
               disabled={Boolean(busy)}
               onClick={event => {
                 if (!confirmRemove) {
+                  setClearPrivate(false)
                   setConfirmRemove(true)
                   return
                 }
                 const previous = event.currentTarget
-                void uninstall(entry.id).then(removed => {
+                void uninstall(entry.id, !clearPrivate).then(removed => {
                   if (!removed) return
                   setConfirmRemove(false)
                   focusAfterAction(previous)
@@ -307,6 +443,12 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legac
             >
               {confirmRemove ? '确认卸载' : '卸载'}
             </button>
+            {confirmRemove && installed.executable && (
+              <label className="plugin-remove-data">
+                <input type="checkbox" disabled={Boolean(busy)} checked={clearPrivate} onChange={event => setClearPrivate(event.target.checked)} />
+                同时清除插件数据
+              </label>
+            )}
             {confirmRemove && (
               <button type="button" disabled={Boolean(busy)} onClick={() => setConfirmRemove(false)}>
                 取消
@@ -314,21 +456,83 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error, legac
             )}
           </>
         )}
-        {legacy && (
-          <button type="button" disabled={Boolean(busy)} onClick={() => useExtensionPreferences.getState().setEnabled(legacy.id, false)}>
-            停用
-          </button>
-        )}
         {status && (
           <span className="plugin-status" data-active={active}>
             {status}
           </span>
         )}
       </div>
-      {entry.id === 'bilimusic.daily' && <ExtensionDailyPreview open enabled={active} onOpen={onPreviewOpen} />}
       {installed?.trusted && installed.compatible && !installed.revoked && <PluginRatingSelector name={entry.name} score={stats?.myRatings[entry.id] ?? 0} disabled={Boolean(busy)} pending={busy === `rate:${entry.id}`} onRate={score => void rate(entry.id, score)} />}
       <PluginDetails entry={entry} release={release} platform={snapshot?.platform} />
     </article>
+  )
+}
+
+type PluginRuntimeStatus = {running: boolean; coolingDown: boolean; safeMode: boolean}
+
+function PluginRuntimeDetails({plugin, version}: Readonly<{plugin: string; version: string}>) {
+  const activationError = useDesktopExtensions(state => state.errors[plugin])
+  const [details, setDetails] = useState(false)
+  const [status, setStatus] = useState<PluginRuntimeStatus>()
+  const [records, setRecords] = useState<DiagnosticRecord[]>()
+  const [error, setError] = useState<string>()
+  const [revision, setRevision] = useState(0)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!details) return
+    let current = true
+    const update = async () => {
+      try {
+        const [runtime, timeline] = await Promise.all([invoke<PluginRuntimeStatus>('extension_runtime_status', {pluginId: plugin}), diagnosticsRecent(undefined, 'plugin')])
+        if (!current) return
+        setStatus(runtime)
+        setRecords(timeline.filter(record => record.event.pluginId === plugin).slice(0, 20))
+        setError(undefined)
+      } catch {
+        if (current) setError('暂时无法读取插件诊断。')
+      }
+    }
+    void update()
+    return () => {
+      current = false
+    }
+  }, [details, plugin, version, revision, activationError])
+
+  const retry = async () => {
+    setSaving(true)
+    try {
+      await invoke('extension_retry_runtime', {pluginId: plugin})
+      setRevision(value => value + 1)
+    } catch {
+      setError('暂时无法重试。')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <details className="plugin-section" onToggle={event => setDetails(event.currentTarget.open)}>
+      <summary>运行诊断</summary>
+      {details && (
+        <>
+          {status && (
+            <p className="plugin-message" role="status">
+              {status.safeMode ? '安全模式' : status.coolingDown ? '多次异常退出，已暂停自动启动' : status.running ? '正在运行' : '等待使用时启动'}
+            </p>
+          )}
+          {status?.coolingDown && !status.safeMode && (
+            <button type="button" className="plugin-secondary" disabled={saving} onClick={() => void retry()}>
+              允许下次启动
+            </button>
+          )}
+          <button type="button" className="plugin-secondary" onClick={() => setRevision(value => value + 1)}>
+            刷新诊断
+          </button>
+          <DiagnosticTimeline records={records} error={error} detailed />
+        </>
+      )}
+    </details>
   )
 }
 

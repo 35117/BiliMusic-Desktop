@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>表格格式转换</title>
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="page.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>TSV 转 CSV</h1>
+      <div class="controls">
+        <button id="select" type="button">选择 TSV 文件</button>
+        <button id="copy" type="button" disabled>复制</button>
+        <button id="export" type="button" disabled>导出 CSV</button>
+      </div>
+      <pre id="preview" aria-label="CSV 预览" tabindex="0"></pre>
+      <p id="status" role="status"></p>
+    </main>
+  </body>
+</html>

@@ -7,6 +7,7 @@ import {findImportCandidates, usePlaylistImport} from './playlistImport'
 import {chooseImportMatch} from './playlistImportModel'
 import {commandErrorMessage, isConnectionError} from './userErrors'
 import {bindRecommendationSong, failRecommendationMatch} from './recommendations'
+import {externalDesktopPlugins} from './platform'
 
 export type RecommendationMatchStatus = {
   running: boolean
@@ -20,11 +21,11 @@ export type RecommendationMatchStatus = {
 type Run = {epoch: number; day: string; controller: AbortController; stopped: boolean}
 type Outcome = 'done' | 'paused' | 'waiting' | 'stopped'
 
-export const useRecommendationMatch = create<Record<string, RecommendationMatchStatus | undefined>>(() => ({}))
+export const useRecommendationMatch = /* @__PURE__ */ create<Record<string, RecommendationMatchStatus | undefined>>(() => ({}))
 const runs = new Map<string, Run>()
 const update = (sourceId: string, status: RecommendationMatchStatus) => useRecommendationMatch.setState(() => ({[sourceId]: status}))
 
-if (typeof window !== 'undefined')
+if (!externalDesktopPlugins && typeof window !== 'undefined')
   window.addEventListener('bilimusic-account-changing', () => {
     for (const run of runs.values()) {
       run.stopped = true

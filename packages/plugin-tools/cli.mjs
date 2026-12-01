@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+import {spawnSync} from 'node:child_process'
+import {cp, mkdir, readdir, realpath, writeFile} from 'node:fs/promises'
+import {join, resolve} from 'node:path'
+import {fileURLToPath, pathToFileURL} from 'node:url'
+import {parseArgs} from 'node:util'
+import {contract} from './sdk-source.mjs'
+import {startDevelopment} from './dev.mjs'
+import {buildProject, sdkRoot, validateProject} from './project.mjs'
+
+const templates = fileURLToPath(new URL('./templates', import.meta.url))
+const {HOST_API_VERSION, PLUGIN_PLATFORMS, validateManifest} = contract
+const distribution = ['LICENSE', 'contract.mjs', 'contract.d.mts', 'package.json', 'sdk.mjs', 'sdk.d.mts', 'view.mjs', 'view.d.mts', 'theme.mjs', 'theme.d.mts', 'webview.mjs', 'webview.d.mts']
+const json = value => `${JSON.stringify(value, null, 2)}\n`
+const help = `bilimusic-plugin <init|validate|test|build|dev> [project]
+
+init [project] --id author.name [--platforms ${PLUGIN_PLATFORMS.join(',')}] [--min-app-version 0.4.8]
+validate [project]
+test [project]
+build [project] [--output filename.bmplugin]
+dev [project] [--port 0] [--catalog path/to/scripts/plugins/catalog.mjs]
+`
+
+export function desktopDevelopmentCommands(env) {
+  const entries = Object.entries(env)
+  const launch = 'npm run tauri -- dev'
+  const sh = entries.map(([name, value]) => name + "='" + value.replaceAll("'", "'\\''") + "'")
+  const powershell = entries.map(([name, value]) => '$env:' + name + " = '" + value.replaceAll("'", "''") + "'")
+  return {
+    identifier: `app.resonance.plugin-dev-${env.BILIMUSIC_PLUGIN_DEV_SESSION}`,
+    sh: `env ${sh.join(' ')} ${launch}`,
+    powershell: `${powershell.join('; ')}; ${launch}`
+  }
+}
+
+export async function initializeProject(root, {id, platforms = [...PLUGIN_PLATFORMS], minAppVersion = '0.4.8'} = {}) {
+  if (platforms.some(platform => !PLUGIN_PLATFORMS.includes(platform))) throw new Error(`Choose platforms from ${PLUGIN_PLATFORMS.join(', ')}`)
+  const manifest = validateManifest({
+    id, platforms, minAppVersion, format: 'bmplugin/1', hostApiVersion: HOST_API_VERSION, version: '1.0.0', entry: 'code/main.js',
+    permissions: [{name: 'views.open'}, {name: 'chapters.read'}, {name: 'chapters.write'}],
+    contributes: {
+      commands: [{id: 'edit', title: '编辑当前章节', placements: ['plugin.tools', 'commandPalette']}],
+      views: [{id: 'editor', title: '章节编辑器', entry: 'views/editor/index.html', presentation: 'page'}]
+    }
+  })
+  const directory = resolve(root)
+  await mkdir(directory, {recursive: true})
+  if ((await readdir(directory)).length) throw new Error('Initialize in an empty project directory')
+  for (const name of ['code', 'views', 'tests']) await cp(join(templates, name), join(directory, name), {recursive: true})
+  await writeFile(join(directory, 'manifest.json'), json(manifest), {flag: 'wx'})
+  await writeFile(join(directory, 'package.json'), json({
+    name: id, version: manifest.version, type: 'module', private: true, dependencies: {'@bilimusic/plugin-sdk': 'file:vendor/plugin-sdk'}
+  }), {flag: 'wx'})
+  await writeFile(join(directory, '.gitignore'), 'node_modules/\n.bilimusic/\n', {flag: 'wx'})
+  await writeFile(join(directory, 'README.md'), '# 章节编辑器\n\n在本目录运行 `bilimusic-plugin test` 和 `bilimusic-plugin validate`。\n用 `bilimusic-plugin build` 生成签名目录可读取的包。\n开发调试用 `bilimusic-plugin dev` 生成回环测试目录。\n', {flag: 'wx'})
+  const sdk = join(directory, 'vendor', 'plugin-sdk')
+  await mkdir(sdk, {recursive: true})
+  for (const name of distribution) await cp(join(sdkRoot, name), join(sdk, name))
+  return manifest
+}
+
+export async function runCli(args, cwd = process.cwd()) {
+  const {positionals, values} = parseArgs({args, allowPositionals: true, options: {
+    help: {type: 'boolean', short: 'h'}, id: {type: 'string'}, platforms: {type: 'string'},
+    'min-app-version': {type: 'string'}, output: {type: 'string'}, port: {type: 'string'}, catalog: {type: 'string'}
+  }})
+  const [command, project = '.'] = positionals
+  const directory = resolve(cwd, project)
+  if (values.help || !command) {
+    console.log(help)
+    return
+  }
+  if (positionals.length > 2) throw new Error('Use one project path')
+  switch (command) {
+    case 'init': {
+      if (!values.id) throw new Error('Supply an ID such as --id author.chapter-editor')
+      const manifest = await initializeProject(directory, {id: values.id, platforms: values.platforms?.split(','), minAppVersion: values['min-app-version']})
+      console.log(`${manifest.id} ${directory}`)
+      break
+    }
+    case 'validate': {
+      const manifest = await validateProject(directory)
+      console.log(`${manifest.id} ${manifest.version} valid`)
+      break
+    }
+    case 'build': {
+      const {path, sha256} = await buildProject(directory, {output: values.output})
+      console.log(JSON.stringify({path, sha256}))
+      break
+    }
+    case 'test': {
+      const env = {...process.env}
+      delete env.NODE_TEST_CONTEXT
+      const result = spawnSync(process.execPath, ['--test'], {cwd: directory, env, stdio: 'inherit'})
+      if (result.error) throw result.error
+      if (result.status !== 0) throw new Error('Author project tests failed')
+      break
+    }
+    case 'dev': {
+      const port = values.port === undefined ? 0 : Number(values.port)
+      if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error('Invalid port number')
+      const local = await startDevelopment(directory, {
+        port, catalogPath: values.catalog && resolve(cwd, values.catalog),
+        onUpdate: entry => console.log(JSON.stringify({event: 'catalog-updated', ...entry})),
+        onError: error => console.error(error.message)
+      })
+      console.log(JSON.stringify({event: 'ready', id: local.id, url: local.url, env: local.env}))
+      const {identifier, sh, powershell} = desktopDevelopmentCommands(local.env)
+      console.log(`在 BiliMusic 宿主仓库根目录的新终端运行。隔离应用标识 ${identifier}。`)
+      console.log(`macOS / Linux\n${sh}\nWindows PowerShell\n${powershell}`)
+      const stop = () => void local.stop().catch(error => console.error(error.message))
+      process.once('SIGINT', stop)
+      process.once('SIGTERM', stop)
+      break
+    }
+    default: throw new Error(help)
+  }
+}
+
+if (process.argv[1] && pathToFileURL(await realpath(process.argv[1]).catch(() => resolve(process.argv[1]))).href === import.meta.url) {
+  await runCli(process.argv.slice(2)).catch(error => {
+    console.error(error.message)
+    process.exitCode = 1
+  })
+}

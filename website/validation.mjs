@@ -50,7 +50,7 @@ function feedbackEnvironment(input) {
   return environment
 }
 
-const diagnosticAreas = new Set(['playback', 'video', 'sync', 'download', 'startup'])
+const diagnosticAreas = new Set(['playback', 'video', 'sync', 'download', 'startup', 'plugin'])
 const diagnosticSteps = new Set([
   'resolve',
   'source',
@@ -76,7 +76,14 @@ const diagnosticSteps = new Set([
   'webview-ready',
   'webview-process',
   'process-exit',
-  'previous-startup'
+  'previous-startup',
+  'plugin-activate',
+  'plugin-queue',
+  'plugin-execute',
+  'plugin-capability',
+  'plugin-render',
+  'plugin-deactivate',
+  'plugin-exit'
 ])
 const diagnosticOutcomes = new Set(['started', 'succeeded', 'failed', 'skipped', 'cancelled'])
 const diagnosticSources = new Set(['online', 'local-download', 'cache', 'linked-favorite', 'collection', 'playlist', 'imported', 'cloud', 'webdav'])
@@ -145,7 +152,12 @@ const diagnosticCodes = new Set([
   'loss',
   'transient_loss',
   'focus_delayed',
-  'action_denied'
+  'action_denied',
+  'plugin_worker_exit',
+  'plugin_timeout',
+  'plugin_limit_exceeded',
+  'plugin_busy',
+  'plugin_failed'
 ])
 
 function diagnosticCode(value) {
@@ -177,8 +189,12 @@ const optionalDiagnosticFields = {
   bvid: value => matchesText(value, /^BV[a-zA-Z0-9]{10}$/, 12),
   cid: value => safeInteger(value, 1),
   bytes: value => safeInteger(value, 0),
-  domain: value => diagnosticDomains.has(value)
+  domain: value => diagnosticDomains.has(value),
+  pluginId: value => matchesText(value, /^[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?\.[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?$/, 97),
+  pluginVersion: value => matchesText(value, /^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/, 29)
 }
+
+const pluginDiagnosticFields = new Set(['pluginId', 'pluginVersion', 'code', 'elapsedMs'])
 
 export function feedbackDiagnostic(diagnostic) {
   const error = new HttpError(400, '诊断附件无效，请重新选择。')
@@ -197,6 +213,8 @@ export function feedbackDiagnostic(diagnostic) {
       !diagnosticAreas.has(area) ||
       !diagnosticSteps.has(step) ||
       !diagnosticOutcomes.has(outcome) ||
+      (area === 'plugin' ? !details.pluginId || !details.pluginVersion || !step.startsWith('plugin-') : details.pluginId !== undefined || details.pluginVersion !== undefined || step.startsWith('plugin-')) ||
+      (area === 'plugin' && Object.keys(details).some(key => !pluginDiagnosticFields.has(key))) ||
       (details.cid !== undefined && details.bvid === undefined) ||
       Object.entries(details).some(([key, value]) => !Object.hasOwn(optionalDiagnosticFields, key) || !optionalDiagnosticFields[key](value))
     )

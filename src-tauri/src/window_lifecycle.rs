@@ -1,10 +1,12 @@
 use tauri_plugin_store::StoreExt;
 
+#[cfg(any(desktop, test))]
 #[derive(Debug, PartialEq)]
 enum CloseAction {
     Hide,
     Exit,
 }
+#[cfg(any(desktop, test))]
 fn close_action(mac: bool, to_tray: bool) -> CloseAction {
     if mac || to_tray {
         CloseAction::Hide

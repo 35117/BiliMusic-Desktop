@@ -43,6 +43,12 @@ pub(super) fn syncable_rows(c: &Connection, ids: &[String]) -> Result<Deletions,
 }
 
 pub(super) fn remove_rows(c: &Connection, ids: &[String]) -> Result<usize, String> {
+    let (removed, candidates) = unlink_rows(c, ids)?;
+    collect_unreferenced(c, &candidates).map_err(err)?;
+    Ok(removed)
+}
+
+pub(super) fn unlink_rows(c: &Connection, ids: &[String]) -> Result<(usize, Vec<String>), String> {
     let mut existing = c
         .prepare("SELECT 1 FROM play_history WHERE track_id=?1 LIMIT 1")
         .map_err(err)?;
@@ -53,8 +59,7 @@ pub(super) fn remove_rows(c: &Connection, ids: &[String]) -> Result<usize, Strin
         }
     }
     let removed = LibraryRepository::remove_history(c, &candidates).map_err(err)?;
-    collect_unreferenced(c, &candidates).map_err(err)?;
-    Ok(removed)
+    Ok((removed, candidates))
 }
 
 fn key(target: &str) -> String {

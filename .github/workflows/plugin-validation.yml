@@ -2,9 +2,9 @@ name: plugin-registry-validation
 on:
   workflow_dispatch:
   push:
-    paths: ['plugins/**', 'scripts/plugins/**', 'scripts/tests/test_plugin_catalog.mjs', '.github/workflows/plugin-validation.yml']
+    paths: ['plugins/**', 'packages/plugin-*/**', 'package*.json', 'scripts/plugins/**', 'scripts/tests/test_plugin_catalog.mjs', 'src/services/applicationServiceRoutes.json', '.github/workflows/plugin-validation.yml']
   pull_request:
-    paths: ['plugins/**', 'scripts/plugins/**', 'scripts/tests/test_plugin_catalog.mjs', '.github/workflows/plugin-validation.yml']
+    paths: ['plugins/**', 'packages/plugin-*/**', 'package*.json', 'scripts/plugins/**', 'scripts/tests/test_plugin_catalog.mjs', 'src/services/applicationServiceRoutes.json', '.github/workflows/plugin-validation.yml']
 permissions:
   contents: read
 jobs:
@@ -17,5 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - run: npm ci
       - run: node scripts/plugins/catalog.mjs validate
-      - run: node --test scripts/tests/test_plugin_catalog.mjs
+      - run: node --test scripts/tests/test_plugin_catalog.mjs packages/plugin-sdk/sdk.test.mjs packages/plugin-tools/tools.test.mjs

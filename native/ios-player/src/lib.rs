@@ -6,6 +6,16 @@ use tauri::{
 tauri::ios_plugin_binding!(init_plugin_ios_player);
 struct Credentials<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
+pub fn extension_clipboard<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    app.state::<Credentials<R>>()
+        .0
+        .run_mobile_plugin("extension_clipboard", payload)
+        .map_err(|_| "无法访问 iOS 剪贴板".into())
+}
+
 pub async fn diagnostic_environment<R: Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> Option<serde_json::Value> {

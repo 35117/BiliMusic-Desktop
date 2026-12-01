@@ -1,0 +1,142 @@
+{
+  "format": "bmplugin/1",
+  "id": "bilimusic.feed",
+  "version": "2.0.3",
+  "hostApiVersion": 1,
+  "minAppVersion": "0.4.8",
+  "platforms": [
+    "macos",
+    "windows",
+    "linux",
+    "ios",
+    "android",
+    "car",
+    "harmony"
+  ],
+  "entry": "code/main.js",
+  "permissions": [
+    {
+      "name": "views.open",
+      "required": true
+    },
+    {
+      "name": "accounts.connect",
+      "required": true,
+      "scope": {
+        "providers": [
+          "bilibili"
+        ]
+      }
+    },
+    {
+      "name": "accounts.request",
+      "required": true,
+      "scope": {
+        "routes": [
+          "bilibili.personalized-feed"
+        ]
+      }
+    },
+    {
+      "name": "http.request",
+      "required": false,
+      "scope": {
+        "allow": [
+          {
+            "origin": "https://i0.hdslb.com",
+            "pathPrefix": "/bfs/",
+            "methods": [
+              "GET"
+            ]
+          },
+          {
+            "origin": "https://i1.hdslb.com",
+            "pathPrefix": "/bfs/",
+            "methods": [
+              "GET"
+            ]
+          },
+          {
+            "origin": "https://i2.hdslb.com",
+            "pathPrefix": "/bfs/",
+            "methods": [
+              "GET"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "catalog.search",
+      "required": false,
+      "scope": {
+        "providers": [
+          "bilibili"
+        ],
+        "kinds": [
+          "video"
+        ]
+      }
+    },
+    {
+      "name": "player.control",
+      "required": false,
+      "scope": {
+        "actions": [
+          "play"
+        ]
+      }
+    },
+    {
+      "name": "player.queue.write",
+      "required": false,
+      "scope": {
+        "actions": [
+          "add"
+        ]
+      }
+    },
+    {
+      "name": "library.write",
+      "required": false,
+      "scope": {
+        "actions": [
+          "playlist.add",
+          "collection.bookmark"
+        ]
+      }
+    },
+    {
+      "name": "downloads.request",
+      "required": false
+    }
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "open",
+        "title": "B 站推荐",
+        "placements": [
+          "plugin.tools"
+        ]
+      }
+    ],
+    "views": [
+      {
+        "id": "feed",
+        "title": "B 站推荐",
+        "entry": "views/index.html",
+        "presentation": "page"
+      }
+    ],
+    "slots": [
+      {
+        "id": "feed",
+        "title": "B 站推荐",
+        "placement": "explore.cards",
+        "template": "card",
+        "command": "open"
+      }
+    ]
+  }
+}

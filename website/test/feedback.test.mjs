@@ -28,6 +28,16 @@ test('app feedback validates and separates reply email and other contact', () =>
   }
 })
 
+test('plugin diagnostics expose only the host profiling fields', () => {
+  const operation = '2a05822d-c10d-4fa0-82d8-aee47ecb8429'
+  const event = {operation, area: 'plugin', step: 'plugin-deactivate', outcome: 'failed', pluginId: 'outside.chapter-editor', pluginVersion: '2.0.1', elapsedMs: 500, code: 'plugin_timeout'}
+  const report = fields => ({schemaVersion: 1, operation, records: [{at: 1_795_000_000_000, build: '0.4.8.50', event: {...event, ...fields}}]})
+  assert.deepEqual(validateFeedback({...input, diagnostic: report({})}, input.policyVersion).diagnostic, report({}))
+  for (const fields of [{pluginId: 'outside/injected'}, {pluginVersion: '02.1.0'}, {area: 'playback'}, {step: 'start'}, {cookie: 'private'}, {bvid: 'BV1uU3v62ENe'}]) {
+    assert.throws(() => validateFeedback({...input, diagnostic: report(fields)}, input.policyVersion), {status: 400})
+  }
+})
+
 test('app rights feedback accepts either reply channel and leaves UID as an optional clue', () => {
   const rights = {...input, category: 'copyright', shareBilibiliUid: true, bilibiliUid: '123456'}
   assert.equal(validateFeedback({...rights, email: 'rights@example.com'}, input.policyVersion).email, 'rights@example.com')

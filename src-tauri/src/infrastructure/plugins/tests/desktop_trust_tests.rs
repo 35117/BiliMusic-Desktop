@@ -1,0 +1,608 @@
+use super::{
+    desktop_tests::{ID, desktop_version, executable_version, with_desktop_catalog},
+    *,
+};
+
+const TRUST: &str = "/plugin-registry/trust-desktop.json";
+const V4: &str = "/plugin-registry/catalog-v4.json";
+
+struct Fixture {
+    mandate: Value,
+    catalog: Value,
+    files: Files,
+}
+
+impl Fixture {
+    fn new(
+        signer: &SigningKey,
+        epoch: u64,
+        revision: u64,
+        releases: Vec<Value>,
+        files: Files,
+    ) -> Self {
+        let now = time_now();
+        let key_id = schema::sha256(&signer.public_key());
+        let mandate = json!({
+            "schemaVersion": 1, "purpose": "desktop-plugins", "epoch": epoch, "keyId": key_id,
+            "publicKey": STANDARD.encode(signer.public_key()), "notBefore": now - 60, "expiresAt": now + 7200
+        });
+        let mut catalog = catalog(
+            revision,
+            now + 3600,
+            vec![plugin(ID, "tool", releases)],
+            vec![],
+        );
+        catalog["schemaVersion"] = json!(4);
+        catalog["epoch"] = json!(epoch);
+        catalog["keyId"] = json!(key_id);
+        catalog["issuedAt"] = json!(now);
+        Self {
+            mandate,
+            catalog,
+            files,
+        }
+    }
+
+    fn publication(&self, root: &SigningKey, signer: &SigningKey) -> Files {
+        let mut files = self.files.clone();
+        files.insert(TRUST.into(), root.envelope(&self.mandate));
+        files.insert(V4.into(), signer.envelope(&self.catalog));
+        files
+    }
+}
+
+fn registry(
+    directory: &TemporaryRegistry,
+    legacy: &SigningKey,
+    root: &SigningKey,
+    hosts: &[&Host],
+) -> PluginRegistry {
+    let mut client = directory.client_for(
+        Platform::Macos,
+        legacy,
+        hosts.iter().map(|host| host.url.clone()).collect(),
+    );
+    client.desktop_recovery_key = Some(root.public_key());
+    client
+}
+
+#[test]
+fn desktop_v4_accepts_ninety_days_but_rejects_an_extra_second() {
+    run(async {
+        let root = SigningKey::new();
+        let signer = SigningKey::new();
+        let legacy = SigningKey::new();
+        let mut files = Files::new();
+        let release = desktop_version(
+            "1.0.0",
+            json!([]),
+            "export function activate() {}",
+            &mut files,
+        );
+        let mut fixture = Fixture::new(&signer, 1, 1, vec![release], files);
+        let issued = fixture.catalog["issuedAt"].as_u64().unwrap();
+        fixture.mandate["expiresAt"] = json!(issued + 365 * 86_400);
+        let limit = issued + 90 * 86_400;
+        fixture.catalog["expiresAt"] = json!(limit + 1);
+        let host = Host::start(fixture.publication(&root, &signer)).await;
+        let directory = TemporaryRegistry::new();
+        let client = registry(&directory, &legacy, &root, &[&host]);
+        assert!(client.refresh().await.unwrap().desktop_catalog.is_none());
+        fixture.catalog["expiresAt"] = json!(limit);
+        host.publish(fixture.publication(&root, &signer));
+        assert_eq!(
+            client
+                .refresh()
+                .await
+                .unwrap()
+                .desktop_catalog
+                .unwrap()
+                .expires_at,
+            limit
+        );
+    });
+}
+
+#[test]
+fn executable_install_respects_the_published_platform_scope() {
+    run(async {
+        let root = SigningKey::new();
+        let signer = SigningKey::new();
+        let legacy = SigningKey::new();
+        let mut files = Files::new();
+        let desktop_only = desktop_version(
+            "1.0.0",
+            json!([]),
+            "export function activate() {}",
+            &mut files,
+        );
+        let mobile_only = executable_version(
+            "2.0.0",
+            json!([]),
+            "export function activate() {}",
+            json!(["android", "ios", "car", "harmony"]),
+            &mut files,
+        );
+        let optional_capability = executable_version(
+            "3.0.0",
+            json!([{"name": "files.write", "required": false, "scope": {"types": ["text/plain"]}}]),
+            "export function activate() {}",
+            json!(["ios"]),
+            &mut files,
+        );
+        let missing_capability = executable_version(
+            "4.0.0",
+            json!([{"name": "files.write", "scope": {"types": ["text/plain"]}}]),
+            "export function activate() {}",
+            json!(["ios"]),
+            &mut files,
+        );
+        let fixture = Fixture::new(
+            &signer,
+            1,
+            1,
+            vec![
+                missing_capability,
+                optional_capability,
+                mobile_only,
+                desktop_only,
+            ],
+            files,
+        );
+        let host = Host::start(fixture.publication(&root, &signer)).await;
+        for (platform, supported, excluded) in [
+            (Platform::Macos, 1, 2),
+            (Platform::Ios, 2, 1),
+            (Platform::Android, 2, 1),
+            (Platform::Car, 2, 1),
+            (Platform::Harmony, 2, 1),
+        ] {
+            let directory = TemporaryRegistry::new();
+            let mut client = directory.client_for(platform, &legacy, vec![host.url.clone()]);
+            client.desktop_recovery_key = Some(root.public_key());
+            assert!(client.refresh().await.unwrap().desktop_catalog.is_some());
+            assert!(matches!(
+                client
+                    .install_executable(ID, Version::new(excluded, 0, 0), vec![])
+                    .await,
+                Err(PluginError::Incompatible)
+            ));
+            let version = Version::new(supported, 0, 0);
+            client
+                .install_executable(ID, version.clone(), vec![])
+                .await
+                .unwrap();
+            let active = client
+                .active_executable(ID)
+                .await
+                .expect("matching platform activates");
+            assert_eq!(active.manifest.version, version);
+            if platform == Platform::Ios {
+                assert!(matches!(
+                    client
+                        .install_executable(ID, Version::new(4, 0, 0), vec![])
+                        .await,
+                    Err(PluginError::Incompatible)
+                ));
+                client
+                    .install_executable(ID, Version::new(3, 0, 0), vec![])
+                    .await
+                    .unwrap();
+                let active = client.active_executable(ID).await.unwrap();
+                assert_eq!(active.manifest.version, Version::new(3, 0, 0));
+                assert!(active.grants.is_empty());
+            }
+        }
+    });
+}
+
+#[test]
+fn desktop_v4_epoch_fence_survives_missing_catalog_restart_and_mirror_replay() {
+    run(async {
+        let root = SigningKey::new();
+        let legacy = SigningKey::new();
+        let first = SigningKey::new();
+        let next = SigningKey::new();
+        let directory = TemporaryRegistry::new();
+        let mut files = Files::new();
+        let release = desktop_version(
+            "1.0.0",
+            json!([]),
+            "export function activate() {}",
+            &mut files,
+        );
+        let projection = catalog(7, expires_later(), vec![], vec![]);
+        let epoch1 = Fixture::new(
+            &first,
+            1,
+            10,
+            vec![release.clone()],
+            publication(&legacy, &projection, files),
+        );
+        let primary = Host::start(epoch1.publication(&root, &first)).await;
+        let mirror = Host::start(epoch1.publication(&root, &first)).await;
+        let client = registry(&directory, &legacy, &root, &[&primary, &mirror]);
+        assert_eq!(
+            client
+                .refresh()
+                .await
+                .unwrap()
+                .desktop_catalog
+                .unwrap()
+                .revision,
+            10
+        );
+        let mut changes = client.desktop_authority_changes();
+        client
+            .install_executable(ID, Version::new(1, 0, 0), vec![])
+            .await
+            .unwrap();
+        assert!(client.active_executable(ID).await.is_some());
+        let epoch2 = Fixture::new(&next, 2, 1, vec![release], epoch1.files.clone());
+        let mut interrupted = epoch2.publication(&root, &next);
+        interrupted.remove(V4);
+        primary.publish(interrupted);
+        let old = client.refresh().await.unwrap();
+        assert_eq!(old.catalog.unwrap().revision, 7);
+        assert!(old.desktop_catalog.is_none());
+        assert!(changes.has_changed().unwrap());
+        changes.borrow_and_update();
+        assert!(client.executable_catalog_lease().is_none());
+        drop(client);
+        primary.publish(epoch1.publication(&root, &first));
+        let restarted = registry(&directory, &legacy, &root, &[&primary, &mirror]);
+        assert!(restarted.refresh().await.unwrap().desktop_catalog.is_none());
+        assert!(restarted.active_executable(ID).await.is_none());
+        mirror.publish(epoch2.publication(&root, &next));
+        assert_eq!(
+            restarted
+                .refresh()
+                .await
+                .unwrap()
+                .desktop_catalog
+                .unwrap()
+                .revision,
+            1
+        );
+        assert!(restarted.active_executable(ID).await.is_some());
+    });
+}
+
+#[test]
+fn desktop_v4_ignores_wrong_signature_and_cannot_restore_revoked_release() {
+    run(async {
+        let root = SigningKey::new();
+        let online = SigningKey::new();
+        let next = SigningKey::new();
+        let legacy = SigningKey::new();
+        let directory = TemporaryRegistry::new();
+        let mut files = Files::new();
+        let release = desktop_version(
+            "1.0.0",
+            json!([]),
+            "export function activate() {}",
+            &mut files,
+        );
+        let mut epoch1 = Fixture::new(&online, 1, 4, vec![release.clone()], files);
+        let primary = Host::start(epoch1.publication(&root, &online)).await;
+        let mirror = Host::start(epoch1.publication(&root, &online)).await;
+        let client = registry(&directory, &legacy, &root, &[&primary, &mirror]);
+        client.refresh().await.unwrap();
+        client
+            .install_executable(ID, Version::new(1, 0, 0), vec![])
+            .await
+            .unwrap();
+        assert!(client.executable_release_authorized(
+            ID,
+            "1.0.0",
+            release["sha256"].as_str().unwrap()
+        ));
+        epoch1.catalog["revoked"] = json!([{"id": ID, "version": "1.0.0"}]);
+        primary.publish(epoch1.publication(&root, &online));
+        assert!(client.active_executable(ID).await.is_some());
+        client.refresh().await.unwrap();
+        assert!(
+            client.active_executable(ID).await.is_some(),
+            "a conflicting index must not replace the accepted revision"
+        );
+        epoch1.catalog["revision"] = json!(5);
+        primary.publish(epoch1.publication(&root, &next));
+        client.refresh().await.unwrap();
+        assert!(
+            client.active_executable(ID).await.is_some(),
+            "the catalog must be signed by the active key"
+        );
+        primary.publish(epoch1.publication(&root, &online));
+        assert_eq!(
+            client
+                .refresh()
+                .await
+                .unwrap()
+                .desktop_catalog
+                .unwrap()
+                .revision,
+            5
+        );
+        assert!(client.active_executable(ID).await.is_none());
+        let mut epoch2 = Fixture::new(&next, 2, 1, vec![release], epoch1.files.clone());
+        mirror.publish(epoch2.publication(&root, &next));
+        assert!(
+            client.refresh().await.unwrap().desktop_catalog.is_none(),
+            "rotation may not remove revocations"
+        );
+        epoch2.catalog["revoked"] = epoch1.catalog["revoked"].clone();
+        mirror.publish(epoch2.publication(&root, &next));
+        assert_eq!(
+            client
+                .refresh()
+                .await
+                .unwrap()
+                .desktop_catalog
+                .unwrap()
+                .revision,
+            1
+        );
+        assert!(client.active_executable(ID).await.is_none());
+    });
+}
+
+#[test]
+fn desktop_v4_expiry_disables_cached_code_without_network_or_v3_fallback() {
+    run(async {
+        let root = SigningKey::new();
+        let online = SigningKey::new();
+        let legacy = SigningKey::new();
+        let directory = TemporaryRegistry::new();
+        let mut files = Files::new();
+        let release = desktop_version(
+            "1.0.0",
+            json!([]),
+            "export function activate() {}",
+            &mut files,
+        );
+        let mut epoch1 = Fixture::new(&online, 1, 1, vec![release.clone()], files);
+        epoch1.catalog["expiresAt"] = json!(time_now() + 2);
+        let old = with_desktop_catalog(
+            &legacy,
+            4,
+            vec![release],
+            vec![],
+            epoch1.publication(&root, &online),
+        );
+        let mut primary = Host::start(old).await;
+        let old_client = directory.client_for(Platform::Macos, &legacy, vec![primary.url.clone()]);
+        assert_eq!(
+            old_client
+                .refresh()
+                .await
+                .unwrap()
+                .desktop_catalog
+                .unwrap()
+                .revision,
+            4
+        );
+        let client = registry(&directory, &legacy, &root, &[&primary]);
+        assert_eq!(
+            client
+                .refresh()
+                .await
+                .unwrap()
+                .desktop_catalog
+                .unwrap()
+                .revision,
+            1
+        );
+        assert!(client.executable_catalog_lease().is_some());
+        primary.stop().await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(client.refresh().await.unwrap().desktop_catalog.is_none());
+        assert!(client.executable_catalog_lease().is_none());
+        assert_eq!(
+            old_client
+                .snapshot()
+                .await
+                .desktop_catalog
+                .unwrap()
+                .revision,
+            4
+        );
+        let mut mobile = directory.client(&legacy, vec![]);
+        mobile.desktop_recovery_key = Some(root.public_key());
+        assert!(mobile.snapshot().await.desktop_catalog.is_none());
+    });
+}
+
+#[test]
+fn desktop_v4_remembers_observed_expiry_across_restart() {
+    run(async {
+        let root = SigningKey::new();
+        let online = SigningKey::new();
+        let legacy = SigningKey::new();
+        let directory = TemporaryRegistry::new();
+        let mut files = Files::new();
+        let release = desktop_version(
+            "1.0.0",
+            json!([]),
+            "export function activate() {}",
+            &mut files,
+        );
+        let epoch = Fixture::new(&online, 1, 1, vec![release], files);
+        let deadline = epoch.catalog["expiresAt"].as_u64().unwrap();
+        let mut primary = Host::start(epoch.publication(&root, &online)).await;
+        let client = registry(&directory, &legacy, &root, &[&primary]);
+        client.refresh().await.unwrap();
+        client
+            .install_executable(ID, Version::new(1, 0, 0), vec![])
+            .await
+            .unwrap();
+        assert!(client.active_executable(ID).await.is_some());
+        primary.stop().await;
+
+        client.desktop_clock.now(deadline);
+        assert!(client.active_executable(ID).await.is_none());
+        client.remember_desktop_expiry().await;
+        let restarted = registry(&directory, &legacy, &root, &[&primary]);
+        assert!(time_now() < deadline);
+        assert!(restarted.active_executable(ID).await.is_none());
+        assert_eq!(restarted.desktop_v4_issue(), Some("clockMismatch"));
+    });
+}
+
+#[test]
+fn desktop_v4_rotation_cancels_installation_between_prepare_and_commit() {
+    run(async {
+        let root = SigningKey::new();
+        let legacy = SigningKey::new();
+        let online = SigningKey::new();
+        let next = SigningKey::new();
+        let directory = TemporaryRegistry::new();
+        let mut files = Files::new();
+        let first = desktop_version(
+            "1.0.0",
+            json!([]),
+            "export function activate() {}",
+            &mut files,
+        );
+        let update = desktop_version(
+            "1.0.1",
+            json!([]),
+            "export function activate() {}",
+            &mut files,
+        );
+        let epoch1 = Fixture::new(&online, 1, 1, vec![update.clone(), first.clone()], files);
+        let primary = Host::start(epoch1.publication(&root, &online)).await;
+        let client = registry(&directory, &legacy, &root, &[&primary]);
+        client.refresh().await.unwrap();
+        client
+            .install_executable(ID, Version::new(1, 0, 0), vec![])
+            .await
+            .unwrap();
+        let epoch2 = Fixture::new(&next, 2, 1, vec![update, first], epoch1.files.clone());
+        let preparing = tokio::sync::Notify::new();
+        let proceed = tokio::sync::Notify::new();
+        let (installation, ()) = tokio::join!(
+            client.install_executable_prepared(
+                ID,
+                Version::new(1, 0, 1),
+                vec![],
+                LegacyStorage::new(),
+                |_, _, data| async {
+                    preparing.notify_one();
+                    proceed.notified().await;
+                    Ok(data)
+                },
+                || Ok(())
+            ),
+            async {
+                preparing.notified().await;
+                primary.publish(epoch2.publication(&root, &next));
+                assert_eq!(
+                    client
+                        .refresh()
+                        .await
+                        .unwrap()
+                        .desktop_catalog
+                        .unwrap()
+                        .revision,
+                    1
+                );
+                proceed.notify_one();
+            }
+        );
+        assert!(matches!(installation, Err(PluginError::StaleContext)));
+        assert_eq!(
+            client.active_executable(ID).await.unwrap().manifest.version,
+            Version::new(1, 0, 0)
+        );
+    });
+}
+
+#[test]
+fn desktop_v4_restart_preserves_pointer_when_install_stops_before_atomic_rename() {
+    run(async {
+        let root = SigningKey::new();
+        let legacy = SigningKey::new();
+        let online = SigningKey::new();
+        let interrupted = TemporaryRegistry::new();
+        let completed = TemporaryRegistry::new();
+        let mut files = Files::new();
+        let initial_version = Version::new(1, 0, 0);
+        let update_version = Version::new(1, 0, 1);
+        let first = desktop_version(
+            "1.0.0",
+            json!([]),
+            "export function activate() {}",
+            &mut files,
+        );
+        let update = desktop_version(
+            "1.0.1",
+            json!([]),
+            "export function activate() {}",
+            &mut files,
+        );
+        let blob = format!(
+            "desktop-packages/{}.bmplugin",
+            update["sha256"].as_str().unwrap()
+        );
+        let publication = Fixture::new(&online, 1, 1, vec![update, first], files);
+        let primary = Host::start(publication.publication(&root, &online)).await;
+        for directory in [&interrupted, &completed] {
+            let client = registry(directory, &legacy, &root, &[&primary]);
+            client.refresh().await.unwrap();
+            client
+                .install_executable(ID, initial_version.clone(), vec![])
+                .await
+                .unwrap();
+        }
+        let client = registry(&completed, &legacy, &root, &[&primary]);
+        client
+            .install_executable(ID, update_version.clone(), vec![])
+            .await
+            .unwrap();
+
+        // Recreate the on-disk state after staging both files and before replacing the pointer.
+        let state = "desktop-installed-macos.json";
+        let old_pointer = fs::read(interrupted.0.join(state)).unwrap();
+        fs::copy(completed.0.join(&blob), interrupted.0.join(&blob)).unwrap();
+        fs::copy(
+            completed.0.join(state),
+            interrupted.0.join(".plugin-write-interrupted"),
+        )
+        .unwrap();
+
+        let restarted = registry(&interrupted, &legacy, &root, &[&primary]);
+        assert_eq!(
+            restarted
+                .active_executable(ID)
+                .await
+                .unwrap()
+                .manifest
+                .version,
+            initial_version
+        );
+        assert_eq!(fs::read(interrupted.0.join(state)).unwrap(), old_pointer);
+        restarted
+            .install_executable(ID, update_version.clone(), vec![])
+            .await
+            .unwrap();
+        assert_eq!(
+            restarted
+                .active_executable(ID)
+                .await
+                .unwrap()
+                .manifest
+                .version,
+            update_version
+        );
+        restarted.rollback_executable(ID).await.unwrap();
+        assert_eq!(
+            restarted
+                .active_executable(ID)
+                .await
+                .unwrap()
+                .manifest
+                .version,
+            initial_version
+        );
+    });
+}

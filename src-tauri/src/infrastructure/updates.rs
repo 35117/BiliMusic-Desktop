@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
-use std::{cmp::Ordering, collections::HashSet, time::Duration};
+#[cfg(any(all(desktop, not(target_env = "ohos")), target_os = "android", test))]
+use std::cmp::Ordering;
+use std::{collections::HashSet, time::Duration};
 pub const DOWNLOAD_PAGE: &str = "https://bilimusic.cn/#download";
 pub const RELEASE_NOTES_PAGE: &str = "https://github.com/licpp/BiliMusic-Desktop/releases";
 pub const RELEASE_ENDPOINTS: [&str; 3] = [
@@ -7,6 +9,7 @@ pub const RELEASE_ENDPOINTS: [&str; 3] = [
     "https://gitee.com/yoaker/BiliMusic-Desktop/raw/main/website/releases.json",
     "https://raw.githubusercontent.com/licpp/BiliMusic-Desktop/main/website/releases.json",
 ];
+#[cfg(all(desktop, not(target_env = "ohos")))]
 pub const UPDATER_ENDPOINTS: [&str; 3] = [
     "https://bilimusic.cn/api/v1/updater",
     "https://gitee.com/yoaker/BiliMusic-Desktop/raw/main/website/updater.json",
@@ -94,6 +97,7 @@ pub fn current_build() -> u32 {
         .expect("build script validated the build number")
 }
 
+#[cfg(any(all(desktop, not(target_env = "ohos")), target_os = "android", test))]
 pub fn compare_release(version: &str, build: u32, current: &semver::Version) -> Option<Ordering> {
     Some(
         version

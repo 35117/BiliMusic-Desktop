@@ -90,32 +90,43 @@ export function createPublishedPluginLookup(directory) {
   return async () => {
     try {
       const active = await realpath(directory)
-      const current = await stat(join(active, 'index-v2.json')).catch(error => {
-        if (error.code === 'ENOENT') return undefined
-        throw error
-      })
-      const suffix = current ? '-v2' : ''
-      const indexPath = join(active, `index${suffix}.json`)
-      const catalogPath = join(active, `catalog${suffix}.json`)
-      const files = await Promise.all([current ?? stat(indexPath), stat(catalogPath)])
-      if (files.some(file => !file.isFile() || file.size > CATALOG_LIMIT)) throw new Error('Invalid registry files')
-      const stamp = [active, ...files.flatMap(file => [file.dev, file.ino, file.size, file.mtimeMs])].join('\n')
-      if (previous?.stamp === stamp) return previous.releases
-      const [indexBytes, envelopeBytes] = await Promise.all([readFile(indexPath), readFile(catalogPath)])
-      if (indexBytes.length > CATALOG_LIMIT || envelopeBytes.length > CATALOG_LIMIT) throw new Error('Oversized registry files')
-      const envelope = JSON.parse(envelopeBytes)
-      if (typeof envelope.payload !== 'string' || typeof envelope.signature !== 'string' || Buffer.from(envelope.signature, 'base64').length !== 64 || !indexBytes.equals(Buffer.from(envelope.payload, 'base64'))) {
-        throw new Error('Index does not match the signed publication')
+      async function metadata(version, suffix) {
+        const indexPath = join(active, `index${suffix}.json`)
+        const catalogPath = join(active, `catalog${suffix}.json`)
+        const index = await stat(indexPath).catch(error => {
+          if (error.code === 'ENOENT') return undefined
+          throw error
+        })
+        if (!index) return undefined
+        const files = [index, await stat(catalogPath)]
+        if (files.some(file => !file.isFile() || file.size > CATALOG_LIMIT)) throw new Error('Invalid registry files')
+        return {version, indexPath, catalogPath, files}
       }
-      const index = JSON.parse(indexBytes)
-      if (index.schemaVersion !== (current ? 2 : 1) || !Array.isArray(index.plugins) || index.plugins.length > 2_000) throw new Error('Invalid plugin index')
+      const [executable, desktop, current] = await Promise.all([metadata(4, '-v4'), metadata(3, '-v3'), metadata(2, '-v2')])
+      const publications = [executable, desktop, current ?? (await metadata(1, ''))].filter(Boolean)
+      if (!publications.length) throw new Error('Missing plugin index')
+      const stamp = [active, ...publications.flatMap(({version, files}) => [version, ...files.flatMap(file => [file.dev, file.ino, file.size, file.mtimeMs])])].join('\n')
+      if (previous?.stamp === stamp) return previous.releases
       const releases = new Map()
-      for (const item of index.plugins) {
-        const plugin = current ? item.entry : item
-        if (!matches(plugin.id, PLUGIN_ID) || !Array.isArray(plugin.releases) || plugin.releases.length > 100) throw new Error('Invalid plugin entry')
-        const versions = plugin.releases.map(release => release.version)
-        if (versions.some(version => !matches(version, VERSION))) throw new Error('Invalid plugin version')
-        releases.set(plugin.id, new Set(versions))
+      for (const {version, indexPath, catalogPath} of publications) {
+        const [indexBytes, envelopeBytes] = await Promise.all([readFile(indexPath), readFile(catalogPath)])
+        if (indexBytes.length > CATALOG_LIMIT || envelopeBytes.length > CATALOG_LIMIT) throw new Error('Oversized registry files')
+        const envelope = JSON.parse(envelopeBytes)
+        if (typeof envelope.payload !== 'string' || typeof envelope.signature !== 'string' || Buffer.from(envelope.signature, 'base64').length !== 64 || !indexBytes.equals(Buffer.from(envelope.payload, 'base64'))) {
+          throw new Error('Index does not match the signed publication')
+        }
+        const index = JSON.parse(indexBytes)
+        if (index.schemaVersion !== version || !Array.isArray(index.plugins) || index.plugins.length > 2_000) throw new Error('Invalid plugin index')
+        for (const item of index.plugins) {
+          const plugin = version === 2 ? item.entry : item
+          if (!matches(plugin.id, PLUGIN_ID) || !Array.isArray(plugin.releases) || plugin.releases.length > 100) throw new Error('Invalid plugin entry')
+          const versions = releases.get(plugin.id) ?? new Set()
+          for (const release of plugin.releases) {
+            if (!matches(release.version, VERSION)) throw new Error('Invalid plugin version')
+            versions.add(release.version)
+          }
+          releases.set(plugin.id, versions)
+        }
       }
       previous = {stamp, releases}
       return releases

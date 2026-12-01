@@ -1,0 +1,59 @@
+{
+  "format": "bmplugin/1",
+  "id": "bilimusic.netease",
+  "version": "2.0.1",
+  "hostApiVersion": 1,
+  "minAppVersion": "0.4.8",
+  "platforms": [
+    "macos",
+    "windows",
+    "linux",
+    "ios",
+    "android",
+    "car",
+    "harmony"
+  ],
+  "entry": "code/main.js",
+  "permissions": [
+    {
+      "name": "views.contribute",
+      "required": true
+    },
+    {
+      "name": "http.request",
+      "required": true,
+      "scope": {
+        "allow": [
+          {
+            "origin": "https://music.163.com",
+            "pathPrefix": "/api/hotsearchlist/get",
+            "methods": [
+              "GET"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "search",
+        "title": "搜索热搜词"
+      },
+      {
+        "id": "refresh",
+        "title": "刷新热搜"
+      }
+    ],
+    "slots": [
+      {
+        "id": "chart",
+        "title": "网易云音乐热搜",
+        "tabLabel": "网易云",
+        "placement": "explore.rankings",
+        "template": "rankedList"
+      }
+    ]
+  }
+}

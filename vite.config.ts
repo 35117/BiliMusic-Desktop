@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 import {readdir, readFile, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
-function frontendProvenance(edition: string): Plugin {
+function frontendProvenance(edition: string, externalPlugins: boolean): Plugin {
   let target: string | string[] | false
   let publicDir = ''
   async function publicFiles(directory: string, prefix = ''): Promise<string[]> {
@@ -26,6 +26,13 @@ function frontendProvenance(edition: string): Plugin {
     },
     async writeBundle(options, bundle) {
       if (!options.dir) throw new Error('Missing frontend output directory')
+      if (externalPlugins) {
+        const embedded = Object.values(bundle)
+          .flatMap(item => (item.type === 'chunk' ? Object.keys(item.modules) : []))
+          .map(path => path.replaceAll('\\', '/'))
+          .filter(path => /\/(plugins\/desktop\/|src\/features\/recommendations\/|src\/services\/(biliFeed|hotSearch|recommendationMatching)\.ts|src\/features\/search\/ExploreCards\.tsx|src\/features\/settings\/ExtensionDailyPreview\.tsx)/.test(path))
+        if (embedded.length) throw new Error(`Frontend build contains embedded plugin implementations: ${embedded.join(', ')}`)
+      }
       const folder = options.dir
       const copiedFiles = publicDir ? await publicFiles(publicDir) : []
       const filenames = [...new Set([...Object.keys(bundle), ...copiedFiles])].sort()
@@ -46,6 +53,7 @@ function frontendProvenance(edition: string): Plugin {
             edition,
             platform: process.env.TAURI_ENV_PLATFORM || process.env.VITE_BILIMUSIC_PLATFORM || 'shared',
             target,
+            ...(externalPlugins ? {pluginBusiness: 'external'} : {}),
             files
           },
           null,
@@ -69,40 +77,45 @@ const androidWebViewPreflight: Plugin = {
   }
 }
 
-export default defineConfig(({mode}) => ({
-  plugins: [
-    react(),
-    frontendProvenance(mode === 'large-screen' ? 'large-screen' : 'standard'),
-    ...(mode === 'large-screen'
-      ? [
-          {
-            name: 'bilimusic-large-screen-entry',
-            transformIndexHtml: {order: 'pre' as const, handler: (html: string) => html.replace('/src/main.tsx', '/src/large-screen/main.tsx')}
-          }
-        ]
-      : process.env.TAURI_ENV_PLATFORM === 'android'
-        ? [androidWebViewPreflight]
-        : [])
-  ],
-  define: {
-    'import.meta.env.VITE_BILIMUSIC_EDITION': JSON.stringify(mode === 'large-screen' ? 'large-screen' : 'standard'),
-    __BILIMUSIC_BUILD_NUMBER__: Number(process.env.BILIMUSIC_BUILD_NUMBER ?? '1')
-  },
-  clearScreen: false,
-  server: {
-    host: process.env.TAURI_DEV_HOST || '127.0.0.1',
-    port: 1420,
-    strictPort: true,
-    // The Tauri build owns src-tauri. Watching target/ crashes Vite on Windows
-    // when Cargo replaces a locked .exe (EBUSY) and is wasted work everywhere else.
-    watch: {ignored: ['**/artifacts/**', '**/dist-large-screen/**', '**/src-tauri/**']}
-  },
-  envPrefix: ['VITE_', 'TAURI_'],
-  build: {
-    outDir: mode === 'large-screen' ? 'dist-large-screen' : 'dist',
-    // Many car head units have a vendor-pinned Android WebView.
-    target: mode === 'large-screen' ? 'chrome66' : process.env.TAURI_ENV_PLATFORM === 'android' ? 'chrome91' : process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
-    minify: process.env.TAURI_ENV_DEBUG ? false : 'esbuild',
-    sourcemap: Boolean(process.env.TAURI_ENV_DEBUG)
+export default defineConfig(({mode}) => {
+  const externalPlugins = process.env.TAURI_ENV_PLATFORM === 'darwin' || process.env.VITE_BILIMUSIC_EXTERNAL_PLUGINS !== '0'
+  return {
+    plugins: [
+      react(),
+      frontendProvenance(mode === 'large-screen' ? 'large-screen' : 'standard', externalPlugins),
+      ...(mode === 'large-screen'
+        ? [
+            {
+              name: 'bilimusic-large-screen-entry',
+              transformIndexHtml: {order: 'pre' as const, handler: (html: string) => html.replace('/src/main.tsx', '/src/large-screen/main.tsx')}
+            }
+          ]
+        : process.env.TAURI_ENV_PLATFORM === 'android'
+          ? [androidWebViewPreflight]
+          : [])
+    ],
+    define: {
+      'import.meta.env.VITE_BILIMUSIC_EDITION': JSON.stringify(mode === 'large-screen' ? 'large-screen' : 'standard'),
+      'import.meta.env.VITE_BILIMUSIC_EXTERNAL_PLUGINS': JSON.stringify(externalPlugins ? '1' : '0'),
+      __BILIMUSIC_BUILD_NUMBER__: Number(process.env.BILIMUSIC_BUILD_NUMBER ?? '1')
+    },
+    clearScreen: false,
+    optimizeDeps: {entries: ['index.html']},
+    server: {
+      host: process.env.TAURI_DEV_HOST || '127.0.0.1',
+      port: 1420,
+      strictPort: true,
+      // The Tauri build owns src-tauri. Watching target/ crashes Vite on Windows
+      // when Cargo replaces a locked .exe (EBUSY) and is wasted work everywhere else.
+      watch: {ignored: ['**/artifacts/**', '**/dist-large-screen/**', '**/src-tauri/**']}
+    },
+    envPrefix: ['VITE_', 'TAURI_'],
+    build: {
+      outDir: mode === 'large-screen' ? 'dist-large-screen' : 'dist',
+      // Many car head units have a vendor-pinned Android WebView.
+      target: mode === 'large-screen' ? 'chrome66' : process.env.TAURI_ENV_PLATFORM === 'android' ? 'chrome91' : process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
+      minify: process.env.TAURI_ENV_DEBUG ? false : 'esbuild',
+      sourcemap: Boolean(process.env.TAURI_ENV_DEBUG)
+    }
   }
-}))
+})

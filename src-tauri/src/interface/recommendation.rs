@@ -6,18 +6,29 @@
 //! and a per-row revision so a late or duplicate response cannot overwrite a
 //! newer login or a manual match.
 use super::error::CommandError;
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
+use super::track_enrichment::{EnrichedTrack, ExternalSongFields, apply_song_fields};
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 use crate::infrastructure::database::Database;
-use crate::infrastructure::providers::netease::{NeteaseError, NeteaseProvider, QrPoll};
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
+use crate::infrastructure::providers::netease::NeteaseError;
+use crate::infrastructure::providers::netease::{NeteaseProvider, QrPoll};
 use crate::infrastructure::recommendation_store::{
-    self, BindMode, NewRecommendationSong, NewSource, RecommendationBinding,
-    RecommendationDatabase, RecommendationSnapshotRecord, RecommendationSongRecord,
+    self, NewSource, RecommendationDatabase, RecommendationSnapshotRecord,
     RecommendationSourceRecord, RecommendationStoreError,
 };
-use crate::infrastructure::repositories::{
-    library::{LibraryRepository, MetadataPatch, TrackInput, TrackRecord},
-    lyrics::{LyricsRepository, SaveLyricsInput, StoredLyrics},
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
+use crate::infrastructure::recommendation_store::{
+    BindMode, NewRecommendationSong, RecommendationBinding, RecommendationSongRecord,
 };
-use serde::{Deserialize, Serialize};
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
+use crate::infrastructure::repositories::library::TrackInput;
+#[cfg(test)]
+use crate::infrastructure::repositories::{
+    library::{LibraryRepository, MetadataPatch},
+    lyrics::{LyricsRepository, SaveLyricsInput},
+};
+use serde::Serialize;
 use serde_json::Value;
 use std::sync::Mutex;
 #[cfg(desktop)]
@@ -35,6 +46,7 @@ use tauri_plugin_ios_player as native_login;
 #[cfg(target_env = "ohos")]
 use tauri_plugin_ohos_player as native_login;
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 const MAX_SOURCE_NAME: usize = 40;
 #[cfg(desktop)]
 const NETEASE_LOGIN_LABEL: &str = "netease-login";
@@ -159,6 +171,7 @@ pub struct QrPollResponse {
     pub source: Option<RecommendationSourceRecord>,
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecommendationRefreshResponse {
@@ -489,6 +502,37 @@ pub fn recommendation_daily(
         .map_err(CommandError::recommendation)
 }
 
+#[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+pub(super) async fn netease_account_read(
+    state: &RecommendationState,
+    source_id: &str,
+    expected_token: &str,
+    path: &str,
+    parameters: std::collections::BTreeMap<String, String>,
+) -> Result<Value, CommandError> {
+    let credentials = || {
+        let database = state.database()?;
+        let connection = database.lock().map_err(CommandError::recommendation)?;
+        let (source, music_u, csrf) =
+            recommendation_store::source_credentials(&connection, source_id)
+                .map_err(CommandError::recommendation)?
+                .ok_or_else(CommandError::recommendation_not_found)?;
+        if source.credential_token != expected_token {
+            return Err(CommandError::recommendation_source_changed());
+        }
+        Ok((music_u, csrf))
+    };
+    let (music_u, csrf) = credentials()?;
+    let response = state
+        .provider()?
+        .authenticated_form(path, &music_u, &csrf, parameters)
+        .await
+        .map_err(CommandError::netease)?;
+    credentials()?;
+    Ok(response)
+}
+
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
 pub async fn recommendation_refresh(
     state: State<'_, RecommendationState>,
@@ -629,6 +673,7 @@ pub async fn recommendation_refresh(
     })
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
 pub async fn recommendation_bind(
     state: State<'_, RecommendationState>,
@@ -651,6 +696,7 @@ pub async fn recommendation_bind(
     )
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
 pub async fn recommendation_bind_manual(
     state: State<'_, RecommendationState>,
@@ -673,7 +719,8 @@ pub async fn recommendation_bind_manual(
     )
 }
 
-#[derive(Deserialize)]
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RecommendationBindingRef {
     source_id: String,
@@ -682,28 +729,23 @@ struct RecommendationBindingRef {
     entry_revision: i64,
 }
 
-#[derive(Deserialize)]
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
+#[derive(serde::Deserialize)]
 pub struct PrepareRecommendationTrack {
     track: TrackInput,
     reference: RecommendationBindingRef,
 }
 
-#[derive(Serialize)]
-pub struct PreparedRecommendationTrack {
-    track: TrackRecord,
-    lyrics: Option<StoredLyrics>,
-    changed: bool,
-}
-
 /// Materialize the catalog identity before a recommendation enters the player
 /// or library. The lyric body is filled by the standard selected-lyrics cache.
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
 pub fn recommendation_prepare_tracks(
     state: State<'_, RecommendationState>,
     library: State<'_, Database>,
     expected_account_session: String,
     bindings: Vec<PrepareRecommendationTrack>,
-) -> Result<Vec<PreparedRecommendationTrack>, CommandError> {
+) -> Result<Vec<EnrichedTrack>, CommandError> {
     let recommendations = state
         .database()?
         .lock()
@@ -719,11 +761,12 @@ pub fn recommendation_prepare_tracks(
     Ok(results)
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 fn prepare_track(
     recommendations: &rusqlite::Connection,
     library: &rusqlite::Connection,
     binding: PrepareRecommendationTrack,
-) -> Result<PreparedRecommendationTrack, CommandError> {
+) -> Result<EnrichedTrack, CommandError> {
     let PrepareRecommendationTrack { track, reference } = binding;
     super::commands::validate_track(&track)?;
     let song = recommendation_store::get_song(
@@ -744,81 +787,31 @@ fn prepare_track(
     apply_song(library, &track, song)
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 fn apply_song(
     library: &rusqlite::Connection,
     input: &TrackInput,
     song: RecommendationSongRecord,
-) -> Result<PreparedRecommendationTrack, CommandError> {
-    use super::batch_matching::{has_override, protected_lyrics, validate_metadata};
-
-    let id = &input.id;
-    let existing = LibraryRepository::get(library, id).map_err(CommandError::database)?;
-    let selection = LyricsRepository::get(library, id).map_err(CommandError::database)?;
-    if let Some(track) = existing {
-        if has_override(library, id).map_err(CommandError::database)?
-            || selection.as_ref().is_some_and(protected_lyrics)
-        {
-            return Ok(PreparedRecommendationTrack {
-                track,
-                lyrics: None,
-                changed: false,
-            });
-        }
-    } else {
-        LibraryRepository::upsert_source(library, input).map_err(CommandError::database)?;
-    }
-    let artists = song
-        .artists
-        .iter()
-        .map(|artist| artist.trim())
-        .filter(|artist| !artist.is_empty())
-        .collect::<Vec<_>>()
-        .join(" / ");
-    let metadata = MetadataPatch {
-        title: song.title,
-        artist: (!artists.is_empty()).then_some(artists),
-        album: song.album.filter(|album| !album.trim().is_empty()),
-        cover_url: song.cover_url.filter(|cover| !cover.trim().is_empty()),
-    };
-    validate_metadata(&metadata)?;
-    let track = LibraryRepository::update_metadata(library, id, &metadata)
-        .map_err(CommandError::database)?;
-    let same_recording_length = song.duration_seconds.is_none_or(|length| {
-        length <= 0.0
-            || track.duration_seconds == 0
-            || (length - track.duration_seconds as f64).abs() <= (length * 0.08).max(15.0)
-    });
-    let has_lyric_id = song.netease_song_id.parse::<i64>().is_ok_and(|id| id > 0);
-    let lyrics = if same_recording_length
-        && has_lyric_id
-        && !selection.as_ref().is_some_and(|lyric| {
-            lyric.provider == "netease" && lyric.provider_lyric_id == song.netease_song_id
-        }) {
-        Some(
-            LyricsRepository::save(
-                library,
-                id,
-                &SaveLyricsInput {
-                    provider: "netease".into(),
-                    provider_lyric_id: song.netease_song_id,
-                    raw_text: String::new(),
-                    parsed_json: "[]".into(),
-                },
-                false,
-            )
-            .map_err(CommandError::database)?,
-        )
-    } else {
-        None
-    };
-    Ok(PreparedRecommendationTrack {
-        track,
-        lyrics,
-        changed: true,
-    })
+) -> Result<EnrichedTrack, CommandError> {
+    apply_song_fields(
+        library,
+        input,
+        ExternalSongFields {
+            provider: "netease".into(),
+            song_id: song.netease_song_id,
+            title: song.title,
+            artists: song.artists,
+            album: song.album,
+            cover_url: song.cover_url,
+            duration_seconds: song.duration_seconds,
+        },
+        true,
+        true,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 fn bind_song(
     state: &RecommendationState,
     source_id: &str,
@@ -847,6 +840,7 @@ fn bind_song(
     .map_err(CommandError::recommendation)
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn recommendation_match_fail(
@@ -877,6 +871,7 @@ pub fn recommendation_match_fail(
     .map_err(CommandError::recommendation)
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
 pub fn recommendation_match_reset(
     state: State<'_, RecommendationState>,
@@ -891,6 +886,7 @@ pub fn recommendation_match_reset(
         .map_err(CommandError::recommendation)
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
 pub fn recommendation_source_rename(
     state: State<'_, RecommendationState>,
@@ -911,6 +907,7 @@ pub fn recommendation_source_rename(
     .map_err(CommandError::recommendation)
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
 pub fn recommendation_source_remove(
     state: State<'_, RecommendationState>,
@@ -923,6 +920,7 @@ pub fn recommendation_source_remove(
         .map_err(CommandError::recommendation)
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
 pub fn recommendation_clear_all(
     state: State<'_, RecommendationState>,
@@ -1009,6 +1007,7 @@ fn create_or_update_source(
 
 /// Best-effort release of the refresh lease for paths that end without a
 /// terminal refresh state.
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 fn release_refresh(state: &RecommendationState, source_id: &str, expected_token: &str) {
     let Ok(database) = state.database() else {
         return;
@@ -1029,6 +1028,7 @@ fn release_refresh(state: &RecommendationState, source_id: &str, expected_token:
 
 /// Source state persisted when a daily refresh fails. Pure so the mapping the
 /// frontend branches on is covered without a database or network.
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 fn refresh_failure_state(
     error: &NeteaseError,
 ) -> (&'static str, Option<&'static str>, Option<u64>) {
@@ -1054,6 +1054,7 @@ fn refresh_failure_state(
     }
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 fn record_refresh_failure(
     state: &RecommendationState,
     source_id: &str,
@@ -1087,6 +1088,7 @@ fn default_source_name(nickname: &str) -> String {
     }
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 fn validate_source_name(name: &str) -> Result<String, CommandError> {
     let name = name.trim();
     if name.is_empty() {
@@ -1123,6 +1125,7 @@ fn validate_day(day: &str) -> Result<(), CommandError> {
     Ok(())
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 fn binding_from_track(track: Value) -> Result<RecommendationBinding, CommandError> {
     let track_id = track["id"]
         .as_str()
@@ -1150,6 +1153,7 @@ fn binding_from_track(track: Value) -> Result<RecommendationBinding, CommandErro
     })
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 fn valid_bvid(bvid: &str) -> bool {
     bvid.len() == 12
         && bvid.starts_with("BV")
@@ -1305,21 +1309,62 @@ mod tests {
             }
             let result = prepare_track(&recommendations, &library, binding).unwrap();
             assert!(result.lyrics.is_none());
-            assert_eq!(result.changed, !manual);
-            assert_eq!(
-                result.track.title,
-                if manual {
-                    "分 P 标题"
-                } else {
-                    "推荐歌名"
-                }
-            );
+            assert!(result.changed);
+            assert_eq!(result.track.title, "推荐歌名");
             let stored = LyricsRepository::get(&library, &id).unwrap();
             assert_eq!(
                 stored.as_ref().map(|lyric| lyric.provider.as_str()),
                 manual.then_some("local")
             );
         }
+    }
+
+    #[test]
+    fn recommendation_can_match_lyrics_without_replacing_edited_metadata() {
+        let mut library = Connection::open_in_memory().unwrap();
+        let mut recommendations = Connection::open_in_memory().unwrap();
+        let binding = matched_song(&library, &mut recommendations);
+        LibraryRepository::upsert(&mut library, &binding.track).unwrap();
+        LibraryRepository::update_metadata(
+            &library,
+            &binding.track.id,
+            &MetadataPatch {
+                title: "用户修改的歌名".into(),
+                artist: Some("用户修改的歌手".into()),
+                album: None,
+                cover_url: None,
+            },
+        )
+        .unwrap();
+        let result = prepare_track(&recommendations, &library, binding).unwrap();
+        assert_eq!(result.track.title, "用户修改的歌名");
+        assert_eq!(result.track.artist.as_deref(), Some("用户修改的歌手"));
+        assert_eq!(result.lyrics.unwrap().provider_lyric_id, "42");
+    }
+
+    #[test]
+    fn malformed_provider_metadata_keeps_the_video_playable_and_the_exact_lyric_available() {
+        let library = Connection::open_in_memory().unwrap();
+        let mut recommendations = Connection::open_in_memory().unwrap();
+        let binding = matched_song(&library, &mut recommendations);
+        let result = apply_song_fields(
+            &library,
+            &binding.track,
+            ExternalSongFields {
+                provider: "netease".into(),
+                song_id: "42".into(),
+                title: "字".repeat(1001),
+                artists: vec![],
+                album: None,
+                cover_url: None,
+                duration_seconds: Some(183.0),
+            },
+            true,
+            true,
+        )
+        .unwrap();
+        assert_eq!(result.track.title, "分 P 标题");
+        assert_eq!(result.lyrics.unwrap().provider_lyric_id, "42");
     }
 
     #[test]

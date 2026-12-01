@@ -1,4 +1,7 @@
 {
+  "build": {
+    "features": ["external-desktop-plugins"]
+  },
   "app": {
     "windows": [
       {
@@ -16,5 +19,11 @@
         "hiddenTitle": true
       }
     ]
+  },
+  "bundle": {
+    "macOS": {
+      "infoPlist": "Info.macos.plist",
+      "entitlements": "Entitlements.macos.plist"
+    }
   }
 }

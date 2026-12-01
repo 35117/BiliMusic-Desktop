@@ -9,6 +9,7 @@ import {ActionMenu} from '../../shared/ActionMenu'
 import {CollectionDialog} from '../../shared/CollectionDialog'
 import type {MenuPosition} from '../../shared/useRowContextMenu'
 import {usePlayerStore} from '../player/playerStore'
+import {ExtensionCommands} from '../plugins/Contributions'
 import {LibraryArtworkEntry} from './LibraryArtworkEntry'
 
 export function PlaylistMenu({
@@ -72,6 +73,7 @@ export function PlaylistMenu({
       <ActionMenu sheet label={`${label}操作：${playlist.name}`} contextPosition={contextPosition} disabled={disabled}>
         {close => (
           <>
+            <ExtensionCommands placement="playlist.context" menu onInvoke={close} getSelection={async () => ({playlist, tracks: await listPlaylistTracks(playlist.id)})} />
             {listActions && (
               <button
                 role="menuitem"

@@ -1,7 +1,10 @@
 import {useState} from 'react'
-import {ArrowDownToLine, CalendarDays, Flame, Music2, Palette, Puzzle, Star, TvMinimalPlay} from 'lucide-react'
+import {ArrowDownToLine, Flame, Music2, Palette, Puzzle, Star} from 'lucide-react'
 import {formatPlayCount} from '../../shared/count'
-import type {PluginEntry, PluginPlatform, PluginRelease, PluginStats} from '../../services/pluginRegistry'
+import {pluginPermissionLabel, type PluginEntry, type PluginPlatform, type PluginRelease, type PluginStats} from '../../services/pluginRegistry'
+import {useDesktopExtensions} from '../plugins/host'
+import {themeDeclarations, THEME_SELECTION_EVENT} from '../plugins/theme'
+import {PluginConfiguration} from './PluginConfiguration'
 
 const platformLabels: Record<PluginPlatform, string> = {
   macos: 'macOS',
@@ -12,13 +15,12 @@ const platformLabels: Record<PluginPlatform, string> = {
   car: '车机／TV',
   harmony: '鸿蒙'
 }
-const icons = {
-  'bilimusic.daily': CalendarDays,
-  'bilimusic.feed': TvMinimalPlay,
-  'bilimusic.bili': Flame,
-  'bilimusic.qq': Music2,
-  'bilimusic.netease': Music2
+const categoryIcons = {
+  'theme': Palette,
+  'recommendation': Music2,
+  'hot-search': Flame
 } as const
+
 export function PluginCommunityLine({id, stats}: Readonly<{id: string; stats: PluginStats}>) {
   const rating = stats.ratings[id]
   const downloads = formatPlayCount(stats.counts[id] ?? 0)
@@ -79,6 +81,8 @@ export function PluginRatingSelector({name, score, disabled, pending, onRate}: R
 export function PluginDetails({entry, release, platform}: Readonly<{entry: PluginEntry; release?: PluginRelease; platform?: PluginPlatform}>) {
   return (
     <>
+      <PluginThemeChoices plugin={entry.id} />
+      <PluginConfiguration plugin={entry.id} />
       {(entry.screenshots?.length ?? 0) > 0 && (
         <section className="plugin-section">
           <h3>预览</h3>
@@ -115,6 +119,19 @@ export function PluginDetails({entry, release, platform}: Readonly<{entry: Plugi
                 <dt>应用版本</dt>
                 <dd>{release.minAppVersion} 及以上</dd>
               </div>
+              {release.minWebView && (
+                <div>
+                  <dt>页面 WebView</dt>
+                  <dd>
+                    {release.platforms
+                      .flatMap(item => {
+                        const minimum = release.minWebView?.[item]
+                        return minimum ? [`${platformLabels[item]} ${minimum}+`] : []
+                      })
+                      .join('、')}
+                  </dd>
+                </div>
+              )}
               {platform && !release.platforms.includes(platform) && (
                 <div>
                   <dt>当前设备</dt>
@@ -123,7 +140,7 @@ export function PluginDetails({entry, release, platform}: Readonly<{entry: Plugi
               )}
               <div>
                 <dt>权限</dt>
-                <dd>{release.permissions.includes('recommendation-account') ? '读取已登录账号的推荐数据' : '无额外权限'}</dd>
+                <dd>{release.permissions.length ? release.permissions.map(pluginPermissionLabel).join('、') : '无额外权限'}</dd>
               </div>
             </>
           )}
@@ -137,8 +154,27 @@ export function PluginDetails({entry, release, platform}: Readonly<{entry: Plugi
   )
 }
 
+function PluginThemeChoices({plugin}: Readonly<{plugin: string}>) {
+  const declarations = useDesktopExtensions(state => state.extensions.find(({manifest}) => manifest.id === plugin)?.manifest.contributes?.themes)
+  const selected = useDesktopExtensions(state => (state.selectedTheme?.plugin === plugin ? state.selectedTheme.id : undefined))
+  const choices = themeDeclarations(declarations)
+  if (!choices.length) return null
+  return (
+    <section className="plugin-section">
+      <h3>外观</h3>
+      <div className="theme-options" role="group" aria-label="插件主题">
+        {choices.map(theme => (
+          <button key={theme.id} type="button" aria-pressed={selected === theme.id} className={selected === theme.id ? 'selected' : undefined} onClick={() => window.dispatchEvent(new CustomEvent(THEME_SELECTION_EVENT, {detail: {plugin, themeId: theme.id}}))}>
+            {theme.title}
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 export function PluginIcon({entry}: Readonly<{entry: PluginEntry}>) {
-  const Icon = icons[entry.id as keyof typeof icons] ?? (entry.category === 'theme' ? Palette : Puzzle)
+  const Icon = categoryIcons[entry.category as keyof typeof categoryIcons] ?? Puzzle
   return (
     <span className="plugin-icon" data-category={entry.category}>
       <Icon size={21} aria-hidden="true" />

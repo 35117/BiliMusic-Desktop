@@ -158,6 +158,14 @@ let accountResetting = false
 let accountReset: Promise<void> | undefined
 let queueFeedbackSerial = 0
 export const playbackIntent = () => queueIntent
+
+export function updatePlaybackQueue(expected: readonly string[], next: Track[]) {
+  const state = usePlayerStore.getState()
+  if (expected.length !== state.queue.length || expected.some((id, index) => id !== state.queue[index].id)) return false
+  ++queueIntent
+  usePlayerStore.setState({queue: next, queueBase: reorderVisibleBase(state, next)})
+  return true
+}
 let positionWrite = Promise.resolve()
 let positionScope: Promise<string | undefined> = Promise.resolve(undefined)
 let lastPositionWrite = 0

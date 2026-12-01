@@ -1,0 +1,75 @@
+:root[data-extension-theme] {
+  color: var(--ink);
+  background-color: var(--base);
+  font-family: var(--extension-theme-font-ui, -apple-system), system-ui, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+:root[data-extension-theme] :is(code, kbd, pre, samp) {
+  font-family: var(--extension-theme-font-mono, ui-monospace), monospace;
+}
+:root[data-extension-theme-fonts~="mono"] .progress > small { font-family: var(--extension-theme-font-mono), system-ui, sans-serif; }
+:root[data-extension-theme] .lyrics-scroll {
+  font-family: var(--extension-theme-font-lyrics, var(--extension-theme-font-ui, -apple-system)), system-ui, "PingFang SC", "Hiragino Sans", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+:root[data-extension-theme] .app-shell {
+  background: linear-gradient(var(--extension-theme-app-shade), var(--extension-theme-app-shade)),
+    var(--extension-theme-backgrounds-app, none) center / cover, var(--base);
+}
+:root[data-extension-theme] :is(.rail, .library-panel, .queue-drawer) { background: var(--panel); }
+:root[data-extension-theme] .content-stage { background: transparent; }
+:root[data-extension-theme] .player-dock { --dock-fill: var(--panel); --dock-divider: var(--line); }
+:root[data-extension-theme-backgrounds~="player"] .app-shell:not(.lyrics-immersive) .player-dock:not([data-dock-lyrics-open], [data-dock-crossfade]),
+:root[data-extension-theme-backgrounds~="player"] .player-dock[data-dock-crossfade]:not([data-dock-lyrics-open])::before {
+  background-image: linear-gradient(var(--extension-theme-player-shade), var(--extension-theme-player-shade)),
+    var(--extension-theme-backgrounds-player, none);
+  background-position: center;
+  background-size: cover;
+}
+:root[data-extension-theme] :is(.app-shell, .desktop-lyrics-surface):not(.lyrics-immersive) .lyrics-view {
+  background: linear-gradient(var(--extension-theme-lyrics-shade), var(--extension-theme-lyrics-shade)),
+    var(--extension-theme-backgrounds-lyrics, none) center / cover, var(--base);
+}
+:root[data-extension-theme-backgrounds~="lyrics"] .immersive-backdrop {
+  background: linear-gradient(var(--extension-theme-lyrics-shade), var(--extension-theme-lyrics-shade)),
+    var(--extension-theme-backgrounds-lyrics) center / cover, var(--base);
+}
+:root[data-extension-theme-backgrounds~="lyrics"] .immersive-backdrop > img { visibility: hidden; }
+:root[data-extension-theme] .dock-controls .play-toggle { color: var(--extension-theme-accent-text); }
+.plugin-section .theme-options { flex-wrap: wrap; }
+:root[data-extension-theme] :is(button, input, select, textarea, a):focus-visible { outline-color: var(--extension-theme-focus); }
+:root[data-extension-theme] ::selection { color: var(--ink); background: var(--extension-theme-selection); }
+:root[data-extension-theme] :is(.plugin-notice, .extension-notice)[data-severity="error"] { color: var(--extension-theme-danger); }
+:root[data-extension-theme] :is(.plugin-notice, .extension-notice)[data-severity="warning"] { color: var(--extension-theme-warning); }
+:root[data-extension-theme] :is(.plugin-notice, .extension-notice)[data-severity="success"] { color: var(--extension-theme-success); }
+
+.theme-control-icon { display: inline-flex; position: relative; flex-shrink: 0; }
+:root[data-extension-theme-icons~="play"] [data-theme-icon="play"] { --extension-control-icon: var(--extension-theme-icons-play); }
+:root[data-extension-theme-icons~="pause"] [data-theme-icon="pause"] { --extension-control-icon: var(--extension-theme-icons-pause); }
+:root[data-extension-theme-icons~="previous"] [data-theme-icon="previous"] { --extension-control-icon: var(--extension-theme-icons-previous); }
+:root[data-extension-theme-icons~="next"] [data-theme-icon="next"] { --extension-control-icon: var(--extension-theme-icons-next); }
+:root[data-extension-theme-icons~="queue"] [data-theme-icon="queue"] { --extension-control-icon: var(--extension-theme-icons-queue); }
+:root[data-extension-theme-icons~="play"] [data-theme-icon="play"],
+:root[data-extension-theme-icons~="pause"] [data-theme-icon="pause"],
+:root[data-extension-theme-icons~="previous"] [data-theme-icon="previous"],
+:root[data-extension-theme-icons~="next"] [data-theme-icon="next"],
+:root[data-extension-theme-icons~="queue"] [data-theme-icon="queue"] {
+  --extension-control-icon-visible: '';
+  --extension-default-icon-visible: hidden;
+}
+:root[data-extension-theme-icons] .theme-control-icon > svg {
+  visibility: var(--extension-default-icon-visible, visible);
+}
+:root[data-extension-theme-icons] .theme-control-icon::after {
+  content: var(--extension-control-icon-visible, none);
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: currentColor;
+  -webkit-mask: var(--extension-control-icon) center / contain no-repeat;
+  mask: var(--extension-control-icon) center / contain no-repeat;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-extension-theme] .dock-controls button { transition: none; }
+}

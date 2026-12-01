@@ -117,3 +117,4 @@ import './features/settings/diagnostics.css'
 
 // Reserve the desktop window controls' space after applying the page layouts.
 import './styles/desktop-titlebar.css'
+import './styles/extension-theme.css'

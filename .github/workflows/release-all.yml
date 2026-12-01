@@ -17,6 +17,8 @@ permissions:
   contents: read
 env:
   BILIMUSIC_PLUGIN_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_PUBLIC_KEY }}
+  BILIMUSIC_PLUGIN_DESKTOP_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_DESKTOP_PUBLIC_KEY }}
+  BILIMUSIC_PLUGIN_DESKTOP_RECOVERY_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_DESKTOP_RECOVERY_PUBLIC_KEY }}
   BILIMUSIC_PLUGIN_RECOVERY_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_RECOVERY_PUBLIC_KEY }}
   RELEASE_SOURCE: ${{ github.sha }}
   BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number }}
@@ -142,6 +144,7 @@ jobs:
       - name: Build published source for selected architecture
         shell: bash
         env:
+          BILIMUSIC_REQUIRE_PLUGIN_V4: '1'
           APPIMAGE_EXTRACT_AND_RUN: 1
           NO_STRIP: true
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

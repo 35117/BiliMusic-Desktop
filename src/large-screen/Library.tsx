@@ -62,7 +62,7 @@ import {PlaylistDuplicateReview, usePlaylistDuplicateNotice} from '../features/l
 import {ImportedPlaylistCompletionContent} from '../features/library/ImportedPlaylistCompletion'
 import {LargeDialog} from './LargeDialog'
 import {LargeLibraryImport} from './LibraryImport'
-import {useSearchExtensions} from '../services/extensions'
+import {useHasExploreSlots} from '../features/plugins/Contributions'
 import {ExploreLanding} from '../features/search/ExploreLanding'
 import {SearchHistoryStrip} from '../features/search/SearchHistoryStrip'
 import {useSearchHistory} from '../features/search/useSearchHistory'
@@ -72,7 +72,7 @@ import type {ImportedEntry, ImportedEntriesSnapshot} from '../domain/importedEnt
 
 export type LibraryTab = 'playlists' | 'collections' | 'creators'
 export type Route =
-  | {kind: 'home' | 'library' | 'search' | 'offline' | 'settings' | 'recommendations' | 'bili-feed'}
+  | {kind: 'home' | 'library' | 'search' | 'offline' | 'settings'}
   | {kind: 'extensions'; pluginId?: string}
   | {kind: 'player'; previewFrom?: Playlist}
   | {kind: 'playlist'; playlist: Playlist}
@@ -944,7 +944,7 @@ export function LargeSearch({query, setQuery, navigate, kind, setKind, onBack}: 
   const videoTab = useRef<HTMLButtonElement>(null)
   const focusResults = useRef(false)
   const {history, onClear: clearHistory, clearing: clearingHistory} = useSearchHistory()
-  const hasSearchExtensions = useSearchExtensions().length > 0
+  const showExplore = useHasExploreSlots() && !query
   const opener = useVideoEntry(navigate, `${kind}:${query}`)
   const results = useInfiniteQuery({
     queryKey: accountQueryKey('large-search', kind, query),
@@ -1000,8 +1000,8 @@ export function LargeSearch({query, setQuery, navigate, kind, setKind, onBack}: 
           </button>
         </form>
       </header>
-      {hasSearchExtensions && !query && <ExploreLanding history={history} onClearHistory={clearHistory} clearingHistory={clearingHistory} onSearch={exploreSearch} onOpenRecommendation={() => navigate({kind: 'recommendations'})} onOpenBiliFeed={() => navigate({kind: 'bili-feed'})} />}
-      {(query || !hasSearchExtensions) && (
+      {showExplore && <ExploreLanding history={history} onClearHistory={clearHistory} clearingHistory={clearingHistory} onSearch={exploreSearch} />}
+      {!showExplore && (
         <div className="large-tabs" role="tablist" aria-label="搜索类型">
           {(['video', 'creator'] as const).map((tab, index) => (
             <button ref={tab === 'video' ? videoTab : undefined} type="button" role="tab" aria-selected={kind === tab} key={tab} onClick={() => setKind(tab)}>
@@ -1010,7 +1010,7 @@ export function LargeSearch({query, setQuery, navigate, kind, setKind, onBack}: 
           ))}
         </div>
       )}
-      {!hasSearchExtensions && !query && <SearchHistoryStrip history={history} onClear={clearHistory} clearing={clearingHistory} onSearch={exploreSearch} />}
+      {!showExplore && !query && <SearchHistoryStrip history={history} onClear={clearHistory} clearing={clearingHistory} onSearch={exploreSearch} />}
       {query && (
         <>
           <Failure error={results.error} retry={() => void results.refetch()} />

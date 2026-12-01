@@ -1,0 +1,185 @@
+import {readFile} from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {build} from 'esbuild'
+import {buildProject} from '../packages/plugin-tools/project.mjs'
+import {buildPluginArchive, readPluginArchive} from '../packages/plugin-tools/archive.mjs'
+
+const source = await build({entryPoints: ['src/features/plugins/theme.ts'], bundle: true, platform: 'node', format: 'esm', write: false})
+const {createExtensionTheme, selectExtensionTheme, themePalette} = await import('data:text/javascript;base64,' + Buffer.from(source.outputFiles[0].contents).toString('base64'))
+const {manifest, bytes} = await buildProject('plugins/desktop/bilimusic-examples.lantern', {write: false})
+const {files} = readPluginArchive(bytes)
+const declaration = manifest.contributes.themes[0]
+const document = JSON.parse(files.get(declaration.entry))
+const assets = Object.fromEntries([...files].filter(([path]) => path.startsWith('assets/')).map(([path, content]) => [path, content.toString('base64')]))
+const candidate = {plugin: manifest.id, version: manifest.version, theme: {id: declaration.id, document, assets}}
+
+test('Lantern uses the original plugin ID and declares resource-only support across platforms', () => {
+  assert.equal(manifest.id, 'bilimusic-examples.lantern')
+  assert.deepEqual(new Set(manifest.platforms), new Set(['macos', 'windows', 'linux', 'ios', 'android', 'car', 'harmony']))
+  assert.equal(manifest.entry, null)
+  assert.ok(files.has(document.backgrounds.app))
+  assert.ok(files.has(document.icons.play))
+  assert.ok(files.has(document.fonts.mono))
+})
+
+test('theme package validation rejects arbitrary CSS, resources outside its bundle and oversized images', () => {
+  function pack(doc, override) {
+    return buildPluginArchive(new Map([...files, [declaration.entry, Buffer.from(JSON.stringify(doc))], ...(override ? [override] : [])]))
+  }
+  assert.throws(() => pack({...document, light: {accent: 'url(https://example.invalid/a.png)'}}), /Invalid plugin theme/)
+  assert.throws(() => pack({...document, fonts: {mono: 'https://example.invalid/font.woff2'}}), /Invalid plugin theme/)
+  assert.throws(() => pack({...document, icons: {play: 'assets/missing.png'}}), /Missing or invalid/)
+  const oversized = Buffer.from(files.get(document.icons.play))
+  oversized.writeUInt32BE(8192, 16)
+  assert.throws(() => pack(document, [document.icons.play, oversized]), /Missing or invalid/)
+})
+
+test('theme contrast normalizes unreadable text, accents and colors from the opposing scheme', () => {
+  const lowContrast = {background: '#eeeeee', surface: '#151515', surfaceRaised: '#ededed', textPrimary: '#eeeeee', textMuted: '#ffffff', accent: '#dddddd', accentForeground: '#222222'}
+  const result = themePalette(lowContrast, 'light')
+  assert.equal(result.background, '#eeeeee')
+  assert.equal(result.surface, '#ffffff')
+  assert.notEqual(result.textPrimary, lowContrast.textPrimary)
+  assert.notEqual(result.textMuted, lowContrast.textMuted)
+  assert.notEqual(result.accent, lowContrast.accent)
+  assert.notEqual(result.accentForeground, lowContrast.accentForeground)
+  assert.equal(themePalette(document.dark, 'dark').background, document.dark.background)
+  assert.equal(themePalette(document.light, 'light').background, document.light.background)
+})
+
+test('desktop theme activation, switching, forced colors and disable only clear occupied variables and fonts', async () => {
+  const styles = new Map([['--plugin-accent-dark', '#11cc55']])
+  const root = {style: {setProperty: (key, value) => styles.set(key, value), removeProperty: key => styles.delete(key)}, dataset: {theme: 'dark'}}
+  const fonts = new Set()
+  const loads = []
+  const OriginalFontFace = globalThis.FontFace
+  globalThis.FontFace = class {
+    load() {
+      return new Promise(resolve => loads.push(resolve))
+    }
+  }
+  try {
+    const controller = createExtensionTheme(root, {fonts})
+    assert.equal(controller.apply(candidate, false), true)
+    assert.equal(root.dataset.extensionTheme, candidate.plugin)
+    assert.equal(styles.get('--base'), '#20160f')
+    assert.equal(styles.get('--cyan'), '#ffb573')
+    assert.match(styles.get('--extension-theme-backgrounds-app'), /^url\("data:image\/png;base64,/)
+    assert.equal(root.dataset.extensionThemeIcons, 'play')
+    assert.equal(controller.apply(candidate, false), false)
+    loads.shift()()
+    await Promise.resolve()
+    assert.equal(fonts.size, 1)
+    assert.equal(styles.get('--extension-theme-font-mono'), '"BiliMusicExtension-mono"')
+    assert.equal(root.dataset.extensionThemeFonts, 'mono')
+
+    root.dataset.theme = 'light'
+    assert.equal(controller.apply(candidate, false), true)
+    assert.equal(styles.get('--base'), '#fff6e8')
+    assert.equal(styles.get('--cyan'), '#993f13')
+    const other = {plugin: 'another.theme', version: '1.0.0', theme: {id: 'default', document: {}, assets: {}}}
+    assert.equal(selectExtensionTheme([candidate, other], other.plugin), other)
+    assert.equal(controller.apply(other, false), true)
+    assert.equal(root.dataset.extensionTheme, other.plugin)
+    assert.equal(styles.has('--extension-theme-backgrounds-app'), false)
+    assert.equal(root.dataset.extensionThemeIcons, undefined)
+    loads.shift()()
+    await Promise.resolve()
+    assert.equal(fonts.size, 0)
+    assert.equal(styles.has('--extension-theme-font-mono'), false)
+
+    assert.equal(controller.apply(candidate, false), true)
+    assert.equal(controller.apply(candidate, true), true)
+    assert.equal(root.dataset.extensionTheme, undefined)
+    assert.deepEqual([...styles], [['--plugin-accent-dark', '#11cc55']])
+
+    assert.equal(controller.apply(candidate, false), true)
+    assert.equal(controller.apply(undefined, false), true)
+    for (const finish of loads) finish()
+    await Promise.resolve()
+    assert.equal(fonts.size, 0)
+    assert.deepEqual([...styles], [['--plugin-accent-dark', '#11cc55']])
+  } finally {
+    globalThis.FontFace = OriginalFontFace
+  }
+})
+
+test('theme variants load by scoped version and a superseded response cannot change the installed appearance', async () => {
+  const runtime = await build({
+    entryPoints: ['src/features/plugins/appearanceRuntime.ts'],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    write: false,
+    plugins: [
+      {
+        name: 'test-scoped-ipc',
+        setup(builder) {
+          builder.onResolve({filter: /^@tauri-apps\/api\/core$/}, () => ({path: 'ipc', namespace: 'fixture'}))
+          builder.onLoad({filter: /^ipc$/, namespace: 'fixture'}, () => ({contents: 'export const invoke = (...args) => globalThis.extensionThemeTestInvoke(...args)'}))
+        }
+      }
+    ]
+  })
+  const {installExtensionAppearance} = await import('data:text/javascript;base64,' + Buffer.from(runtime.outputFiles[0].contents).toString('base64'))
+  const rootStyle = new Map()
+  const body = {style: {setProperty: (...args) => rootStyle.set(...args), removeProperty: key => rootStyle.delete(key)}, dataset: {theme: 'dark'}}
+  const window = Object.assign(new EventTarget(), {matchMedia: () => Object.assign(new EventTarget(), {matches: false})})
+  const storage = new Map()
+  const pending = []
+  const globals = {
+    document: {documentElement: body, fonts: new Set()},
+    window,
+    localStorage: {getItem: key => storage.get(key), setItem: (...args) => storage.set(...args)},
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    extensionThemeTestInvoke: (method, args) => new Promise(resolve => pending.push({method, args, resolve}))
+  }
+  const initial = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, {value, configurable: true})
+  const dusk = {plugin: candidate.plugin, version: candidate.version, theme: {...declaration, id: 'dusk'}}
+  const dawn = {plugin: candidate.plugin, version: candidate.version, theme: {...declaration, id: 'dawn'}}
+  let desktop = [dusk, dawn]
+  const chosen = []
+  const layer = installExtensionAppearance({sources: () => desktop, changed: value => chosen.push(value)})
+  try {
+    layer.refresh()
+    assert.deepEqual(pending[0].args, {pluginId: candidate.plugin, version: candidate.version, themeId: 'dusk'})
+    window.dispatchEvent(new CustomEvent('bilimusic-extension-theme-selected', {detail: {plugin: candidate.plugin, themeId: 'dawn'}}))
+    assert.deepEqual(pending[1].args, {pluginId: candidate.plugin, version: candidate.version, themeId: 'dawn'})
+    pending[1].resolve({...candidate.theme, id: 'dawn'})
+    await Promise.resolve()
+    assert.equal(chosen.at(-1).id, 'dawn')
+    pending[0].resolve({...candidate.theme, id: 'dusk', document: {dark: {background: '#000000'}}})
+    await Promise.resolve()
+    assert.equal(chosen.at(-1).id, 'dawn')
+    assert.equal(rootStyle.get('--base'), document.dark.background)
+    desktop = []
+    layer.refresh()
+    assert.equal(chosen.at(-1), undefined)
+    assert.equal(rootStyle.size, 0)
+  } finally {
+    layer.stop()
+    for (const [key, descriptor] of Object.entries(initial)) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else delete globalThis[key]
+    }
+  }
+})
+
+test('playback icon selectors are compatible with Chrome 66 and cover both host layouts', async () => {
+  const files = ['../src/styles/extension-theme.css', '../src/app/App.tsx', '../src/large-screen/Player.tsx', '../src/large-screen/LargeScreenApp.tsx', '../src/large-screen/main.tsx']
+  const [css, app, player, car, entry] = await Promise.all(files.map(file => readFile(new URL(file, import.meta.url), 'utf8')))
+  assert.doesNotMatch(css, /:has\(/)
+  for (const name of ['previous', 'play', 'pause', 'next', 'queue']) {
+    assert.ok(css.includes(`[data-theme-icon="${name}"]`))
+    assert.ok(app.includes(`data-theme-icon="${name}"`))
+    assert.ok(player.includes(`data-theme-icon="${name}"`))
+  }
+  assert.ok(car.includes('data-theme-icon="queue"'))
+  assert.match(entry, /styles\/extension-theme\.css/)
+  assert.match(css, /-webkit-mask:/)
+})

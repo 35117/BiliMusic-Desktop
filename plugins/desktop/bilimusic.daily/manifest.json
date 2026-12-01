@@ -1,0 +1,150 @@
+{
+  "format": "bmplugin/1",
+  "id": "bilimusic.daily",
+  "version": "2.0.3",
+  "hostApiVersion": 1,
+  "minAppVersion": "0.4.8",
+  "platforms": [
+    "macos",
+    "windows",
+    "linux",
+    "ios",
+    "android",
+    "car",
+    "harmony"
+  ],
+  "entry": "code/main.js",
+  "permissions": [
+    {
+      "name": "views.open"
+    },
+    {
+      "name": "accounts.connect",
+      "scope": {
+        "providers": [
+          "netease"
+        ]
+      }
+    },
+    {
+      "name": "accounts.request",
+      "scope": {
+        "routes": [
+          "netease.daily-songs",
+          "netease.legacy-daily"
+        ]
+      }
+    },
+    {
+      "name": "http.request",
+      "required": false,
+      "scope": {
+        "allow": [
+          {
+            "origin": "https://p1.music.126.net",
+            "pathPrefix": "/",
+            "methods": [
+              "GET"
+            ]
+          },
+          {
+            "origin": "https://p2.music.126.net",
+            "pathPrefix": "/",
+            "methods": [
+              "GET"
+            ]
+          },
+          {
+            "origin": "https://p3.music.126.net",
+            "pathPrefix": "/",
+            "methods": [
+              "GET"
+            ]
+          },
+          {
+            "origin": "https://p4.music.126.net",
+            "pathPrefix": "/",
+            "methods": [
+              "GET"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "catalog.search",
+      "scope": {
+        "providers": [
+          "bilibili"
+        ],
+        "kinds": [
+          "video"
+        ]
+      }
+    },
+    {
+      "name": "player.control",
+      "scope": {
+        "actions": [
+          "play"
+        ]
+      }
+    },
+    {
+      "name": "player.read"
+    },
+    {
+      "name": "player.queue.write",
+      "scope": {
+        "actions": [
+          "add"
+        ]
+      }
+    },
+    {
+      "name": "library.write",
+      "scope": {
+        "actions": [
+          "playlist.add",
+          "playlist.create"
+        ]
+      }
+    },
+    {
+      "name": "metadata.write",
+      "required": false
+    },
+    {
+      "name": "lyrics.write",
+      "required": false
+    }
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "open",
+        "title": "每日推荐",
+        "placements": [
+          "plugin.tools"
+        ]
+      }
+    ],
+    "views": [
+      {
+        "id": "daily",
+        "title": "每日推荐",
+        "entry": "views/index.html",
+        "presentation": "page"
+      }
+    ],
+    "slots": [
+      {
+        "id": "daily",
+        "title": "每日推荐",
+        "placement": "explore.cards",
+        "template": "card",
+        "command": "open"
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "format": "bmplugin/1",
+  "id": "bilimusic-examples.lantern",
+  "version": "2.0.1",
+  "hostApiVersion": 1,
+  "minAppVersion": "0.4.8",
+  "platforms": [
+    "macos",
+    "windows",
+    "linux",
+    "ios",
+    "android",
+    "car",
+    "harmony"
+  ],
+  "entry": null,
+  "permissions": [],
+  "contributes": {
+    "themes": [
+      {
+        "id": "lantern",
+        "title": "灯笼橙",
+        "entry": "themes/lantern.json"
+      }
+    ]
+  }
+}

@@ -49,6 +49,43 @@ fn sample(revision: u64) -> (Value, Files) {
     )
 }
 
+#[cfg(feature = "external-desktop-plugins")]
+#[test]
+fn portable_host_does_not_fetch_or_install_legacy_declarations() {
+    run(async {
+        let directory = TemporaryRegistry::new();
+        let signing = SigningKey::new();
+        let root = SigningKey::new();
+        let (legacy, packages) = sample(1);
+        let host = Host::start(publication(&signing, &legacy, packages)).await;
+        for platform in [
+            Platform::Macos,
+            Platform::Ios,
+            Platform::Android,
+            Platform::Car,
+            Platform::Harmony,
+        ] {
+            let mut client = directory.client_for(platform, &signing, vec![host.url.clone()]);
+            client.desktop_v4_required = true;
+            client.desktop_recovery_key = Some(root.public_key());
+            let snapshot = client.refresh().await.unwrap();
+            assert!(snapshot.catalog.is_none());
+            assert!(snapshot.installed.is_empty());
+            assert!(matches!(
+                client
+                    .install("bilimusic.bili", Version::new(1, 0, 0))
+                    .await,
+                Err(PluginError::Incompatible)
+            ));
+        }
+        assert!(
+            host.requests()
+                .iter()
+                .all(|path| path.ends_with("/trust-desktop.json"))
+        );
+    });
+}
+
 #[test]
 fn catalog_streams_keep_v1_usable_and_ignore_only_unsupported_host_api_entries() {
     run(async {

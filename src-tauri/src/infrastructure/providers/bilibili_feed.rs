@@ -1,10 +1,12 @@
 use super::*;
 use serde_json::Value;
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 use std::collections::HashSet;
 
 const FEED_PATH: &str = "/x/web-interface/wbi/index/top/feed/rcmd";
 const PAGE_SIZE: u32 = 20;
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedPage {
@@ -13,7 +15,12 @@ pub struct FeedPage {
 }
 
 impl BilibiliProvider {
+    #[cfg(any(not(feature = "external-desktop-plugins"), test))]
     pub async fn personalized_feed(&self, page: u32) -> Result<FeedPage, ProviderError> {
+        feed_page(self.personalized_feed_data(page).await?, page.max(1))
+    }
+
+    pub(crate) async fn personalized_feed_data(&self, page: u32) -> Result<Value, ProviderError> {
         let page = page.max(1);
         let (epoch, session) = self.request_session().await;
         if session.is_none() {
@@ -29,7 +36,7 @@ impl BilibiliProvider {
         url.set_query(Some(&feed_query(page, timestamp, &salt)));
         let data = self.get_data(url).await?;
         self.check_request_epoch(epoch)?;
-        feed_page(data, page)
+        Ok(data)
     }
 }
 
@@ -49,6 +56,7 @@ fn feed_query(page: u32, timestamp: u64, salt: &str) -> String {
     )
 }
 
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
 fn feed_page(data: Value, page: u32) -> Result<FeedPage, ProviderError> {
     let rows = data["item"]
         .as_array()

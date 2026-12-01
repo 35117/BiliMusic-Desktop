@@ -31,7 +31,7 @@ export const FAVORITES_PLAYLIST: Playlist = {id: FAVORITES_PLAYLIST_ID, name: 'æ
 
 export const inDesktopShell = isTauri()
 const scopedCommands = new Set(
-  'library_save_track library_update_metadata library_toggle_favorite library_history_presence library_remove_history lyrics_save lyrics_clear lyrics_save_with_metadata lyric_match_version lyrics_set_bias playlist_create playlist_add_track playlist_add_tracks playlist_remove_track playlist_remove_tracks playlist_delete playlist_rename playlist_reorder playlist_replace_video bili_linked_folder bili_linked_refresh bili_linked_change bili_linked_remove_selected bili_linked_unlink search_history_clear download_remove_many'.split(
+  'library_save_track library_update_metadata library_toggle_favorite library_history_presence library_remove_history lyrics_save lyrics_clear lyrics_save_with_metadata lyric_match_version lyrics_set_bias playlist_create playlist_add_track playlist_add_tracks playlist_remove_track playlist_remove_tracks playlist_delete playlist_rename playlist_reorder playlist_replace_video bili_linked_create bili_linked_folder bili_linked_refresh bili_linked_change bili_linked_remove_selected bili_linked_unlink search_history_clear download_remove_many'.split(
     ' '
   )
 )
@@ -66,7 +66,11 @@ export const getTrackPlaybackPlan = (track: Track, refresh = false, preferOnline
   invoke<{url: string; upgradeUrl?: string; loudnessGainDb?: number; source?: DiagnosticSource; requestedQuality?: number; actualQuality?: number; codec?: string}>('track_playback_plan', {trackId: track.id, refresh, preferOnline, ...(offlineOnly ? {offlineOnly} : {})})
 export async function saveLibraryTrack(track: Track): Promise<Track> {
   if (!inDesktopShell) return track
-  if (track.recommendationBinding) return (await prepareRecommendationTracks([track]))[0]
+  if (track.recommendationBinding) {
+    const source = {...track}
+    delete source.recommendationBinding
+    track = source
+  }
   if (track.resolveParts && track.source.cid <= 0) {
     const epoch = accountEpoch()
     const detail = await getVideoParts(track.source.bvid)
@@ -338,19 +342,30 @@ export async function removeDownloads(downloadIds: string[]): Promise<{failed: {
   if (result.failed.length < downloadIds.length) window.dispatchEvent(new Event('bilimusic-offline-files-changed'))
   return result
 }
+export const DOWNLOAD_ACTIVITY_EVENT = 'bilimusic-download-activity'
+let activeDownloads = 0
+export const hasActiveDownloads = () => activeDownloads > 0
+
 export async function downloadTrack(track: Track, targetDirectory: string, skipExisting = false, audioId = 0, exportFormat: 'auto' | 'original' | 'flac' = 'auto') {
-  const saved = await scopedInvoke<boolean>('download_track', {
-    trackId: track.id,
-    bvid: track.source.bvid,
-    cid: track.source.cid,
-    title: track.title,
-    targetDirectory,
-    skipExisting,
-    audioId,
-    exportFormat
-  })
-  if (saved) window.dispatchEvent(new Event('bilimusic-offline-files-changed'))
-  return saved
+  activeDownloads++
+  window.dispatchEvent(new Event(DOWNLOAD_ACTIVITY_EVENT))
+  try {
+    const saved = await scopedInvoke<boolean>('download_track', {
+      trackId: track.id,
+      bvid: track.source.bvid,
+      cid: track.source.cid,
+      title: track.title,
+      targetDirectory,
+      skipExisting,
+      audioId,
+      exportFormat
+    })
+    if (saved) window.dispatchEvent(new Event('bilimusic-offline-files-changed'))
+    return saved
+  } finally {
+    activeDownloads--
+    window.dispatchEvent(new Event(DOWNLOAD_ACTIVITY_EVENT))
+  }
 }
 export async function getAccountProfile(): Promise<AccountProfile> {
   if (!inDesktopShell) return {loggedIn: false}

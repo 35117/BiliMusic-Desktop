@@ -1,11 +1,19 @@
+mod desktop;
+mod desktop_trust;
+mod executable_package;
+mod private_storage;
+pub(crate) mod providers;
 mod publication;
 mod schema;
+mod service;
+mod settings;
 mod statistics;
+mod webview;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use schema::{
-    Catalog, Contribution, Entry, PACKAGE_LIMIT, Package, Platform, Release, verify_package,
-};
+#[cfg(test)]
+use schema::PACKAGE_LIMIT;
+use schema::{Catalog, Contribution, Entry, Package, Release, verify_package};
 use semver::Version;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use statistics::{RegistryState, StoredState};
@@ -25,6 +33,21 @@ const MIRROR: &str =
 const STATISTICS: &str = "https://bilimusic.cn/api/v1/";
 const STATE_LIMIT: usize = 8 * 1024 * 1024;
 
+macro_rules! plugin_env {
+    ($key:literal) => {
+        option_env!($key).or(option_env!(concat!("TAURI_", $key)))
+    };
+}
+
+pub use desktop::{InstallPlan, PlanConsent, RollbackPreview};
+pub use executable_package::{ExecutablePlugin, Grant};
+pub use private_storage::{LegacyStorage, PrivateStorage, StoragePatch, StorageRows};
+pub use schema::Platform;
+pub(crate) use schema::{stable_version as stable_plugin_version, valid_id as valid_plugin_id};
+pub use service::{
+    ApplicationRouteKind, ServiceAuth, ServiceDescriptor, application_service_route,
+};
+pub use settings::{Configuration, SettingsSnapshot, SettingsUpdate};
 pub use statistics::{MarketStats, Rated};
 
 #[derive(Debug, thiserror::Error)]
@@ -43,6 +66,24 @@ pub enum PluginError {
     AlreadyInstalled,
     #[error("插件包下载或校验失败，请重试")]
     InvalidPackage,
+    #[error("插件依赖无法满足：{0}")]
+    DependencyConflict(String),
+    #[error("以下插件依赖此插件：{0}")]
+    DependencyInUse(String),
+    #[error("此插件需要确认安装计划")]
+    DependencyPlanRequired,
+    #[error("此插件需要你授权相应权限")]
+    PermissionRequired,
+    #[error("插件候选版本未能完成启动检查或数据迁移")]
+    Preparation,
+    #[error("插件或账号已变更，请重试")]
+    StaleContext,
+    #[error("插件数据已变更，请重新读取")]
+    StorageConflict,
+    #[error("插件存储空间不足")]
+    StorageQuota,
+    #[error("插件存储参数无效")]
+    StorageInput,
     #[error("没有找到已安装的插件")]
     NotInstalled,
     #[error("无法保存本机插件，请检查存储空间后重试")]
@@ -90,6 +131,13 @@ pub struct Snapshot {
     installed: Vec<InstalledView>,
     platform: Platform,
     app_version: Version,
+    executable_host: bool,
+    executable_permissions: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    web_view_version: Option<String>,
+    development: bool,
+    desktop_catalog: Option<executable_package::DesktopCatalog>,
+    desktop_installed: Vec<desktop::InstalledExecutableView>,
 }
 
 struct VerifiedCatalog {
@@ -103,12 +151,22 @@ pub struct PluginRegistry {
     version: Version,
     platform: Platform,
     key: Option<[u8; 32]>,
+    desktop_key: Option<[u8; 32]>,
+    desktop_recovery_key: Option<[u8; 32]>,
+    desktop_v4_required: bool,
+    development: bool,
+    desktop_authority: tokio::sync::watch::Sender<()>,
+    desktop_epoch_changes: std::sync::atomic::AtomicU64,
+    desktop_memory_fence: std::sync::Mutex<Option<(u64, bool)>>,
+    desktop_clock: desktop_trust::TrustClock,
     recovery_key: Option<[u8; 32]>,
     origins: Vec<Url>,
     statistics_origin: Option<Url>,
     client: OnceLock<Option<reqwest::Client>>,
     operations: Mutex<()>,
     statistics_operations: Mutex<()>,
+    private_collected: OnceLock<()>,
+    web_view_version: tokio::sync::OnceCell<String>,
 }
 
 impl PluginRegistry {
@@ -128,20 +186,44 @@ impl PluginRegistry {
         } else {
             Platform::Linux
         };
-        let key = configured_key(option_env!("BILIMUSIC_PLUGIN_PUBLIC_KEY"));
-        let recovery_key = configured_key(option_env!("BILIMUSIC_PLUGIN_RECOVERY_PUBLIC_KEY"))
+        if identifier.starts_with("app.resonance.plugin-dev-") {
+            let session = plugin_env!("BILIMUSIC_PLUGIN_DEV_SESSION");
+            let origin = development_origin(
+                identifier,
+                session,
+                plugin_env!("BILIMUSIC_PLUGIN_REGISTRY_URL"),
+            );
+            let root = configured_key(plugin_env!("BILIMUSIC_PLUGIN_DESKTOP_RECOVERY_PUBLIC_KEY"));
+            let mut registry =
+                Self::with_sources(path, version, platform, None, origin.into_iter().collect());
+            registry.require_v4(root);
+            registry.development = !registry.origins.is_empty() && root.is_some();
+            return registry;
+        }
+        let key = configured_key(plugin_env!("BILIMUSIC_PLUGIN_PUBLIC_KEY"));
+        let recovery_key = configured_key(plugin_env!("BILIMUSIC_PLUGIN_RECOVERY_PUBLIC_KEY"))
             .filter(|recovery| Some(recovery) != key.as_ref());
         let origins = [
-            registry_origin(PRIMARY, option_env!("BILIMUSIC_PLUGIN_REGISTRY_URL")),
-            registry_origin(MIRROR, option_env!("BILIMUSIC_PLUGIN_REGISTRY_MIRROR_URL")),
+            registry_origin(PRIMARY, plugin_env!("BILIMUSIC_PLUGIN_REGISTRY_URL")),
+            registry_origin(MIRROR, plugin_env!("BILIMUSIC_PLUGIN_REGISTRY_MIRROR_URL")),
         ]
         .into_iter()
         .flatten()
         .collect();
         let mut registry = Self::with_sources(path, version, platform, key, origins);
+        {
+            registry.desktop_key =
+                configured_key(plugin_env!("BILIMUSIC_PLUGIN_DESKTOP_PUBLIC_KEY"));
+            let desktop_root = plugin_env!("BILIMUSIC_PLUGIN_DESKTOP_RECOVERY_PUBLIC_KEY");
+            registry.require_v4(configured_key(desktop_root).filter(|root| {
+                Some(root) != registry.desktop_key.as_ref()
+                    && Some(root) != registry.key.as_ref()
+                    && Some(root) != recovery_key.as_ref()
+            }));
+        }
         registry.recovery_key = recovery_key;
         registry.statistics_origin =
-            registry_origin(STATISTICS, option_env!("BILIMUSIC_PLUGIN_STATS_URL"));
+            registry_origin(STATISTICS, plugin_env!("BILIMUSIC_PLUGIN_STATS_URL"));
         registry
     }
 
@@ -157,13 +239,36 @@ impl PluginRegistry {
             version,
             platform,
             key,
+            desktop_key: None,
+            desktop_recovery_key: None,
+            desktop_v4_required: false,
+            development: false,
+            desktop_authority: tokio::sync::watch::Sender::default(),
+            desktop_epoch_changes: std::sync::atomic::AtomicU64::new(0),
+            desktop_memory_fence: std::sync::Mutex::new(None),
+            desktop_clock: desktop_trust::TrustClock::default(),
             recovery_key: None,
             origins,
             statistics_origin: None,
             client: OnceLock::new(),
             operations: Mutex::new(()),
             statistics_operations: Mutex::new(()),
+            private_collected: OnceLock::new(),
+            web_view_version: tokio::sync::OnceCell::new(),
         }
+    }
+
+    fn has_pinned_desktop_key(&self) -> bool {
+        self.platform.is_desktop() && self.desktop_key.is_some()
+    }
+
+    fn requires_executable_packages(&self) -> bool {
+        self.desktop_v4_required
+    }
+
+    fn require_v4(&mut self, recovery_key: Option<[u8; 32]>) {
+        self.desktop_v4_required = true;
+        self.desktop_recovery_key = recovery_key;
     }
 
     fn client(&self) -> Option<&reqwest::Client> {
@@ -184,14 +289,46 @@ impl PluginRegistry {
         self.snapshot_from(self.cached_catalog(), false)
     }
 
+    pub(crate) async fn detect_web_view(
+        &self,
+        detect: impl std::future::Future<Output = Option<String>>,
+    ) {
+        let _ = self
+            .web_view_version
+            .get_or_try_init(|| async {
+                let reported = detect.await.ok_or(())?;
+                webview::normalized_version(&reported)
+                    .map(str::to_owned)
+                    .ok_or(())
+            })
+            .await;
+    }
+
+    fn current_web_view_version(&self) -> Option<&str> {
+        self.web_view_version.get().map(String::as_str)
+    }
+
+    fn supports_plugin_page(&self, minimums: &webview::MinimumWebView) -> bool {
+        webview::supports_page(minimums, self.platform, self.current_web_view_version())
+    }
+
+    pub(crate) fn supports_executable_page(&self, plugin: &ExecutablePlugin) -> bool {
+        executable_package::platform_permission("views.open", self.platform)
+            && self.supports_plugin_page(&plugin.manifest.min_web_view)
+    }
+
     pub async fn refresh(&self) -> Result<Snapshot, PluginError> {
         let _guard = self.operations.lock().await;
         let (catalog, online) = self.refresh_publication().await?;
         Ok(self.snapshot_from(catalog, online))
     }
 
-    pub async fn install(&self, id: &str, version: Version) -> Result<Snapshot, PluginError> {
+    #[cfg(test)]
+    async fn install(&self, id: &str, version: Version) -> Result<Snapshot, PluginError> {
         let _guard = self.operations.lock().await;
+        if self.requires_executable_packages() {
+            return Err(PluginError::Incompatible);
+        }
         if self.key.is_none() {
             return Err(PluginError::Unconfigured);
         }
@@ -208,6 +345,9 @@ impl PluginRegistry {
             .iter()
             .find(|entry| entry.id == id)
             .ok_or(PluginError::Incompatible)?;
+        if !entry.can_run_as_declaration(self.platform) {
+            return Err(PluginError::Incompatible);
+        }
         let release = entry
             .releases
             .iter()
@@ -266,6 +406,12 @@ impl PluginRegistry {
     pub async fn set_enabled(&self, id: &str, enabled: bool) -> Result<Snapshot, PluginError> {
         let _guard = self.operations.lock().await;
         let cached = self.cached_catalog();
+        if self.set_desktop_enabled(id, enabled)? {
+            return Ok(self.snapshot_from(cached, false));
+        }
+        if self.requires_executable_packages() {
+            return Err(PluginError::NotInstalled);
+        }
         let mut state = self.read_state();
         let installed = &mut state.installed;
         let selected = installed
@@ -293,12 +439,23 @@ impl PluginRegistry {
     }
 
     pub async fn uninstall(&self, id: &str) -> Result<Snapshot, PluginError> {
+        self.uninstall_with_data(id, true).await
+    }
+
+    pub async fn uninstall_with_data(
+        &self,
+        id: &str,
+        retain_private: bool,
+    ) -> Result<Snapshot, PluginError> {
         let _guard = self.operations.lock().await;
-        let mut state = self.read_state();
-        let original = state.installed.len();
-        state.installed.retain(|plugin| plugin.package.id != id);
-        if state.installed.len() != original {
-            self.save_state(&state)?;
+        self.uninstall_desktop(id, retain_private)?;
+        if !self.requires_executable_packages() {
+            let mut state = self.read_state();
+            let original = state.installed.len();
+            state.installed.retain(|plugin| plugin.package.id != id);
+            if state.installed.len() != original {
+                self.save_state(&state)?;
+            }
         }
         Ok(self.snapshot_from(self.cached_catalog(), false))
     }
@@ -323,7 +480,11 @@ impl PluginRegistry {
 
     fn snapshot_from(&self, cached: Option<VerifiedCatalog>, online: bool) -> Snapshot {
         let catalog = cached.map(|verified| verified.catalog);
-        let mut state = self.read_state();
+        let mut state = if self.requires_executable_packages() {
+            RegistryState::default()
+        } else {
+            self.read_state()
+        };
         if let Some(catalog) = &catalog {
             let mut migrated = false;
             for plugin in &mut state.installed {
@@ -349,8 +510,10 @@ impl PluginRegistry {
                     .and_then(|catalog| installed.signed_release(catalog));
                 let trusted =
                     signed.is_some_and(|(entry, release)| installed.verifies(entry, release));
-                let compatible = signed
-                    .is_some_and(|(_, release)| release.compatible(self.platform, &self.version));
+                let compatible = signed.is_some_and(|(entry, release)| {
+                    entry.can_run_as_declaration(self.platform)
+                        && release.compatible(self.platform, &self.version)
+                });
                 let revoked = catalog.as_ref().is_some_and(|catalog| {
                     catalog.is_revoked(&installed.package.id, &installed.package.version)
                 });
@@ -367,19 +530,47 @@ impl PluginRegistry {
                 }
             })
             .collect();
-        let status = match &catalog {
-            _ if self.key.is_none() => Status::Unconfigured,
+        let expires_at = catalog.as_ref().map(|catalog| catalog.expires_at);
+        let desktop_catalog = self.cached_desktop_catalog();
+        let expires_at = expires_at.max(desktop_catalog.as_ref().map(|catalog| catalog.expires_at));
+        let status = match expires_at {
+            None if self.requires_executable_packages() && self.desktop_recovery_key.is_none() => {
+                Status::Unconfigured
+            }
+            None if self.key.is_none()
+                && !self.has_pinned_desktop_key()
+                && self.desktop_recovery_key.is_none() =>
+            {
+                Status::Unconfigured
+            }
             None => Status::Unavailable,
-            Some(catalog) if catalog.expires_at <= time_now() => Status::Expired,
+            Some(expires_at) if expires_at <= time_now() => Status::Expired,
             Some(_) if online => Status::Online,
             Some(_) => Status::Cached,
         };
+        let executable_host = cfg!(any(
+            desktop,
+            target_os = "ios",
+            target_os = "android",
+            target_env = "ohos"
+        )) && (!self.requires_executable_packages()
+            || self.desktop_recovery_key.is_some());
         Snapshot {
             catalog,
             status,
             installed,
             platform: self.platform,
             app_version: self.version.clone(),
+            executable_host,
+            executable_permissions: if executable_host {
+                executable_package::platform_permissions(self.platform)
+            } else {
+                Vec::new()
+            },
+            web_view_version: self.current_web_view_version().map(str::to_owned),
+            development: self.development,
+            desktop_installed: self.snapshot_executables(desktop_catalog.as_ref()),
+            desktop_catalog,
         }
     }
 
@@ -459,7 +650,9 @@ impl Installed {
 
     fn compatible(&self, catalog: &Catalog, platform: Platform, version: &Version) -> bool {
         self.signed_release(catalog)
-            .is_some_and(|(_, release)| release.compatible(platform, version))
+            .is_some_and(|(entry, release)| {
+                entry.can_run_as_declaration(platform) && release.compatible(platform, version)
+            })
     }
 }
 
@@ -481,6 +674,33 @@ fn enable_theme(installed: &mut [Installed], contribution: &Contribution, enable
 
 fn configured_key(value: Option<&str>) -> Option<[u8; 32]> {
     STANDARD.decode(value?.trim()).ok()?.try_into().ok()
+}
+
+fn development_origin(
+    identifier: &str,
+    session: Option<&str>,
+    origin: Option<&str>,
+) -> Option<Url> {
+    let session = session?;
+    if !cfg!(debug_assertions)
+        || session.len() != 48
+        || !session
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+        || identifier.strip_prefix("app.resonance.plugin-dev-") != Some(session)
+    {
+        return None;
+    }
+    let origin = Url::parse(origin?).ok()?;
+    (origin.scheme() == "http"
+        && origin.host_str() == Some("127.0.0.1")
+        && origin.port().is_some()
+        && origin.username().is_empty()
+        && origin.password().is_none()
+        && origin.query().is_none()
+        && origin.fragment().is_none()
+        && origin.path() == format!("/session-{session}/plugin-registry/"))
+    .then_some(origin)
 }
 
 fn registry_origin(production: &str, local: Option<&str>) -> Option<Url> {
@@ -523,16 +743,30 @@ fn read_limited(path: &Path, limit: usize) -> Option<Vec<u8>> {
 fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let directory = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(directory)?;
-    let temporary = path.with_extension("tmp");
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .open(&temporary)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(temporary, path)
+    let temporary = directory.join(format!(".plugin-write-{}", uuid::Uuid::new_v4()));
+    let result = (|| {
+        let mut options = fs::OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary, path)?;
+        #[cfg(unix)]
+        if let Ok(parent) = fs::File::open(directory) {
+            let _ = parent.sync_all();
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(temporary);
+    }
+    result
 }
 
 #[cfg(test)]

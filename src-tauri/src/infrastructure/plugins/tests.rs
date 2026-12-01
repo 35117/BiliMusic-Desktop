@@ -12,6 +12,14 @@ use std::{
 };
 use tokio::{net::TcpListener, task::JoinHandle};
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "windows",
+    all(target_os = "linux", not(target_env = "ohos"))
+))]
+mod desktop_tests;
+#[cfg(desktop)]
+mod desktop_trust_tests;
 mod integrity_tests;
 mod publication_tests;
 mod statistics_tests;
@@ -29,10 +37,19 @@ impl TemporaryRegistry {
     }
 
     fn client(&self, signing: &SigningKey, origins: Vec<Url>) -> PluginRegistry {
+        self.client_for(Platform::Android, signing, origins)
+    }
+
+    fn client_for(
+        &self,
+        platform: Platform,
+        signing: &SigningKey,
+        origins: Vec<Url>,
+    ) -> PluginRegistry {
         PluginRegistry::with_sources(
             self.0.clone(),
             Version::new(0, 4, 7),
-            Platform::Macos,
+            platform,
             Some(signing.public_key()),
             origins,
         )
@@ -43,6 +60,28 @@ impl Drop for TemporaryRegistry {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn web_view_detection_retries_until_the_active_engine_reports_a_version() {
+    run(async {
+        let directory = TemporaryRegistry::new();
+        let registry = directory.client_for(Platform::Harmony, &SigningKey::new(), vec![]);
+
+        registry.detect_web_view(async { None }).await;
+        registry
+            .detect_web_view(async { Some("unknown".into()) })
+            .await;
+        assert_eq!(registry.current_web_view_version(), None);
+
+        registry
+            .detect_web_view(async { Some("7.0.0.105".into()) })
+            .await;
+        assert_eq!(registry.current_web_view_version(), Some("7.0.0.105"));
+        registry
+            .detect_web_view(async { panic!("version already cached") })
+            .await;
+    });
 }
 
 struct SigningKey(Ed25519KeyPair);
@@ -203,7 +242,7 @@ fn package_release(id: &str, package: &Value, files: &mut Files) -> Value {
     let release = json!({
         "version": version,
         "minAppVersion": "0.4.7",
-        "platforms": ["macos"],
+        "platforms": ["macos", "android"],
         "permissions": [],
         "changelog": ["Initial version"],
         "sha256": sha256,
@@ -227,6 +266,43 @@ fn plugin(id: &str, category: &str, releases: Vec<Value>) -> Value {
         "keywords": [],
         "releases": releases
     })
+}
+
+#[cfg(feature = "external-desktop-plugins")]
+#[test]
+fn optional_desktop_runtime_does_not_retire_mobile_declarations() {
+    run(async {
+        let signing = SigningKey::new();
+        let mut files = Files::new();
+        let id = "bilimusic.bili";
+        let release = package_release(id, &ranked_package("1.0.0"), &mut files);
+        let publication_data = catalog(
+            1,
+            expires_later(),
+            vec![plugin(id, "hot-search", vec![release])],
+            vec![],
+        );
+        let host = Host::start(publication(&signing, &publication_data, files)).await;
+        let desktop_directory = TemporaryRegistry::new();
+        let desktop =
+            desktop_directory.client_for(Platform::Macos, &signing, vec![host.url.clone()]);
+        let mobile_directory = TemporaryRegistry::new();
+        let mobile = mobile_directory.client(&signing, vec![host.url.clone()]);
+        desktop.refresh().await.unwrap();
+        mobile.refresh().await.unwrap();
+        assert!(matches!(
+            desktop.install(id, Version::new(1, 0, 0)).await,
+            Err(PluginError::Incompatible)
+        ));
+        assert!(
+            mobile
+                .install(id, Version::new(1, 0, 0))
+                .await
+                .unwrap()
+                .installed[0]
+                .compatible
+        );
+    });
 }
 
 #[test]
