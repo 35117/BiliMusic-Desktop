@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "关闭 Dependabot 定期版本更新，保留 npm 与 Rust 依赖漏洞检查。"
+}
