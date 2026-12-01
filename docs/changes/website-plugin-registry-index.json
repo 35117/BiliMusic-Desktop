@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "官网插件目录根地址返回当前 v4 索引，与正式目录文件共用缓存和发布路径。"
+}

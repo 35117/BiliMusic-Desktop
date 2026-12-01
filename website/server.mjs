@@ -262,6 +262,7 @@ const server = http.createServer(async (req, res) => {
     if (path === '/') relative = 'index.html'
     if (/^\/admin\/feedback\/?$/.test(path)) relative = 'feedback-admin.html'
     if (pluginPagePath.test(path)) relative = 'plugins.html'
+    if (path === '/plugin-registry/' || path === '/plugin-registry') relative = 'plugin-registry/index-v4.json'
     if (relative.startsWith('plugin-registry/')) {
       relative = relative.slice('plugin-registry/'.length)
       registryFile = true

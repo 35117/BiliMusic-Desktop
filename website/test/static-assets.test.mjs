@@ -108,6 +108,12 @@ test('plugin pages and published files use their respective static routes and ca
       assert.equal(revalidated.status, 304)
       assert.equal(revalidated.headers.get('cache-control'), 'no-cache')
     }
+    for (const pathname of ['/plugin-registry', '/plugin-registry/']) {
+      const index = await fetch(url + pathname)
+      assert.equal(index.status, 200)
+      assert.equal(index.headers.get('cache-control'), 'no-cache')
+      assert.deepEqual(await index.json(), metadata['index-v4.json'])
+    }
     const plugin = await fetch(`${url}/plugin-registry/${packagePath}`)
     assert.equal(plugin.status, 200)
     assert.match(plugin.headers.get('cache-control') || '', /immutable/)

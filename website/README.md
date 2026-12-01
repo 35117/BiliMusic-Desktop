@@ -108,7 +108,7 @@ macOS 发布时不仅要校验 DMG 校验和，还必须挂载最终 DMG，对�
 
 ### 发布插件市场
 
-`/plugins` 展示插件目录。静态产物由 `PLUGIN_REGISTRY_PATH` 指定，默认读取 `website/public/plugin-registry`。线上挂载含版本目录的父目录并设为只读。目录签名、Gitee 镜像和线上验收见 [插件发布](../docs/PLUGINS.md#维护与发布)。
+`/plugins` 展示插件目录。`/plugin-registry/` 返回当前 v4 索引，与 `/plugin-registry/index-v4.json` 相同。静态产物由 `PLUGIN_REGISTRY_PATH` 指定，默认读取 `website/public/plugin-registry`。线上挂载含版本目录的父目录并设为只读。目录签名、Gitee 镜像和线上验收见 [插件发布](../docs/PLUGINS.md#维护与发布)。
 
 ### 声明同步
 
