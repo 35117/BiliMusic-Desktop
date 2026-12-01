@@ -136,6 +136,66 @@ test('scheduled v4 renewal verifies both live mirrors and resumes after an inter
   renewalTime++
   assert.deepEqual(await renewMirrors(config), {status: 'renewed', epoch: 1, revision: 3})
   assert.deepEqual(await verify(config.websiteUrl), await verify(config.mirrorUrl))
+  const revoke = {id: 'bilimusic.daily', version: original.plugins.find(plugin => plugin.id === 'bilimusic.daily').releases[0].version}
+  await assert.rejects(renewMirrors({...config, revoke: {...revoke, version: '9.9.9'}}), /Unknown release/)
+  assert.deepEqual(await renewMirrors({...remote, revoke}), {status: 'renewed', epoch: 1, revision: 4})
+  const revoked = await verify(config.websiteUrl)
+  assert.deepEqual(revoked, await verify(config.mirrorUrl))
+  assert.deepEqual(revoked.revoked, [revoke])
+  assert.equal(revoked.expiresAt - revoked.issuedAt, 90 * 86400)
+  const websiteIndex = JSON.parse(await readFile(join(websiteRoot, 'current', 'index-v4.json')))
+  assert.equal(websiteIndex.plugins.find(plugin => plugin.id === revoke.id).organization.official, true)
+  assert.deepEqual(await renewMirrors({...config, revoke}), {status: 'current', epoch: 1, revision: 4})
+})
+
+test('hosted release bytes are mirrored and source extensions stay outside the signed v4 payload', async t => {
+  const {root, source} = await workspace(t, true)
+  const recovery = await testKeys(root, 'hosted-root')
+  const signer = await testKeys(root, 'hosted-online')
+  const now = Math.floor(Date.now() / 1000)
+  const trust = join(root, 'hosted-trust.json')
+  await createDesktopTrust({output: trust, recoveryPrivateKey: recovery.privatePath, publicKey: signer.publicPath, epoch: 1, notBefore: now - 60})
+  const id = 'bilimusic-examples.lantern'
+  const pluginPath = join(source, 'packages', id, 'plugin.json')
+  const metadata = JSON.parse(await readFile(pluginPath))
+  const manifest = {id, version: '2.0.0', format: 'bmplugin/1', hostApiVersion: 2, minAppVersion: '0.5.0', platforms: ['macos'], entry: 'code/main.js', permissions: []}
+  const archive = buildPluginArchive(
+    new Map([
+      ['manifest.json', Buffer.from(JSON.stringify(manifest))],
+      ['code/main.js', Buffer.from('export function activate() {}')]
+    ])
+  )
+  const release = Object.fromEntries(Object.entries(manifest).filter(([key]) => key !== 'id' && key !== 'entry'))
+  const releaseUrl = 'https://github.com/example/lantern/releases/download/v2.0.0/lantern.bmplugin'
+  const {createHash} = await import('node:crypto')
+  const sha256 = createHash('sha256').update(archive).digest('hex')
+  metadata.maintainers = [{name: 'Plugin maintainer', url: 'https://example.com/maintainer'}]
+  metadata.releases.unshift({...release, releaseUrl, sha256, size: archive.length, changelog: ['Hosted release']})
+  await writeFile(pluginPath, JSON.stringify(metadata))
+  const fetchMock = t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url.href, releaseUrl)
+    return new Response(archive)
+  })
+  const output = join(root, 'hosted')
+  const options = {source, output, trust, privateKey: signer.privatePath, recoveryPublicKey: recovery.publicPath, revision: 1, firstRelease: true, expiresAt: now + 600}
+  const catalog = await buildDesktopV4(options)
+  assert.equal(fetchMock.mock.callCount(), 1)
+  const index = JSON.parse(await readFile(join(output, 'index-v4.json')))
+  const wire = JSON.parse(Buffer.from(JSON.parse(await readFile(join(output, 'catalog-v4.json'))).payload, 'base64'))
+  assert.deepEqual(wire, catalog)
+  for (const field of ['organization', 'maintainers', 'repository', 'supportUrl', 'releaseUrl']) {
+    assert.equal(JSON.stringify(wire).includes(`"${field}"`), false)
+    assert.equal(JSON.stringify(index).includes(`"${field}"`), true)
+  }
+  const website = index.plugins.find(plugin => plugin.id === id)
+  assert.deepEqual(website.organization, {id: 'bilimusic', name: 'BiliMusic', official: true})
+  assert.deepEqual(website.maintainers, metadata.maintainers)
+  assert.deepEqual(await readFile(join(output, getPackagePath(website, website.releases[0]))), archive)
+  const verify = () => verifyDesktopV4Distribution({directory: output, recoveryPublicKey: recovery.publicPath})
+  assert.deepEqual(await verify(), catalog)
+  website.releases[0].size++
+  await writeFile(join(output, 'index-v4.json'), JSON.stringify(index))
+  await assert.rejects(verify(), /V4 website index differs/)
 })
 
 test('official and example packages share a deterministic, verifiable catalog across mirrors', async t => {

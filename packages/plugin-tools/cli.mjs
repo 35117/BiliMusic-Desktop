@@ -1,25 +1,28 @@
 #!/usr/bin/env node
-import {spawnSync} from 'node:child_process'
 import {cp, mkdir, readdir, realpath, writeFile} from 'node:fs/promises'
 import {join, resolve} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
 import {parseArgs} from 'node:util'
 import {contract} from './sdk-source.mjs'
 import {startDevelopment} from './dev.mjs'
-import {buildProject, sdkRoot, validateProject} from './project.mjs'
+import {buildProject, sdkRoot, testProject, validateProject} from './project.mjs'
 
 const templates = fileURLToPath(new URL('./templates', import.meta.url))
 const {HOST_API_VERSION, PLUGIN_PLATFORMS, validateManifest} = contract
 const distribution = ['LICENSE', 'contract.mjs', 'contract.d.mts', 'package.json', 'sdk.mjs', 'sdk.d.mts', 'view.mjs', 'view.d.mts', 'theme.mjs', 'theme.d.mts', 'webview.mjs', 'webview.d.mts']
 const json = value => `${JSON.stringify(value, null, 2)}\n`
-const help = `bilimusic-plugin <init|validate|test|build|dev> [project]
+const publishHelp = `publish [project] [--release-url https://…/plugin.bmplugin] [--repo owner/name]
+  [--author-name name] [--repository https://…] [--support-url https://…]
+  [--dry-run] [--registry-dir path/to/local/submission/repo]
+`
+const help = `bilimusic-plugin <init|validate|test|build|dev|publish> [project]
 
 init [project] --id author.name [--platforms ${PLUGIN_PLATFORMS.join(',')}] [--min-app-version 0.4.8]
 validate [project]
 test [project]
 build [project] [--output filename.bmplugin]
 dev [project] [--port 0] [--catalog path/to/scripts/plugins/catalog.mjs]
-`
+${publishHelp}`
 
 export function desktopDevelopmentCommands(env) {
   const entries = Object.entries(env)
@@ -62,12 +65,14 @@ export async function initializeProject(root, {id, platforms = [...PLUGIN_PLATFO
 export async function runCli(args, cwd = process.cwd()) {
   const {positionals, values} = parseArgs({args, allowPositionals: true, options: {
     help: {type: 'boolean', short: 'h'}, id: {type: 'string'}, platforms: {type: 'string'},
-    'min-app-version': {type: 'string'}, output: {type: 'string'}, port: {type: 'string'}, catalog: {type: 'string'}
+    'min-app-version': {type: 'string'}, output: {type: 'string'}, port: {type: 'string'}, catalog: {type: 'string'},
+    'release-url': {type: 'string'}, repo: {type: 'string'}, 'author-name': {type: 'string'}, repository: {type: 'string'},
+    'support-url': {type: 'string'}, 'dry-run': {type: 'boolean'}, 'registry-dir': {type: 'string'}
   }})
   const [command, project = '.'] = positionals
   const directory = resolve(cwd, project)
   if (values.help || !command) {
-    console.log(help)
+    console.log(command === 'publish' ? publishHelp : help)
     return
   }
   if (positionals.length > 2) throw new Error('Use one project path')
@@ -88,12 +93,20 @@ export async function runCli(args, cwd = process.cwd()) {
       console.log(JSON.stringify({path, sha256}))
       break
     }
-    case 'test': {
-      const env = {...process.env}
-      delete env.NODE_TEST_CONTEXT
-      const result = spawnSync(process.execPath, ['--test'], {cwd: directory, env, stdio: 'inherit'})
-      if (result.error) throw result.error
-      if (result.status !== 0) throw new Error('Author project tests failed')
+    case 'test':
+      testProject(directory)
+      break
+    case 'publish': {
+      const {publishProject} = await import('./publish.mjs')
+      await publishProject(directory, {
+        releaseUrl: values['release-url'],
+        repo: values.repo,
+        authorName: values['author-name'],
+        repository: values.repository,
+        supportUrl: values['support-url'],
+        dryRun: values['dry-run'],
+        registryDir: values['registry-dir'] && resolve(cwd, values['registry-dir'])
+      })
       break
     }
     case 'dev': {

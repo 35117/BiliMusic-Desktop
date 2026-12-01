@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "插件收录支持 GitHub Release 托管、自动分级体检和双源紧急撤回，官网展示归属、维护者及反馈入口。",
+  "detail": "plugin-tools 1.1.0 支持提交元数据 PR。投稿归属与托管字段进入官网索引，签名 v4 目录沿用 0.5.0 的严格字段。关联 GitHub Issue #61。"
+}

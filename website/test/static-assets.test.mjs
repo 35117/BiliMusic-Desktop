@@ -77,8 +77,8 @@ test('home and market serve the new plugin sections with versioned assets', asyn
       [home, 'style.css?v=plugin-ecosystem-1', /\.plugin-capabilities/],
       [home, 'app.js?v=plugin-ecosystem-1', /copy-command\.js\?v=1/],
       [market, 'style.css?v=plugin-ecosystem-1', /\.command-copy/],
-      [market, 'plugins.css?v=5', /\.plugin-developer/],
-      [market, 'plugins.js?v=8', /copy-command\.js\?v=1/]
+      [market, 'plugins.css?v=6', /\.plugin-ownership-badge/],
+      [market, 'plugins.js?v=9', /plugin-community-note/]
     ]) {
       assert.ok(page.includes(`"/${asset}"`), asset)
       const response = await fetch(`${url}/${asset}`)

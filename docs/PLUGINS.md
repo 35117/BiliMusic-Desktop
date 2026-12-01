@@ -16,7 +16,16 @@ npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.
 npx bilimusic-plugin dev my-plugin
 ```
 
-用 `bilimusic-plugin validate` 校验清单，`bilimusic-plugin test` 测试逻辑与权限边界，`bilimusic-plugin build` 生成 `.bmplugin` 和 SHA-256。按[投稿指南](https://github.com/licpp/BiliMusic-Plugins/blob/main/SUBMITTING.md)向[插件收录仓库](https://github.com/licpp/BiliMusic-Plugins)提交 PR，附上源码提交、依赖锁、产物摘要、权限用途及测试的平台。审核后由维护者签入 v4 目录，同步官网与 Gitee 镜像。
+构建器使用 esbuild，原生支持 `.ts`、`.tsx`、`.jsx`、`.js` 和 npm 依赖。清单中的脚本路径仍填写包内生成的 `.js` 文件。用 `bilimusic-plugin validate`、`test` 和 `build` 校验、测试和打包。
+
+1. 在插件源码仓库发布 GitHub Release，把 `.bmplugin` 上传为公开资产。
+2. 使用已登录的 GitHub CLI 执行 `npx @bilimusic/plugin-tools publish ./my-plugin --release-url <资产HTTPS地址>`。工具校验两次构建的摘要及远端包，向收录仓提交纯 JSON 元数据 PR。可用 `--dry-run` 离线预览，或加 `--registry-dir <收录仓本机路径>` 预览合并后的完整历史。
+3. 收录仓 CI 核对包和历史，按首次投稿、扩权或常规更新分级，并在 PR 中更新体检报告。首次投稿和扩权由维护者人工复核。请在 PR 补齐源码提交、依赖锁、权限用途和已验证的平台。
+4. 维护者签发 v4 目录，将审核通过的包与目录同步至官网和 Gitee。作者继续在自己的 Release 中维护公开资产。
+
+作者 ID 是插件命名空间。收录仓中的作者可填写 `maintainers`，插件可覆盖维护者并填写 `repository`、`supportUrl`。受控 `organization` 由维护者按白名单配置。官网 `index-v4.json` 展示这些归属及托管信息。签名载荷 `catalog-v4.json` 沿用 0.5.0 客户端严格校验的字段。
+
+[投稿指南](https://github.com/licpp/BiliMusic-Plugins/blob/main/SUBMITTING.md) · [插件收录仓库](https://github.com/licpp/BiliMusic-Plugins)
 
 ## 维护与发布
 
@@ -55,6 +64,16 @@ node scripts/plugins/catalog.mjs verify-desktop-v4 --url https://raw.giteeuserco
 续签保留现有包摘要和撤回集合，并递增目录修订号。脚本先验签并发布 Gitee，再切换官网并复验。官网复验失败会恢复原目录链接。若镜像已经发布而官网未切换，重跑可继续同一次续签。回环回归用 `node --test scripts/tests/test_plugin_catalog.mjs`。
 
 自动续签工作流每 6 小时检查一次，由 `PLUGIN_V4_AUTO_RENEW` 启用，在 `plugin-catalog-publisher` runner 上运行。配置 `PLUGIN_WEBSITE_ROOT`、`PLUGIN_WEBSITE_URL`、`PLUGIN_MIRROR_GIT` 和 `PLUGIN_MIRROR_URL` 指定发布位置及公开验签地址，并用 `PLUGIN_V4_SIGNING_KEY_PATH` 和 `PLUGIN_V4_ROOT_KEY_PATH` 指定在线私钥与离线恢复根公钥的本机路径。
+
+### 紧急撤回
+
+在配置了官网 SSH、Gitee Git 权限及本机 v4 签名材料的机器上运行以下命令。工具将指定的已发布版本写入撤回集合，重签有效期 90 天的 v4 目录，并按续签流程更新和复验双源。
+
+```sh
+npm run plugins:revoke -- --id <插件ID> --version <已发布版本>
+```
+
+撤回记录随目录累积，后续从收录仓完整构建时也要保留上一版签名目录的撤回记录。修复后使用新版本重新投稿。回环测试覆盖撤回、镜像同步和验签。
 
 ## 下载量和评分
 

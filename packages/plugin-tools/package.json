@@ -1,6 +1,6 @@
 {
   "name": "@bilimusic/plugin-tools",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "bin": {
     "bilimusic-plugin": "./cli.mjs"
@@ -10,6 +10,8 @@
     "cli.mjs",
     "dev.mjs",
     "project.mjs",
+    "publish.mjs",
+    "release-asset.mjs",
     "sdk-source.mjs",
     "templates",
     ".packed/catalog.mjs"

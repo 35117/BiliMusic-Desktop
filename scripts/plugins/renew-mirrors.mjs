@@ -4,7 +4,7 @@ import {homedir, tmpdir} from 'node:os'
 import {basename, dirname, join, resolve} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {pathToFileURL} from 'node:url'
-import {isDeepStrictEqual, promisify} from 'node:util'
+import {isDeepStrictEqual, parseArgs, promisify} from 'node:util'
 import {renewDesktopV4, verifyDesktopV4Snapshot} from './catalog.mjs'
 import {desktopSnapshotLifetime} from './schema.mjs'
 
@@ -19,10 +19,11 @@ function sameSnapshot(actual, expected) {
   if (!isDeepStrictEqual(actual, expected)) throw new Error('Mirror does not serve the expected catalog snapshot')
 }
 
-function isNextRenewal(previous, next) {
-  const {revision, issuedAt, expiresAt, ...content} = next
-  const {revision: oldRevision, issuedAt: oldIssue, expiresAt: oldExpiry, ...oldContent} = previous
-  return revision === oldRevision + 1 && issuedAt >= oldIssue && expiresAt > oldExpiry && isDeepStrictEqual(content, oldContent)
+function isNextRenewal(previous, next, revoke) {
+  const {revision, issuedAt, expiresAt, revoked, ...content} = next
+  const {revision: oldRevision, issuedAt: oldIssue, expiresAt: oldExpiry, revoked: oldRevoked, ...oldContent} = previous
+  const expected = revoke ? [...oldRevoked, revoke] : oldRevoked
+  return revision === oldRevision + 1 && issuedAt >= oldIssue && expiresAt >= oldExpiry && isDeepStrictEqual(content, oldContent) && isDeepStrictEqual(revoked, expected)
 }
 
 function invokeWebsite(host, code, root, action, payload) {
@@ -58,7 +59,7 @@ async function remoteWebsite(host, root) {
   return {
     async stage(candidate, previous, next) {
       const files = Object.fromEntries(await Promise.all(metadata.map(async file => [file, (await readFile(join(candidate, file))).toString('base64')])))
-      const digests = {previousDigest: previous.catalogDigest, nextDigest: next.catalogDigest}
+      const digests = {previousDigest: previous.indexDigest, nextDigest: next.indexDigest}
       const staged = await runWebsite('stage', {...digests, files})
       return {
         activate: () => runWebsite('activate', {...staged, ...digests}),
@@ -111,7 +112,7 @@ async function localWebsite(websiteRoot, verify) {
   }
 }
 
-export async function renewMirrors({websiteRoot, websiteUrl, websiteSsh, mirrorGit, mirrorUrl, privateKey, recoveryPublicKey, extendLifetime = false, useGiteeCli = false, allowLoopback = false, retries = 6, retryMs = 5000}) {
+export async function renewMirrors({websiteRoot, websiteUrl, websiteSsh, mirrorGit, mirrorUrl, privateKey, recoveryPublicKey, extendLifetime = false, useGiteeCli = false, allowLoopback = false, retries = 6, retryMs = 5000, revoke, metadataSource, revision}) {
   if (![websiteRoot, websiteUrl, mirrorGit, mirrorUrl, privateKey, recoveryPublicKey].every(Boolean)) {
     throw new Error('Renewal requires the website root, both URLs, the mirror Git remote and signing key paths')
   }
@@ -152,13 +153,14 @@ export async function renewMirrors({websiteRoot, websiteUrl, websiteSsh, mirrorG
     const aligned = isDeepStrictEqual(fromWebsite, fromMirror)
     if (aligned) {
       candidate = join(temp, 'candidate')
-      const renewed = await renewDesktopV4({previous: mirror, output: candidate, privateKey, recoveryPublicKey, extendLifetime})
+      const renewed = await renewDesktopV4({previous: mirror, output: candidate, privateKey, recoveryPublicKey, extendLifetime, revoke, metadataSource})
       if (!renewed) return {status: 'current', revision: fromWebsite.catalog.revision, epoch: fromWebsite.catalog.epoch}
       expected = await verify({directory: candidate})
     }
     const next = expected.catalog
+    if (revision !== undefined && next.revision !== revision) throw new Error(`Expected revision ${revision}, got ${next.revision}`)
     if (next.expiresAt - next.issuedAt !== desktopSnapshotLifetime) throw new Error('Pending renewal must have a 90-day lifetime')
-    if (expected.trustDigest !== fromWebsite.trustDigest || !isNextRenewal(fromWebsite.catalog, next)) {
+    if (expected.trustDigest !== fromWebsite.trustDigest || !isNextRenewal(fromWebsite.catalog, next, revoke)) {
       throw new Error('Mirrors diverged beyond a single signed renewal. Reconcile the published snapshots first.')
     }
 
@@ -167,7 +169,7 @@ export async function renewMirrors({websiteRoot, websiteUrl, websiteSsh, mirrorG
       for (const file of metadata) await cp(join(candidate, file), join(mirror, file))
       sameSnapshot(await verify({directory: mirror}), expected)
       await git('add', '--', ...metadata.map(file => join(registry, file)))
-      await git('-c', 'user.name=BiliMusic Plugin Catalog', '-c', 'user.email=plugin-catalog@bilimusic.cn', 'commit', '-m', `Renew plugin catalog v4 epoch ${next.epoch} revision ${next.revision}`)
+      await git('-c', 'user.name=BiliMusic Plugin Catalog', '-c', 'user.email=plugin-catalog@bilimusic.cn', 'commit', '-m', `${revoke ? 'Revoke ' + revoke.id + ' ' + revoke.version + ' in' : 'Renew'} plugin catalog v4 epoch ${next.epoch} revision ${next.revision}`)
       await git('push', 'origin', 'HEAD:refs/heads/main')
     }
     await verifyLive(mirrorUrl, expected)
@@ -188,7 +190,20 @@ export async function renewMirrors({websiteRoot, websiteUrl, websiteSsh, mirrorG
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const local = process.argv.includes('--local-signing')
+  const {values} = parseArgs({
+    options: {
+      'local-signing': {type: 'boolean'},
+      'extend-lifetime': {type: 'boolean'},
+      revoke: {type: 'boolean'},
+      id: {type: 'string'},
+      version: {type: 'string'},
+      'metadata-source': {type: 'string'},
+      revision: {type: 'string'}
+    }
+  })
+  const local = values['local-signing']
+  if (values.revoke ? !values.id || !values.version : values.id || values.version) throw new Error('Use --revoke --id <id> --version <version>')
+  if (values.revoke && values['metadata-source']) throw new Error('Use a separate publication for ownership changes')
   const keys = join(homedir(), '.config', 'BiliMusic', 'plugin-signing', 'v4')
   const env = process.env
   renewMirrors({
@@ -199,7 +214,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     mirrorUrl: env.PLUGIN_MIRROR_URL || (local ? 'https://raw.giteeusercontent.com/yoaker/BiliMusic-Plugins/raw/main/plugin-registry/' : undefined),
     privateKey: env.PLUGIN_V4_SIGNING_KEY_PATH || (local ? join(keys, 'signing', 'private.pem') : undefined),
     recoveryPublicKey: env.PLUGIN_V4_ROOT_KEY_PATH || (local ? join(keys, 'recovery', 'public.pem') : undefined),
-    extendLifetime: local && process.argv.includes('--extend-lifetime'),
+    extendLifetime: local && values['extend-lifetime'],
+    revoke: values.revoke ? {id: values.id, version: values.version} : undefined,
+    metadataSource: values['metadata-source'],
+    revision: values.revision === undefined ? undefined : Number(values.revision),
     useGiteeCli: local
   })
     .then(result => console.log(JSON.stringify(result)))

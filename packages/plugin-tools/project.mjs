@@ -1,3 +1,4 @@
+import {spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {lstat, mkdir, readFile, readdir, writeFile} from 'node:fs/promises'
 import {dirname, join, resolve} from 'node:path'
@@ -115,4 +116,12 @@ export async function buildProject(root, {version, write = true, output} = {}) {
 export async function validateProject(root) {
   const {bytes} = await buildProject(root, {write: false})
   return readPluginArchive(bytes).manifest
+}
+
+export function testProject(directory) {
+  const env = {...process.env}
+  delete env.NODE_TEST_CONTEXT
+  const result = spawnSync(process.execPath, ['--test'], {cwd: directory, env, stdio: 'inherit'})
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error('Author project tests failed')
 }

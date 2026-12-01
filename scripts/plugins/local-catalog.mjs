@@ -49,9 +49,9 @@ export async function createLocalCatalog(directory, {sourcePath = join(repositor
   const chapterPath = join(output, 'chapter-editor')
   try {
     await mkdir(source)
-    for (const name of ['registry.json', 'authors', 'packages', 'assets']) {
+    for (const name of ['registry.json', 'authors', 'packages', 'assets', 'organizations.json']) {
       await cp(join(sourcePath, name), join(source, name), {recursive: true}).catch(error => {
-        if (name !== 'assets' || error.code !== 'ENOENT') throw error
+        if (!['assets', 'organizations.json'].includes(name) || error.code !== 'ENOENT') throw error
       })
     }
     await writeFile(privateKeyPath, privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600, flag: 'wx'})

@@ -479,7 +479,41 @@ impl PluginRegistry {
 
 #[cfg(test)]
 mod tests {
-    use super::{AtomicU64, Instant, TrustClock};
+    use super::{Accepted, AtomicU64, DesktopCatalog, Instant, STANDARD, Trust, TrustClock};
+    use base64::Engine;
+
+    #[test]
+    #[ignore = "requires a generated v4 directory and its recovery public key"]
+    fn published_v4_directory_is_compatible_with_0_5_0() {
+        let directory = std::path::PathBuf::from(
+            std::env::var_os("BILIMUSIC_TEST_V4_DIRECTORY").expect("generated v4 directory"),
+        );
+        let root: [u8; 32] = STANDARD
+            .decode(std::env::var("BILIMUSIC_TEST_V4_ROOT").expect("base64 recovery public key"))
+            .expect("base64 recovery public key")
+            .try_into()
+            .expect("Ed25519 recovery public key");
+        let trust = Trust::verify(
+            std::fs::read(directory.join("trust-desktop.json")).expect("v4 trust envelope"),
+            &root,
+        )
+        .expect("authorized signing key");
+        let accepted = Accepted::verify(
+            std::fs::read(directory.join("catalog-v4.json")).expect("signed v4 catalog"),
+            &trust,
+        )
+        .expect("0.5.0 strict v4 client must verify and deserialize the publication");
+        assert!(!accepted.catalog.plugins.is_empty());
+
+        let index: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(directory.join("index-v4.json")).expect("website index"),
+        )
+        .expect("valid website index");
+        assert!(
+            serde_json::from_value::<DesktopCatalog>(index).is_err(),
+            "the extended website index must exercise the strict parser boundary"
+        );
+    }
 
     #[test]
     fn clock_progresses_after_wall_time_rollback() {

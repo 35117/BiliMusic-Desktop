@@ -141,7 +141,26 @@
 .plugin-card-title::after { content: ''; position: absolute; inset: 0; border-radius: 13px; }
 .plugin-card-title:focus-visible { outline: none; }
 .plugin-card-title:focus-visible::after { outline: 2px solid var(--mint); outline-offset: 2px; }
-.plugin-card-author { position: relative; z-index: 1; align-self: flex-start; max-width: 100%; margin-top: 4px; color: var(--mint); }
+.plugin-card-credit { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; margin-top: 4px; }
+.plugin-card-author { position: relative; z-index: 1; max-width: 100%; color: var(--mint); }
+.plugin-ownership-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.plugin-ownership-badge[data-ownership='official'] {
+  border-color: color-mix(in srgb, var(--mint) 30%, transparent);
+  background: color-mix(in srgb, var(--mint) 9%, transparent);
+  color: var(--mint);
+}
 .plugin-card-author:hover, .plugin-link:hover, .plugin-footer a:hover { text-decoration: underline; }
 .plugin-card p { color: var(--muted); margin-top: 9px; }
 .plugin-statistics { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; color: var(--muted); font-size: 12px; line-height: 1.25; }
@@ -156,15 +175,31 @@
 .plugin-attribution { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .plugin-back { display: inline-block; color: var(--mint); margin-bottom: 24px; padding-block: 6px; }
 .plugin-back:hover { color: var(--text); }
-.plugin-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(236px, 300px); gap: 42px; align-items: start; }
+.plugin-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(236px, 300px); grid-template-rows: max-content 1fr; gap: 26px 42px; align-items: start; }
 .plugin-heading-detail h1 { display: flex; align-items: center; gap: 15px; }
 .plugin-heading h1 .plugin-icon { flex: 0 0 54px; }
 .plugin-link { color: var(--mint); }
 .plugin-detail h2, .plugin-author-title { font-size: 19px; margin-bottom: 13px; }
 .plugin-detail section + section { margin-top: 29px; }
+.plugin-contacts, .plugin-information { grid-column: 1; }
+.plugin-contacts { max-width: 640px; }
+.plugin-contact-fields dt { color: var(--muted); font-size: 14px; }
+.plugin-contact-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.plugin-contact-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 20px;
+  padding-block-start: 11px;
+  margin: 0;
+  border-block-start: 1px solid var(--line);
+  align-items: baseline;
+}
+.plugin-maintainers { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; }
+.plugin-community-note { margin-top: 12px; color: var(--muted); font-size: 14px; }
+.plugin-contacts .plugin-link:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; border-radius: 2px; }
 .plugin-screenshots { display: grid; gap: 12px; }
 .plugin-screenshots img { display: block; width: 100%; height: auto; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); }
-.plugin-detail aside { padding: 18px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+.plugin-detail aside { grid-area: 1 / 2 / span 2; padding: 18px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
 .plugin-detail aside p { color: var(--muted); }
 .plugin-detail aside .button { margin-top: 12px; }
 .plugin-details { display: grid; grid-template-columns: max-content 1fr; gap: 10px 16px; margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -179,8 +214,9 @@
 @media (max-width: 720px) {
   .plugin-market { padding-top: 35px; padding-bottom: 45px; }
   .plugin-list, .plugin-detail { grid-template-columns: minmax(0, 1fr); }
-  .plugin-detail { gap: 28px; }
-  .plugin-detail aside { grid-row: 1; }
+  .plugin-detail { grid-template-rows: none; gap: 28px; }
+  .plugin-detail aside { grid-area: auto; }
+
   .plugin-card { min-height: auto; padding: 15px; }
   .plugin-heading h1 { font-size: 35px; }
   .plugin-site nav { gap: 10px; }

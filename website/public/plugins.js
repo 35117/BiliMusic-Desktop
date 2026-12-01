@@ -78,6 +78,59 @@ function authorLink(author, className) {
   return link(author.name, marketPath(`/authors/${author.id}`), className)
 }
 
+function ownershipBadge(plugin) {
+  const organization = plugin.publisher.organization
+  const official = organization?.id === 'bilimusic' && organization.official === true
+  const badge = element('span', 'plugin-ownership-badge', official ? '官方' : '社区')
+  badge.dataset.ownership = official ? 'official' : 'community'
+  if (official && organization.name) badge.title = organization.name
+  return badge
+}
+
+function httpsLink(value) {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function pluginContacts(plugin, community) {
+  const maintainers = plugin.maintainers ?? plugin.publisher.maintainers ?? []
+  const repository = httpsLink(plugin.repository)
+  const support = httpsLink(plugin.supportUrl)
+  if (!maintainers.length && !repository && !support && !community) return undefined
+  const block = element('section', 'plugin-contacts')
+  block.append(element('h2', '', '维护与反馈'))
+  const fields = element('dl', 'plugin-contact-fields')
+  if (maintainers.length) {
+    const people = element('ul', 'plugin-maintainers')
+    for (const person of maintainers) {
+      const github = typeof person.github === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(person.github) && `https://github.com/${person.github}`
+      const href = github || httpsLink(person.url)
+      const row = element('li')
+      row.append(href ? link(person.name, href, 'plugin-link') : element('span', '', person.name))
+      people.append(row)
+    }
+    const list = element('dd')
+    list.append(people)
+    fields.append(element('dt', '', '维护者'), list)
+  }
+  for (const [label, href] of [
+    ['源码仓库', repository],
+    ['问题反馈', support]
+  ]) {
+    if (!href) continue
+    const row = element('dd')
+    row.append(link(label === '源码仓库' ? '查看源码' : '前往反馈页', href, 'plugin-link'))
+    fields.append(element('dt', '', label), row)
+  }
+  if (fields.childElementCount) block.append(fields)
+  if (community) block.append(element('p', 'plugin-community-note', '由社区作者独立维护，功能建议与使用问题请优先前往插件仓库或反馈页联系维护者。'))
+  return block
+}
+
 function pluginIcon(plugin) {
   const node = element('span', 'plugin-icon', categories.get(plugin.category)?.symbol || '♫')
   node.setAttribute('aria-hidden', 'true')
@@ -168,7 +221,9 @@ function cards(plugins) {
     const copy = element('div', 'plugin-card-copy')
     const name = element('h3')
     name.append(link(plugin.name, marketPath(`/${plugin.id}`), 'plugin-card-title'))
-    copy.append(name, authorLink(plugin.publisher, 'plugin-card-author'))
+    const credit = element('div', 'plugin-card-credit')
+    credit.append(authorLink(plugin.publisher, 'plugin-card-author'), ownershipBadge(plugin))
+    copy.append(name, credit)
     if (plugin.description) copy.append(element('p', '', plugin.description))
     copy.append(pluginStatistics(plugin))
     card.append(pluginIcon(plugin), copy)
@@ -311,12 +366,15 @@ function renderPlugin(plugin) {
   heading.classList.add('plugin-heading-detail')
   title.prepend(pluginIcon(plugin))
   const credit = element('div', 'plugin-attribution')
-  credit.append(authorLink(plugin.publisher, 'plugin-link'), pluginStatistics(plugin))
+  const badge = ownershipBadge(plugin)
+  credit.append(authorLink(plugin.publisher, 'plugin-link'), badge, pluginStatistics(plugin))
   heading.insertBefore(credit, intro)
   intro.textContent = plugin.description
 
   const layout = element('div', 'plugin-detail')
-  const information = element('div')
+  const information = element('div', 'plugin-information')
+  const contacts = pluginContacts(plugin, badge.dataset.ownership === 'community')
+  if (contacts) layout.append(contacts)
   const screenshots = plugin.screenshots.filter(path => assetPattern.test(path))
   if (screenshots.length) {
     const preview = section('界面预览')
@@ -345,7 +403,7 @@ function renderPlugin(plugin) {
     versions.append(...history.map((release, index) => renderRelease(release, index === 0)))
     information.append(versions)
   }
-  layout.append(information, installation(plugin))
+  layout.append(installation(plugin), information)
   content.replaceChildren(layout)
 }
 
