@@ -59,7 +59,7 @@ assets/icon.png
 
 载荷可包含 `serviceDescriptors`，用于 [SDK 认证连接和路由](SDK.md#6-网络和服务账号)。第三方服务 ID 归属获准的作者命名空间。目录验证 ID 唯一性、服务归属、路由引用、认证位置及目的地范围。安装和调用均验证描述、签名和权限。凭据只在用户设备上处理。
 
-- `index-v4.json` 与 v4 签名目录的载荷逐字节一致。应用使用已验签的载荷，官网使用同批索引。
+- `catalog-v4.json` 的签名载荷严格沿用 BiliMusic 0.5.0 兼容的字段集合。官网使用同一目录修订生成的 `index-v4.json`，并在索引中补充组织归属（`organization`）、维护者（`maintainers`）、源码仓库（`repository`）、独立反馈入口（`supportUrl`）与 Release 托管地址（`releaseUrl`）等治理元数据。
 - 离线 Ed25519 根密钥签发 `trust-desktop.json`，授权限定纪元和有效期的在线发布密钥。宿主拒绝纪元或修订号回退，同一修订内容冲突时停止使用。更高修订和密钥轮换均保留撤回记录。
 - 已验证的缓存可以离线使用到有效期结束。纪元提升而新目录尚未就绪时暂停可执行插件。目录恢复后按用户启停设置重新计算。
 
@@ -98,14 +98,19 @@ assets/icon.png
 | 命令 | 结果 |
 | --- | --- |
 | `bilimusic-plugin init` | 创建独立工程、清单、类型引用、页面、装配配置和测试例程。 |
-| `bilimusic-plugin dev` | 启动独立开发资料和本地重载，提供插件单独日志。使用同一个 SDK 与权限校验，改动脚本或资源只更新当前开发插件。 |
+| `bilimusic-plugin dev` | 启动独立开发资料和本地热重载，提供插件单独日志。用与 `build` 相同的 esbuild 编译 TS、TSX、JSX 并打包 npm 依赖，改动时只更新当前开发插件。 |
 | `bilimusic-plugin validate` | 校验清单及权限、平台、SDK、声明引用、路径和资源边界。 |
 | `bilimusic-plugin test` | 运行基于 SDK 的单元和契约测试。支持模拟播放器、账号切换、取消、授权和网络响应，便于作者重现边界。 |
-| `bilimusic-plugin build` | 根据锁定的工具和依赖，产出可以独立安装的确定性 `.bmplugin`，输出包摘要。 |
+| `bilimusic-plugin build` | 用 esbuild 原生编译 TS、TSX、JSX 并打包锁定的 npm 依赖，生成确定性 `.bmplugin` 和包摘要。 |
+| `bilimusic-plugin publish` | 执行本机校验、测试及两次确定性构建，核对 GitHub Release 上的 `.bmplugin` 摘要、体积与包内清单，向收录仓发起纯 JSON 元数据 PR。支持 `--dry-run` 离线预览。 |
 
 开发入口仅在开发配置并经用户明确选择作者目录时开放。每次重载生成独立的开发实例和摘要，跨版本仍遵循授权变更流程。开发加载和已签名目录安装分别测试。开发资料、临时目录和状态使用独立应用标识或数据目录，测试权限不会出现在常用应用资料。
 
-作者可使用独立仓库，提交源码引用的不可变提交号、依赖锁定文件、产物摘要及目录资料。市场投稿仍通过现有收录仓库。维护者验证作者归属、新增权限及资源，依据已确认源码在隔离环境构建并校验候选产物。作者构建步骤与签名私钥所在环境分开。候选审核通过后，发布签名覆盖目录中的包摘要。用 `scripts/plugins/catalog.mjs` 的 `build-desktop-v4` 和 `verify-desktop-v4` 生成并核验 v4 目录。官网和 Gitee 都可提供下载。插件独立更新时递增自己的版本与目录修订，主程序安装包保持原样。 [签发与双源发布](../PLUGINS.md#维护与发布)
+作者在自有仓库发布 GitHub Release 并上传 `.bmplugin`。向收录仓提交 `plugin.json`、`authors/<id>.json` 等元数据，可随 PR 添加市场图片。PR 提供源码提交号、依赖锁和产物摘要。维护者通过 `plugins/organizations.json` 白名单管理受控的 `organization` 归属。官网按归属区分官方与社区插件，并展示维护者和反馈入口。[投稿指南](https://github.com/licpp/BiliMusic-Plugins/blob/main/SUBMITTING.md)
+
+收录仓 CI 执行静态安全扫描、包摘要与清单对齐检查，并输出权限差异报告。通过检查的 PR 会标记为 `new-plugin`、`permission-escalation` 或 `routine-update`。首次上架及扩权由维护者人工审阅，常规更新可快速审阅。
+
+通过审核后，维护者用 `build-desktop-v4` 和 `verify-desktop-v4` 签发及校验候选目录，将包镜像到官网与 Gitee。作者构建与目录签名在独立环境执行。插件独立更新时递增插件版本与目录修订。紧急情况下，维护者可运行 `npm run plugins:revoke -- --id <插件ID> --version <版本>` 发布撤回记录并同步双源。[签发与双源发布](../PLUGINS.md#维护与发布)
 
 ## 本机验收与留档
 

@@ -63,19 +63,20 @@ BiliMusic 是一套面向开放生态的**跨端可执行插件平台**——不
 
 - **自由定制你的播放器**　支持完整主题（配色、字体、图标与背景）、自定义交互页面、探索卡片与榜单、第三方歌词源、章节与文件处理工具、音频采样等扩展形态。
 - **一次开发，七端通用**　同一份逻辑、响应式页面与签名 `.bmplugin` 包，可在 macOS、Windows、Linux、iOS、Android、车机 / TV 与 HarmonyOS 上按声明运行；底层差异由宿主统一抹平。
-- **按需安装，边界清晰**　在应用内「设置 → 插件」即可浏览、搜索、评分与一键更新；插件在隔离容器内运行，联网、读写与账号能力均按声明授权，随时可停用或撤销。
+- **按需安装，边界清晰**　在应用内「设置 → 插件」即可浏览、搜索、评分与一键更新；市场区分官方与社区来源并标注维护者与独立反馈入口。插件在隔离容器内运行，联网、读写与账号能力均按声明授权，配合自动化安全与权限差异审查，随时可停用、撤权或全端撤回。
 
 ### 开发者快速上手
 
-安装官方 SDK 与 CLI，在独立目录即可完成创建、热重载调试、模拟测试与打包，提一个 PR 即可同步上架官网插件市场与国内镜像：
+安装官方 SDK 与 CLI，原生支持 TypeScript / TSX / JSX 与 npm 依赖，在独立目录即可完成创建、热重载调试、模拟测试与打包。在自己仓库发布包含 `.bmplugin` 产物的 GitHub Release 后，一条命令即可向收录仓发起纯元数据 PR，自动触发安全与权限分级审查，通过后同步上架官网市场与国内镜像：
 
 ```sh
 npm install @bilimusic/plugin-sdk @bilimusic/plugin-tools
 npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.0
 npx bilimusic-plugin dev my-plugin
+npx bilimusic-plugin publish my-plugin --release-url https://github.com/owner/repo/releases/download/v1.0.0/my-plugin.bmplugin
 ```
 
-[官网插件市场](https://bilimusic.cn/plugins) · [插件开发指南](docs/plugin-platform/DEVELOPER.md) · [SDK 接口契约](docs/plugin-platform/SDK.md) · [投稿仓库 BiliMusic-Plugins](https://github.com/licpp/BiliMusic-Plugins)
+[官网插件市场](https://bilimusic.cn/plugins) · [插件开发指南](docs/plugin-platform/DEVELOPER.md) · [投稿指南](https://github.com/licpp/BiliMusic-Plugins/blob/main/SUBMITTING.md) · [SDK 接口契约](docs/plugin-platform/SDK.md) · [收录仓库 BiliMusic-Plugins](https://github.com/licpp/BiliMusic-Plugins)
 
 ## 反馈
 

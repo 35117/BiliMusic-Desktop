@@ -25,7 +25,7 @@
     <a id="plugin-back" href="/plugins" class="plugin-back" hidden>‹ 返回市场</a>
     <div class="plugin-heading plugin-heading-market" id="plugin-heading">
       <h1 id="plugin-title">插件市场</h1>
-      <p id="plugin-intro">按需扩展你的 BiliMusic。现已随 0.5.0 正式开放，可在应用内「设置 → 插件」直接搜索、安装与更新。</p>
+      <p id="plugin-intro">按需扩展你的 BiliMusic。清晰区分官方与社区来源，附维护者、源码仓库与独立反馈入口，可在应用内「设置 → 插件」直接搜索、安装与更新。</p>
       <div class="plugin-action-links" id="plugin-market-actions" hidden>
         <a class="button" href="https://github.com/licpp/BiliMusic-Desktop/blob/main/docs/plugin-platform/DEVELOPER.md">开发指南 <span aria-hidden="true">↗</span></a>
         <a class="button primary" href="https://github.com/licpp/BiliMusic-Plugins">投稿插件 <span aria-hidden="true">↗</span></a>
@@ -46,12 +46,13 @@
       <div>
         <p class="eyebrow">BUILD FOR BILIMUSIC</p>
         <h2 id="plugin-developer-title">有好点子？写一个属于自己的插件。</h2>
-        <p class="plugin-developer-intro">一套代码与签名包，支持桌面、移动与大屏七端运行。使用官方 SDK 与 CLI 即可本地热重载调试，向 BiliMusic-Plugins 提交 PR，审核通过后自动同步官网市场与国内镜像。</p>
+        <p class="plugin-developer-intro">一套代码与签名包，支持桌面、移动与大屏七端运行。官方 SDK 与 CLI 原生支持 TS / TSX、npm 依赖与本地热重载；在自己仓库发布 Release 后一键 <code>publish</code> 发起纯元数据 PR，通过自动安全与权限审查即可同步官网市场与国内镜像。</p>
       </div>
       <div class="command-copy" data-copy-command>
         <code>npm install @bilimusic/plugin-sdk @bilimusic/plugin-tools
 npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.0
-npx bilimusic-plugin dev my-plugin</code>
+npx bilimusic-plugin dev my-plugin
+npx bilimusic-plugin publish my-plugin --release-url &lt;GitHub Release .bmplugin URL&gt;</code>
         <button class="button" type="button">复制命令</button>
         <p class="command-copy-status" role="status"></p>
       </div>

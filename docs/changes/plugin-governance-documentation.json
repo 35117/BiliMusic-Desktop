@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "更新 GitHub 文档和官网插件说明，介绍 Release 托管、元数据投稿、署名、分级审查和紧急撤回。"
+}

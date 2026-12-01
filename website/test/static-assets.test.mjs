@@ -98,13 +98,17 @@ test('home and market serve the new plugin sections with versioned assets', asyn
     const home = await (await fetch(url)).text()
     assert.match(home, /id="features"[\s\S]*id="plugins"[\s\S]*id="download"/)
     assert.match(home, /开放插件生态/)
+    assert.match(home, /隔离沙箱中按声明授权运行/)
+    assert.match(home, /官方与社区插件清晰署名/)
+    assert.match(home, /仓库发布 Release 后一键 <code>publish<\/code>/)
     assert.match(home, /data-copy-command/)
 
     const market = await (await fetch(`${url}/plugins`)).text()
-    assert.match(market, /现已随 0\.5\.0 正式开放/)
+    assert.match(market, /清晰区分官方与社区来源，附维护者、源码仓库与独立反馈入口/)
     assert.match(market, /id="plugin-developer"[^>]* hidden>/)
     assert.match(market, /data-copy-command/)
-    assert.match(market, /init my-plugin --id author\.my-plugin --min-app-version 0\.5\.0\nnpx bilimusic-plugin dev my-plugin/)
+    const commands = market.match(/<code>(npm install [\s\S]*?)<\/code>/)?.[1]?.split('\n')
+    assert.deepEqual(commands, ['npm install @bilimusic/plugin-sdk @bilimusic/plugin-tools', 'npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.0', 'npx bilimusic-plugin dev my-plugin', 'npx bilimusic-plugin publish my-plugin --release-url &lt;GitHub Release .bmplugin URL&gt;'])
 
     for (const [page, asset, content] of [
       [home, 'style.css?v=plugin-ecosystem-1', /\.plugin-capabilities/],
