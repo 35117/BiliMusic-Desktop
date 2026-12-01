@@ -13,7 +13,7 @@ test('feedback status exposes the original description through a non-anonymous t
     async query(sql, [key]) {
       assert.ok(sql.includes('COALESCE(f.original_message,f.message) AS description'))
       assert.ok(sql.includes('WHERE f.tracking_key_hash=$1 AND f.anonymous=false'))
-      return {rows: key === hash ? [{id: 'feedback-id', status: 'new', created_at: '2026-11-28', description, replies: [], follow_ups: [], can_follow_up: true, contact: 'private', tracking_key_hash: hash}] : []}
+      return {rows: key === hash ? [{id: 'feedback-id', status: 'new', created_at: '2026-11-28', description, replies: [], follow_ups: [], resolutions: [], can_follow_up: true, contact: 'private', tracking_key_hash: hash}] : []}
     }
   }
   assert.deepEqual(await lookupFeedback(pool, {trackingKey}), {id: 'feedback-id', status: 'new', createdAt: '2026-11-28', description, canFollowUp: true, replies: []})
