@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "将构建依赖 cross-spawn 更新到 7.1.2，修复依赖审计失败。",
+  "detail": "更新间接依赖的锁定版本，通过 npm 高危及严重漏洞审计。"
+}
