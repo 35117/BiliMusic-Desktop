@@ -141,53 +141,53 @@
       "id": "android-large",
       "name": "车机 / TV",
       "status": "available",
-      "architecture": "ARM64 / ARMv7",
+      "architecture": "ARM64",
       "requirements": "Android 8+ · 支持触控与遥控器",
       "version": "0.5.0",
-      "file": "BiliMusic_0.5.0_build1_Android_LargeScreen_universal.apk",
-      "size": 37589223,
-      "sha256": "72e0eead415a35f08601cb9ca52ac5ba905ea6d21301c6584186d5c1625d5985",
+      "file": "BiliMusic_0.5.0_build2_Android_LargeScreen_arm64.apk",
+      "size": 23060630,
+      "sha256": "4b8c2d72c11ada7eb5539b2902f59521f80fd845b7843c9901961d8c8920afef",
       "channels": [
         {
           "id": "gitee",
           "name": "Gitee",
           "recommended": true,
-          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build1_Android_LargeScreen_universal.apk"
+          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build2_Android_LargeScreen_arm64.apk"
         },
         {
           "id": "github",
           "name": "GitHub",
-          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build1_Android_LargeScreen_universal.apk"
+          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build2_Android_LargeScreen_arm64.apk"
         }
       ],
-      "build": 1,
-      "sourceCommit": "932c9f3711115accc3dc203a4dd7e1b4f0be7d59"
+      "build": 2,
+      "sourceCommit": "865462fff73f53e8210174df4030f111e5a085c2"
     },
     {
       "id": "android-large-armv7",
       "name": "车机 / TV",
       "status": "available",
-      "architecture": "ARM64 / ARMv7",
+      "architecture": "ARMv7",
       "requirements": "Android 8+ · 支持触控与遥控器",
       "version": "0.5.0",
-      "file": "BiliMusic_0.5.0_build1_Android_LargeScreen_universal.apk",
-      "size": 37589223,
-      "sha256": "72e0eead415a35f08601cb9ca52ac5ba905ea6d21301c6584186d5c1625d5985",
+      "file": "BiliMusic_0.5.0_build2_Android_LargeScreen_armv7.apk",
+      "size": 16847000,
+      "sha256": "cc4fc4823668b3d1aed2360830320f6e17762d46904a321ea695173e4e21738a",
       "channels": [
         {
           "id": "gitee",
           "name": "Gitee",
           "recommended": true,
-          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build1_Android_LargeScreen_universal.apk"
+          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build2_Android_LargeScreen_armv7.apk"
         },
         {
           "id": "github",
           "name": "GitHub",
-          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build1_Android_LargeScreen_universal.apk"
+          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build2_Android_LargeScreen_armv7.apk"
         }
       ],
-      "build": 1,
-      "sourceCommit": "932c9f3711115accc3dc203a4dd7e1b4f0be7d59"
+      "build": 2,
+      "sourceCommit": "865462fff73f53e8210174df4030f111e5a085c2"
     },
     {
       "id": "ios",
@@ -361,6 +361,8 @@
       "publishedAt": "2026-12-01T08:18:42.405522+00:00",
       "kind": "release",
       "changes": [
+        "修复 Android 手机、车机和电视在跟随系统外观时可能以错误主题启动的问题。",
+        "修复车机和电视安装需要授权的插件时，点击确认安装后未显示权限弹窗的问题。",
         "桌面插件授权改用可滚动的应用内窗口，清楚显示权限范围。",
         "修复桌面推荐插件的封面、主题和双栏选中状态，恢复日推更换视频的完整操作。",
         "插件市场支持跨端可执行插件，统一安装、更新、依赖和权限确认。",
@@ -756,6 +758,23 @@
     }
   ],
   "updateNotes": [
+    {
+      "version": "0.5.0",
+      "builds": {
+        "android-large": 2,
+        "android-large-armv7": 2
+      },
+      "changes": [
+        {
+          "id": "android-system-theme-startup",
+          "text": "修复 Android 手机、车机和电视在跟随系统外观时可能以错误主题启动的问题。"
+        },
+        {
+          "id": "car-plugin-permission-dialog",
+          "text": "修复车机和电视安装需要授权的插件时，点击确认安装后未显示权限弹窗的问题。"
+        }
+      ]
+    },
     {
       "version": "0.5.0",
       "builds": {
