@@ -9,6 +9,8 @@
 // Every check fails closed: a new capability namespace, a new file using
 // `unsafe`, or a new CSP directive has to be reviewed and added here
 // deliberately rather than slipping in unnoticed.
+import {execFileSync} from 'node:child_process'
+import {isIPv4} from 'node:net'
 import {existsSync, readFileSync, readdirSync} from 'node:fs'
 import {join, relative, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -176,6 +178,60 @@ function walk(directory, match) {
     .map(entry => join(directory, entry.name))
 }
 
+const ipv4Candidate = '([0-9]{1,3}\\.){3}[0-9]{1,3}'
+const dottedQuad = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)/gu
+const browserVersion = /\b(?:Chrome|Chromium|ArkWeb|WebKit|WKWebView|HarmonyOS)[ /]+$/iu
+const versionLabel = /\bversion(?:\s*[:=])?$/iu
+// These tests pass bare version strings to WebView APIs without a version label.
+const bareVersionFixtures = new Map([
+  ['src-tauri/src/infrastructure/plugins/tests.rs', new Set([[7, 0, 0, 105].join('.')])],
+  ['src-tauri/src/infrastructure/plugins/webview.rs', new Set([[74, 0, 1, 0].join('.'), [144, 0, 5, 0].join('.')])]
+])
+
+function localOrExample(address) {
+  const [first, second, third] = address.split('.').map(Number)
+  return (
+    first === 0 ||
+    first === 10 ||
+    first === 127 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168) ||
+    (first === 169 && second === 254) ||
+    (first === 100 && second >= 64 && second <= 127) ||
+    (first === 192 && second === 0 && third === 2) ||
+    (first === 198 && second === 51 && third === 100) ||
+    (first === 203 && second === 0 && third === 113)
+  )
+}
+
+export function publicIpv4Issues(file, text) {
+  const findings = []
+  for (const [index, line] of text.split('\n').entries()) {
+    for (const match of line.matchAll(dottedQuad)) {
+      const [address] = match
+      if (!isIPv4(address) || localOrExample(address)) continue
+      const before = line.slice(0, match.index)
+      const after = line.slice(match.index + address.length)
+      const endpoint = /(?:@|:\/\/)$/u.test(before) || /^[:/]/u.test(after)
+      const fixture = before.endsWith('"') && /^(?:"| beta")/u.test(after) && bareVersionFixtures.get(file)?.has(address)
+      const label = before.replace(/["'`]$/u, '').trimEnd()
+      if (!endpoint && (browserVersion.test(before) || versionLabel.test(label) || /\bv$/iu.test(before) || fixture)) continue
+      findings.push(`${file}:${index + 1}: hardcoded public IPv4 address; use private deployment settings or a documentation address`)
+      break
+    }
+  }
+  return findings
+}
+
+function trackedIpv4Candidates(root) {
+  try {
+    return execFileSync('git', ['grep', '-IlzE', ipv4Candidate, '--'], {cwd: root, encoding: 'utf8'}).split('\0').filter(Boolean)
+  } catch (error) {
+    if (error.status === 1) return []
+    throw new Error('Unable to scan tracked files for public IPv4 addresses')
+  }
+}
+
 export function audit(root = ROOT) {
   const issues = []
   const checks = []
@@ -244,6 +300,10 @@ export function audit(root = ROOT) {
   }
   if (androidProblems.length) fail('android https scheme', androidProblems)
   else pass('android https scheme', 'all Android WebViews')
+
+  const addressProblems = trackedIpv4Candidates(root).flatMap(file => publicIpv4Issues(file, readFileSync(join(root, file), 'utf8')))
+  if (addressProblems.length) fail('public IPv4 literals', addressProblems)
+  else pass('public IPv4 literals', 'tracked text files')
 
   return {checks, issues}
 }

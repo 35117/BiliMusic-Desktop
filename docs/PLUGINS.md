@@ -61,6 +61,12 @@ node scripts/plugins/catalog.mjs verify-desktop-v4 --url https://raw.giteeuserco
 
 维护者在配置了官网 SSH、Gitee Git 权限及 v4 本地签名材料的机器上运行 `npm run plugins:renew`。在线密钥授权默认有效 365 天。目录默认签发 90 天，剩余 30 天进入续签窗口，常规续签至少间隔 7 天。目录到期不得晚于在线密钥授权，签发窗口不足时先续发授权或轮换密钥。
 
+本机命令优先使用 `PLUGIN_WEBSITE_SSH` 和 `PLUGIN_WEBSITE_ROOT`。缺少的值从 `~/.config/BiliMusic/plugin-signing/deploy.json` 读取，文件权限设为 `0600`。
+
+```json
+{"websiteSsh": "deploy@example.com", "websiteRoot": "/path/to/plugin-releases"}
+```
+
 续签保留现有包摘要和撤回集合，并递增目录修订号。脚本先验签并发布 Gitee，再切换官网并复验。官网复验失败会恢复原目录链接。若镜像已经发布而官网未切换，重跑可继续同一次续签。回环回归用 `node --test scripts/tests/test_plugin_catalog.mjs`。
 
 自动续签工作流每 6 小时检查一次，由 `PLUGIN_V4_AUTO_RENEW` 启用，在 `plugin-catalog-publisher` runner 上运行。配置 `PLUGIN_WEBSITE_ROOT`、`PLUGIN_WEBSITE_URL`、`PLUGIN_MIRROR_GIT` 和 `PLUGIN_MIRROR_URL` 指定发布位置及公开验签地址，并用 `PLUGIN_V4_SIGNING_KEY_PATH` 和 `PLUGIN_V4_ROOT_KEY_PATH` 指定在线私钥与离线恢复根公钥的本机路径。

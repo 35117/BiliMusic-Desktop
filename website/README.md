@@ -24,7 +24,7 @@ npm test
 ```sh
 docker build -t bilimusic-site .
 docker run -d --name bilimusic-site --restart unless-stopped \
-  --env-file /etc/bilimusic-site.env \
+  --env-file /path/to/website.env \
   -p 127.0.0.1:3180:3180 \
   -v "$(pwd)/apk-downloads:/site/apk-downloads:ro" \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
@@ -32,35 +32,31 @@ docker run -d --name bilimusic-site --restart unless-stopped \
   bilimusic-site
 ```
 
-容器环境 `HOST=0.0.0.0`。`PUBLIC_ORIGIN` 为访客实际使用的完整来源（协议和主机及可选端口），用于校验网站下载等同源请求。只有应用端口限制在本机并置于自己的反向代理后时，才设置 `TRUST_PROXY=true`。在本次服务器部署中使用 host 网络模式，故 `HOST=127.0.0.1`、数据库地址 `127.0.0.1`。
+容器环境 `HOST=0.0.0.0`。`PUBLIC_ORIGIN` 为访客实际使用的完整来源（协议和主机及可选端口），用于校验网站下载等同源请求。只有应用端口限制在本机并置于自己的反向代理后时，才设置 `TRUST_PROXY=true`。数据库地址应从容器内可达，可通过私有容器网络连接 PostgreSQL。
 
-Caddy 加入独立站点块，保留现有其他站点：
+Caddy 站点块示例：
 
 ```caddyfile
-bilimusic.cn {
+example.com {
     reverse_proxy 127.0.0.1:3180
 }
-www.bilimusic.cn {
-    redir https://bilimusic.cn{uri} permanent
-}
-http://120.79.18.164 {
-    redir https://bilimusic.cn{uri} permanent
+www.example.com {
+    redir https://example.com{uri} permanent
 }
 ```
 
-当前 `bilimusic.cn`、`www.bilimusic.cn` 的 A 记录指向服务器，TTL 为 600 秒。Caddy 自动管理 HTTPS 证书，IP 和 www 访问跳转至 `https://bilimusic.cn`。运行配置 `PUBLIC_ORIGIN=https://bilimusic.cn`。修改域名时需同步调整 Origin、DNS、Caddy 和文档链接。大陆服务器绑定域名公开服务时也需核实相应备案要求。
+将域名的 DNS 记录指向部署服务器，设置 `PUBLIC_ORIGIN=https://example.com`。Caddy 可自动管理 HTTPS 证书。更换域名时同步更新 DNS、代理配置、Origin 与公开链接。
 
-### 本次服务器布局
+### 部署布局参考
 
-- `/opt/bilimusic-site`：独立网站源码与依赖（不含客户端）。
-- `/etc/bilimusic-site.env`：运行配置，权限 0600；随机生成数据库密码与限流密钥。
-- `bilimusic-site`：网站容器，开机自启、内存限制、只读文件系统与日志轮转。
-- `bilimusic_web`：反馈数据库及专用角色，与既有数据库隔离。
-- Caddy 新增 BiliMusic 域名和 IP 跳转，原有其他域名站点保持不变。
+- 单独部署网站源码和依赖，以只读方式挂载下载和发布目录。
+- 在仓库外保存运行配置，权限设为 `0600`，通过环境变量注入数据库连接和限流密钥。
+- 网站在独立容器中运行，按部署资源设置内存限制和日志轮转。
+- 使用专用 PostgreSQL 数据库及最小权限角色，由反向代理提供 HTTPS。
 
 ### 查看、处理反馈
 
-后台入口为 `https://bilimusic.cn/admin/feedback`。在服务器配置 `FEEDBACK_ADMIN_USERNAME` 和 `FEEDBACK_ADMIN_PASSWORD_HASH` 后即可登录。使用单独的管理员账号和密码。在服务器终端执行以下命令，输入密码后将生成的摘要行保存到 `/etc/bilimusic-site.env`，再用更新后的环境重建容器：
+后台入口为 `https://bilimusic.cn/admin/feedback`。在服务器配置 `FEEDBACK_ADMIN_USERNAME` 和 `FEEDBACK_ADMIN_PASSWORD_HASH` 后即可登录。使用单独的管理员账号和密码。在服务器终端执行以下命令，输入密码后将生成的摘要行保存到部署环境文件，再用更新后的环境重建容器：
 
 ```sh
 node scripts/feedback-admin-password.mjs

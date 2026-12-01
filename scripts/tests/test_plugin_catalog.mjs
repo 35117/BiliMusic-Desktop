@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {generateKeyPairSync, sign} from 'node:crypto'
-import {cp, mkdir, mkdtemp, readFile, readlink, rm, stat, symlink, writeFile} from 'node:fs/promises'
+import {chmod, cp, mkdir, mkdtemp, readFile, readlink, rm, stat, symlink, writeFile} from 'node:fs/promises'
 import {createServer} from 'node:http'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -10,7 +10,7 @@ import {fileURLToPath} from 'node:url'
 import {buildCatalog, buildDesktopV4, createDesktopTrust, createTrustMetadata, getPublicKeyBytes, renewDesktopV4, verifyDesktopV4Distribution, verifyDistribution} from '../plugins/catalog.mjs'
 import {getPackagePath, validatePluginManifest} from '../plugins/schema.mjs'
 import {buildPluginArchive} from '../../packages/plugin-tools/archive.mjs'
-import {renewMirrors} from '../plugins/renew-mirrors.mjs'
+import {renewMirrors, resolveWebsiteDeployment} from '../plugins/renew-mirrors.mjs'
 import {createLocalCatalog} from '../plugins/local-catalog.mjs'
 import {PLUGIN_PLATFORMS} from '../../packages/plugin-sdk/contract.mjs'
 
@@ -41,6 +41,27 @@ async function writeSigned(path, payload, key) {
   const bytes = Buffer.from(JSON.stringify(payload))
   await writeFile(path, JSON.stringify({payload: bytes.toString('base64'), signature: sign(null, bytes, key).toString('base64')}))
 }
+
+test('website deployment settings prefer the environment and fall back to a private local file', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'bilimusic-deploy-settings-'))
+  t.after(() => rm(directory, {recursive: true, force: true}))
+  const configPath = join(directory, 'deploy.json')
+  const local = {local: true, configPath}
+  await assert.rejects(resolveWebsiteDeployment({...local, env: {}}), /PLUGIN_WEBSITE_ROOT.*PLUGIN_WEBSITE_SSH/)
+  const config = {websiteSsh: 'deploy@example.com', websiteRoot: '/path/to/releases'}
+  await writeFile(configPath, JSON.stringify(config), {mode: 0o600})
+  assert.deepEqual(await resolveWebsiteDeployment({...local, env: {}}), config)
+  assert.deepEqual(await resolveWebsiteDeployment({...local, env: {PLUGIN_WEBSITE_SSH: 'override@example.com'}}), {...config, websiteSsh: 'override@example.com'})
+  assert.deepEqual(await resolveWebsiteDeployment({...local, env: {PLUGIN_WEBSITE_ROOT: '/override'}}), {...config, websiteRoot: '/override'})
+  assert.deepEqual(await resolveWebsiteDeployment({configPath, env: {PLUGIN_WEBSITE_ROOT: '/runner'}}), {websiteRoot: '/runner', websiteSsh: undefined})
+  if (process.platform !== 'win32') {
+    await chmod(configPath, 0o644)
+    await assert.rejects(resolveWebsiteDeployment({...local, env: {}}), /0600/)
+  }
+  await writeFile(configPath, '{invalid')
+  const env = {PLUGIN_WEBSITE_ROOT: '/override', PLUGIN_WEBSITE_SSH: 'override@example.com'}
+  assert.deepEqual(await resolveWebsiteDeployment({...local, env}), {websiteRoot: '/override', websiteSsh: 'override@example.com'})
+})
 
 test('scheduled v4 renewal verifies both live mirrors and resumes after an interrupted publish', async t => {
   const {root, options} = await workspace(t)

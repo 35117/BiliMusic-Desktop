@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "清理公开仓库中的生产部署细节，将插件发布配置移至本机，并增加公网 IPv4 审计。"
+}

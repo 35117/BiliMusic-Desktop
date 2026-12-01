@@ -16,7 +16,9 @@ Auth verifies Bilibili login at the upstream HTTPS nav endpoint; never trusts a 
 
 PUT requires If-Match or If-None-Match; PostgreSQL transactions and advisory locking serialize per-account mutation, with atomic version checks. The body is a whitelist of personal records, not arbitrary JSON storage. Raw source details, credentials, unknown fields, orphan metadata, >200 recent tracks or >3MB snapshots are rejected. Current rollout caps cloud vaults at 200; only the current snapshot is stored.
 
-Deployment: `/opt/bilimusic-sync`, container `bilimusic-sync`, restricted role/database `bilimusic_sync`, server-only environment `/etc/bilimusic-sync.env` (0600). API is reverse-proxied on the existing domain; no new public database or app port. Container memory128MB, log2MB×2, read-only source. `scripts/backup.sh` is installed in `/etc/cron.daily/bilimusic-sync`, encrypted backup key lives only at `/etc/bilimusic-sync.backup-key`. Latest and previous backup only; deployment verifies encrypted gzip integrity. The server-specific script uses existing `postgres_db` / local administrator `chase`; adjust when deploying elsewhere.
+Deploy the service behind HTTPS with a dedicated, restricted PostgreSQL role and database. Keep the environment file and backup encryption key outside the repository with mode `0600`. Keep the application and database on a private network and configure resource limits and log rotation for the container.
+
+Schedule `scripts/backup.sh` with your deployment's job runner. Set `PG_CONTAINER` to the database container name (default `postgres`), `PGUSER` to a role that can dump the database (default `postgres`), and `PGDATABASE` to the database name (default `bilimusic_sync`). Set `BACKUP_DIR` and `BACKUP_KEY_FILE` to your backup directory and key file. The script encrypts each dump and keeps the latest and previous successful backups.
 
 Do not log request bodies, Authorization, database URLs, or Bilibili Cookies. Never configure fake auth in production. Unit tests inject a verifier only into their private local HTTP server; production server always uses the real verifier.
 

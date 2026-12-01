@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {capabilityIssues, cspIssues, sourceIssues, unsafeIssues, workflowIssues} from '../scripts/security-audit.mjs'
+import {capabilityIssues, cspIssues, publicIpv4Issues, sourceIssues, unsafeIssues, workflowIssues} from '../scripts/security-audit.mjs'
 
 const CSP = "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost"
 
@@ -53,4 +53,16 @@ test('unsafe files must stay allowlisted and the allowlist must stay current', (
   assert.deepEqual(unsafeIssues(['ffi.rs'], allowlist), [])
   assert.match(unsafeIssues(['ffi.rs', 'new.rs'], allowlist).join('\n'), /new\.rs: uses unsafe/)
   assert.match(unsafeIssues([], allowlist).join('\n'), /stale/)
+})
+
+test('public IPv4 audit rejects bare addresses and SSH hosts without echoing the address', () => {
+  const address = [8, 8, 4, 4].join('.')
+  for (const line of [`host: ${address}`, `ssh root@${address}`, `https://${address}:443/`, `server ${address}.`]) {
+    const findings = publicIpv4Issues('deploy.md', line)
+    assert.equal(findings.length, 1)
+    assert.match(findings[0], /^deploy\.md:1: hardcoded public IPv4/)
+    assert.equal(findings[0].includes(address), false)
+  }
+  assert.deepEqual(publicIpv4Issues('test.md', '127.0.0.1 0.0.0.0 10.1.2.3 172.16.2.3 192.168.1.2 192.0.2.10 198.51.100.5 203.0.113.7'), [])
+  assert.deepEqual(publicIpv4Issues('test.md', 'Chrome/123.0.1.0, ArkWeb 7.0.0.105, version="6.0.0.0", v2.1.4.5, 1.2.3.4.5'), [])
 })

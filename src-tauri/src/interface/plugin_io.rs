@@ -552,7 +552,7 @@ mod tests {
         ] {
             assert!(!public_address(address.parse().unwrap()));
         }
-        assert!(public_address("8.8.8.8".parse().unwrap()));
+        assert!(public_address(std::net::Ipv4Addr::new(8, 8, 8, 8).into()));
     }
 
     #[test]

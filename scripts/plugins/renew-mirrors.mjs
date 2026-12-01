@@ -189,6 +189,30 @@ export async function renewMirrors({websiteRoot, websiteUrl, websiteSsh, mirrorG
   }
 }
 
+export async function resolveWebsiteDeployment({env = process.env, local = false, configPath = join(homedir(), '.config', 'BiliMusic', 'plugin-signing', 'deploy.json')} = {}) {
+  const root = env.PLUGIN_WEBSITE_ROOT?.trim()
+  const ssh = env.PLUGIN_WEBSITE_SSH?.trim()
+  let config = {}
+  if (!root || (local && !ssh)) {
+    try {
+      const metadata = await lstat(configPath)
+      if (!metadata.isFile() || (metadata.mode & 0o077) !== 0) throw new Error('Insecure deployment file')
+      config = JSON.parse(await readFile(configPath, 'utf8'))
+      if (!config || Array.isArray(config) || typeof config !== 'object' || [config.websiteRoot, config.websiteSsh].some(value => value !== undefined && typeof value !== 'string')) {
+        throw new Error('Invalid deployment file')
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw new Error('Cannot read deployment settings. Check deploy.json format and set its permissions to 0600.')
+    }
+  }
+  const websiteRoot = root || config.websiteRoot?.trim()
+  const websiteSsh = ssh || config.websiteSsh?.trim()
+  if (!websiteRoot || (local && !websiteSsh)) {
+    throw new Error('Set PLUGIN_WEBSITE_ROOT and, for local signing, PLUGIN_WEBSITE_SSH, or configure ~/.config/BiliMusic/plugin-signing/deploy.json.')
+  }
+  return {websiteRoot, websiteSsh}
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const {values} = parseArgs({
     options: {
@@ -206,20 +230,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   if (values.revoke && values['metadata-source']) throw new Error('Use a separate publication for ownership changes')
   const keys = join(homedir(), '.config', 'BiliMusic', 'plugin-signing', 'v4')
   const env = process.env
-  renewMirrors({
-    websiteRoot: env.PLUGIN_WEBSITE_ROOT || (local ? '/opt/bilimusic-site/.plugin-releases' : undefined),
-    websiteUrl: env.PLUGIN_WEBSITE_URL || (local ? 'https://bilimusic.cn/plugin-registry/' : undefined),
-    websiteSsh: env.PLUGIN_WEBSITE_SSH || (local ? 'root@120.79.18.164' : undefined),
-    mirrorGit: env.PLUGIN_MIRROR_GIT || (local ? giteeMirror : undefined),
-    mirrorUrl: env.PLUGIN_MIRROR_URL || (local ? 'https://raw.giteeusercontent.com/yoaker/BiliMusic-Plugins/raw/main/plugin-registry/' : undefined),
-    privateKey: env.PLUGIN_V4_SIGNING_KEY_PATH || (local ? join(keys, 'signing', 'private.pem') : undefined),
-    recoveryPublicKey: env.PLUGIN_V4_ROOT_KEY_PATH || (local ? join(keys, 'recovery', 'public.pem') : undefined),
-    extendLifetime: local && values['extend-lifetime'],
-    revoke: values.revoke ? {id: values.id, version: values.version} : undefined,
-    metadataSource: values['metadata-source'],
-    revision: values.revision === undefined ? undefined : Number(values.revision),
-    useGiteeCli: local
-  })
+  resolveWebsiteDeployment({env, local})
+    .then(deployment =>
+      renewMirrors({
+        ...deployment,
+        websiteUrl: env.PLUGIN_WEBSITE_URL || (local ? 'https://bilimusic.cn/plugin-registry/' : undefined),
+        mirrorGit: env.PLUGIN_MIRROR_GIT || (local ? giteeMirror : undefined),
+        mirrorUrl: env.PLUGIN_MIRROR_URL || (local ? 'https://raw.giteeusercontent.com/yoaker/BiliMusic-Plugins/raw/main/plugin-registry/' : undefined),
+        privateKey: env.PLUGIN_V4_SIGNING_KEY_PATH || (local ? join(keys, 'signing', 'private.pem') : undefined),
+        recoveryPublicKey: env.PLUGIN_V4_ROOT_KEY_PATH || (local ? join(keys, 'recovery', 'public.pem') : undefined),
+        extendLifetime: local && values['extend-lifetime'],
+        revoke: values.revoke ? {id: values.id, version: values.version} : undefined,
+        metadataSource: values['metadata-source'],
+        revision: values.revision === undefined ? undefined : Number(values.revision),
+        useGiteeCli: local
+      })
+    )
     .then(result => console.log(JSON.stringify(result)))
     .catch(error => {
       console.error(error.message)
