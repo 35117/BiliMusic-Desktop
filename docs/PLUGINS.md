@@ -94,9 +94,9 @@ node scripts/plugins/catalog.mjs verify-desktop-v4 --directory <完整候选目�
   --recovery-public-key <离线恢复公钥.pem>
 ```
 
-首次签发 v4 使用 `--first-release --revision 1`。有已发布 v3 投影时，加 `--predecessor-v3 <上一版v3目录> --desktop-public-key <v3公钥.pem>`，核对旧桌面包摘要和撤回记录。轮换在线密钥时提高纪元，可重新从修订号 1 开始。一个纪元内续签使用原授权文件和更高修订号。当前签发工具和下一版客户端允许的最长目录有效期为 90 天。在线密钥授权默认有效 365 天。目录不得晚于授权到期。已分发的 0.4.8 build 3 会拒绝超过 14 天的目录，官网和 Gitee 在客户端更新前继续发布 14 天目录。
+首次签发 v4 使用 `--first-release --revision 1`。有已发布 v3 投影时，加 `--predecessor-v3 <上一版v3目录> --desktop-public-key <v3公钥.pem>`，核对旧桌面包摘要和撤回记录。轮换在线密钥时提高纪元，可重新从修订号 1 开始。一个纪元内续签使用原授权文件和更高修订号。官网与 Gitee 的 v4 续签目录有效期为 90 天，在线密钥授权默认有效 365 天。目录不得晚于授权到期。
 
-可在隔离的签发环境定期运行 `renew-desktop-v4`。它校验上一版签名、网站索引和全部插件包，使用原纪元和在线私钥生成更高修订号的候选，保留撤回记录和包字节。默认剩余 30 天时触发，距离上次签发至少 7 天。到期不足一天或已经到期时可提前恢复。用 `--snapshot-days 14` 保持 build 3 兼容，此时剩余 7 天触发。密钥授权无法延长目录时应轮换密钥。
+可在隔离的签发环境定期运行 `renew-desktop-v4`。它校验上一版签名、网站索引和全部插件包，使用原纪元和在线私钥生成更高修订号的候选，保留撤回记录和包字节。有效期剩余 30 天时进入续签窗口，常规续签距上次签发至少 7 天。到期不足一天或已经到期时可提前恢复。授权剩余不足 90 天时，先用离线恢复根续发授权或轮换在线密钥。
 
 ```sh
 node scripts/plugins/catalog.mjs renew-desktop-v4 --previous <当前目录> \
@@ -106,9 +106,9 @@ node scripts/plugins/catalog.mjs renew-desktop-v4 --previous <当前目录> \
 
 使每个镜像的包和资源先可读，再切换 `trust-desktop.json`、`catalog-v4.json` 和 `index-v4.json`。官网可用现有的目录原子切换，Gitee 可用一次提交提交完整产物。两个来源各自验证，保留旧版的签名投影及其包。新版桌面客户端一旦接受更高纪元，在对应签名目录抵达前会停用可执行插件。离线客户端可运行到本地签名目录到期。续签验证后重新按需激活。
 
-维护者在已配置官网 SSH 和 Gitee Git 权限的本机运行 `npm run plugins:renew`。命令默认使用 `~/.config/BiliMusic/plugin-signing/v4/signing/private.pem` 和 `~/.config/BiliMusic/plugin-signing/v4/recovery/public.pem`，签名在本机完成，官网只收到三份公开目录文件。Gitee HTTPS 可直接使用本机已登录的 `gitee` CLI 认证。客户端过渡完成后使用 `PLUGIN_V4_SNAPSHOT_DAYS=90 npm run plugins:renew`。
+维护者在已配置官网 SSH 和 Gitee Git 权限的本机运行 `npm run plugins:renew`。签名在本机完成，命令默认读取 v4 在线签名私钥和离线恢复根公钥，官网只收到三份公开目录文件。Gitee HTTPS 可直接使用本机已登录的 `gitee` CLI 认证。命令允许把过渡期签发的 14 天目录立即切换为 90 天，此后按常规间隔续签。
 
-自动续签工作流每 6 小时检查一次。默认兼容 14 天目录。客户端过渡完成后可把发布环境变量 `PLUGIN_V4_SNAPSHOT_DAYS` 设为 `90`。发布环境的 `PLUGIN_V4_AUTO_RENEW` 开关启用后，任务在带 `plugin-catalog-publisher` 标签的专用 Linux runner 执行。配置 `PLUGIN_WEBSITE_ROOT`、`PLUGIN_WEBSITE_URL`、`PLUGIN_MIRROR_GIT` 和 `PLUGIN_MIRROR_URL`，使脚本能访问官网的版本目录及 `current` 软链接、已有的 Gitee 仓库认证和各自的公开目录 URL。将在线私钥和离线根公钥文件路径分别配置为 `PLUGIN_V4_SIGNING_KEY_PATH` 和 `PLUGIN_V4_ROOT_KEY_PATH`。
+自动续签工作流每 6 小时检查一次。发布环境的 `PLUGIN_V4_AUTO_RENEW` 开关启用后，任务在带 `plugin-catalog-publisher` 标签的专用 Linux runner 执行。配置 `PLUGIN_WEBSITE_ROOT`、`PLUGIN_WEBSITE_URL`、`PLUGIN_MIRROR_GIT` 和 `PLUGIN_MIRROR_URL`，使脚本能访问官网的版本目录及 `current` 软链接、已有的 Gitee 仓库认证和各自的公开目录 URL。将在线私钥和离线根公钥文件路径分别配置为 `PLUGIN_V4_SIGNING_KEY_PATH` 和 `PLUGIN_V4_ROOT_KEY_PATH`。
 
 所有官网目录发布操作共用 `PLUGIN_WEBSITE_ROOT/.catalog-publisher.lock`。脚本核对本地资料与两个公开来源，再验证两份候选，提交国内镜像的三份 v4 元数据。确认国内镜像可以完整验签后，原子切换官网 `current` 并复验。官网复验失败时，恢复原目录链接，已发布内容的修订号保持不变。国内镜像已前进一步而官网还在旧版时，重跑可恢复同纪元、同包和同撤回集合的单次续签。其他分歧应先核对两个已发布快照。回环验收命令为 `node --test scripts/tests/test_plugin_catalog.mjs`。
 

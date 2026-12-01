@@ -653,7 +653,7 @@ export async function buildDesktopV4({source, output, privateKey, recoveryPublic
   return writeDesktopV4(target, registry.content, catalog, signer, root)
 }
 
-export async function renewDesktopV4({previous, output, privateKey, recoveryPublicKey, snapshotDays = 90}) {
+export async function renewDesktopV4({previous, output, privateKey, recoveryPublicKey, extendLifetime = false}) {
   if (!previous || !output || !privateKey || !recoveryPublicKey) {
     throw new Error('Renew V4 requires the active publication, a new output path and signing keys')
   }
@@ -663,13 +663,15 @@ export async function renewDesktopV4({previous, output, privateKey, recoveryPubl
   const authority = await verifyDesktopV4(directoryReader(previous), root, now, true, content)
   const active = authority.catalog
   if (!sameKey(createPublicKey(signer), authority.key)) throw new Error('V4 signer does not match desktop trust')
-  const lifetime = renewalLifetime(snapshotDays)
-  const window = (snapshotDays === 14 ? 7 : 30) * day
+  const window = 30 * day
   const remaining = active.expiresAt - now
-  if (remaining > window || (remaining > day && now - active.issuedAt < 7 * day)) return null
-  const expiresAt = Math.min(now + lifetime, authority.trust.expiresAt)
-  if (expiresAt <= Math.max(now + window, active.expiresAt)) {
-    throw new Error('Desktop signing mandate cannot extend the current catalog. Rotate the signing key.')
+  // Permit a manual cutover from the transitional 14-day policy before the normal cadence.
+  const previousLifetime = active.expiresAt - active.issuedAt
+  const isCutover = extendLifetime && previousLifetime > 13 * day && previousLifetime <= 14 * day
+  if (remaining > window || (remaining > day && now - active.issuedAt < 7 * day && !isCutover)) return null
+  const expiresAt = now + desktopSnapshotLifetime
+  if (expiresAt > authority.trust.expiresAt) {
+    throw new Error('Desktop signing mandate cannot authorize a full 90-day catalog. Renew the mandate or rotate the signing key.')
   }
   const target = resolve(output)
   await lstat(target).then(
@@ -692,11 +694,6 @@ export async function renewDesktopV4({previous, output, privateKey, recoveryPubl
     false
   )
   return writeDesktopV4(target, content, renewed, signer, root)
-}
-
-export function renewalLifetime(days) {
-  if (days !== 14 && days !== 90) throw new Error('Snapshot lifetime must be 14 or 90 days')
-  return Math.min(days * day, desktopSnapshotLifetime)
 }
 
 export async function verifyDesktopV4Snapshot({directory, url, recoveryPublicKey, desktopPublicKey, now = secondsNow(), allowExpired = false, allowLoopback = false}) {
@@ -757,7 +754,6 @@ async function main([command, ...args]) {
       'verify-v3': {type: 'boolean'},
       'desktop-only': {type: 'boolean'},
       'not-before': {type: 'string'},
-      'snapshot-days': {type: 'string'},
       'predecessor-v3': {type: 'string'},
       'desktop-public-key': {type: 'string'},
       trust: {type: 'string'},
@@ -857,8 +853,7 @@ async function main([command, ...args]) {
         previous: values.previous,
         output: values.output,
         privateKey: values['private-key'],
-        recoveryPublicKey: values['recovery-public-key'],
-        snapshotDays: values['snapshot-days'] === undefined ? 90 : Number(values['snapshot-days'])
+        recoveryPublicKey: values['recovery-public-key']
       })
       if (!catalog) {
         console.log('Desktop catalog is current. No candidate was written.')

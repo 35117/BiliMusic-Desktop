@@ -5,7 +5,8 @@ import {basename, dirname, join, resolve} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {pathToFileURL} from 'node:url'
 import {isDeepStrictEqual, promisify} from 'node:util'
-import {renewalLifetime, renewDesktopV4, verifyDesktopV4Snapshot} from './catalog.mjs'
+import {renewDesktopV4, verifyDesktopV4Snapshot} from './catalog.mjs'
+import {desktopSnapshotLifetime} from './schema.mjs'
 
 const run = promisify(execFile)
 const metadata = ['trust-desktop.json', 'catalog-v4.json', 'index-v4.json']
@@ -110,12 +111,11 @@ async function localWebsite(websiteRoot, verify) {
   }
 }
 
-export async function renewMirrors({websiteRoot, websiteUrl, websiteSsh, mirrorGit, mirrorUrl, privateKey, recoveryPublicKey, snapshotDays = 90, useGiteeCli = false, allowLoopback = false, retries = 6, retryMs = 5000}) {
+export async function renewMirrors({websiteRoot, websiteUrl, websiteSsh, mirrorGit, mirrorUrl, privateKey, recoveryPublicKey, extendLifetime = false, useGiteeCli = false, allowLoopback = false, retries = 6, retryMs = 5000}) {
   if (![websiteRoot, websiteUrl, mirrorGit, mirrorUrl, privateKey, recoveryPublicKey].every(Boolean)) {
     throw new Error('Renewal requires the website root, both URLs, the mirror Git remote and signing key paths')
   }
   if (new URL(websiteUrl).href === new URL(mirrorUrl).href) throw new Error('Configure two independent mirror URLs')
-  const lifetime = renewalLifetime(snapshotDays)
   const verify = options => verifyDesktopV4Snapshot({recoveryPublicKey, allowLoopback, ...options})
   const website = websiteSsh ? await remoteWebsite(websiteSsh, websiteRoot) : await localWebsite(websiteRoot, verify)
   const temp = await mkdtemp(join(tmpdir(), 'bilimusic-renew-'))
@@ -152,12 +152,12 @@ export async function renewMirrors({websiteRoot, websiteUrl, websiteSsh, mirrorG
     const aligned = isDeepStrictEqual(fromWebsite, fromMirror)
     if (aligned) {
       candidate = join(temp, 'candidate')
-      const renewed = await renewDesktopV4({previous: mirror, output: candidate, privateKey, recoveryPublicKey, snapshotDays})
+      const renewed = await renewDesktopV4({previous: mirror, output: candidate, privateKey, recoveryPublicKey, extendLifetime})
       if (!renewed) return {status: 'current', revision: fromWebsite.catalog.revision, epoch: fromWebsite.catalog.epoch}
       expected = await verify({directory: candidate})
     }
     const next = expected.catalog
-    if (next.expiresAt - next.issuedAt > lifetime) throw new Error('Pending renewal exceeds the configured lifetime')
+    if (next.expiresAt - next.issuedAt !== desktopSnapshotLifetime) throw new Error('Pending renewal must have a 90-day lifetime')
     if (expected.trustDigest !== fromWebsite.trustDigest || !isNextRenewal(fromWebsite.catalog, next)) {
       throw new Error('Mirrors diverged beyond a single signed renewal. Reconcile the published snapshots first.')
     }
@@ -199,7 +199,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     mirrorUrl: env.PLUGIN_MIRROR_URL || (local ? 'https://raw.giteeusercontent.com/yoaker/BiliMusic-Plugins/raw/main/plugin-registry/' : undefined),
     privateKey: env.PLUGIN_V4_SIGNING_KEY_PATH || (local ? join(keys, 'signing', 'private.pem') : undefined),
     recoveryPublicKey: env.PLUGIN_V4_ROOT_KEY_PATH || (local ? join(keys, 'recovery', 'public.pem') : undefined),
-    snapshotDays: Number(env.PLUGIN_V4_SNAPSHOT_DAYS || 14),
+    extendLifetime: local && process.argv.includes('--extend-lifetime'),
     useGiteeCli: local
   })
     .then(result => console.log(JSON.stringify(result)))

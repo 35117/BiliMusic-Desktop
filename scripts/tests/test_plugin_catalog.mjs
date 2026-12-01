@@ -53,7 +53,15 @@ test('scheduled v4 renewal verifies both live mirrors and resumes after an inter
   await createDesktopTrust({output: trust, recoveryPrivateKey: recovery.privatePath, publicKey: signer.publicPath, epoch: 1, notBefore: now - 60, expiresAt: now + 365 * 86400})
   const websiteRoot = join(root, 'website')
   const first = join(websiteRoot, 'initial')
-  const original = await buildDesktopV4({source, output: first, trust, privateKey: signer.privatePath, revision: 1, firstRelease: true, expiresAt: now + 3600, recoveryPublicKey: recovery.publicPath})
+  const original = await buildDesktopV4({source, output: first, trust, privateKey: signer.privatePath, revision: 1, firstRelease: true, expiresAt: now + 14 * 86400 - 1, recoveryPublicKey: recovery.publicPath})
+  const shortTrust = join(root, 'short-trust.json')
+  await createDesktopTrust({output: shortTrust, recoveryPrivateKey: recovery.privatePath, publicKey: signer.publicPath, epoch: 1, notBefore: now - 60, expiresAt: now + 89 * 86400})
+  const shortAuthorization = join(root, 'short-authorization')
+  const signing = {privateKey: signer.privatePath, recoveryPublicKey: recovery.publicPath}
+  await buildDesktopV4({...signing, source, output: shortAuthorization, trust: shortTrust, revision: 1, firstRelease: true, expiresAt: now + 3600})
+  const rejectedOutput = join(root, 'short-renewal')
+  await assert.rejects(renewDesktopV4({...signing, previous: shortAuthorization, output: rejectedOutput}), /cannot authorize a full 90-day catalog/)
+  await assert.rejects(stat(rejectedOutput), {code: 'ENOENT'})
   assert.equal(original.plugins.length, 9)
   for (const entry of original.plugins) {
     const declared = ['bilimusic-examples.file-converter', 'bilimusic-examples.audio-waveform'].includes(entry.id) ? ['macos'] : PLUGIN_PLATFORMS
@@ -95,9 +103,10 @@ test('scheduled v4 renewal verifies both live mirrors and resumes after an inter
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   t.after(() => server.close())
   const origin = `http://127.0.0.1:${server.address().port}`
-  const config = {websiteRoot, websiteUrl: origin + '/website/', mirrorGit: gitRoot, mirrorUrl: origin + '/gitee/', privateKey: signer.privatePath, recoveryPublicKey: recovery.publicPath, snapshotDays: 14, allowLoopback: true, retries: 1}
+  const config = {websiteRoot, websiteUrl: origin + '/website/', mirrorGit: gitRoot, mirrorUrl: origin + '/gitee/', privateKey: signer.privatePath, recoveryPublicKey: recovery.publicPath, allowLoopback: true, retries: 1}
   const verify = url => verifyDesktopV4Distribution({url, recoveryPublicKey: recovery.publicPath, allowLoopback: true})
-  await assert.rejects(renewMirrors(config), /Mirror verification failed/)
+  assert.deepEqual(await renewMirrors(config), {status: 'current', epoch: 1, revision: 1})
+  await assert.rejects(renewMirrors({...config, extendLifetime: true}), /Mirror verification failed/)
   assert.equal(await readlink(join(websiteRoot, 'current')), 'initial')
   assert.deepEqual(await verify(config.websiteUrl), original)
   interruptRevisionTwo = false
@@ -117,11 +126,11 @@ test('scheduled v4 renewal verifies both live mirrors and resumes after an inter
   assert.deepEqual(await renewMirrors(remote), {status: 'resumed', epoch: 1, revision: 2})
   const renewed = await verify(config.websiteUrl)
   assert.deepEqual(renewed, await verify(config.mirrorUrl))
-  assert.equal(renewed.expiresAt - renewed.issuedAt, 14 * 86400)
+  assert.equal(renewed.expiresAt - renewed.issuedAt, 90 * 86400)
   assert.deepEqual(await readFile(join(websiteRoot, 'current', 'catalog.json')), await readFile(join(first, 'catalog.json')))
-  assert.deepEqual(await renewMirrors(config), {status: 'current', epoch: 1, revision: 2})
+  assert.deepEqual(await renewMirrors({...config, extendLifetime: true}), {status: 'current', epoch: 1, revision: 2})
 
-  let renewalTime = renewed.issuedAt + 7 * 86400 - 1
+  let renewalTime = renewed.expiresAt - 30 * 86400 - 1
   t.mock.method(Date, 'now', () => renewalTime * 1000)
   assert.deepEqual(await renewMirrors(config), {status: 'current', epoch: 1, revision: 2})
   renewalTime++
