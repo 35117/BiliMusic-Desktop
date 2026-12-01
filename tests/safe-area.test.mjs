@@ -7,7 +7,7 @@ import {build} from 'esbuild'
 const output = await build({entryPoints: ['src/services/safeArea.ts'], bundle: true, write: false, format: 'cjs', platform: 'node'})
 const module = {exports: {}}
 new Function('require', 'module', 'exports', output.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports)
-const {SAFE_AREA_LIMIT, SAFE_AREA_STORAGE_KEY, applySafeAreaTweak, clampSafeArea, normalizeSafeAreaTweak, readSafeAreaTweak, safeAreaKeyDelta, writeSafeAreaTweak, zeroSafeAreaTweak} = module.exports
+const {SAFE_AREA_LIMIT, SAFE_AREA_MIN_OFFSET, SAFE_AREA_STORAGE_KEY, applySafeAreaTweak, clampSafeArea, clampSafeAreaDistance, normalizeSafeAreaTweak, readSafeAreaTweak, safeAreaDistance, safeAreaKeyDelta, safeAreaTweakForDistance, writeSafeAreaTweak, zeroSafeAreaTweak} = module.exports
 
 function memoryStorage(initial = {}) {
   const values = new Map(Object.entries(initial))
@@ -23,8 +23,9 @@ function memoryStorage(initial = {}) {
 test('clampSafeArea rounds and keeps the offset inside the supported range', () => {
   assert.equal(clampSafeArea(12.4), 12)
   assert.equal(clampSafeArea(12.6), 13)
-  assert.equal(clampSafeArea(-8), 0)
+  assert.equal(clampSafeArea(-8), -8)
   assert.equal(clampSafeArea(SAFE_AREA_LIMIT + 100), SAFE_AREA_LIMIT)
+  assert.equal(clampSafeArea(SAFE_AREA_MIN_OFFSET - 100), SAFE_AREA_MIN_OFFSET)
   assert.equal(clampSafeArea('18'), 18)
   assert.equal(clampSafeArea(Number.NaN), 0)
   assert.equal(clampSafeArea(Number.POSITIVE_INFINITY), 0)
@@ -32,8 +33,32 @@ test('clampSafeArea rounds and keeps the offset inside the supported range', () 
   assert.equal(clampSafeArea(undefined), 0)
 })
 
+test('the editor distance is measured from the screen edge', () => {
+  // A 48.76px status bar counts as 49 from the edge; zero means the edge.
+  assert.equal(safeAreaDistance(48.76, 0), 49)
+  assert.equal(safeAreaDistance(48.76, 12), 61)
+  assert.equal(safeAreaDistance(48.76, -60), 0)
+  assert.equal(safeAreaDistance(0, 24), 24)
+  assert.equal(clampSafeAreaDistance(-5, 48.76), 0)
+  assert.equal(clampSafeAreaDistance(30.4, 48.76), 30)
+  assert.equal(clampSafeAreaDistance(999, 48.76), 49 + SAFE_AREA_LIMIT)
+  assert.equal(clampSafeAreaDistance(Number.NaN, 48.76), 49)
+  assert.equal(safeAreaTweakForDistance(0, 48.76), -49)
+  assert.equal(safeAreaTweakForDistance(30, 48.76), -19)
+  assert.equal(safeAreaTweakForDistance(49, 48.76), 0)
+  assert.equal(safeAreaTweakForDistance(49 + SAFE_AREA_LIMIT + 50, 48.76), SAFE_AREA_LIMIT)
+})
+
+test('negative offsets are persisted so the edge distance survives a reload', () => {
+  assert.deepEqual(normalizeSafeAreaTweak({top: -49, right: 8}), {top: -49, right: 8, bottom: 0, left: 0})
+  const storage = memoryStorage()
+  const saved = writeSafeAreaTweak({top: -49, right: 8}, storage)
+  assert.deepEqual(saved, {top: -49, right: 8, bottom: 0, left: 0})
+  assert.deepEqual(readSafeAreaTweak(storage), saved)
+})
+
 test('normalizeSafeAreaTweak fills missing sides and drops unknown keys', () => {
-  assert.deepEqual(normalizeSafeAreaTweak({top: 24, left: -4}), {top: 24, right: 0, bottom: 0, left: 0})
+  assert.deepEqual(normalizeSafeAreaTweak({top: 24, left: -4}), {top: 24, right: 0, bottom: 0, left: -4})
   assert.deepEqual(normalizeSafeAreaTweak(null), zeroSafeAreaTweak())
   assert.deepEqual(normalizeSafeAreaTweak('nonsense'), zeroSafeAreaTweak())
   assert.deepEqual(normalizeSafeAreaTweak({top: 999}), {top: SAFE_AREA_LIMIT, right: 0, bottom: 0, left: 0})
@@ -48,7 +73,7 @@ test('readSafeAreaTweak survives missing, corrupt or partial storage', () => {
 test('writeSafeAreaTweak persists a normalized value', () => {
   const storage = memoryStorage()
   const saved = writeSafeAreaTweak({top: 30, right: -5, bottom: 200, left: 4}, storage)
-  assert.deepEqual(saved, {top: 30, right: 0, bottom: SAFE_AREA_LIMIT, left: 4})
+  assert.deepEqual(saved, {top: 30, right: -5, bottom: SAFE_AREA_LIMIT, left: 4})
   assert.deepEqual(JSON.parse(storage.dump()[SAFE_AREA_STORAGE_KEY]), saved)
 })
 
@@ -98,10 +123,15 @@ test('arrow keys grow the offset when they point inward', () => {
   assert.equal(safeAreaKeyDelta('bottom', 'Enter'), 0)
 })
 
-test('the composed variables keep the platform inset and add the tweak', () => {
+test('the composed variables keep the platform inset, add the tweak and never go negative', () => {
   const css = readFileSync(new URL('../src/styles/safe-area.css', import.meta.url), 'utf8')
   for (const side of ['top', 'right', 'bottom', 'left']) {
-    assert.match(css, new RegExp(`--safe-area-${side}:\\s*calc\\(var\\(--native-safe-${side}, env\\(safe-area-inset-${side}, 0px\\)\\) \\+ var\\(--safe-tweak-${side}, 0px\\)\\)`), `styles/safe-area.css must compose ${side}`)
+    const sum = `calc\\(var\\(--native-safe-${side}, env\\(safe-area-inset-${side}, 0px\\)\\) \\+ var\\(--safe-tweak-${side}, 0px\\)\\)`
+    // Old engines (the car edition's Chromium 66) get the unfloored sum; the
+    // odd-screen card is absent there, so the tweak is zero and it cannot go
+    // negative.
+    assert.match(css, new RegExp(`--safe-area-${side}:\\s*${sum}`), `styles/safe-area.css must compose ${side}`)
+    assert.match(css, new RegExp(`@supports \\(width: max\\(0px, 1px\\)\\) \\{[\\s\\S]*--safe-area-${side}:\\s*max\\(0px,\\s*${sum}\\)`), `styles/safe-area.css must floor ${side} where max() exists`)
   }
 })
 
