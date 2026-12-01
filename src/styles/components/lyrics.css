@@ -50,12 +50,12 @@
   .lyrics-scroll p[data-lyric-clickable]:active { background-color:color-mix(in srgb,var(--ink) 8%,transparent); }
 }
 /* In WKWebView a filter on each moving row inside the masked scroller can
-   leave seams at the row's layer edges. Paint the blur on glyphs instead. */
+   leave seams at the row's layer edges. Paint the blur on glyphs instead.
+   Keep a single shadow: WebKit can omit transparent-fill glyphs with multiple shadows. */
 :root[data-platform="ios"] .lyrics-scroll p { filter:none; }
-:root[data-platform="ios"]:not([data-theme="light"]) .lyrics-scroll p.active { --lyric-glyph-glow:rgba(180,243,233,.2);--lyric-glyph-glow:color-mix(in srgb,var(--lyric-active) 22%,transparent); }
 :root[data-platform="ios"] .lyrics-scroll :is(.lyric-original,.lyric-secondary) {
   -webkit-text-fill-color:transparent;
-  text-shadow:0 0 var(--lyric-focus-blur) currentColor,0 0 28px var(--lyric-glyph-glow,transparent);
+  text-shadow:0 0 var(--lyric-focus-blur) currentColor;
   transition:text-shadow 300ms var(--lyric-focus-ease);
 }
 :root[data-platform="ios"] .lyrics-scroll p.active .lyric-word { -webkit-text-fill-color:currentColor;text-shadow:none; }
