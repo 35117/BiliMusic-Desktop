@@ -12,16 +12,19 @@ export function useListRows<T>(
   {
     active = true,
     through = -1,
-    manualFallback = false
+    manualFallback = false,
+    all = false
   }: {
     active?: boolean
     through?: number
     manualFallback?: boolean
+    all?: boolean
   } = {}
 ) {
   const key = `${accountEpoch()}:${scope}`
   const [batch, setBatch] = useState({key, count: renderedCounts.get(key) ?? rowsPerBatch})
-  const count = Math.max(batch.key === key ? batch.count : (renderedCounts.get(key) ?? rowsPerBatch), through + 1)
+  // Keep the mounted range after organizing, so closing it at the bottom retains the scroll position.
+  const count = Math.max(batch.key === key ? batch.count : rowsPerBatch, renderedCounts.get(key) ?? rowsPerBatch, through + 1, all ? rows.length : 0)
   useEffect(() => {
     if (count <= rowsPerBatch) return
     renderedCounts.delete(key)

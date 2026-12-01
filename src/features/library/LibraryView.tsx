@@ -147,7 +147,7 @@ export function LibraryView({
     }
   })
   const displayTracks = organizer.order(visibleTracks, track => track.id)
-  const rendered = useListRows(displayTracks, sortEntity, {active, through: playingIndex, manualFallback: true})
+  const rendered = useListRows(displayTracks, sortEntity, {active, through: playingIndex, manualFallback: true, all: organizer.editing})
   const duplicates = usePlaylistDuplicateNotice(editable && active ? playlist!.id : undefined, trackRows ?? [])
   useEffect(() => {
     organizer.cancel()
@@ -420,7 +420,7 @@ export function LibraryView({
           </div>
         )}
       </div>
-      {active && playlist && <ListBackToTop key={playlist.id} />}
+      {active && playlist && !organizer.editing && <ListBackToTop key={playlist.id} />}
       {replacement && imported.data && <ReplacementDialog entry={replacement} session={imported.data.session} currentTrack={tracks.data?.find(t => t.id === replacement.trackId)} onSaved={replaced} onClose={() => setReplacement(undefined)} />}
       {replaceTrack && playlist && (
         <ReplacementDialog

@@ -84,7 +84,9 @@ export function CollectionsView({
   const rawItems = visibleCollections?.items.filter(item => !item.bvid.startsWith('up:')) || []
   const items = root ? rankList(rawItems, preferences.data?.preferences || [], i => `collection:${i.bvid}`) : sortList(rawItems, listSort.rule, i => ({id: i.bvid, name: i.title, date: listSort.dates[i.bvid], playCount: listSort.playCounts[i.bvid]}))
   const needle = filter.trim().toLowerCase()
-  const organizer = useOrganizer(root && !needle ? [...folders.map(folder => ({id: `collectionFolder:${folder.id}`, name: folder.name, group: 'folders'})), ...items.filter(item => !item.folderId).map(item => ({id: `collection:${item.bvid}`, name: item.title || item.bvid, group: 'items'}))] : [], '整理收藏')
+  const organizer = useOrganizer(root && !needle ? [...folders.map(folder => ({id: `collectionFolder:${folder.id}`, name: folder.name, group: 'folders'})), ...items.filter(item => !item.folderId).map(item => ({id: `collection:${item.bvid}`, name: item.title || item.bvid, group: 'items'}))] : [], '整理收藏', {
+    layout: sidebar ? 'list' : 'grid'
+  })
   const matches = (value: string) => value.toLowerCase().includes(needle)
   const visibleItems = items.filter(item => (root && needle ? true : item.folderId === (folderId || '')) && matches(item.title || item.bvid))
   const matchedFolders = root ? folders.filter(item => matches(item.name)) : []
@@ -97,7 +99,7 @@ export function CollectionsView({
   const rendered = useListRows(
     organizer.order(entriesInOrder, entry => entry.id),
     `collections:${folderId ?? ''}`,
-    {active: !sidebar || expanded}
+    {active: !sidebar || expanded, all: organizer.editing}
   )
   useListReveal(entriesRef, loadingCollections, entriesInOrder.length > 0)
   const folder = folders.find(item => item.id === folderId)

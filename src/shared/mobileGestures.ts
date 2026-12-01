@@ -8,7 +8,7 @@ import {slideNavigation, transformX} from './slideNavigation'
 import {holdListUpdates} from './navigationListMotion'
 import {isNativeTextInteraction} from './nativeTextEditing'
 
-const directControls = '[data-touch-picker],[data-order-editor],[data-swipe-cover],input,select,[role="slider"],.track-select,[data-mini-dock],.dock-track-group,.queue-sheet-handle,.queue-drag-handle,.lyrics-close,.comments-sheet-handle,.collection-sheet-handle,.touch-sheet-handle,video'
+const directControls = '[data-touch-picker],[data-order-editor],[data-swipe-cover],input,select,[role="slider"],.track-select,[data-mini-dock],.dock-track-group,.queue-sheet-handle,.queue-drag-handle,.order-drag-handle,.lyrics-close,.comments-sheet-handle,.collection-sheet-handle,.touch-sheet-handle,video'
 
 function horizontallyScrollable(target: Element, surface: HTMLElement) {
   for (let item: Element | null = target; item && item !== surface; item = item.parentElement) {

@@ -56,9 +56,9 @@ test('incremental rows observe a remounted tail with the same scope and batch si
   const module = {exports: {}}
   new Function('module', 'exports', 'require', built.outputFiles[0].text)(module, module.exports, () => react)
   const rows = Array.from({length: 100}, (_, index) => index)
-  const render = tail => {
+  const render = (tail, all = false) => {
     stateIndex = effectIndex = refIndex = 0
-    const result = module.exports.useListRows(rows, 'favorites')
+    const result = module.exports.useListRows(rows, 'favorites', {all})
     if (typeof result.tail === 'function') result.tail(tail)
     else result.tail.current = tail
     for (const commit of pendingEffects.splice(0)) commit()
@@ -96,6 +96,10 @@ test('incremental rows observe a remounted tail with the same scope and batch si
     observed.get(newTail)([{isIntersecting: true}])
     while (frames.length) frames.shift()()
     assert.equal(render(newTail).rows.length, 48)
+    assert.equal(render(newTail, true).rows.length, 100)
+    assert.equal(render(newTail, true).more, false)
+    assert.equal(observed.size, 0)
+    assert.equal(render(newTail).rows.length, 100)
   } finally {
     for (const effect of effects) effect.cleanup?.()
     globalThis.IntersectionObserver = Observer

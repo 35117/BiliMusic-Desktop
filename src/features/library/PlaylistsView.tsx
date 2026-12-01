@@ -56,7 +56,8 @@ export function PlaylistsView({
   const ordered = rankList(visible || [], preferences.data?.preferences || [], playlistEntity)
   const organizer = useOrganizer(
     ordered.map(item => ({id: playlistEntity(item), name: item.name})),
-    '整理歌单'
+    '整理歌单',
+    {layout: 'grid'}
   )
   return (
     <section className="playlists-view listening-library">
@@ -106,7 +107,7 @@ export function PlaylistsView({
 
 function PlaylistGrid({playlists, organizer, loading, active, onOpen, onRemoved}: {playlists: Playlist[]; loading: boolean; active: boolean; organizer: Organizer; onOpen: (id: string) => void; onRemoved: (id: string) => void}) {
   const root = useRef<HTMLDivElement>(null)
-  const rendered = useListRows(playlists, 'playlists', {active})
+  const rendered = useListRows(playlists, 'playlists', {active, all: organizer.editing})
   useListReveal(root, loading, playlists.length > 0, active)
   return loading ? (
     <ListSkeleton label="正在读取歌单" />
