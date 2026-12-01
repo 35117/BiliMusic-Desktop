@@ -1,18 +1,20 @@
 import copy
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from prepare_release import prepare
 from publish_release import release_description
-from release_changelog import (MAX_NOTE_GROUPS, app_note_groups, bound_notes, collect_changes,
-                               generate_changelog, parse_fragment, validate_note_history)
+from release_changelog import (GIT_REPOSITORY_VARIABLES, MAX_NOTE_GROUPS, app_note_groups,
+                               bound_notes, collect_changes, generate_changelog, git as read_git,
+                               git_environment, parse_fragment, validate_note_history)
 from release_packages import validate_bundle
 
 
@@ -38,12 +40,61 @@ class ReleaseChangelogTests(unittest.TestCase):
         self.base = self.commit('baseline')
 
     def git(self, *args):
-        return subprocess.check_output(['git', '-C', str(self.repo), *args], text=True).strip()
+        return subprocess.check_output(['git', '-C', str(self.repo), *args], text=True,
+                                       env=git_environment()).strip()
 
     def commit(self, message):
         self.git('add', '-A')
         self.git('commit', '--allow-empty', '-qm', message)
         return self.git('rev-parse', 'HEAD')
+
+    def decoy_repository(self):
+        """A repository a leaked hook environment would redirect writes to."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        decoy = Path(directory.name)
+        for args in (['init', '-q'], ['config', 'user.name', 'Decoy'],
+                     ['config', 'user.email', 'decoy@example.test'],
+                     ['commit', '--allow-empty', '-qm', 'decoy baseline']):
+            subprocess.check_output(['git', '-C', str(decoy), *args], env=git_environment())
+        return decoy
+
+    def leaked_environment(self, decoy):
+        return {'GIT_DIR': str(decoy / '.git'), 'GIT_WORK_TREE': str(decoy),
+                'GIT_INDEX_FILE': str(decoy / '.git' / 'index')}
+
+    def test_git_environment_drops_repository_locators(self):
+        environment = {'PATH': '/bin', 'HOME': '/home/test', 'KEEP': '1',
+                       **{name: '/leaked' for name in GIT_REPOSITORY_VARIABLES}}
+        self.assertEqual(git_environment(environment), {'PATH': '/bin', 'HOME': '/home/test', 'KEEP': '1'})
+
+    def test_release_git_helper_reads_the_requested_repository(self):
+        decoy = self.decoy_repository()
+        with patch.dict(os.environ, self.leaked_environment(decoy)):
+            top = read_git(self.repo, 'rev-parse', '--show-toplevel').decode().strip()
+        self.assertEqual(Path(top).resolve(), self.repo.resolve())
+
+    def test_fixture_commands_leave_a_leaked_repository_alone(self):
+        # A pre-push hook exports GIT_DIR; before the fix the fixture's commits
+        # and `git config core.hooksPath` landed in the checked-out repository.
+        decoy = self.decoy_repository()
+        head_before = subprocess.check_output(['git', '-C', str(decoy), 'rev-parse', 'HEAD'],
+                                              text=True, env=git_environment()).strip()
+        config_before = (decoy / '.git' / 'config').read_text()
+        with patch.dict(os.environ, self.leaked_environment(decoy)):
+            top = self.git('rev-parse', '--show-toplevel')
+            self.git('config', 'core.hooksPath', str(self.repo / '.missing-hooks'))
+            leaked = self.commit('leaked')
+        self.assertEqual(Path(top).resolve(), self.repo.resolve())
+        self.assertEqual(self.git('rev-parse', 'HEAD'), leaked)
+        self.assertEqual(self.git('log', '-1', '--format=%s'), 'leaked')
+        self.assertEqual(subprocess.check_output(['git', '-C', str(decoy), 'rev-parse', 'HEAD'],
+                                                 text=True, env=git_environment()).strip(), head_before)
+        self.assertEqual(subprocess.check_output(['git', '-C', str(decoy), 'log', '-1', '--format=%s'],
+                                                 text=True, env=git_environment()).strip(), 'decoy baseline')
+        self.assertEqual((decoy / '.git' / 'config').read_text(), config_before)
+        self.assertEqual(Path(self.git('config', 'core.hooksPath')).resolve(),
+                         (self.repo / '.missing-hooks').resolve())
 
     def fragment(self, name, value):
         (self.fragment_dir / (name + '.json')).write_text(json.dumps(value))
