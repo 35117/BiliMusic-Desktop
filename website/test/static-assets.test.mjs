@@ -5,7 +5,7 @@ import {randomInt} from 'node:crypto'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {dirname, resolve} from 'node:path'
-import {mkdir, mkdtemp, rename, rm, utimes, writeFile} from 'node:fs/promises'
+import {mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 
 const siteDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -28,6 +28,39 @@ async function startTestServer(port, env = {}) {
   proc.kill()
   throw new Error('Test server failed to start')
 }
+
+test('feedback admin serves the copy button and its versioned assets', async () => {
+  const port = randomInt(33680, 33880)
+  const proc = await startTestServer(port)
+  const origin = `http://127.0.0.1:${port}`
+  try {
+    const page = await fetch(origin + '/admin/feedback')
+    assert.equal(page.status, 200)
+    assert.match(page.headers.get('content-type'), /^text\/html/)
+    const html = await page.text()
+    assert.match(html, /<div class="admin-record-actions">\s*<button[^>]+id="admin-copy-id"[^>]*>[^<]+<\/button>\s*<button[^>]+id="admin-copy-link"[^>]*>[^<]+<\/button>\s*<button[^>]+id="admin-copy-markdown"[^>]*>复制 Markdown<\/button>/)
+
+    async function asset(path, type) {
+      const response = await fetch(origin + path)
+      assert.equal(response.status, 200, path)
+      assert.match(response.headers.get('content-type'), type, path)
+      const body = await response.text()
+      assert.equal(body, await readFile(resolve(siteDir, 'public', new URL(path, origin).pathname.slice(1)), 'utf8'), path)
+      return body
+    }
+
+    const script = html.match(/src="(\/feedback-admin\.js\?v=\d+)"/)?.[1]
+    const stylesheet = html.match(/href="(\/feedback-admin\.css\?v=\d+)"/)?.[1]
+    assert.ok(script && stylesheet)
+    const js = await asset(script, /javascript/)
+    const formatter = js.match(/from '\.(\/feedback-markdown\.js\?v=\d+)'/)?.[1]
+    assert.ok(formatter)
+    await asset(formatter, /javascript/)
+    await asset(stylesheet, /^text\/css/)
+  } finally {
+    proc.kill()
+  }
+})
 
 test('static JPEG images return image/jpeg and support ETag 304 caching', async () => {
   const port = randomInt(33180, 33680)

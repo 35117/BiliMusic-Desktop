@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "官网反馈管理后台支持一键将反馈详情复制为 Markdown。"
+}

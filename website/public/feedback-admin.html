@@ -9,8 +9,8 @@
   <title>反馈管理 · BiliMusic</title>
   <link rel="icon" href="/assets/app-icon.png">
   <link rel="stylesheet" href="/style.css?v=feedback-images-1">
-  <link rel="stylesheet" href="/feedback-admin.css?v=8">
-  <script type="module" src="/feedback-admin.js?v=7"></script>
+  <link rel="stylesheet" href="/feedback-admin.css?v=9">
+  <script type="module" src="/feedback-admin.js?v=8"></script>
 </head>
 <body class="feedback-admin">
   <header class="admin-topbar">
@@ -107,9 +107,14 @@
               <div class="admin-record-actions">
                 <button class="button admin-secondary" id="admin-copy-id" type="button">复制编号</button>
                 <button class="button admin-secondary" id="admin-copy-link" type="button">复制链接</button>
+                <button class="button admin-secondary" id="admin-copy-markdown" type="button">复制 Markdown</button>
                 <a class="button admin-secondary admin-notes-jump" href="#admin-notes">查看备注</a>
                 <span class="admin-visually-hidden" id="admin-copy-status" role="status"></span>
               </div>
+              <label class="admin-copy-manual" id="admin-copy-manual" hidden>
+                请手动复制 Markdown
+                <textarea id="admin-copy-markdown-text" rows="5" readonly></textarea>
+              </label>
             </header>
             <form class="admin-editor" id="admin-editor" hidden>
               <h3 class="admin-panel-title">反馈内容</h3>

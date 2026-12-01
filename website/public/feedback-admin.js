@@ -1,5 +1,7 @@
+import {feedbackAdminApi as api, feedbackLink, feedbackImagePath, feedbackPlatform, formatFeedbackMarkdown, compareMessages, statuses, resolutionLabels, categories, environmentLabels, diagnosticAreas, diagnosticOutcomes, diagnosticFields} from './feedback-markdown.js?v=1'
+
+const recordLink = (id = '') => feedbackLink(location.origin, id)
 const $ = selector => document.querySelector(selector)
-const api = '/api/v1/admin/feedback'
 const login = $('#admin-login')
 const logout = $('#admin-logout')
 const workspace = $('#admin-workspace')
@@ -9,6 +11,10 @@ const detailForm = $('#admin-editor')
 const detailPlaceholder = $('#admin-detail-placeholder')
 const saveButton = $('#admin-save-button')
 const reloadDetailButton = $('#admin-reload-detail')
+const copyMarkdownButton = $('#admin-copy-markdown')
+const copyMarkdownText = $('#admin-copy-markdown-text')
+const manualCopy = $('#admin-copy-manual')
+const copyMarkdownLabel = copyMarkdownButton?.textContent
 const noteForm = $('#admin-note-form')
 const noteSubmit = noteForm.querySelector('button[type=submit]')
 const replyForm = $('#admin-reply-form')
@@ -18,44 +24,10 @@ const imageDialog = $('#admin-image-dialog')
 const largeImage = $('#admin-large-image')
 const compactView = matchMedia('(max-width: 720px)')
 const dates = new Intl.DateTimeFormat('zh-CN', {dateStyle: 'short', timeStyle: 'short'})
-const statuses = {new: '待处理', in_progress: '处理中', resolved: '已完成', closed: '已关闭'}
-const resolutionLabels = {resolved: '用户已确认解决', unresolved: '用户反馈未解决'}
-const categories = {bug: '遇到问题', suggestion: '功能建议', copyright: '版权与权利反馈', other: '其他'}
 const editable = ['title', 'category', 'message', 'status']
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const detailPanels = ['#admin-record', '#admin-editor', '#admin-detail-actions', '#admin-collaboration']
 const byStatus = ['all', ...Object.keys(statuses)]
-const environmentLabels = {
-  system: '系统',
-  systemBuild: '系统构建',
-  deviceModel: '设备型号',
-  architecture: '应用架构',
-  webview: 'WebView',
-  webviewPackage: 'WebView 包',
-  apiLevel: '系统 API',
-  largeScreen: '应用形态'
-}
-const diagnosticAreas = {playback: '播放', video: '视频', sync: '同步', download: '下载', startup: '启动', plugin: '插件'}
-const diagnosticOutcomes = {started: '开始', succeeded: '成功', failed: '失败', skipped: '跳过', cancelled: '取消'}
-const diagnosticFields = {
-  code: '错误码',
-  initialCode: '初始错误码',
-  bvid: 'BV',
-  cid: 'CID',
-  source: '来源',
-  origin: '入口',
-  engine: '播放器',
-  elapsedMs: '耗时（毫秒）',
-  codec: '编码',
-  actualQuality: '实际音质',
-  requestedQuality: '请求音质',
-  http: 'HTTP',
-  bytes: '字节数',
-  domain: '范围',
-  pluginId: '插件 ID',
-  pluginVersion: '插件版本'
-}
-
 let selectedId = ''
 let currentItem = null
 let listRequest = 0
@@ -71,6 +43,8 @@ const editing = new Set()
 const posting = new Set()
 const replying = new Set()
 let signature = ''
+let copyRequest = 0
+let copyMarkdownTimer
 
 function node(tag, className, text) {
   const result = document.createElement(tag)
@@ -85,15 +59,14 @@ function message(selector, text = '', tone = '') {
   target.dataset.tone = tone
 }
 
-function feedbackLink(id = '') {
-  const url = new URL('/admin/feedback', location.origin)
-  if (id) url.searchParams.set('id', id)
-  return url
-}
-
 function showDetailPanels(visible) {
   for (const panel of detailPanels) $(panel).hidden = !visible
   detailPlaceholder.hidden = visible
+  if (!visible) {
+    copyRequest++
+    resetMarkdownCopy()
+    message('#admin-copy-status')
+  }
 }
 
 function setFilterControls() {
@@ -190,11 +163,6 @@ function showWorkspace() {
 function dateText(value) {
   const date = new Date(value)
   return value && Number.isFinite(date.getTime()) ? dates.format(date) : '—'
-}
-
-function feedbackPlatform(item) {
-  const platform = {'Android Large Screen': '车机 / TV', website: '网站', other: '其他'}[item.platform] || item.platform || '未知平台'
-  return [platform, item.version].filter(Boolean).join(' / ')
 }
 
 function markSelection() {
@@ -301,10 +269,6 @@ function mergeMessages(first = [], second = []) {
   return [...notes.values()].sort(compareMessages)
 }
 
-function compareMessages(a, b) {
-  return a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)
-}
-
 function renderConversation(item) {
   const list = $('#admin-reply-list')
   const replies = item.replies || []
@@ -345,7 +309,7 @@ function renderImages(item) {
 function renderImageList(imageList, feedbackId, images) {
   imageList.replaceChildren()
   for (const [index, image] of images.entries()) {
-    const address = `${api}/${encodeURIComponent(feedbackId)}/images/${encodeURIComponent(image.id)}`
+    const address = feedbackImagePath(feedbackId, image.id)
     const row = node('li')
     const button = node('button', 'admin-image-thumb')
     const label = `截图 ${index + 1}`
@@ -528,7 +492,7 @@ function renderDetail(item) {
 
 async function loadDetail(id, {reload = false} = {}) {
   workspace.dataset.view = 'detail'
-  history.replaceState(null, '', feedbackLink(id))
+  history.replaceState(null, '', recordLink(id))
   if (selectedId === id && currentItem && !reload) return
   if (!reload) rememberDraft()
   const generation = ++detailRequest
@@ -582,7 +546,7 @@ $('#admin-prev').addEventListener('click', () => loadFeedbackPage(currentPage - 
 $('#admin-next').addEventListener('click', () => loadFeedbackPage(currentPage + 1, true))
 $('#admin-back').addEventListener('click', () => {
   workspace.dataset.view = 'list'
-  history.replaceState(null, '', feedbackLink())
+  history.replaceState(null, '', recordLink())
   ;(listButtons.get(selectedId) || filters.elements.q).focus()
 })
 
@@ -613,26 +577,77 @@ reloadDetailButton.addEventListener('click', () => {
   loadDetail(selectedId, {reload: true})
 })
 
-async function copy(value, label) {
+function resetMarkdownCopy() {
+  clearTimeout(copyMarkdownTimer)
+  if (!copyMarkdownButton) return
+  copyMarkdownButton.textContent = copyMarkdownLabel
+  copyMarkdownText.value = ''
+  manualCopy.hidden = true
+}
+
+function copyWithSelection(value) {
+  const focused = document.activeElement
+  const input = node('textarea', 'admin-visually-hidden')
+  input.readOnly = true
+  input.value = value
+  document.body.append(input)
+  try {
+    input.focus({preventScroll: true})
+    input.select()
+    input.setSelectionRange(0, input.value.length)
+    return document.execCommand('copy')
+  } catch {
+    return false
+  } finally {
+    input.remove()
+    focused?.focus({preventScroll: true})
+  }
+}
+
+async function copyText(value, label, {markdown = false} = {}) {
+  const request = ++copyRequest
+  message('#admin-copy-status')
+  if (markdown) resetMarkdownCopy()
+  let copied
   try {
     await navigator.clipboard.writeText(value)
-    message('#admin-copy-status', label, 'success')
+    copied = true
   } catch {
+    if (request !== copyRequest) return
+    copied = copyWithSelection(value)
+  }
+  if (request !== copyRequest) return
+  if (copied) {
+    message('#admin-copy-status', label, 'success')
+    if (markdown) {
+      copyMarkdownButton.textContent = '已复制'
+      copyMarkdownTimer = setTimeout(resetMarkdownCopy, 1800)
+    }
+  } else if (markdown) {
+    manualCopy.hidden = false
+    copyMarkdownText.value = value
+    copyMarkdownText.focus({preventScroll: true})
+    copyMarkdownText.select()
+    message('#admin-copy-status', '已选中 Markdown，请手动复制。', 'error')
+  } else {
     message('#admin-copy-status', '无法复制，可从页面手动选择。', 'error')
   }
 }
 
 $('#admin-copy-id').addEventListener('click', () => {
-  if (currentItem) copy(currentItem.id, '已复制反馈编号')
+  if (currentItem) copyText(currentItem.id, '已复制反馈编号')
 })
 $('#admin-copy-uid').addEventListener('click', () => {
-  if (currentItem?.bilibili_uid) copy(currentItem.bilibili_uid, '已复制 B 站 UID')
+  if (currentItem?.bilibili_uid) copyText(currentItem.bilibili_uid, '已复制 B 站 UID')
 })
 $('#admin-copy-email').addEventListener('click', () => {
-  if (currentItem?.contact_email) copy(currentItem.contact_email, '已复制回复邮箱')
+  if (currentItem?.contact_email) copyText(currentItem.contact_email, '已复制回复邮箱')
 })
 $('#admin-copy-link').addEventListener('click', () => {
-  if (currentItem) copy(feedbackLink(currentItem.id).href, '已复制反馈链接')
+  if (currentItem) copyText(recordLink(currentItem.id).href, '已复制反馈链接')
+})
+copyMarkdownButton?.addEventListener('click', () => {
+  if (currentItem) copyText(formatFeedbackMarkdown(currentItem, location.origin), '已复制反馈 Markdown', {markdown: true})
 })
 
 document.addEventListener('keydown', event => {
