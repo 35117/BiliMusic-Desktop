@@ -59,7 +59,8 @@
 }
 .feedback-form .feedback-field input,
 .feedback-field textarea,
-.feedback-field select {
+.feedback-field select,
+.feedback-select .select-menu-trigger {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -79,7 +80,8 @@
 }
 .feedback-field input:focus,
 .feedback-field textarea:focus,
-.feedback-field select:focus {
+.feedback-field select:focus,
+.feedback-select .select-menu-trigger:focus-visible {
   outline: 1px solid var(--cyan);
   outline-offset: 0;
   border-color: var(--cyan);
@@ -176,18 +178,12 @@
 .feedback-select {
   position: relative;
 }
-.feedback-select select {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 29px;
+.feedback-select .select-menu-trigger {
+  display: flex;
+  padding-right: 11px;
 }
-.feedback-select svg {
-  position: absolute;
-  top: 50%;
-  right: 10px;
-  transform: translateY(-50%);
+.feedback-select .select-menu-trigger > svg {
   color: var(--muted);
-  pointer-events: none;
 }
 .feedback-section-heading {
   display: flex;
@@ -861,6 +857,7 @@
 .large-dialog.feedback-dialog .feedback-form .feedback-field input,
 .large-dialog.feedback-dialog .feedback-field select,
 .large-dialog.feedback-dialog .feedback-field textarea,
+.large-dialog.feedback-dialog .feedback-select .select-menu-trigger,
 .large-dialog.feedback-dialog .feedback-navigation > button,
 .large-dialog.feedback-dialog .feedback-check,
 .large-dialog.feedback-dialog .feedback-history-confirmation-actions > button,
@@ -873,7 +870,8 @@
 }
 .feedback-mobile-page .feedback-field input,
 .feedback-mobile-page .feedback-field textarea,
-.feedback-mobile-page .feedback-field select {
+.feedback-mobile-page .feedback-field select,
+.feedback-mobile-page .feedback-select .select-menu-trigger {
   font-size: 16px;
 }
 .feedback-mobile-page .feedback-navigation > button,

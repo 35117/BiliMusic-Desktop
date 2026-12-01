@@ -1,0 +1,64 @@
+.select-menu {
+  display: block;
+  min-width: 0;
+}
+.select-menu .select-menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  height: auto;
+  padding: 8px 12px;
+  place-items: initial;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--base);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.select-menu .select-menu-trigger:hover:not(:disabled),
+.select-menu .select-menu-trigger[aria-expanded='true'] {
+  border-color: var(--cyan);
+}
+.select-menu .select-menu-trigger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.select-menu .select-menu-trigger:focus-visible {
+  outline: 1px solid var(--cyan);
+  outline-offset: 1px;
+}
+.select-menu-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-menu .select-menu-trigger > svg {
+  flex: none;
+  color: var(--muted);
+}
+.action-menu-panel > button.select-menu-option {
+  justify-content: space-between;
+  gap: 8px;
+}
+.select-menu-option > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-menu-option[aria-selected='true'] {
+  color: var(--cyan);
+}
+.select-menu-option > svg {
+  flex: none;
+}

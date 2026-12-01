@@ -1,0 +1,7 @@
+{
+  "kind": "fixed",
+  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "linux-x64-deb", "linux-x64-appimage", "linux-arm64-deb", "linux-arm64-appimage"],
+  "summary": "开启“拦截空格操作”后，空格不再触发聚焦的按钮、下拉框等控件。",
+  "detail": "此前只有鼠标点过的歌曲、歌词和普通按钮会释放空格，键盘聚焦、原生下拉框展开或对话框内的控件仍会触发原生操作。现在除文本输入、播放暂停控件、菜单和快捷键录制外，聚焦控件都不再响应空格；反馈类型和 Spotify 歌单选择改为应用内下拉列表，随对话框展开时按空格同样只控制播放。",
+  "pr": 46
+}
