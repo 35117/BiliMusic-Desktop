@@ -151,7 +151,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           for attempt in 1 2; do
-            if [ '${{ runner.os }}' != Linux ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            if [ '${{ runner.os }}' != Linux ]; then
+              if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+                echo 'The release requires a Tauri updater signing key.'
+                exit 1
+              fi
               npm run build:updater -- --ci --target ${{ matrix.target }} --config ci-bundle-config.json && exit 0
             else
               npm run tauri -- build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundle }} --config ci-bundle-config.json && exit 0
@@ -199,6 +203,25 @@ jobs:
             printf '%s\n' "$depends" | tr ',' '\n' | awk '{print $1}' | grep -Fxq "$dependency"
           done
           ! ldd "$binary" | grep 'not found'
+      - name: Verify embedded plugin root and updater assets
+        shell: bash
+        env:
+          RELEASE_TARGET: ${{ matrix.target }}
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync, readdirSync, statSync} from 'node:fs'
+          const root = process.env.BILIMUSIC_PLUGIN_DESKTOP_RECOVERY_PUBLIC_KEY
+          if (!root || Buffer.from(root, 'base64').length !== 32) throw Error('Invalid v4 plugin recovery root')
+          const directory = `src-tauri/target/${process.env.RELEASE_TARGET}/release`
+          const windows = process.platform === 'win32'
+          const binary = readFileSync(`${directory}/bilimusic-desktop${windows ? '.exe' : ''}`)
+          if (!binary.includes(root)) throw Error('V4 plugin recovery root missing from release binary')
+          if (process.platform === 'linux') process.exit(0)
+          const bundle = `${directory}/bundle/${windows ? 'nsis' : 'macos'}`
+          const suffix = windows ? '.exe' : '.app.tar.gz'
+          const files = readdirSync(bundle).filter(file => file.endsWith(suffix))
+          if (files.length !== 1 || !statSync(`${bundle}/${files[0]}.sig`).size) throw Error('Signed OTA package missing')
+          JS
       - name: Generate dependency notices and build provenance
         shell: bash
         run: |
