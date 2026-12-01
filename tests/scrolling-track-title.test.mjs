@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
 const output = await build({
@@ -221,6 +222,10 @@ test('each click copies the video link directly with inline feedback and no expa
     assert.equal(button.props['data-playback-space-pointer'], true)
     assert.equal(button.props['aria-expanded'], undefined)
     assert.equal(status.props.role, 'status')
+    const [viewport, icon] = button.props.children
+    assert.equal(viewport.props.className, 'lyrics-title-viewport')
+    assert.equal(icon.props.className, 'lyrics-title-copy-icon')
+    assert.equal(icon.props['aria-hidden'], 'true')
     click()
     click()
     assert.equal(pending.length, 2)
@@ -247,6 +252,18 @@ test('each click copies the video link directly with inline feedback and no expa
   } finally {
     f.finish()
   }
+})
+
+test('the title button can shrink to its content and reserves space outside the marquee for copy', () => {
+  const css = readFileSync(new URL('../src/styles/components/lyrics.css', import.meta.url), 'utf8')
+  const rule = selector => css.slice(css.indexOf(`${selector} {`)).split('}', 1)[0]
+  assert.ok(rule('.lyrics-title-button').includes('display:inline-flex'))
+  assert.ok(rule('.lyrics-title-button').includes('flex:0 1 auto'))
+  assert.ok(rule('.lyrics-title-button').includes('min-height:44px'))
+  assert.ok(rule('.lyrics-title-viewport').includes('flex:0 1 auto'))
+  assert.ok(rule('.lyrics-title-copy-icon').includes('flex:none'))
+  assert.ok(rule('.lyrics-title-copy-icon').includes('translateY(-.28em)'))
+  assert.ok(rule('.lyrics-track-title[data-scrolling] .lyrics-title-viewport').includes('mask-image:linear-gradient'))
 })
 test('title advances independently each frame with no lyric events or React updates, including after foreground recovery', () => {
   const f = setup()
