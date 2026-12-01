@@ -4,6 +4,7 @@
 .lyrics-scroll::before { height:var(--lyric-spacer-top,var(--lyric-spacer,0px)); }
 .lyrics-scroll::after { height:var(--lyric-spacer-bottom,var(--lyric-spacer,0px)); }
 .lyrics-scroll p {
+  --lyric-focus-blur:var(--lyric-blur,0px);
   font-size:clamp(20px,2.3vw,30px);
   font-weight:600;
   line-height:1.42;
@@ -15,13 +16,13 @@
   border-radius:14px;
   transform:translateY(var(--lyric-wave-y,0px));
   opacity:var(--lyric-opacity,1);
-  filter:blur(var(--lyric-blur,0px));
+  filter:blur(var(--lyric-focus-blur));
   transition:opacity 280ms var(--lyric-focus-ease),filter 300ms var(--lyric-focus-ease),color 240ms ease,background-color 180ms ease;
 }
 .lyrics-scroll p.past { color:var(--ink);color:color-mix(in srgb,var(--ink) 88%,transparent); }
 .lyrics-scroll p.active {
+  --lyric-focus-blur:0px;
   opacity:1;
-  filter:blur(0px);
   text-shadow:0 0 28px rgba(180,243,233,.2);
   text-shadow:0 0 28px color-mix(in srgb,var(--lyric-active) 22%,transparent);
 }
@@ -37,10 +38,10 @@
 .lyrics-scroll p.active .lyric-line-body { transform:scale(1.018); }
 .lyrics-scroll p[data-lyric-clickable] { cursor:pointer; }
 .lyrics-scroll p[data-lyric-clickable]:active .lyric-line-body { transform:scale(.985);transition-duration:90ms; }
-.lyrics-scroll p[data-lyric-clickable]:focus-visible { outline:2px solid var(--cyan);outline-offset:2px;filter:blur(0px);opacity:1; }
-.lyrics-scroll:is([data-browsing],.lyrics-timing-preview) p { filter:blur(0px); }
+.lyrics-scroll p[data-lyric-clickable]:focus-visible { --lyric-focus-blur:0px;outline:2px solid var(--cyan);outline-offset:2px;opacity:1; }
+.lyrics-scroll:is([data-browsing],.lyrics-timing-preview) p { --lyric-focus-blur:0px; }
 @media(hover:hover) {
-  .lyrics-scroll:hover p { filter:blur(0px);opacity:max(var(--lyric-opacity,.54),.56); }
+  .lyrics-scroll:hover p { --lyric-focus-blur:0px;opacity:max(var(--lyric-opacity,.54),.56); }
   .lyrics-scroll:hover p.active { opacity:1; }
   .lyrics-scroll p[data-lyric-clickable]:hover { background-color:color-mix(in srgb,var(--ink) 7%,transparent);opacity:.96; }
   .lyrics-scroll p[data-lyric-clickable].active:hover { opacity:1; }
@@ -48,6 +49,16 @@
 @media(hover:none) {
   .lyrics-scroll p[data-lyric-clickable]:active { background-color:color-mix(in srgb,var(--ink) 8%,transparent); }
 }
+/* In WKWebView a filter on each moving row inside the masked scroller can
+   leave seams at the row's layer edges. Paint the blur on glyphs instead. */
+:root[data-platform="ios"] .lyrics-scroll p { filter:none; }
+:root[data-platform="ios"]:not([data-theme="light"]) .lyrics-scroll p.active { --lyric-glyph-glow:rgba(180,243,233,.2);--lyric-glyph-glow:color-mix(in srgb,var(--lyric-active) 22%,transparent); }
+:root[data-platform="ios"] .lyrics-scroll :is(.lyric-original,.lyric-secondary) {
+  -webkit-text-fill-color:transparent;
+  text-shadow:0 0 var(--lyric-focus-blur) currentColor,0 0 28px var(--lyric-glyph-glow,transparent);
+  transition:text-shadow 300ms var(--lyric-focus-ease);
+}
+:root[data-platform="ios"] .lyrics-scroll p.active .lyric-word { -webkit-text-fill-color:currentColor;text-shadow:none; }
 .lyric-interlude {
   position:relative;
   z-index:1;
@@ -213,8 +224,9 @@
 .lyrics-toast > button { margin-left:12px;padding:3px 6px;border:0;border-radius:5px;background:var(--line);color:inherit;font:inherit;cursor:pointer; }
 .lyrics-scroll p.active,:root[data-theme="light"] .lyrics-scroll p.active { color:var(--lyric-active); }
 @media(prefers-reduced-motion:reduce) {
-  .lyrics-scroll p { filter:none !important;transform:none !important;transition:color 120ms ease,opacity 120ms ease; }
+  .lyrics-scroll p { --lyric-focus-blur:0px;filter:none !important;transform:none !important;transition:color 120ms ease,opacity 120ms ease; }
   .lyrics-scroll .lyric-line-body,.lyrics-scroll p.active .lyric-line-body { transform:none;transition:none; }
+  :root[data-platform="ios"] .lyrics-scroll :is(.lyric-original,.lyric-secondary) { transition:none; }
   .lyric-word { transform:none !important;transition:none !important; }
   .lyric-interlude,.lyric-interlude-dot { animation:none; }
 }

@@ -175,6 +175,16 @@ test('desktop and mobile enable the lyrics title marquee while the title is visi
   }
 })
 
+test('iOS keeps the moving lyric row unfiltered and paints depth on original and translated glyphs', () => {
+  const css = readFileSync(new URL('../src/styles/components/lyrics.css', import.meta.url), 'utf8')
+  assert.ok(css.includes(':root[data-platform="ios"] .lyrics-scroll p { filter:none; }'))
+  assert.ok(css.includes('transform:translateY(var(--lyric-wave-y,0px))'))
+  assert.ok(css.includes('text-shadow:0 0 var(--lyric-focus-blur) currentColor'))
+  assert.ok(css.includes('transition:text-shadow 300ms var(--lyric-focus-ease)'))
+  assert.ok(css.includes('.lyrics-scroll:is([data-browsing],.lyrics-timing-preview) p { --lyric-focus-blur:0px; }'))
+  assert.ok(css.includes('p.active .lyric-word { -webkit-text-fill-color:currentColor;text-shadow:none; }'))
+})
+
 test('desktop chapters float beside the original lyrics and media regions in all modes', async () => {
   const render = await renderer(false)
   const chapters = {items: [{startMs: 0, title: '序幕'}], directoryOpen: true, duration: 240, origin: 'official'}
