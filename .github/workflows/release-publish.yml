@@ -1,0 +1,261 @@
+name: Publish BiliMusic patch
+run-name: BiliMusic ${{ inputs.targets }} · ${{ inputs.build_number }} · ${{ inputs.dry_run && 'dry run' || 'publish' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: Installer targets
+        type: choice
+        options: [car, android-phone, android-all, windows, linux, mac-intel, cloud-all]
+        default: car
+      build_number:
+        description: Platform build number (auto or 1–50)
+        type: string
+        default: auto
+      feedback_id:
+        description: Optional feedback UUID
+        type: string
+        default: ''
+      dry_run:
+        description: Validate installers and check capacity without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bilimusic-release-publication
+  cancel-in-progress: false
+
+env:
+  RELEASE_SOURCE: ${{ github.sha }}
+  BILIMUSIC_PLUGIN_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_PUBLIC_KEY }}
+  BILIMUSIC_PLUGIN_DESKTOP_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_DESKTOP_PUBLIC_KEY }}
+  BILIMUSIC_PLUGIN_DESKTOP_RECOVERY_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_DESKTOP_RECOVERY_PUBLIC_KEY }}
+  BILIMUSIC_PLUGIN_RECOVERY_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_RECOVERY_PUBLIC_KEY }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.plan.outputs.android }}
+      desktop: ${{ steps.plan.outputs.desktop }}
+      build: ${{ steps.plan.outputs.build }}
+      baseline: ${{ steps.plan.outputs.baseline }}
+      macos_verify: ${{ steps.plan.outputs.macos_verify }}
+    steps:
+      - name: Require the main branch of the release repository
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main' || github.repository != 'licpp/BiliMusic-Desktop'
+        run: |
+          echo 'Dispatch this release workflow from main in the BiliMusic release repository.'
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/release_changelog.py --check
+      - name: Plan patch version and build matrix
+        id: plan
+        env:
+          RELEASE_TARGETS: ${{ inputs.targets }}
+          REQUESTED_BUILD: ${{ inputs.build_number }}
+        run: python scripts/release_patch.py --targets "$RELEASE_TARGETS" --build "$REQUESTED_BUILD" --plan-only
+
+  build-android:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' && needs.plan.outputs.android != '[]'
+    environment: release-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.android) }}
+    env:
+      BILIMUSIC_BUILD_NUMBER: ${{ needs.plan.outputs.build }}
+      RELEASE_TARGET: ${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager 'platforms;android-36' 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;27.2.12479018'
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri -> target
+            src-tauri -> ../artifacts/build/large-screen/cargo
+          key: release-${{ matrix.id }}
+          cache-on-failure: true
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Build Android installer
+        run: python scripts/release_patch.py --build-target "$RELEASE_TARGET" --build "$BILIMUSIC_BUILD_NUMBER" --output patch
+      - name: Generate dependency notices
+        env:
+          RUST_TARGET: ${{ matrix.rust }}
+        run: node scripts/release-notices.mjs "$RUST_TARGET" "$RUNNER_TEMP/release-notices.json"
+      - name: Sign and verify production APK
+        env:
+          BILIMUSIC_ANDROID_RELEASE_KEY_DER: ${{ secrets.BILIMUSIC_ANDROID_RELEASE_KEY_DER }}
+          BILIMUSIC_ANDROID_RELEASE_CERT_PEM: ${{ secrets.BILIMUSIC_ANDROID_RELEASE_CERT_PEM }}
+        run: |
+          if [ -z "$BILIMUSIC_ANDROID_RELEASE_KEY_DER" ] || [ -z "$BILIMUSIC_ANDROID_RELEASE_CERT_PEM" ]; then
+            echo 'Configure both Android release signing secrets in release-production.'
+            exit 1
+          fi
+          python scripts/release_patch.py --package-target "$RELEASE_TARGET" --build "$BILIMUSIC_BUILD_NUMBER" --output patch --notice "$RUNNER_TEMP/release-notices.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-${{ matrix.id }}
+          path: patch/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  build-desktop:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' && needs.plan.outputs.desktop != '[]'
+    environment: release-production
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.desktop) }}
+    env:
+      BILIMUSIC_BUILD_NUMBER: ${{ needs.plan.outputs.build }}
+      RELEASE_TARGET: ${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/release-desktop
+        with:
+          target: ${{ matrix.rust }}
+          arch: ${{ matrix.arch }}
+          bundle: ${{ matrix.bundle }}
+          os: ${{ matrix.os }}
+          artifact: patch-${{ matrix.id }}
+          updater_key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          updater_password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Verify and collect desktop installers
+        shell: bash
+        run: python scripts/release_patch.py --package-target "$RELEASE_TARGET" --build "$BILIMUSIC_BUILD_NUMBER" --output patch --notice "THIRD_PARTY_LICENSES-patch-$RELEASE_TARGET.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-${{ matrix.id }}
+          path: patch/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    needs: [plan, build-android, build-desktop]
+    if: >-
+      always() && !cancelled() && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' &&
+      needs.plan.result == 'success' &&
+      (needs.build-android.result == 'success' || needs.build-android.result == 'skipped') &&
+      (needs.build-desktop.result == 'success' || needs.build-desktop.result == 'skipped')
+    environment: release-production
+    runs-on: ${{ needs.plan.outputs.macos_verify == 'true' && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python -m pip install 'paramiko>=3.5,<5'
+      - uses: actions/setup-java@v4
+        if: needs.plan.outputs.android != '[]'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        if: needs.plan.outputs.android != '[]'
+        with:
+          packages: 'build-tools;36.0.0'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: patch-*
+          path: artifacts/prebuilt
+      - name: Prepare and verify release candidate
+        shell: bash
+        env:
+          RELEASE_TARGETS: ${{ inputs.targets }}
+          RELEASE_BUILD: ${{ needs.plan.outputs.build }}
+          RELEASE_BASELINE: ${{ needs.plan.outputs.baseline }}
+          RELEASE_FEEDBACK: ${{ inputs.feedback_id }}
+          RELEASE_DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ !inputs.dry_run && github.token || '' }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          RELEASE_SSH_PRIVATE_KEY: ${{ secrets.RELEASE_SSH_PRIVATE_KEY }}
+          RELEASE_SSH_HOST: ${{ secrets.RELEASE_SSH_HOST }}
+          RELEASE_SSH_USER: ${{ secrets.RELEASE_SSH_USER }}
+          RELEASE_SSH_KNOWN_HOSTS: ${{ secrets.RELEASE_SSH_KNOWN_HOSTS }}
+          RELEASE_SITE_ROOT: ${{ secrets.RELEASE_SITE_ROOT }}
+        run: |
+          for name in GITEE_TOKEN RELEASE_SSH_PRIVATE_KEY RELEASE_SSH_HOST RELEASE_SSH_USER RELEASE_SSH_KNOWN_HOSTS RELEASE_SITE_ROOT; do
+            if [ -z "${!name}" ]; then
+              echo "Missing release-production secret: $name"
+              exit 1
+            fi
+          done
+          args=(--targets "$RELEASE_TARGETS" --build "$RELEASE_BUILD" --baseline-digest "$RELEASE_BASELINE" --prebuilt-dir artifacts/prebuilt --output artifacts/publish)
+          if [ "$RELEASE_DRY_RUN" = 'true' ]; then
+            args+=(--dry-run)
+          elif [ "$RELEASE_DRY_RUN" != 'false' ]; then
+            echo 'Invalid dry_run input'
+            exit 1
+          fi
+          if [ -n "$RELEASE_FEEDBACK" ]; then args+=(--feedback "$RELEASE_FEEDBACK"); fi
+          python scripts/release_patch.py "${args[@]}"
+      - name: Retain candidate metadata and publication report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-publication-report
+          path: |
+            artifacts/publish/bundle/build-info.json
+            artifacts/publish/bundle/RELEASE_NOTES.md
+            artifacts/publish/bundle/candidate-releases.json
+            artifacts/publish/bundle/updater.json
+            artifacts/publish/bundle/release-report.json
+          if-no-files-found: ignore
+          retention-days: 14

@@ -209,17 +209,98 @@ def deploy_site(site, work, candidate, previous, run, get):
         raise RuntimeError('Website validation failed; previous manifest restored') from None
 
 
-def cached_downloads_valid(plan, proof, upload_report, full_audit=False):
-    expected = {c['url']: (p, c) for p in plan['manifest']['platforms'] for c in p['channels']}
+def release_downloads(plan):
+    """Include distinct installer URLs and desktop updater archives."""
+    changed = set(plan.get('changedPlatforms', ()))
+    result = {}
+    for package in plan['manifest']['platforms']:
+        for channel in package['channels']:
+            url = channel['url']
+            entry = result.get(url)
+            if entry:
+                require(all(entry['platform'][key] == package[key] for key in ('file', 'size', 'sha256')),
+                        'Conflicting checksums for a shared installer')
+            result[url] = {'platform': package, 'channel': channel,
+                           'changed': package['id'] in changed or bool(entry and entry['changed'])}
+    for key, package in (plan.get('updater') or {}).get('platforms', {}).items():
+        name = Path(urllib.parse.urlsplit(package['url']).path).name
+        require(package['url'] == release_url(plan, 'gitee', name), 'Unexpected updater download URL')
+        entry = {'id': key, 'file': name, **package}
+        for channel in ('github', 'gitee'):
+            url = release_url(plan, channel, name)
+            if url in result:
+                require(all(result[url]['platform'][field] == entry[field] for field in ('size', 'sha256')),
+                        'Installer and updater checksums differ')
+                continue
+            result[url] = {'platform': entry, 'channel': {'id': channel, 'url': url},
+                           'changed': package != (plan.get('previousUpdater') or {}).get('platforms', {}).get(key)}
+    return result
+
+
+def release_url(plan, channel, name, version=None):
+    host = 'https://github.com/' if channel == 'github' else 'https://gitee.com/'
+    tag = 'v' + version if version else plan['tag']
+    return host + plan['repos'][channel] + '/releases/download/' + tag + '/' + urllib.parse.quote(name)
+
+
+def website_downloads(plan):
+    return {'https://' + plan['siteHost'] + '/downloads/apk/' + p['file']: p
+            for p in plan['manifest']['platforms'] if p.get('status') == 'available'
+            and re.fullmatch(r'[\w.-]+\.apk', p['file'])
+            and any(c['id'] == 'gitee' for c in p['channels'])}
+
+
+def verify_website_downloads(plan, **policy):
+    from dataclasses import replace
+    del replace
+    changed = set(plan['changedPlatforms'])
+    changed_files = {p['file'] for p in plan['manifest']['platforms'] if p['id'] in changed}
+    def check(item):
+        url, package = item
+        full = policy.get('full_audit') or policy.get('verify_all_unchanged') or package['file'] in changed_files
+        if full:
+            return public_download(url, package) | {'verification': 'full-download'}
+        request = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'BiliMusic-release-verification'})
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                require(response.url == url and response.status == 200
+                        and response.headers.get('Content-Length') == str(package['size'])
+                        and response.headers.get('ETag') == '"' + package['sha256'] + '"', 'Website APK metadata mismatch')
+        except (OSError, ValueError):
+            raise RuntimeError('Website APK HEAD failed: ' + package['file']) from None
+        return {'url': url, 'size': package['size'], 'sha256': package['sha256'], 'verification': 'historical-public-head'}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return list(pool.map(check, website_downloads(plan).items()))
+
+
+def download_method(entry, *, full_audit=False, verify_all_unchanged=False, strict_github=False):
+    github = entry['channel']['id'] == 'github'
+    if full_audit or (github and strict_github) or (not entry['changed'] and verify_all_unchanged):
+        return 'full-download'
+    if github:
+        return 'github-digest-and-public-headers'
+    return 'full-download' if entry['changed'] else 'historical-public-head'
+
+
+def cached_downloads_valid(plan, proof, upload_report, full_audit=False, **policy):
+    modern = 'changedPlatforms' in plan
+    expected = release_downloads(plan) if modern else {
+        c['url']: {'platform': p, 'channel': c} for p in plan['manifest']['platforms'] for c in p['channels']}
     results = proof.get('results', [])
     if proof.get('planDigest') != fingerprint(plan) or len(results) != len(expected) or {r.get('url') for r in results} != set(expected):
         return False
     for result in results:
-        package, channel = expected[result['url']]
+        entry = expected[result['url']]
+        package, channel = entry['platform'], entry['channel']
         if (result.get('size'), result.get('sha256')) != (package['size'], package['sha256']):
             return False
         method = result.get('verification', 'full-download')
-        if method == 'uploaded-hash-and-public-headers':
+        if modern:
+            required = download_method(entry, full_audit=full_audit, **policy)
+            # Lightweight checks are cheap and are repeated on resume.
+            if method != 'full-download' or required != 'full-download' or channel['id'] == 'github':
+                return False
+        elif method == 'uploaded-hash-and-public-headers':
             receipt = upload_report.get('verifiedAssets', {}).get(channel['id'] + ':' + package['file'])
             if full_audit or not receipt or result.get('uploadProof') != receipt:
                 return False
@@ -311,7 +392,14 @@ class Publisher:
 
     def list_assets(self, channel, release):
         if channel == 'github':
-            return self.api(channel, f'/releases/{release["id"]}/assets?per_page=100')
+            assets = []
+            for page in range(1, 101):
+                suffix = '' if page == 1 else f'&page={page}'
+                rows = self.api(channel, f'/releases/{release["id"]}/assets?per_page=100' + suffix)
+                assets.extend(rows)
+                if len(rows) < 100:
+                    return assets
+            raise ValueError('GitHub release attachment inventory is too large')
         return list(self.gitee_pages(f'/releases/{release["id"]}/attach_files'))
 
     def gitee_pages(self, path):
@@ -364,9 +452,30 @@ class Publisher:
         self.api(channel, path, 'DELETE')
 
     def public_url(self, channel, name, version=None):
-        host = 'https://github.com/' if channel == 'github' else 'https://gitee.com/'
-        tag = 'v' + version if version else self.plan['tag']
-        return host + self.plan['repos'][channel] + '/releases/download/' + tag + '/' + urllib.parse.quote(name)
+        return release_url(self.plan, channel, name, version)
+
+    def github_download_proofs(self, downloads):
+        inventories, proofs = {}, {}
+        for url, entry in downloads.items():
+            if entry['channel']['id'] != 'github':
+                continue
+            package = entry['platform']
+            version = package.get('version', self.plan['version'])
+            require(url == self.public_url('github', package['file'], version), 'Unexpected GitHub public URL')
+            if version not in inventories:
+                release = self.api('github', '/releases/tags/v' + version)
+                require(release and release['tag_name'] == 'v' + version and not release.get('draft'),
+                        'GitHub release unavailable: ' + version)
+                inventories[version] = (release['id'], {a['name']: a for a in self.list_assets('github', release)})
+            release_id, assets = inventories[version]
+            asset = assets.get(package['file'])
+            require(asset and asset.get('state') == 'uploaded' and asset['size'] == package['size']
+                    and asset.get('digest') == 'sha256:' + package['sha256'],
+                    'GitHub official digest or size mismatch: ' + package['file'])
+            proofs[url] = {'channel': 'github', 'name': package['file'], 'size': asset['size'],
+                           'sha256': package['sha256'], 'releaseId': release_id, 'assetId': asset['id'],
+                           'updatedAt': asset.get('updated_at'), 'method': 'server-sha256'}
+        return proofs
 
     def asset_matches(self, channel, release, existing, asset):
         if existing['size'] != asset['size']:
@@ -415,8 +524,8 @@ class Publisher:
                 raise RuntimeError(channel + ' attachment download HTTP ' + str(error.code)) from None
             return public_download(error.headers['Location'], expected, destination)
 
-    def stage_asset(self, channel, release, asset):
-        data = (self.work / 'assets' / asset['name']).read_bytes()
+    def stage_asset(self, channel, release, asset, source_dir=None):
+        data = ((source_dir or self.work / 'assets') / asset['name']).read_bytes()
         require(len(data) == asset['size'] and hashlib.sha256(data).hexdigest() == asset['sha256'], 'Staged asset corrupted')
         for attempt in range(3):
             try:
@@ -548,18 +657,23 @@ class Publisher:
         verification = json.loads((self.work / 'download-verification.json').read_text())
         require(verification['planDigest'] == fingerprint(self.plan), 'Download verification belongs to another plan')
         downloads = verification['results']
-        expected_count = len({c['url'] for p in self.plan['manifest']['platforms'] for c in p['channels']})
-        require(len(downloads) == expected_count and len({d['url'] for d in downloads}) == expected_count, 'Expected every manifest download to be verified')
-        for package in self.plan['manifest']['platforms']:
-            for channel in package['channels']:
-                require(channel['url'] == self.public_url(channel['id'], package['file'], package.get('version', self.plan['version'])), 'Unexpected public download URL')
-                match = next((d for d in downloads if d['url'] == channel['url']), None)
-                require(match and match['size'] == package['size'] and match['sha256'] == package['sha256'], 'Public download proof mismatch')
-                require(match.get('verification', 'full-download') in ('full-download', 'uploaded-hash-and-public-headers'), 'Unknown download verification method')
-                if match.get('verification') == 'uploaded-hash-and-public-headers':
-                    receipt = self.report.get('verifiedAssets', {}).get(channel['id'] + ':' + package['file'])
-                    require(receipt and match.get('uploadProof') == receipt and receipt['sha256'] == package['sha256'] and receipt['size'] == package['size'], 'Upload digest proof missing or changed')
-        self.record('downloads', downloads)
+        if 'changedPlatforms' in self.plan:
+            expected = release_downloads(self.plan)
+            require(len(downloads) == len(expected) and {d['url'] for d in downloads} == set(expected),
+                    'Expected every installer and updater download to be verified')
+            github_proofs = self.github_download_proofs(expected)
+            for result in downloads:
+                entry = expected[result['url']]
+                package, channel = entry['platform'], entry['channel']['id']
+                require(result['url'] == self.public_url(channel, package['file'], package.get('version', self.plan['version'])),
+                        'Unexpected public download URL')
+                require((result['size'], result['sha256']) == (package['size'], package['sha256']), 'Public download proof mismatch')
+                require(result['verification'] == download_method(entry, **self.download_policy), 'Public download proof uses the wrong verification method')
+                if channel == 'github':
+                    require(result.get('uploadProof') == github_proofs[result['url']], 'GitHub digest proof missing or changed')
+            self.record('downloads', downloads)
+        else:
+            self.verify_legacy_downloads(downloads)
         releases = {channel: self.release(channel) for channel in ('github', 'gitee')}
         documents = self.documentation_bundle()
         def upload_metadata(channel):
@@ -576,6 +690,22 @@ class Publisher:
         with ThreadPoolExecutor(max_workers=2) as pool:
             list(pool.map(upload_metadata, releases))
         self.record('releaseMetadata', {'channels': ['github', 'gitee'], 'assets': len(self.plan['assets'])})
+
+    download_policy = {}
+
+    def verify_legacy_downloads(self, downloads):
+        expected_count = len({c['url'] for p in self.plan['manifest']['platforms'] for c in p['channels']})
+        require(len(downloads) == expected_count and len({d['url'] for d in downloads}) == expected_count, 'Expected every manifest download to be verified')
+        for package in self.plan['manifest']['platforms']:
+            for channel in package['channels']:
+                require(channel['url'] == self.public_url(channel['id'], package['file'], package.get('version', self.plan['version'])), 'Unexpected public download URL')
+                match = next((d for d in downloads if d['url'] == channel['url']), None)
+                require(match and match['size'] == package['size'] and match['sha256'] == package['sha256'], 'Public download proof mismatch')
+                require(match.get('verification', 'full-download') in ('full-download', 'uploaded-hash-and-public-headers'), 'Unknown download verification method')
+                if match.get('verification') == 'uploaded-hash-and-public-headers':
+                    receipt = self.report.get('verifiedAssets', {}).get(channel['id'] + ':' + package['file'])
+                    require(receipt and match.get('uploadProof') == receipt and receipt['sha256'] == package['sha256'] and receipt['size'] == package['size'], 'Upload digest proof missing or changed')
+        self.record('downloads', downloads)
 
     def mirror(self, channel):
         path = '/contents/website/releases.json'
@@ -624,13 +754,18 @@ class Publisher:
         raw = subprocess.check_output(['curl', '--resolve', self.plan['siteHost'] + ':443:127.0.0.1', '-fsS', '--max-time', '10', 'https://' + self.plan['siteHost'] + path], stderr=subprocess.PIPE, timeout=15)
         return json.loads(raw)
 
-    def activate(self, verify_public=True):
+    def activate(self, verify_public=True, mirror=True):
         require(len(self.report.get('downloads', [])) >= 8, 'Cannot activate before eight downloads are verified')
-        expected_urls = {c['url'] for p in self.plan['manifest']['platforms'] for c in p['channels']}
+        expected_urls = set(release_downloads(self.plan)) if 'changedPlatforms' in self.plan else {
+            c['url'] for p in self.plan['manifest']['platforms'] for c in p['channels']}
         require({d['url'] for d in self.report['downloads']} == expected_urls, 'Cannot activate before every manifest download is verified')
         run = lambda args: subprocess.check_output(args, stderr=subprocess.PIPE, timeout=60)
         result = deploy_site(self.plan['siteRoot'], self.work, self.plan['manifest'], self.plan['previous'], run, self.get_site)
         self.record('website', result)
+        if mirror:
+            self.activate_mirrors(verify_public)
+
+    def activate_mirrors(self, verify_public=True):
         self.activate_updater()
         for channel in ('github', 'gitee'):
             self.mirror(channel)
@@ -670,8 +805,28 @@ class Publisher:
         require(len(results) == len(urls) and {r.get('url') for r in results} == set(urls), 'Every public manifest must be verified')
         require(all(r.get('manifest') == self.plan['manifest'] for r in results), 'Public manifest contents differ from the release')
         self.record('publicManifests', {'urls': urls, 'sha256': fingerprint(self.plan['manifest']), 'verifiedBy': 'publishing-workstation'})
+        if 'changedPlatforms' in self.plan:
+            files = {} if self.site_filing_pending else website_downloads(self.plan)
+            checked = proof.get('websiteDownloads', [])
+            require(len(checked) == len(files) and {r['url'] for r in checked} == set(files)
+                    and all((r['size'], r['sha256']) == (files[r['url']]['size'], files[r['url']]['sha256']) for r in checked),
+                    'Public website APK verification is incomplete')
+            changed = {p['file'] for p in self.plan['manifest']['platforms'] if p['id'] in self.plan['changedPlatforms']}
+            require(all(r['verification'] == ('full-download' if files[r['url']]['file'] in changed
+                        or self.download_policy.get('full_audit') or self.download_policy.get('verify_all_unchanged')
+                        else 'historical-public-head') for r in checked), 'Wrong public website verification method')
+            self.record('websiteDownloads', checked)
+            feeds = proof.get('updaterResults', [])
+            feed_urls = [] if self.plan.get('updater') is None else [
+                'https://gitee.com/' + self.plan['repos']['gitee'] + '/raw/main/website/updater.json',
+                'https://raw.githubusercontent.com/' + self.plan['repos']['github'] + '/main/website/updater.json']
+            if feed_urls and not self.site_filing_pending:
+                feed_urls.insert(0, 'https://' + self.plan['siteHost'] + '/api/updater')
+            require(len(feeds) == len(feed_urls) and {r['url'] for r in feeds} == set(feed_urls)
+                    and all(r['manifest'] == self.plan['updater'] for r in feeds), 'Public updater feeds differ from the release')
+            self.record('updaterPublic', {'urls': feed_urls})
 
-    def prune(self, keep_superseded=False):
+    def prune(self, keep_superseded=False, prune_gitee_stale=False):
         require('publicManifests' in self.report, 'Cannot remove old assets before all update sources are verified')
         new = {a['name'] for a in self.plan['assets']} | {p['file'] for p in self.plan['manifest']['platforms']}
         def updater_files(feed):
@@ -681,21 +836,29 @@ class Publisher:
         old = ({p['file'] for p in self.plan['previous']['platforms']} | updater_files(self.plan.get('previousUpdater', {}))) - new
         removed = []
         if not keep_superseded:
-            for channel in ('github', 'gitee'):
+            if prune_gitee_stale:
+                require(not self.site_filing_pending and 'websiteDownloads' in self.report and 'updaterPublic' in self.report,
+                        'Gitee cleanup requires all three public sources')
+            channels = ('gitee',) if 'changedPlatforms' in self.plan else ('github', 'gitee')
+            for channel in channels:
                 release = self.release(channel)
                 for asset in self.list_assets(channel, release):
-                    if asset['name'] in old:
+                    name = asset['name']
+                    stale = (prune_gitee_stale and channel == 'gitee' and name not in new
+                             and re.fullmatch(r'BiliMusic_[\w.-]+\.(?:apk|ipa|hap|dmg|exe|AppImage|deb|app\.tar\.gz)(?:\.sig)?', name))
+                    if name in old or stale:
                         self.delete_asset(channel, release, asset)
-                        removed.append({'channel': channel, 'file': asset['name']})
+                        removed.append({'channel': channel, 'file': name})
         self.record('removedSupersededBinaries', removed)
         self.report.pop('lastFailure', None)
         self.record('complete', {'version': self.plan['version'], 'source': self.plan['source'], 'verifiedDownloadCount': len(self.report['downloads']), 'downloadCountPreserved': True})
 
 
-def remote_main(work, phase, site_filing_pending=False, keep_superseded=False):
+def remote_main(work, phase, site_filing_pending=False, keep_superseded=False, prune_gitee_stale=False, **policy):
     secrets = json.loads(sys.stdin.readline())  # Encrypted SSH stdin; never persisted.
     plan = json.loads((Path(work) / 'plan.json').read_text())
     publisher = Publisher(plan, secrets, work)
+    publisher.download_policy = policy
     filing_receipt = Path(work) / 'site-filing-pending.json'
     if filing_receipt.exists():
         require(json.loads(filing_receipt.read_text())['planDigest'] == fingerprint(plan), 'Filing acknowledgement belongs to another plan')
@@ -703,19 +866,74 @@ def remote_main(work, phase, site_filing_pending=False, keep_superseded=False):
     publisher.site_filing_pending = site_filing_pending
     try:
         with publication_lock(plan['siteRoot'], fingerprint(plan), work) as owner:
-            if phase == 'stage':
+            if phase == 'reserve':
+                site = Path(plan['siteRoot'])
+                require(json.loads((site / 'releases.json').read_text()) in (plan['previous'], plan['manifest']),
+                        'Website release changed since planning')
+                publisher.check_gitee_capacity(publisher.documentation_bundle())
+                publisher.check_ci()
+            elif phase == 'stage':
                 publisher.stage()
             elif phase == 'activate':
                 publisher.finish_release()
-                publisher.activate(verify_public=False)
+                publisher.activate(verify_public=False, mirror=False)
+            elif phase == 'mirrors':
+                require('website' in publisher.report, 'Verify the website before mirroring the release')
+                publisher.activate_mirrors(verify_public=False)
             else:
                 publisher.verify_manifest_proof()
-                publisher.prune(keep_superseded)
+                publisher.prune(keep_superseded, prune_gitee_stale)
                 save_json(owner, {'planDigest': fingerprint(plan), 'work': work, 'complete': True})
     except Exception as error:
         publisher.report['lastFailure'] = {'type': type(error).__name__, 'message': str(error)}
         save_json(Path(work) / 'report.json', publisher.report)
         raise
+
+
+def release_token(channel):
+    cli, names = {'github': ('gh', ('GH_TOKEN', 'GITHUB_TOKEN')), 'gitee': ('gitee', ('GITEE_TOKEN',))}[channel]
+    for name in names:
+        if token := os.environ.get(name, '').strip():
+            return token
+    try:
+        token = subprocess.check_output([cli, 'auth', 'token'], text=True, stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.CalledProcessError):
+        token = ''
+    require(token, f'Set {names[0]} or sign in with {cli} before publishing')
+    return token
+
+
+def connect_release_ssh(host, user):
+    import paramiko
+    ssh = paramiko.SSHClient()
+    key = os.environ.get('RELEASE_SSH_PRIVATE_KEY')
+    known_hosts = os.environ.get('RELEASE_SSH_KNOWN_HOSTS')
+    try:
+        ssh.load_system_host_keys()
+        if known_hosts:
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / 'known_hosts'
+                path.write_text(known_hosts + '\n')
+                ssh.load_host_keys(str(path))
+        options = dict(username=user, timeout=15, auth_timeout=15)
+        if key:
+            options.update(pkey=paramiko.Ed25519Key.from_private_key(io.StringIO(key)), allow_agent=False, look_for_keys=False)
+        try:
+            ssh.connect(host, **options)
+        except paramiko.SSHException as error:
+            if key or not sys.stdin.isatty() or (not isinstance(error, paramiko.AuthenticationException)
+                                                    and 'No authentication methods available' not in str(error)):
+                raise
+            ssh.connect(host, **options, password=getpass.getpass('SSH password: '), allow_agent=False, look_for_keys=False)
+    except Exception:
+        ssh.close()
+        raise RuntimeError('Release SSH connection failed. Check host, user, pinned host key and authentication.') from None
+    return ssh
+
+
+def download_policy(args):
+    return dict(full_audit=args.full_download_audit, verify_all_unchanged=args.verify_all_unchanged,
+                strict_github=args.strict_github_full_download)
 
 
 def local_main(args):
@@ -730,25 +948,21 @@ def local_main(args):
     if args.plan_only:
         return
     with timed_stage('giteeCapacityBeforeTransfer'), tempfile.TemporaryDirectory() as directory:
-        token = subprocess.check_output(['gitee', 'auth', 'token'], text=True, stderr=subprocess.DEVNULL).strip()
+        token = release_token('gitee')
         inspector = Publisher(plan, {'gitee': token}, directory)
         documents = inspector.documentation_bundle(bundle)
         try:
             inspector.check_gitee_capacity(documents)
         except (urllib.error.URLError, TimeoutError):
             inspector.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
-            inspector.check_gitee_capacity(documents)
+            try:
+                inspector.check_gitee_capacity(documents)
+            except (urllib.error.URLError, TimeoutError):
+                raise RuntimeError('Gitee capacity API is unavailable') from None
     if args.preflight_only:
-        return
-    import paramiko
-    ssh = paramiko.SSHClient()
-    ssh.load_system_host_keys()
-    try:
-        ssh.connect(args.ssh_host, username=args.ssh_user, timeout=15, auth_timeout=15)
-    except paramiko.SSHException as error:
-        if not isinstance(error, paramiko.AuthenticationException) and 'No authentication methods available' not in str(error):
-            raise
-        ssh.connect(args.ssh_host, username=args.ssh_user, password=getpass.getpass('SSH password: '), timeout=15, auth_timeout=15, allow_agent=False, look_for_keys=False)
+        return inspector.report['giteeCapacity']
+    secrets = {'github': release_token('github'), 'gitee': token}
+    ssh = connect_release_ssh(args.ssh_host, args.ssh_user)
     work = args.site_root + '/.release-' + plan['version'] + '-' + fingerprint(plan)[:12]
     try:
         require(ssh.exec_command('mkdir -m 700 -p ' + shlex.quote(work + '/assets'))[1].channel.recv_exit_status() == 0, 'Cannot stage release directory')
@@ -771,13 +985,14 @@ def local_main(args):
         print(json.dumps({'stagedInputs': len(plan['assets']), 'uploaded': uploaded, 'reused': len(plan['assets']) - uploaded,
                           'seconds': round(time.monotonic() - transfer_started, 1)}), flush=True)
         def run_phase(phase):
-            secrets = {name: subprocess.check_output([cli, 'auth', 'token'], text=True, stderr=subprocess.DEVNULL).strip() for name, cli in [('github', 'gh'), ('gitee', 'gitee')]}
-            cmd = 'python3 ' + shlex.quote(work + '/publish_release.py') + ' --remote-work ' + shlex.quote(work) + ' --remote-phase ' + phase + (' --site-filing-pending' if args.site_filing_pending else '') + (' --keep-superseded' if args.keep_superseded else '')
+            cmd = shlex.join(['python3', work + '/publish_release.py', '--remote-work', work, '--remote-phase', phase, *[
+                '--' + name.replace('_', '-') for name in (
+                    'site_filing_pending', 'keep_superseded', 'prune_gitee_stale', 'full_download_audit',
+                    'verify_all_unchanged', 'strict_github_full_download') if getattr(args, name)]])
             stdin, stdout, stderr = ssh.exec_command(cmd, timeout=2400)
             stdin.write(json.dumps(secrets) + '\n')
             stdin.flush()
             stdin.channel.shutdown_write()
-            secrets.clear()
             for line in stdout:
                 print(line, end='', flush=True)
             status = stdout.channel.recv_exit_status()
@@ -787,6 +1002,14 @@ def local_main(args):
             if status:
                 report = json.loads((bundle / 'release-report.json').read_text())
                 raise RuntimeError(report.get('lastFailure', {}).get('message', 'Remote workflow failed; rerun to resume'))
+        if args.github_upload_local:
+            run_phase('reserve')
+            with timed_stage('githubRunnerUpload'), tempfile.TemporaryDirectory() as directory:
+                publisher = Publisher(plan, secrets, directory)
+                release = publisher.release('github')
+                for asset in plan['assets']:
+                    if asset['binary']:
+                        publisher.stage_asset('github', release, asset, bundle)
         run_phase('stage')
         if getattr(args, 'stage_only', False):
             print(json.dumps({'stage': 'stagedOnly', 'status': 'ready for activation'}), flush=True)
@@ -804,12 +1027,23 @@ def local_main(args):
             sftp.put(str(bundle / 'metadata-backup-proof.json'), work + '/metadata-backup-proof.json')
         verification = bundle / 'download-verification.json'
         cached = json.loads(verification.read_text()) if verification.exists() else {}
-        expected = {c['url']: (p['size'], p['sha256']) for p in plan['manifest']['platforms'] for c in p['channels']}
+        expected = release_downloads(plan)
         uploaded_report = json.loads((bundle / 'release-report.json').read_text())
-        valid = cached_downloads_valid(plan, cached, uploaded_report, args.full_download_audit)
+        policy = download_policy(args)
+        valid = cached_downloads_valid(plan, cached, uploaded_report, **policy)
         with timed_stage('publicDownloads'):
             if not valid:
-                subprocess.run(['node', str(Path(__file__).with_name('verify_release_downloads.mjs')), str(bundle / 'release-plan.json'), str(verification), fingerprint(plan), '--upload-proof', str(bundle / 'release-report.json')] + (['--full-download'] if args.full_download_audit else []), check=True)
+                with tempfile.TemporaryDirectory() as directory:
+                    publisher = Publisher(plan, secrets, directory)
+                    proofs = publisher.github_download_proofs(expected)
+                    input_path = Path(directory) / 'verification-input.json'
+                    save_json(input_path, [{'platform': entry['platform'], 'channel': entry['channel'],
+                                           'method': download_method(entry, **policy), 'githubProof': proofs.get(url),
+                                           'historical': not entry['changed']}
+                                          for url, entry in expected.items()])
+                    subprocess.run(['node', str(Path(__file__).with_name('verify_release_downloads.mjs')),
+                                    str(bundle / 'release-plan.json'), str(verification), fingerprint(plan),
+                                    '--verification-input', str(input_path)], check=True)
             else:
                 print(json.dumps({'stage': 'publicDownloads', 'status': 'reused verified proof'}), flush=True)
         with ssh.open_sftp() as sftp:
@@ -819,7 +1053,16 @@ def local_main(args):
         public_proof = bundle / 'public-manifest-verification.json'
         activated = json.loads((bundle / 'release-report.json').read_text())
         filing_pending = args.site_filing_pending or activated.get('websitePublic', {}).get('status') == 'pending-icp-filing'
+        checked_site = []
+        if not filing_pending:
+            with timed_stage('websiteDownloads'):
+                checked_site = verify_website_downloads(plan, **policy)
+        with timed_stage('mirrors'):
+            run_phase('mirrors')
         subprocess.run(['node', str(Path(__file__).with_name('verify_release_manifests.mjs')), str(bundle / 'release-plan.json'), str(public_proof), fingerprint(plan)] + (['filing-pending'] if filing_pending else []), check=True)
+        proof = json.loads(public_proof.read_text())
+        proof['websiteDownloads'] = checked_site
+        save_json(public_proof, proof)
         with ssh.open_sftp() as sftp:
             sftp.put(str(public_proof), work + '/public-manifest-verification.json')
         with timed_stage('finalize'):
@@ -827,11 +1070,18 @@ def local_main(args):
         report = json.loads((bundle / 'release-report.json').read_text())
         require(report.get('complete', {}).get('verifiedDownloadCount') == len(expected), 'Incomplete release report')
         print(json.dumps({'report': str(bundle / 'release-report.json'), 'status': 'complete'}), flush=True)
+        return report
     finally:
         ssh.close()
 
 
-if __name__ == '__main__':
+def add_verification_arguments(parser):
+    parser.add_argument('--full-download-audit', action='store_true', help='Download and hash every public installer')
+    parser.add_argument('--verify-all-unchanged', action='store_true', help='Download and hash all unchanged public installers')
+    parser.add_argument('--strict-github-full-download', action='store_true', help='Download and hash all GitHub installers in addition to checking their official digest')
+
+
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bundle')
     parser.add_argument('--ssh-host')
@@ -842,16 +1092,23 @@ if __name__ == '__main__':
     preview.add_argument('--preflight-only', action='store_true', help='Check package and Gitee capacity without transferring or publishing files')
     parser.add_argument('--stage-only', action='store_true', help='Upload and verify binaries without activating release or website')
     parser.add_argument('--site-filing-pending', action='store_true', help='Publish verified site configuration while explicitly recording public access pending ICP filing')
-    parser.add_argument('--full-download-audit', action='store_true', help='Audit every public installer by downloading and hashing it again')
+    add_verification_arguments(parser)
     parser.add_argument('--keep-superseded', action='store_true', help='Keep superseded installer assets available for rollback')
     parser.add_argument('--previous-bundle', help='Optional original release directory used to reuse verified metadata backups')
+    parser.add_argument('--prune-gitee-stale', action='store_true', help='Remove unreferenced Gitee installers after verifying all public sources')
+    parser.add_argument('--github-upload-local', action='store_true', help='Upload GitHub binaries from the current machine after acquiring the publishing lease')
     parser.add_argument('--remote-work', help=argparse.SUPPRESS)
-    parser.add_argument('--remote-phase', choices=['stage', 'activate', 'finalize'], help=argparse.SUPPRESS)
-    args = parser.parse_args()
+    parser.add_argument('--remote-phase', choices=['reserve', 'stage', 'activate', 'mirrors', 'finalize'], help=argparse.SUPPRESS)
+    return parser.parse_args(argv)
+
+
+if __name__ == '__main__':
+    args = parse_args()
     try:
         if args.remote_work:
             require(args.remote_phase, 'Remote phase is required')
-            remote_main(args.remote_work, args.remote_phase, args.site_filing_pending, args.keep_superseded)
+            remote_main(args.remote_work, args.remote_phase, args.site_filing_pending, args.keep_superseded,
+                        args.prune_gitee_stale, **download_policy(args))
         else:
             require(args.bundle and (args.plan_only or args.preflight_only or args.ssh_host), 'Provide --bundle and --ssh-host (or --plan-only / --preflight-only)')
             local_main(args)

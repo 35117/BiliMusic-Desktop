@@ -33,7 +33,8 @@ for (const entry of downloads) {
   }
   if (!existing || entry.platform.id === 'android-large') uniqueDownloads.set(entry.channel.url, entry)
 }
-const work = [...uniqueDownloads.values()]
+const inputIndex = process.argv.indexOf('--verification-input')
+const work = inputIndex >= 0 ? JSON.parse(await readFile(process.argv[inputIndex + 1], 'utf8')) : [...uniqueDownloads.values()]
 const proofIndex = process.argv.indexOf('--upload-proof')
 const uploadReport = proofIndex >= 0 ? JSON.parse(await readFile(process.argv[proofIndex + 1], 'utf8')) : undefined
 if (uploadReport && uploadReport.planDigest !== planDigest) throw Error('Upload proofs belong to another release plan')
@@ -47,6 +48,10 @@ try {
       const target = work.find(x => x.channel.url === item.url)
       if (!target || results.some(r => r.url === item.url) || item.size !== target.platform.size || item.sha256 !== target.platform.sha256) continue
       const full = (item.verification || 'full-download') === 'full-download'
+      if (target.method) {
+        if (full && target.method === 'full-download' && JSON.stringify(item.uploadProof) === JSON.stringify(target.githubProof ?? undefined)) results.push(item)
+        continue
+      }
       if (full || (!fullAudit && item.verification === 'uploaded-hash-and-public-headers' && uploadProofMatches(item.uploadProof, target.platform, target.channel) && JSON.stringify(item.uploadProof) === JSON.stringify(sourceProof(target.platform, target.channel)))) results.push(item)
     }
 } catch {
@@ -60,12 +65,17 @@ function saveCheckpoint() {
 }
 async function worker() {
   while (work.length) {
-    const {platform, channel} = work.shift()
+    const {platform, channel, method, githubProof, historical} = work.shift()
     if (results.some(r => r.url === channel.url)) continue
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const proof = sourceProof(platform, channel)
-        results.push(!fullAudit && uploadProofMatches(proof, platform, channel) ? await probePublicAsset(platform, channel, proof) : await verifyPublicAsset(platform, channel))
+        if (method) {
+          const result = method === 'full-download' ? await verifyPublicAsset(platform, channel) : await probePublicAsset(platform, channel, githubProof, undefined, historical)
+          results.push({...result, verification: method, uploadProof: githubProof ?? undefined})
+        } else {
+          results.push(!fullAudit && uploadProofMatches(proof, platform, channel) ? await probePublicAsset(platform, channel, proof) : await verifyPublicAsset(platform, channel))
+        }
         await saveCheckpoint()
         console.log(JSON.stringify({downloadVerified: platform.file, channel: channel.id}))
         break
@@ -76,7 +86,7 @@ async function worker() {
     }
   }
 }
-const workers = await Promise.allSettled(Array.from({length: uploadReport && !fullAudit ? 4 : 2}, worker))
+const workers = await Promise.allSettled(Array.from({length: (uploadReport || inputIndex >= 0) && !fullAudit ? 4 : 2}, worker))
 await checkpoint
 const failed = workers.find(result => result.status === 'rejected')
 if (failed) throw failed.reason

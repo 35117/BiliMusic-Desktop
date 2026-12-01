@@ -403,4 +403,5 @@ def validate_bundle(bundle, native_verifier=verify_native):
             'assets': assets, 'notes': notes, **({'updater': updater} if updater is not None else {}),
             **({'previousUpdater': previous_updater} if previous_updater is not None else {}),
             **({'appendChangelog': True} if build.get('generatedChangelog') and build.get('partialRelease') else {}),
+            'changedPlatforms': sorted(key for p in packages for key in package_ids(p)),
             'ciRuns': build.get('ciRuns', {}), 'platformSources': {**{p['platform']: p['source'] for p in build['platforms']}, **{package_id(p): p['source'] for p in build['platforms']}}, 'revision': build.get('packageRevision', source[:7])}

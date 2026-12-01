@@ -43,7 +43,8 @@
     "dev:large-screen": "vite --mode large-screen",
     "build:large-screen": "tsc --noEmit && vite build --mode large-screen",
     "android:large-screen": "node scripts/android-local.mjs large-screen",
-    "build:updater": "node scripts/build-updater.mjs"
+    "build:updater": "node scripts/build-updater.mjs",
+    "release:patch": "uv run scripts/release_patch.py"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.89.0",

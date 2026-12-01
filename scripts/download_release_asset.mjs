@@ -144,14 +144,16 @@ async function requestPublicHeaders(url, options) {
   }
 }
 
-export async function probePublicAsset(platform, channel, proof, request = requestPublicHeaders) {
-  if (!uploadProofMatches(proof, platform, channel)) throw Error('Upload hash proof does not match the package')
+export async function probePublicAsset(platform, channel, proof, request = requestPublicHeaders, headOnly = false) {
+  if (proof && !uploadProofMatches(proof, platform, channel)) throw Error('Upload hash proof does not match the package')
+  if (!proof && !headOnly) throw Error('Upload hash proof is required')
   const options = {signal: AbortSignal.timeout(30_000), headers: {'user-agent': 'BiliMusic-release-verification'}}
   let probeMethod = 'HEAD'
   let response = await request(channel.url, {...options, method: 'HEAD'})
   try {
     const length = response.headers.get('content-length')
-    if (!response.ok || !length) {
+    if (response.status !== 200 || !length) {
+      if (headOnly) throw Error('Historical download HEAD requires HTTP 200 and Content-Length')
       if (!response.ok && ![405, 501].includes(response.status)) throw Error('Public download unavailable')
       await response.body?.cancel()
       probeMethod = 'GET bytes=0-0'

@@ -2,9 +2,9 @@ name: release-workflow-validation
 on:
   workflow_dispatch:
   push:
-    paths: ['docs/changes/**', 'scripts/release_changelog.py', 'scripts/publish_release.py', 'scripts/prepare_release.py', 'scripts/release_packages.py', 'scripts/verify_release_downloads.mjs', 'scripts/download_release_asset.mjs', 'scripts/verify_release_manifests.mjs', 'scripts/backup_release_metadata.mjs', 'scripts/tests/**', '.github/workflows/release-validation.yml']
+    paths: ['docs/changes/**', 'scripts/release_changelog.py', 'scripts/publish_release.py', 'scripts/prepare_release.py', 'scripts/release_packages.py', 'scripts/verify_release_downloads.mjs', 'scripts/download_release_asset.mjs', 'scripts/verify_release_manifests.mjs', 'scripts/backup_release_metadata.mjs', 'scripts/release_patch.py', 'scripts/release_build.py', 'scripts/release_feedback.mjs', 'scripts/tests/**', '.github/actions/release-desktop/**', '.github/workflows/release-publish.yml', '.github/workflows/release-validation.yml']
   pull_request:
-    paths: ['docs/changes/**', 'scripts/release_changelog.py', 'scripts/publish_release.py', 'scripts/prepare_release.py', 'scripts/release_packages.py', 'scripts/verify_release_downloads.mjs', 'scripts/download_release_asset.mjs', 'scripts/verify_release_manifests.mjs', 'scripts/backup_release_metadata.mjs', 'scripts/tests/**', '.github/workflows/release-validation.yml']
+    paths: ['docs/changes/**', 'scripts/release_changelog.py', 'scripts/publish_release.py', 'scripts/prepare_release.py', 'scripts/release_packages.py', 'scripts/verify_release_downloads.mjs', 'scripts/download_release_asset.mjs', 'scripts/verify_release_manifests.mjs', 'scripts/backup_release_metadata.mjs', 'scripts/release_patch.py', 'scripts/release_build.py', 'scripts/release_feedback.mjs', 'scripts/tests/**', '.github/actions/release-desktop/**', '.github/workflows/release-publish.yml', '.github/workflows/release-validation.yml']
 permissions:
   contents: read
 jobs:

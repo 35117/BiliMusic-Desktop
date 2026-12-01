@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "发布补丁时只下载变更包进行完整校验。新增本地一键发布和仅限 main 手动触发的云端并行发布。"
+}

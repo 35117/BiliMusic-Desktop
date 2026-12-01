@@ -53,7 +53,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run android:init
-      # Optimized native code and stripped symbols; sign the release APK with the existing preview key.
+      # Optimized native code and stripped symbols for preview checks.
       - run: npm run android:build
       # `settings.gradle` applies `tauri.settings.gradle`, which only
       # `tauri android build` writes (it needs the resolved plugin paths), so
@@ -75,29 +75,9 @@ jobs:
         # former `testReleaseUnitTest`, which no longer exists.
         run: ./gradlew :tauri-plugin-android-player:test --no-daemon
       - run: node scripts/android-verify-acl.mjs
-      - name: Sign preview with persistent repository key
-        if: github.event_name != 'pull_request'
-        env:
-          PREVIEW_KEY: ${{ secrets.BILIMUSIC_ANDROID_PREVIEW_KEY_DER }}
-          PREVIEW_CERT: ${{ secrets.BILIMUSIC_ANDROID_PREVIEW_CERT_PEM }}
-        run: |
-          if [ -n "$PREVIEW_KEY" ] && [ -n "$PREVIEW_CERT" ]; then
-            signing_dir=$(mktemp -d)
-            trap 'rm -rf "$signing_dir"' EXIT
-            printf '%s' "$PREVIEW_KEY" | base64 --decode > "$signing_dir/key.der"
-            printf '%s' "$PREVIEW_CERT" > "$signing_dir/cert.pem"
-            APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print -quit)
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --key "$signing_dir/key.der" --cert "$signing_dir/cert.pem" "$APK"
-          else
-            echo 'Persistent signing key is required to preserve upgrade compatibility.'
-            exit 1
-          fi
       - name: Verify APK package
         run: |
           APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print -quit)
-          if [ "${{ github.event_name }}" != pull_request ]; then
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
-          fi
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | head -8
           expected_code=$(node --input-type=module -e "import {mobileVersion} from './scripts/mobile-version.mjs'; import {readFileSync} from 'node:fs'; console.log(mobileVersion(JSON.parse(readFileSync('package.json')).version).androidVersionCode)")
           actual_badging=$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")

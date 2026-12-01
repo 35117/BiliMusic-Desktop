@@ -1,0 +1,357 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["paramiko>=3.5,<5"]
+# ///
+"""Build, validate, and publish a patch to the currently released BiliMusic version."""
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+
+import publish_release
+from prepare_release import prepare
+from release_build import ANDROID, DESKTOP, TARGETS, build_target, checked_android_signature, local_plugin_roots, package_target
+from release_changelog import ROOT
+from release_packages import ANDROID_CERTIFICATE, digest, license_name, package_ids, require
+
+PRESETS = {
+    'car': ANDROID[1:],
+    'android-phone': ANDROID[:1],
+    'android-all': ANDROID,
+    'windows': ('windows', 'windows-arm64'),
+    'linux': ('linux-x64', 'linux-arm64'),
+    'mac-intel': ('mac-intel',),
+    'cloud-all': (*ANDROID, *DESKTOP),
+}
+ALIASES = {'windows-x64': 'windows', 'mac-arm64': 'mac', 'harmony': 'ohos'}
+DESKTOP_RUNNERS = {'mac-intel': ('macos-15-intel', 'dmg'),
+                   'windows': ('windows-latest', 'nsis'), 'windows-arm64': ('windows-11-arm', 'nsis'),
+                   'linux-x64': ('ubuntu-22.04', 'appimage,deb'), 'linux-arm64': ('ubuntu-22.04-arm', 'appimage,deb')}
+
+
+def target_ids(value):
+    targets = PRESETS.get(value, tuple(ALIASES.get(item.strip(), item.strip()) for item in value.split(',')))
+    require(targets and len(targets) == len(set(targets)) and all(target in TARGETS for target in targets),
+            'Use a release target preset or a comma-separated list of distinct target IDs')
+    return targets
+
+
+def package_id_set(targets):
+    return {key for target in targets for key in TARGETS[target][3]}
+
+
+def matrices(targets):
+    android, desktop = [], []
+    for target in targets:
+        _, arch, rust, _ = TARGETS[target]
+        if target in ANDROID:
+            android.append({'id': target, 'rust': rust})
+        if target in DESKTOP_RUNNERS:
+            os_name, bundle = DESKTOP_RUNNERS[target]
+            desktop.append({'id': target, 'arch': arch, 'rust': rust, 'os': os_name, 'bundle': bundle})
+    return android, desktop
+
+
+def build_number(value, manifest, targets, version):
+    selected = package_id_set(targets)
+    entries = {p['id']: p for p in manifest['platforms'] if p.get('version', manifest['version']) == version}
+    require(manifest['version'] == version and selected <= entries.keys(),
+            'A patch requires the current published version and matching targets')
+    prior = [entries[key].get('build', 1) for key in selected]
+    require(all(type(build) is int and 0 <= build <= 50 for build in prior), 'Invalid published build number')
+    minimum = max(1, *prior)
+    require(value == 'auto' or re.fullmatch(r'(?:[1-9]|[1-4][0-9]|50)', value), 'Use auto or a build number from 1 to 50')
+    result = minimum + 1 if value == 'auto' else int(value)
+    require(minimum < result <= 50, f'Patch build must exceed the selected platforms’ current build {minimum} and stay within 1–50')
+    return result, max(prior)
+
+
+def read_json(path):
+    return json.loads(Path(path).read_text(encoding='utf-8'))
+
+
+def public_manifest(endpoint, fallback, allow_fallback):
+    try:
+        request = urllib.request.Request('https://bilimusic.cn' + endpoint, headers={'Cache-Control': 'no-cache', 'User-Agent': 'BiliMusic-release-patch'})
+        with urllib.request.urlopen(request, timeout=20) as response:
+            require(response.url == request.full_url, 'Unexpected release manifest redirect')
+            result = json.load(response)
+            require(isinstance(result, dict), 'Invalid public release manifest')
+            return result
+    except (OSError, ValueError):
+        require(allow_fallback, 'Cannot read the live release manifest: ' + endpoint)
+        print('Using checked-in baseline for ' + endpoint, flush=True)
+        return read_json(ROOT / 'website' / fallback)
+
+
+def deployment(env, path=None):
+    values = [env.get(key) for key in ('RELEASE_SSH_HOST', 'RELEASE_SSH_USER', 'RELEASE_SITE_ROOT')]
+    if not all(values):
+        path = path or Path.home() / '.config/BiliMusic/plugin-signing/deploy.json'
+        if path.exists():
+            try:
+                info = path.lstat()
+                require(stat.S_ISREG(info.st_mode) and info.st_mode & 0o077 == 0, 'Insecure deployment configuration permissions')
+                config = read_json(path)
+                user, sep, host = config.get('websiteSsh', '').rpartition('@')
+                values = [values[0] or (host if sep else host or None), values[1] or user, values[2] or config.get('websiteRoot')]
+            except (OSError, ValueError, AttributeError):
+                raise ValueError('Check deploy.json format and permissions (0600)') from None
+    return tuple(values)
+
+
+def source_commit():
+    return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+
+
+def copy_verified(source, destination):
+    require(source.is_file() and not source.is_symlink(), 'Missing package input: ' + source.name)
+    if not destination.exists():
+        try:
+            os.link(source, destination)
+        except OSError:
+            shutil.copy2(source, destination)
+    else:
+        require(digest(source) == digest(destination), 'Conflicting build artifact: ' + source.name)
+
+
+def collect_artifacts(directory, destination, targets, version, build, source):
+    directory = Path(directory)
+    if (directory / 'build-info.json').exists():
+        locations = [(directory, read_json(directory / 'build-info.json'))]
+    else:
+        locations = []
+        for target in targets:
+            fragment = directory / ('patch-' + target)
+            metadata = read_json(fragment / 'build-info.json')
+            require(metadata.get('target') == target
+                    and {key for p in metadata['platforms'] for key in package_ids(p)} == set(TARGETS[target][3]),
+                    'Artifact does not match planned target: ' + target)
+            locations.append((fragment, metadata))
+        require({p.name for p in directory.glob('patch-*')} == {'patch-' + t for t in targets}, 'Unexpected build artifact')
+    combined = [package for _, metadata in locations for package in metadata['platforms']]
+    keys = [key for package in combined for key in package_ids(package)]
+    require(set(keys) == package_id_set(targets) and len(keys) == len(set(keys)), 'Build artifacts must match the requested target set')
+    destination.mkdir(exist_ok=False)
+    for fragment, metadata in locations:
+        require((metadata['version'], metadata['source']) == (version, source), 'Artifact source or version differs from the release plan')
+        for package in metadata['platforms']:
+            require((package['version'], package['source'], package['build']) == (version, source, build), 'Package source, version or build differs from the release plan')
+            name = package['file']
+            require(re.fullmatch(r'BiliMusic_[\w.-]+', name), 'Unsafe build artifact name')
+            original = fragment / name
+            require(original.is_file() and original.stat().st_size == package['bytes'] and digest(original) == package['sha256'],
+                    'Package size or SHA-256 differs from build metadata: ' + name)
+            if name.endswith('.apk'):
+                checked_android_signature(original)
+            copy_verified(original, destination / name)
+            notice = license_name(package, metadata['platforms'])
+            if metadata.get('target'):
+                notice = 'THIRD_PARTY_LICENSES-' + package_ids(package)[0] + '.json'
+            copy_verified(fragment / notice, destination / license_name(package, combined))
+            if name.endswith('.dmg'):
+                ota = original.with_suffix('.app.tar.gz')
+                copy_verified(ota, destination / ota.name)
+                copy_verified(Path(str(ota) + '.sig'), destination / (ota.name + '.sig'))
+            if name.endswith('.exe'):
+                copy_verified(Path(str(original) + '.sig'), destination / (name + '.sig'))
+    copy_verified(ROOT / 'THIRD_PARTY_NOTICES.md', destination / 'THIRD_PARTY_NOTICES.md')
+    copy_verified(ROOT / 'licenses/qrc-codec-MIT.txt', destination / 'qrc-codec-MIT.txt')
+    recorded_at = subprocess.check_output(['git', 'show', '-s', '--format=%cI', source], cwd=ROOT, text=True).strip()
+    publish_release.save_json(destination / 'build-info.json',
+                              {'version': version, 'source': source, 'platforms': combined, 'packagedAt': recorded_at,
+                               'validation': {'androidCertificateSha256': ANDROID_CERTIFICATE}})
+
+
+def feedback_preview(bundle, feedback_id):
+    build = read_json(bundle / 'build-info.json')
+    manifest = read_json(bundle / 'candidate-releases.json')
+    number = build['platforms'][0]['build']
+    version = build['version']
+    selected = {key for p in build['platforms'] for key in package_ids(p)}
+    summaries = dict.fromkeys(change['text'] for note in manifest.get('updateNotes', [])
+                              if note['version'] == version and any(note['builds'].get(key) == number for key in selected)
+                              for change in note['changes'])
+    summary = '；'.join(list(summaries)[:3]) if summaries else '此构建包含本轮修复与内部维护。'
+    body = f'感谢你的反馈！相关更新已随 BiliMusic {version}.{number} 发布。更新摘要：{summary}\n可以在应用内检查更新，或前往 https://bilimusic.cn/ 下载对应安装包。若问题仍然存在，欢迎继续回复。'
+    reply_id = uuid.uuid5(uuid.NAMESPACE_URL, f'https://bilimusic.cn/{feedback_id}/{version}/{build["packageRevision"]}')
+    return {'id': str(feedback_id), 'replyId': str(reply_id), 'reply': body}
+
+
+def feedback_writeback(host, user, payload, dry_run):
+    ssh = publish_release.connect_release_ssh(host, user)
+    try:
+        stdin, stdout, stderr = ssh.exec_command('docker exec -i bilimusic-site node --input-type=module', timeout=30)
+        script = Path(__file__).with_name('release_feedback.mjs').read_text()
+        stdin.write(script + '\nawait runFeedback(' + json.dumps(dict(payload, dryRun=dry_run), ensure_ascii=True) + ')\n')
+        stdin.flush()
+        stdin.channel.shutdown_write()
+        result = stdout.read()
+        stderr.read()
+        require(stdout.channel.recv_exit_status() == 0, 'Feedback check failed. Verify the feedback UUID, tracking and the website database service.')
+        status = json.loads(result)['feedback']
+        require(status in (('read-only',) if dry_run else ('resolved', 'already-resolved-by-this-release')), 'Unexpected feedback result')
+        print(json.dumps({'feedback': status, **({'replyPreview': payload['reply']} if dry_run else {})}, ensure_ascii=False), flush=True)
+    finally:
+        ssh.close()
+
+
+def summarize(markdown):
+    print(markdown, flush=True)
+    if path := os.getenv('GITHUB_STEP_SUMMARY'):
+        with Path(path).open('a', encoding='utf-8') as handle:
+            handle.write(markdown + '\n')
+
+
+def publisher_args(args, bundle, host, user, root):
+    switches = ['--bundle', str(bundle), '--site-root', root or '/opt/bilimusic-site']
+    if args.dry_run:
+        switches += ['--preflight-only']
+    else:
+        require(host and user and root, 'Configure release SSH host, user and site root')
+        switches += ['--ssh-host', host, '--ssh-user', user, '--prune-gitee-stale']
+        if os.getenv('GITHUB_ACTIONS') == 'true':
+            switches += ['--github-upload-local']
+    for name in ('verify_all_unchanged', 'strict_github_full_download', 'full_download_audit'):
+        if getattr(args, name):
+            switches.append('--' + name.replace('_', '-'))
+    return publish_release.parse_args(switches)
+
+
+def publish_patch(args, bundle):
+    arguments = deployment(os.environ)
+    host, user, _ = arguments
+    preview = feedback_preview(bundle, args.feedback) if args.feedback else None
+    if preview or os.getenv('GITHUB_ACTIONS') == 'true':
+        require(host and user, 'Configure release SSH host and user')
+        if preview:
+            feedback_writeback(host, user, preview, True)
+        else:
+            ssh = publish_release.connect_release_ssh(host, user)
+            ssh.close()
+            print('Release SSH connection verified', flush=True)
+    with publish_release.timed_stage('releasePreflight' if args.dry_run else 'publishPatch'):
+        report = publish_release.local_main(publisher_args(args, bundle, *arguments))
+    if args.dry_run:
+        summarize(f'Gitee 容量预检通过。现有 {report["releaseAttachmentBytes"]:,} B，新增 {report["additionalBytes"]:,} B，预计合计 {report["projectedBytes"]:,} B。')
+    else:
+        summarize(f'已核验 {report["complete"]["verifiedDownloadCount"]} 个公开下载链接及三处清单，清理 Gitee 旧附件 {len(report["removedSupersededBinaries"])} 个。')
+        if preview:
+            feedback_writeback(host, user, preview, False)
+            summarize('已处理关联反馈。')
+
+
+def main(args):
+    version = read_json(ROOT / 'package.json')['version']
+    source = source_commit()
+    if args.build_target or args.package_target:
+        require(args.output and re.fullmatch(r'(?:[1-9]|[1-4][0-9]|50)', args.build), 'Target build needs --build N and --output')
+        target, build = args.build_target or args.package_target, int(args.build)
+        if args.build_target:
+            build_target(target, version, build)
+        if args.package_target:
+            package_target(target, version, build, source, args.output.resolve(), args.notice.resolve() if args.notice else None)
+        return
+    if args.resume_bundle:
+        publish_patch(args, args.resume_bundle)
+        return
+    targets = target_ids(args.targets)
+    local_fallback = os.getenv('GITHUB_ACTIONS') != 'true' and (args.dry_run or args.plan_only)
+    previous = public_manifest('/api/v1/releases', 'releases.json', local_fallback)
+    build, before = build_number(args.build, previous, targets, version)
+    if args.plan_only:
+        android, desktop = matrices(targets)
+        details = {'android': android, 'desktop': desktop,
+                   'build': build, 'current': before, 'version': version, 'source': source,
+                   'macos_verify': 'mac-intel' in targets, 'baseline': publish_release.fingerprint(previous)}
+        if output := os.getenv('GITHUB_OUTPUT'):
+            with Path(output).open('a', encoding='utf-8') as handle:
+                for key, value in details.items():
+                    handle.write(f'{key}={value if isinstance(value, str) else json.dumps(value, separators=(",", ":"))}\n')
+        summarize(f'### 发布计划\n\nBiliMusic {version}.{before} → {version}.{build} · {", ".join(targets)}')
+        print(json.dumps(details), flush=True)
+        return
+    if args.baseline_digest:
+        require(publish_release.fingerprint(previous) == args.baseline_digest, 'Live release changed since the cloud planning job')
+    require(not subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=ROOT, text=True).strip(),
+            'Commit changes before packaging so the release records its exact source')
+    updater = public_manifest('/api/updater', 'updater.json', local_fallback)
+    scope = args.targets if args.targets in PRESETS else '-'.join(targets)
+    if len(scope) > 25:
+        scope = publish_release.fingerprint(targets)[:12]
+    revision = f'build{build}-{scope}'
+    default_output = ROOT / 'artifacts/release-patch' / f'{version}-{revision}-{source[:12]}'
+    work = (args.output or default_output).resolve()
+    if work.exists() and any(work.iterdir()):
+        require(args.output is None, 'Output already exists. Use a new directory or --resume-bundle.')
+        # Each fresh run may rebuild; preserve any prior bundles for inspection and resumption.
+        stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S-%f')
+        work = work.with_name(work.name + '-' + stamp)
+    work.mkdir(parents=True, exist_ok=True)
+    fragments = args.prebuilt_dir
+    if fragments is None:
+        local_plugin_roots()
+        fragments = work / 'artifacts'
+        # The existing mobile build entry points stamp tracked Tauri configs.
+        configs = [ROOT / 'src-tauri' / f'tauri.{name}.conf.json'
+                   for name, target in [('android', 'android'), ('ios', 'ios')] if target in targets]
+        original_configs = {path: path.read_bytes() for path in configs}
+        try:
+            for target in targets:
+                with publish_release.timed_stage('build-' + target):
+                    build_target(target, version, build)
+                    package_target(target, version, build, source, fragments / ('patch-' + target))
+        finally:
+            for path, data in original_configs.items():
+                if path.read_bytes() != data:
+                    path.write_bytes(data)
+    aggregate = work / 'packages'
+    collect_artifacts(fragments, aggregate, targets, version, build, source)
+    bundle = prepare(aggregate, previous, None, work / 'bundle', revision, previous, updater)
+    candidate = read_json(bundle / 'candidate-releases.json')
+    selected = package_id_set(targets)
+    package_rows = '\n'.join(f'- `{p["id"]}` · build {p["build"]} · {p["size"]:,} B · `{p["file"]}`'
+                             for p in candidate['platforms'] if p['id'] in selected)
+    summarize(f'### {"Dry run" if args.dry_run else "正式发布"} · BiliMusic {version}.{build}\n\n'
+              f'{package_rows}\n\n其余 {len(candidate["platforms"]) - len(selected)} 个平台沿用线上清单。')
+    print(f'Candidate bundle: {bundle}', flush=True)
+    publish_patch(args, bundle)
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--targets', default='car')
+    parser.add_argument('--build', default='auto')
+    parser.add_argument('--prebuilt-dir', type=Path)
+    parser.add_argument('--feedback', type=uuid.UUID)
+    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--resume-bundle', type=Path)
+    parser.add_argument('--plan-only', action='store_true')
+    parser.add_argument('--baseline-digest', help=argparse.SUPPRESS)
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument('--build-target', choices=TARGETS, help=argparse.SUPPRESS)
+    target.add_argument('--package-target', choices=TARGETS, help=argparse.SUPPRESS)
+    parser.add_argument('--notice', type=Path, help=argparse.SUPPRESS)
+    publish_release.add_verification_arguments(parser)
+    return parser.parse_args(argv)
+
+
+if __name__ == '__main__':
+    try:
+        main(parse_args())
+    except subprocess.CalledProcessError:
+        sys.exit('Release command failed. See the preceding stage output.')
+    except (OSError, ValueError, RuntimeError) as error:
+        if isinstance(error, OSError):
+            sys.exit('Release I/O failed. Check the selected artifacts, network and deployment configuration.')
+        sys.exit(str(error))

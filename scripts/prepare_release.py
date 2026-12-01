@@ -70,6 +70,9 @@ def prepare(build_dir, template, notes_path, output, revision, previous, previou
             if len(ids) == 2:
                 platform.update(name='车机 / TV', architecture='ARM64 / ARMv7', sourceCommit=package['source'])
                 platform.pop('note', None)
+            elif key in ('android-large', 'android-large-armv7'):
+                platform.update(name='车机 / TV', architecture='ARM64' if key == 'android-large' else 'ARMv7')
+                platform.pop('note', None)
             channels = []
             for channel in platform['channels']:
                 root = {'github': 'https://github.com/licpp/BiliMusic-Desktop', 'gitee': 'https://gitee.com/yoaker/BiliMusic-Desktop'}[channel['id']]
@@ -80,7 +83,8 @@ def prepare(build_dir, template, notes_path, output, revision, previous, previou
     prepare_updater(build_dir, output, build, original_names, previous_updater if partial else None)
     build.pop('releasePublished', None)
     build.pop('websiteChanged', None)
-    build.update(purpose='release publication', packageRevision=revision, packagedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())
+    build.update(purpose='release publication', packageRevision=revision)
+    build.setdefault('packagedAt', datetime.datetime.now(datetime.timezone.utc).isoformat())
     for name in ['THIRD_PARTY_NOTICES.md', 'qrc-codec-MIT.txt'] + list(dict.fromkeys(license_name(p, build['platforms']) for p in build['platforms'])):
         shutil.copy2(build_dir / name, output / name)
     for name in ['android-bridge-acl.json', 'ios-bridge-acl.json']:

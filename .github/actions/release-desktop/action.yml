@@ -1,0 +1,183 @@
+name: Build and verify a desktop release target
+description: Prepare a native desktop installer, signed updater where applicable, and release notices
+inputs:
+  target:
+    description: Rust target triple
+    required: true
+  arch:
+    description: Node and native package architecture
+    required: true
+  bundle:
+    description: Tauri installer bundle format
+    required: true
+  os:
+    description: Runner image label
+    required: true
+  artifact:
+    description: Release notice name suffix
+    required: true
+  shared_frontend:
+    description: Download the already built shared frontend
+    default: 'false'
+  updater_key:
+    description: Tauri updater signing key
+  updater_password:
+    description: Tauri updater signing key password
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        architecture: ${{ inputs.arch }}
+        cache: npm
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: ${{ inputs.target }}
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: src-tauri
+        key: v034-extra-${{ inputs.target }}
+        cache-on-failure: true
+    - name: Linux system libraries
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev libasound2-dev patchelf xdg-utils
+    - run: npm ci
+      shell: bash
+    - uses: actions/download-artifact@v4
+      if: inputs.shared_frontend == 'true'
+      with:
+        name: release-shared-frontend
+        path: dist
+    - name: Build the shared frontend
+      if: inputs.shared_frontend != 'true'
+      shell: bash
+      run: npm run build
+    - name: Prepare verified NSIS toolchain through GitHub API
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        # These versions and hashes match the locked Tauri CLI 2.12.6.
+        $cli = node -p "require('@tauri-apps/cli/package.json').version"
+        if ($cli -ne '2.12.6') { throw 'Update NSIS toolchain pins for the new Tauri CLI.' }
+        $stage = Join-Path $env:RUNNER_TEMP 'bilimusic-nsis'
+        New-Item -ItemType Directory -Force $stage | Out-Null
+        foreach ($asset in @(
+          @{ Repo='tauri-apps/binary-releases'; Tag='nsis-3.13'; Name='nsis-3.13.zip'; Hash='DB14F8AF2EA346B786C6AE19343F61AAF5E09B8E' },
+          @{ Repo='tauri-apps/nsis-tauri-utils'; Tag='nsis_tauri_utils-v0.5.3'; Name='nsis_tauri_utils.dll'; Hash='75197FEE3C6A814FE035788D1C34EAD39349B860' }
+        )) {
+          for ($attempt=1; $attempt -le 4; $attempt++) {
+            gh release download $asset.Tag -R $asset.Repo -p $asset.Name -D $stage --clobber
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($attempt -eq 4) { throw "Failed to download $($asset.Name)" }
+            Start-Sleep -Seconds 3
+          }
+          if ((Get-FileHash (Join-Path $stage $asset.Name) -Algorithm SHA1).Hash -ne $asset.Hash) { throw 'NSIS toolchain checksum mismatch' }
+        }
+        $tools = Join-Path $env:LOCALAPPDATA 'tauri'
+        New-Item -ItemType Directory -Force $tools | Out-Null
+        Expand-Archive (Join-Path $stage 'nsis-3.13.zip') -DestinationPath $stage -Force
+        $nsis = Join-Path $tools 'NSIS'
+        if (Test-Path $nsis) { Remove-Item $nsis -Recurse -Force }
+        Move-Item (Join-Path $stage 'nsis-3.13') $nsis
+        $plugins = Join-Path $nsis 'Plugins/x86-unicode/additional'
+        New-Item -ItemType Directory -Force $plugins | Out-Null
+        Copy-Item (Join-Path $stage 'nsis_tauri_utils.dll') $plugins
+    - name: Configure shared frontend reuse
+      shell: bash
+      run: |
+        node scripts/verify-frontend-build.mjs dist standard safari13 shared
+        node -e "require('fs').writeFileSync('ci-bundle-config.json', JSON.stringify({build:{beforeBuildCommand:null}}))"
+    - name: Build published source for selected architecture
+      shell: bash
+      env:
+        BILIMUSIC_REQUIRE_PLUGIN_V4: '1'
+        APPIMAGE_EXTRACT_AND_RUN: 1
+        NO_STRIP: true
+        TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.updater_key }}
+        TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.updater_password }}
+      run: |
+        for attempt in 1 2; do
+          if [ '${{ runner.os }}' != Linux ]; then
+            if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+              echo 'The release requires a Tauri updater signing key.'
+              exit 1
+            fi
+            npm run build:updater -- --ci --target ${{ inputs.target }} --config ci-bundle-config.json && exit 0
+          else
+            npm run tauri -- build --ci --target ${{ inputs.target }} --bundles ${{ inputs.bundle }} --config ci-bundle-config.json && exit 0
+          fi
+          if [ "$attempt" = 2 ]; then exit 1; fi
+          sleep 5
+        done
+    - name: Verify Intel macOS DMG and application signature
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        set -euo pipefail
+        dmg=$(find src-tauri/target/${{ inputs.target }}/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)
+        hdiutil verify "$dmg"
+        mount_dir=$(mktemp -d)
+        trap 'hdiutil detach "$mount_dir" >/dev/null 2>&1 || true; rmdir "$mount_dir" 2>/dev/null || true' EXIT
+        hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "$dmg"
+        app="$mount_dir/BiliMusic.app"
+        binary="$app/Contents/MacOS/bilimusic-desktop"
+        file "$binary"
+        test "$(lipo -archs "$binary")" = x86_64
+        codesign --verify --deep --strict --verbose=2 "$app"
+        test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$(node -p "require('./package.json').version")"
+    - name: Verify Windows ARM64 application and GUI subsystem
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $binary = [System.IO.File]::ReadAllBytes((Resolve-Path 'src-tauri/target/${{ inputs.target }}/release/bilimusic-desktop.exe'))
+        $pe = [BitConverter]::ToInt32($binary, 0x3c)
+        $expected = if ('${{ inputs.arch }}' -eq 'arm64') { 0xAA64 } else { 0x8664 }; if ([BitConverter]::ToUInt16($binary, $pe + 4) -ne $expected) { throw 'Unexpected machine type' }
+        if ([BitConverter]::ToUInt16($binary, $pe + 92) -ne 2) { throw 'Expected GUI subsystem' }
+    - name: Verify Linux binaries and DEB package architecture
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        binary=src-tauri/target/${{ inputs.target }}/release/bilimusic-desktop
+        file "$binary"
+        if [ '${{ inputs.arch }}' = arm64 ]; then readelf -h "$binary" | grep -q AArch64; expected=arm64; else readelf -h "$binary" | grep -q 'X86-64'; expected=amd64; fi
+        deb=$(find src-tauri/target/${{ inputs.target }}/release/bundle/deb -name '*.deb' -print -quit)
+        test "$(dpkg-deb -f "$deb" Architecture)" = "$expected"
+        bash scripts/stamp-debian-version.sh "$deb" "$(node -p "require('./package.json').version")"
+        depends=$(dpkg-deb -f "$deb" Depends)
+        for dependency in libgtk-3-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1; do
+          printf '%s\n' "$depends" | tr ',' '\n' | awk '{print $1}' | grep -Fxq "$dependency"
+        done
+        ! ldd "$binary" | grep 'not found'
+    - name: Verify embedded plugin root and updater assets
+      shell: bash
+      env:
+        RELEASE_TARGET: ${{ inputs.target }}
+      run: |
+        node --input-type=module <<'JS'
+        import {readFileSync, readdirSync, statSync} from 'node:fs'
+        const root = process.env.BILIMUSIC_PLUGIN_DESKTOP_RECOVERY_PUBLIC_KEY
+        if (!root || Buffer.from(root, 'base64').length !== 32) throw Error('Invalid v4 plugin recovery root')
+        const directory = `src-tauri/target/${process.env.RELEASE_TARGET}/release`
+        const windows = process.platform === 'win32'
+        const binary = readFileSync(`${directory}/bilimusic-desktop${windows ? '.exe' : ''}`)
+        if (!binary.includes(root)) throw Error('V4 plugin recovery root missing from release binary')
+        if (process.platform === 'linux') process.exit(0)
+        const bundle = `${directory}/bundle/${windows ? 'nsis' : 'macos'}`
+        const suffix = windows ? '.exe' : '.app.tar.gz'
+        const files = readdirSync(bundle).filter(file => file.endsWith(suffix))
+        if (files.length !== 1 || !statSync(`${bundle}/${files[0]}.sig`).size) throw Error('Signed OTA package missing')
+        JS
+    - name: Generate dependency notices and build provenance
+      shell: bash
+      run: |
+        node scripts/release-notices.mjs ${{ inputs.target }} THIRD_PARTY_LICENSES-${{ inputs.artifact }}.json
+        node scripts/verify-frontend-build.mjs dist standard safari13 shared
+        node -e "const fs=require('fs');const frontend=require('./dist/frontend-build.json');fs.writeFileSync('build-provenance.json',JSON.stringify({version:require('./package.json').version,build:Number(process.env.BILIMUSIC_BUILD_NUMBER),source:process.env.RELEASE_SOURCE,target:'${{ inputs.target }}',runner:'${{ inputs.os }}',run:process.env.GITHUB_RUN_ID,frontend},null,2))"

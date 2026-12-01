@@ -48,6 +48,40 @@ npm run build:updater
 
 只查容量时运行 `uv run scripts/publish_release.py --bundle <发布目录> --preflight-only`。预检统计 Gitee API 可枚举的所有发行版附件，按实际上传的压缩文档包和新增文件计算空间，续跑时扣除已有附件。按普通仓库单文件 100 MB、总附件 1 GB 检查。平台的总配额还包括其他仓库附件，预检结果应视为发行版附件用量，仓库的总用量以 Gitee 后台为准。空间不足时查看失效附件，保留当前下载、更新及回退所需文件。 [Gitee 发行版附件限制](https://help.gitee.com/repository/release/create)
 
+## 云端一键发布（GitHub Actions）
+
+在 [Publish BiliMusic patch](https://github.com/licpp/BiliMusic-Desktop/actions/workflows/release-publish.yml) 点击 **Run workflow**，选择 **main**。`targets` 支持 `car`、`android-phone`、`android-all`、`windows`、`linux`、`mac-intel` 和 `cloud-all`。`build_number` 默认为 `auto`，取所选平台线上最大构建号加一。也可提供大于当前构建号、且不超过 50 的整数。
+
+首次运行保留默认勾选的 **dry_run**。云端并行构建并核验正式签名安装包，生成候选清单与更新日志，连通发布服务器并检查 Gitee 附件容量。查看运行页的 **Summary** 和候选清单 Artifact。正式发布时重新运行同一工作流并取消勾选 **dry_run**，确认实际候选构建号和目标。
+
+```bash
+gh workflow run release-publish.yml --ref main -f targets=car -f build_number=auto -f dry_run=true
+gh workflow run release-publish.yml --ref main -f targets=car -f build_number=auto -f dry_run=false
+```
+
+正式运行上传安装包并校验公开下载，更新官网及两处镜像 `main` 的下载与更新清单。三处复核通过后，清理当前 Gitee Release 中已经失去下载清单和 updater 引用的旧安装包。GitHub 保留安装包历史。填入可追踪的 `feedback_id` 时，发布核验通过后从服务器本机读取数据库配置，追加中文回复并标记已解决。dry run 只检查连接和反馈可回复状态，并显示回复预览。
+
+发布工作流仅允许手动从 `main` 运行，签名和部署凭据放在限定为 `main` 的 `release-production` 环境。Android 使用 `BILIMUSIC_ANDROID_RELEASE_KEY_DER`（Base64 编码 PKCS#8 DER）与 `BILIMUSIC_ANDROID_RELEASE_CERT_PEM`，macOS／Windows 使用 `TAURI_SIGNING_PRIVATE_KEY`（仅密钥有密码时配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）。发布使用 `GITEE_TOKEN` 和 `RELEASE_SSH_PRIVATE_KEY`、`RELEASE_SSH_HOST`、`RELEASE_SSH_USER`、`RELEASE_SSH_KNOWN_HOSTS`、`RELEASE_SITE_ROOT`。镜像 `main` 由发布任务的内置 GitHub token 写入，需要 `contents: write` 和允许此写入的分支规则。
+
+## 本地极速一键补丁发布
+
+从与当前基础版本一致的干净 Git 提交运行。准备对应平台的工具链与生产插件恢复公钥。本地构建支持显式目标，例如 `mac`（macOS ARM64）、`ios`、`ohos`、`android-large-armv7`。Linux 的 `linux-x64` 和 `linux-arm64` 各自同时构建 AppImage 和 DEB。可用逗号组合目标，也可使用上面的预设。iOS 和鸿蒙仍沿用各自的不签名设备安装包交付方式。
+
+```bash
+npm run release:patch -- --targets mac,ios,ohos --build auto --dry-run
+npm run release:patch -- --targets mac,ios,ohos --build auto
+```
+
+脚本读取 `~/.config/BiliMusic/plugin-signing/deploy.json` 中的 `websiteSsh` 和 `websiteRoot`，支持 `RELEASE_SSH_HOST`、`RELEASE_SSH_USER`、`RELEASE_SITE_ROOT` 覆盖。默认使用已登录的 `gh`、`gitee` 与 SSH 配置，也可从环境变量提供凭据。Android 默认读取 `~/.config/BiliMusic/signing/` 中经生产指纹核验的证书和密钥。macOS 和 Windows 沿用本机 Tauri 密钥。候选目录写到 `artifacts/release-patch/`。
+
+已有安装包可用 `--prebuilt-dir <目录>` 跳过构建。该目录可包含合并的 `build-info.json` 和对应包，也可包含云端的 `patch-<目标>` Artifact 目录。脚本核对目标集合、源码、构建号、包大小、SHA-256 和适用签名。已经生成候选且发布中断时，可使用 `npm run release:patch -- --resume-bundle <候选目录>` 使用同一计划续跑。关联反馈时添加 `--feedback <UUID>`。
+
+### 下载核验与清理
+
+本轮变更包从 Gitee 公开链接和官网实际提供的 APK 直链完整下载并核验 SHA-256。GitHub 使用 Release API 的官方摘要和大小，并检查公开链接 HTTP HEAD 或 Range。未变更包默认只做 HEAD 存活和大小校验，GitHub 仍核对官方摘要。按需加 `--verify-all-unchanged` 全量复核旧包，或加 `--strict-github-full-download` 下载并散列 GitHub 上的所有包。传统 `--full-download-audit` 仍可一次启用两类下载校验。
+
+使用底层 `publish_release.py` 时，可显式加 `--prune-gitee-stale` 清理已无引用的 Gitee 安装包。此操作要求三处验证全部通过。Gitee 容量预检在任何上传之前执行，按发布前可用容量计算。
+
 ## 官网与统计
 
 网站新增：

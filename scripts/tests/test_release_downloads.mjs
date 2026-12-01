@@ -232,3 +232,19 @@ test('curl range fallback caps body size when the provider ignores Range', async
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('content-length'), '700000')
 })
+
+test('historical HEAD never falls back to a GET and rejects a size mismatch', async () => {
+  const {probePublicAsset} = await import('../download_release_asset.mjs')
+  const platform = {id: 'linux-x64-appimage', file: 'BiliMusic_test.AppImage', size: 98, sha256: 'a'.repeat(64)}
+  const channel = {id: 'gitee', url: 'https://example.test/BiliMusic_test.AppImage'}
+  const mock = (status, length) => async (url, options) => {
+    assert.equal(options.method, 'HEAD')
+    const response = new Response(null, {status, headers: {'content-type': 'application/octet-stream', ...(length ? {'content-length': length} : {})}})
+    Object.defineProperty(response, 'url', {value: url})
+    return response
+  }
+  assert.equal((await probePublicAsset(platform, channel, null, mock(200, '98'), true)).probeMethod, 'HEAD')
+  await assert.rejects(probePublicAsset(platform, channel, null, mock(200, '99'), true), /size mismatch/)
+  await assert.rejects(probePublicAsset(platform, channel, null, mock(200), true), /Content-Length/)
+  await assert.rejects(probePublicAsset(platform, channel, null, mock(405), true), /HTTP 200/)
+})
