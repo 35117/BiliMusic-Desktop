@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["android-large-armv7"],
+  "summary": "在 ARMv7 构建中统一 Android 平台标识，保持车机 WebView 兼容目标并通过前端产物校验。"
+}

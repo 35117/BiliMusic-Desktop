@@ -338,6 +338,12 @@ test('only a standard Android build gates its module before old WebViews can loa
     const car = await config('android', 'large-screen')
     assert.equal(car.build.target, 'chrome66')
     assert.equal(plugin(car), undefined)
+    const armv7Car = await config('androideabi', 'large-screen')
+    assert.equal(armv7Car.build.target, 'chrome66')
+    assert.equal(plugin(armv7Car), undefined)
+    const armv7Phone = await config('androideabi', 'production')
+    assert.equal(armv7Phone.build.target, 'chrome91')
+    assert.ok(plugin(armv7Phone))
     const android = await config('android', 'production')
     assert.equal(android.build.target, 'chrome91')
     const gate = plugin(android).transformIndexHtml

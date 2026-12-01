@@ -15,6 +15,7 @@ import sys
 import urllib.error
 import urllib.request
 import uuid
+from collections import Counter
 from pathlib import Path
 
 import publish_release
@@ -212,6 +213,20 @@ def summarize(markdown):
             handle.write(markdown + '\n')
 
 
+def publication_summary(report):
+    capacity = report['giteeCapacity']
+    checks = Counter((item['channel'], item['verification']) for item in report['downloads'])
+    rows = '\n'.join(f'| {channel} | {method} | {count} |' for (channel, method), count in sorted(checks.items()))
+    removed = report['removedSupersededBinaries']
+    files = '\n'.join(f'- `{item["file"]}`' for item in removed)
+    return (f'### 发布报告\n\n源码 `{report["source"]}`\n\n'
+            f'官网 APK 直链已核验 {len(report["websiteDownloads"])} 个。'
+            f'下载清单已核验 {len(report["publicManifests"]["urls"])} 处，更新清单已核验 {len(report["updaterPublic"]["urls"])} 处。\n\n'
+            '| 来源 | 公开下载校验 | 数量 |\n| --- | --- | ---: |\n' + rows + '\n\n'
+            f'Gitee 附件上传前 {capacity["releaseAttachmentBytes"]:,} B，预计新增 {capacity["additionalBytes"]:,} B。'
+            f'已清理 {len(removed)} 个失效附件。\n' + files)
+
+
 def publisher_args(args, bundle, host, user, root):
     switches = ['--bundle', str(bundle), '--site-root', root or '/opt/bilimusic-site']
     if args.dry_run:
@@ -244,7 +259,7 @@ def publish_patch(args, bundle):
     if args.dry_run:
         summarize(f'Gitee 容量预检通过。现有 {report["releaseAttachmentBytes"]:,} B，新增 {report["additionalBytes"]:,} B，预计合计 {report["projectedBytes"]:,} B。')
     else:
-        summarize(f'已核验 {report["complete"]["verifiedDownloadCount"]} 个公开下载链接及三处清单，清理 Gitee 旧附件 {len(report["removedSupersededBinaries"])} 个。')
+        summarize(publication_summary(report))
         if preview:
             feedback_writeback(host, user, preview, False)
             summarize('已处理关联反馈。')
@@ -319,7 +334,8 @@ def main(args):
     bundle = prepare(aggregate, previous, None, work / 'bundle', revision, previous, updater)
     candidate = read_json(bundle / 'candidate-releases.json')
     selected = package_id_set(targets)
-    package_rows = '\n'.join(f'- `{p["id"]}` · build {p["build"]} · {p["size"]:,} B · `{p["file"]}`'
+    previous_builds = {p['id']: p.get('build', 1) for p in previous['platforms']}
+    package_rows = '\n'.join(f'- `{p["id"]}` · build {previous_builds[p["id"]]} → {p["build"]} · {p["size"]:,} B · `{p["file"]}`'
                              for p in candidate['platforms'] if p['id'] in selected)
     summarize(f'### {"Dry run" if args.dry_run else "正式发布"} · BiliMusic {version}.{build}\n\n'
               f'{package_rows}\n\n其余 {len(candidate["platforms"]) - len(selected)} 个平台沿用线上清单。')

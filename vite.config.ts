@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 import {readdir, readFile, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
-function frontendProvenance(edition: string, externalPlugins: boolean): Plugin {
+function frontendProvenance(edition: string, platform: string, externalPlugins: boolean): Plugin {
   let target: string | string[] | false
   let publicDir = ''
   async function publicFiles(directory: string, prefix = ''): Promise<string[]> {
@@ -51,7 +51,7 @@ function frontendProvenance(edition: string, externalPlugins: boolean): Plugin {
         JSON.stringify(
           {
             edition,
-            platform: process.env.TAURI_ENV_PLATFORM || process.env.VITE_BILIMUSIC_PLATFORM || 'shared',
+            platform,
             target,
             ...(externalPlugins ? {pluginBusiness: 'external'} : {}),
             files
@@ -78,11 +78,14 @@ const androidWebViewPreflight: Plugin = {
 }
 
 export default defineConfig(({mode}) => {
-  const externalPlugins = process.env.TAURI_ENV_PLATFORM === 'darwin' || process.env.VITE_BILIMUSIC_EXTERNAL_PLUGINS !== '0'
+  // Tauri reports the Rust target's androideabi suffix for ARMv7.
+  const tauriPlatform = process.env.TAURI_ENV_PLATFORM === 'androideabi' ? 'android' : process.env.TAURI_ENV_PLATFORM
+  const platform = tauriPlatform || process.env.VITE_BILIMUSIC_PLATFORM || 'shared'
+  const externalPlugins = tauriPlatform === 'darwin' || process.env.VITE_BILIMUSIC_EXTERNAL_PLUGINS !== '0'
   return {
     plugins: [
       react(),
-      frontendProvenance(mode === 'large-screen' ? 'large-screen' : 'standard', externalPlugins),
+      frontendProvenance(mode === 'large-screen' ? 'large-screen' : 'standard', platform, externalPlugins),
       ...(mode === 'large-screen'
         ? [
             {
@@ -90,7 +93,7 @@ export default defineConfig(({mode}) => {
               transformIndexHtml: {order: 'pre' as const, handler: (html: string) => html.replace('/src/main.tsx', '/src/large-screen/main.tsx')}
             }
           ]
-        : process.env.TAURI_ENV_PLATFORM === 'android'
+        : tauriPlatform === 'android'
           ? [androidWebViewPreflight]
           : [])
     ],
@@ -113,7 +116,7 @@ export default defineConfig(({mode}) => {
     build: {
       outDir: mode === 'large-screen' ? 'dist-large-screen' : 'dist',
       // Many car head units have a vendor-pinned Android WebView.
-      target: mode === 'large-screen' ? 'chrome66' : process.env.TAURI_ENV_PLATFORM === 'android' ? 'chrome91' : process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
+      target: mode === 'large-screen' ? 'chrome66' : tauriPlatform === 'android' ? 'chrome91' : tauriPlatform === 'windows' ? 'chrome105' : 'safari13',
       minify: process.env.TAURI_ENV_DEBUG ? false : 'esbuild',
       sourcemap: Boolean(process.env.TAURI_ENV_DEBUG)
     }
