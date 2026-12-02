@@ -33,6 +33,11 @@ export default tseslint.config(
       'src-tauri/**'
     ]
   },
+  {
+    // An unused disable comment means the rule was renamed, moved, or stopped
+    // firing; fail instead of keeping a misleading annotation forever.
+    linterOptions: {reportUnusedDisableDirectives: 'error'}
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...scoped(tseslint.configs.recommendedTypeChecked, ['src/**/*.{ts,tsx}']),

@@ -9,7 +9,6 @@ export async function resolveReleaseFeedback(pool, {id, replyId, reply, dryRun})
     const existing = await client.query(`SELECT id, (tracking_key_hash IS NOT NULL AND anonymous=false) AS tracked FROM feedback WHERE id=$1${dryRun ? '' : ' FOR UPDATE'}`, [id])
     if (!existing.rows[0]?.tracked) throw Error('Feedback is missing or cannot receive an in-app reply')
     if (!dryRun) {
-      // eslint-disable-next-line sonarjs/sql-queries -- the timestamp expression uses constant column names
       const result = await client.query(
         `WITH updated AS (UPDATE feedback SET status='resolved',
         status_changed_at=${feedbackStatusTimestamp('status', "'resolved'", 'status_changed_at')},

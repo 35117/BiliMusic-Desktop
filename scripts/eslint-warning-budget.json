@@ -1,0 +1,17 @@
+{
+  "jsx-a11y/no-autofocus": 8,
+  "promise/always-return": 82,
+  "promise/no-nesting": 6,
+  "react-hooks/exhaustive-deps": 52,
+  "react-hooks/immutability": 12,
+  "react-hooks/preserve-manual-memoization": 3,
+  "react-hooks/purity": 7,
+  "react-hooks/refs": 98,
+  "react-hooks/set-state-in-effect": 62,
+  "react-hooks/use-memo": 1,
+  "react-refresh/only-export-components": 30,
+  "security/detect-non-literal-regexp": 12,
+  "security/detect-unsafe-regex": 52,
+  "sonarjs/cognitive-complexity": 161,
+  "sonarjs/no-nested-conditional": 477
+}
