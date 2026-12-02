@@ -146,7 +146,7 @@ const server = http.createServer(async (req, res) => {
       if (!pool) throw new HttpError(503, '下载统计暂不可用。')
       return json(200, await getDownloadStats(pool, releases.version))
     }
-    if (req.method === 'GET' && path === '/api/plugin-download-stats') {
+    if (req.method === 'GET' && (path === '/api/plugin-download-stats' || path === '/api/plugin-stats')) {
       if (pool) {
         try {
           return json(200, await getPluginStats(pool), 'public, max-age=30')

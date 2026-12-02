@@ -83,8 +83,8 @@ export function createPluginWriteLimiter(now = Date.now) {
   }
 }
 
-// The read-only publication mount is populated by the registry verifier. Match
-// the index to the envelope and resolve the active link once per request.
+// The registry verifier populates the read-only publication mount. Resolve the
+// active link once per request and read release identities from the envelope.
 export function createPublishedPluginLookup(directory) {
   let previous
   return async () => {
@@ -109,13 +109,19 @@ export function createPublishedPluginLookup(directory) {
       if (previous?.stamp === stamp) return previous.releases
       const releases = new Map()
       for (const {version, indexPath, catalogPath} of publications) {
-        const [indexBytes, envelopeBytes] = await Promise.all([readFile(indexPath), readFile(catalogPath)])
-        if (indexBytes.length > CATALOG_LIMIT || envelopeBytes.length > CATALOG_LIMIT) throw new Error('Oversized registry files')
+        const envelopeBytes = await readFile(catalogPath)
+        if (envelopeBytes.length > CATALOG_LIMIT) throw new Error('Oversized registry files')
         const envelope = JSON.parse(envelopeBytes)
-        if (typeof envelope.payload !== 'string' || typeof envelope.signature !== 'string' || Buffer.from(envelope.signature, 'base64').length !== 64 || !indexBytes.equals(Buffer.from(envelope.payload, 'base64'))) {
-          throw new Error('Index does not match the signed publication')
+        if (typeof envelope.payload !== 'string' || typeof envelope.signature !== 'string') throw new Error('Invalid signed publication')
+        const signature = Buffer.from(envelope.signature, 'base64')
+        if (signature.length !== 64 || signature.toString('base64') !== envelope.signature) throw new Error('Invalid publication signature')
+        const payloadBytes = Buffer.from(envelope.payload, 'base64')
+        if (payloadBytes.length > CATALOG_LIMIT) throw new Error('Oversized publication payload')
+        if (version < 4) {
+          const indexBytes = await readFile(indexPath)
+          if (indexBytes.length > CATALOG_LIMIT || !indexBytes.equals(payloadBytes)) throw new Error('Index does not match the signed publication')
         }
-        const index = JSON.parse(indexBytes)
+        const index = JSON.parse(payloadBytes)
         if (index.schemaVersion !== version || !Array.isArray(index.plugins) || index.plugins.length > 2_000) throw new Error('Invalid plugin index')
         for (const item of index.plugins) {
           const plugin = version === 2 ? item.entry : item
