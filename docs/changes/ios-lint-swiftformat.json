@@ -2,5 +2,6 @@
   "kind": "internal",
   "platforms": ["ios"],
   "summary": "修复 iOS 插件的 SwiftFormat 格式漂移，恢复 iOS 风格检查。",
-  "detail": "按 .swiftformat 规则整理 iOS 插件源文件的换行、空行与文档注释，并补齐本地备份选择器的格式，不改变运行行为。"
+  "detail": "按 .swiftformat 规则整理 iOS 插件源文件的换行、空行与文档注释，并补齐本地备份选择器的格式，不改变运行行为。",
+  "pr": 72
 }
