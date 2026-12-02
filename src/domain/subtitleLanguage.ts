@@ -52,5 +52,6 @@ export function displaySubtitleChoice(choices: readonly SubtitleChoice[], prefer
     if (closest) return closest
   }
   const sameScript = choices.filter(choice => languages?.has(choice.languageKey))
-  return sameScript.find(choice => choice.ai) ?? sameScript[0] ?? choices.find(choice => choice.ai) ?? choices[0]
+  const chinese = choices.filter(choice => choice.languageKey === 'zh')
+  return sameScript.find(choice => choice.ai) ?? sameScript[0] ?? chinese.find(choice => choice.ai) ?? chinese[0] ?? choices.find(choice => choice.ai) ?? choices[0]
 }

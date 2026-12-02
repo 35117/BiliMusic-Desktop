@@ -44,8 +44,8 @@ test('fetches AI subtitles for the current part, prefers matching language, and 
   const r = await automaticLyricBias(source, lyrics, () => true)
   assert.equal(r.biasMs, 2500)
   assert.deepEqual(calls, [
-    [source.bvid, 42],
-    [source.bvid, 42, 'ai-zh']
+    [source.bvid, 42, false],
+    [source.bvid, 42, 'ai-zh', false]
   ])
 })
 test('Japanese kana and kanji select Japanese subtitles despite Chinese credits and a Chinese first choice', async () => {

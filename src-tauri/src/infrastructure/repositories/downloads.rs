@@ -250,6 +250,42 @@ impl DownloadRepository {
         Ok(None)
     }
 
+    pub(crate) fn has_subtitle_source(
+        c: &Connection,
+        bvid: &str,
+        cid: i64,
+    ) -> rusqlite::Result<bool> {
+        let mut query = c.prepare_cached(
+            "SELECT d.target_path FROM downloads d JOIN tracks t ON t.id=d.track_id
+             JOIN source_items s ON s.id=t.source_item_id
+             WHERE d.status='completed' AND s.provider='bilibili' AND s.bvid=?1 AND s.cid=?2",
+        )?;
+        for path in query.query_map(params![bvid, cid], |row| row.get::<_, String>(0))? {
+            if download_file_available(path?) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub(crate) fn subtitle_sources(
+        c: &Connection,
+    ) -> rusqlite::Result<super::offline_subtitle::SubtitleSources> {
+        c.prepare_cached(
+            "SELECT s.bvid,s.cid,d.target_path FROM downloads d
+             JOIN tracks t ON t.id=d.track_id JOIN source_items s ON s.id=t.source_item_id
+             WHERE d.status='completed' AND s.provider='bilibili'",
+        )?
+        .query_map([], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get::<_, String>(2)?))
+        })?
+        .filter_map(|row| match row {
+            Ok((bvid, cid, path)) => download_file_available(path).then_some(Ok((bvid, cid))),
+            Err(error) => Some(Err(error)),
+        })
+        .collect()
+    }
+
     // Resolve by download identity, not the 500 most recently updated library tracks.
     pub fn list_with_tracks(connection: &Connection) -> rusqlite::Result<Vec<DownloadRecord>> {
         let mut records = Self::list(connection)?;

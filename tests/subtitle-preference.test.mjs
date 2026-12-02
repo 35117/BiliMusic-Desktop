@@ -18,10 +18,11 @@ const output = await build({
           react: 'export const useState=initial=>fixture.state(initial);export const useEffect=effect=>fixture.effects.push(effect);export const useMemo=fn=>fn();',
           'react-query': 'export const useQuery=options=>fixture.query(options);export const useQueryClient=()=>({});',
           playerStore: 'export const usePlayerStore=selector=>selector(usePlayerStore.getState());usePlayerStore.getState=()=>({current:fixture.track,durationSeconds:180,progressSeconds:1});',
-          desktopApi: 'export const inDesktopShell=true;export const getStoredLyrics=()=>null;export const commandErrorMessage=String;',
-          mediaSources: 'export const getSubtitles=()=>[];export const getSubtitleLines=()=>[];'
+          desktopApi: 'export const inDesktopShell=true;export const getStoredLyrics=(...args)=>fixture.invoke("lyrics",args);export const commandErrorMessage=String;',
+          mediaSources: 'export const getSubtitles=(...args)=>fixture.invoke("choices",args);export const getSubtitleLines=(...args)=>fixture.invoke("lines",args);',
+          offlinePlayback: 'export const useOfflinePlayback=selector=>selector({offline:fixture.offline});'
         }
-        builder.onResolve({filter: /^(?:react|@tanstack\/react-query)$|\/(playerStore|desktopApi|mediaSources)$/}, ({path}) => ({path: path.split('/').at(-1), namespace: 'fixture'}))
+        builder.onResolve({filter: /^(?:react|@tanstack\/react-query)$|\/(playerStore|desktopApi|mediaSources|offlinePlayback)$/}, ({path}) => ({path: path.split('/').at(-1), namespace: 'fixture'}))
         builder.onLoad({filter: /.*/, namespace: 'fixture'}, ({path}) => ({contents: modules[path]}))
       }
     }
@@ -40,10 +41,22 @@ new Function('require', 'module', 'exports', 'fixture', output.outputFiles[0].te
     if (!(index in context.states)) context.states[index] = typeof initial === 'function' ? initial() : initial
     return [context.states[index], value => (context.states[index] = value)]
   },
-  query({queryKey, enabled}) {
-    if (queryKey.includes('subtitle-stored-lyrics')) return {data: context.lyrics, isLoading: context.loading}
-    context.requested.push({queryKey, enabled})
-    return {}
+  get offline() {
+    return Boolean(context.offline)
+  },
+  invoke(name, args) {
+    context.calls.push([name, ...args])
+    if (name === 'lyrics') return context.lyrics
+    if (name === 'choices') return context.choices
+    return context.captions?.[args[2]]
+  },
+  query({queryKey, enabled, queryFn, networkMode}) {
+    context.requested.push({queryKey, enabled, networkMode})
+    if (queryKey.includes('subtitle-stored-lyrics')) {
+      return {data: context.offline && networkMode === 'always' ? queryFn() : context.lyrics, isLoading: context.loading}
+    }
+    const data = context.offline && enabled && networkMode === 'always' ? queryFn() : undefined
+    return {data, isSuccess: data !== undefined}
   }
 })
 const {SubtitleController, useSubtitleState, subtitleScope} = module.exports
@@ -64,7 +77,7 @@ function mount() {
   Object.defineProperty(globalThis, 'localStorage', {configurable: true, value: mockStorage(storage)})
   Object.defineProperty(globalThis, 'sessionStorage', {configurable: true, value: mockStorage(session)})
   globalThis.window = new EventTarget()
-  context = {track: track(1), states: [], effects: [], cursor: 0, requested: []}
+  context = {track: track(1), states: [], effects: [], cursor: 0, requested: [], calls: []}
   const render = () => {
     context.cursor = 0
     context.requested = []
@@ -123,5 +136,32 @@ test('the car preference can be turned off while matched lyrics are in use', () 
   const next = render()
   assert.equal(next.preferred, false)
   assert.equal(next.active, false)
-  assert.ok(context.requested.every(request => !request.enabled))
+  assert.ok(context.requested.filter(request => !request.queryKey.includes('subtitle-stored-lyrics')).every(request => !request.enabled))
+})
+
+test('offline playback loads saved lyrics and lets the listener switch between locally available subtitle tracks', () => {
+  const {render, storage} = mount()
+  storage.set(enabledKey, 'true')
+  context.offline = true
+  context.lyrics = matched
+  context.choices = [
+    {language: 'ai-zh', languageKey: 'zh', label: 'AI 中文', ai: true},
+    {language: 'en', languageKey: 'en', label: 'English', ai: false}
+  ]
+  context.captions = {
+    'ai-zh': [{timeMs: 1000, endTimeMs: 2000, text: '离线字幕'}],
+    en: [{timeMs: 1000, endTimeMs: 2000, text: 'Offline captions'}]
+  }
+  const lyrics = render()
+  assert.deepEqual(context.calls, [['lyrics', context.track.id, true]])
+  assert.equal(lyrics.active, false)
+  lyrics.toggle()
+  const subtitles = render()
+  assert.equal(subtitles.active, true)
+  assert.deepEqual(subtitles.lines, context.captions['ai-zh'])
+  subtitles.select('en')
+  assert.deepEqual(render().lines, context.captions.en)
+  assert.ok(context.calls.some(([name, bvid, cid, offline]) => name === 'choices' && bvid === 'BVsubtitle' && cid === 1 && offline === true))
+  assert.ok(context.calls.some(([name, , , language, offline]) => name === 'lines' && language === 'en' && offline === true))
+  assert.ok(context.requested.every(request => request.networkMode === 'always'))
 })

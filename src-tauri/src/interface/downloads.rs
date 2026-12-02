@@ -40,13 +40,19 @@ pub struct DownloadRemovalResult {
 
 #[tauri::command]
 pub async fn download_remove_many(
+    proxy: State<'_, crate::infrastructure::media_proxy::MediaProxy>,
     database: State<'_, Database>,
     download_ids: Vec<String>,
     expected_account_session: String,
 ) -> Result<DownloadRemovalResult, CommandError> {
     let connection = database.0.lock().map_err(CommandError::database)?;
     super::account::check_account_session(&connection, &expected_account_session)?;
-    Ok(remove_downloads(&connection, download_ids))
+    let result = remove_downloads(&connection, download_ids);
+    let _ = crate::infrastructure::offline_subtitles::prune(
+        &connection,
+        proxy.cache().ok().map(|cache| cache.as_ref()),
+    );
+    Ok(result)
 }
 
 fn remove_downloads(connection: &rusqlite::Connection, ids: Vec<String>) -> DownloadRemovalResult {
@@ -144,6 +150,7 @@ pub async fn download_track(
     app: tauri::AppHandle,
     database: State<'_, Database>,
     provider: State<'_, BilibiliProvider>,
+    expected_account_session: String,
     track_id: String,
     bvid: String,
     cid: i64,
@@ -154,16 +161,13 @@ pub async fn download_track(
     export_format: Option<String>,
 ) -> Result<bool, CommandError> {
     use crate::infrastructure::diagnostics::{Area, Outcome, Step, Trace};
-    let (expected_profile, expected_session) = {
+    let expected_profile = {
         let connection = database
             .0
             .lock()
             .map_err(|_| CommandError::database("数据库正忙"))?;
-        (
-            crate::interface::media::profile(&database),
-            crate::infrastructure::database::account_session(&connection)
-                .map_err(CommandError::database)?,
-        )
+        super::account::check_account_session(&connection, &expected_account_session)?;
+        crate::interface::media::profile(&database)
     };
     let mut trace = Trace::for_profile(&app, expected_profile.clone(), Area::Download);
     trace.event.bvid = Some(bvid.clone());
@@ -219,7 +223,7 @@ pub async fn download_track(
             .0
             .lock()
             .map_err(|_| CommandError::database("数据库正忙"))?;
-        super::account::check_account_session(&connection, &expected_session)?;
+        super::account::check_account_session(&connection, &expected_account_session)?;
         if LibraryRepository::get(&connection, &track_id)
             .map_err(CommandError::database)?
             .is_none()
@@ -251,7 +255,7 @@ pub async fn download_track(
             .await
             .map_err(CommandError::provider)?;
         let connection = database.0.lock().map_err(CommandError::database)?;
-        super::account::check_account_session(&connection, &expected_session)?;
+        super::account::check_account_session(&connection, &expected_account_session)?;
         return Ok(saved);
     }
     trace.emit(stage, Outcome::Succeeded, None);
@@ -297,7 +301,7 @@ pub async fn download_track(
             .0
             .lock()
             .map_err(|_| CommandError::database("数据库正忙"))?;
-        super::account::check_account_session(&connection, &expected_session)?;
+        super::account::check_account_session(&connection, &expected_account_session)?;
         let active: bool = connection.query_row("SELECT EXISTS(SELECT 1 FROM downloads WHERE track_id=?1 AND status IN ('queued','downloading'))", [&track_id], |row| row.get(0)).map_err(CommandError::database)?;
         if active {
             return Err(CommandError::validation("这首歌曲正在下载中"));
@@ -327,17 +331,21 @@ pub async fn download_track(
                 .map_err(std::io::Error::other)?;
         trace.event.http = Some(response.status().as_u16());
         let total = response.content_length().map(|value| value as i64);
-        if let Ok(connection) = database.0.lock() {
+        if let Ok(connection) = database.0.lock()
+            && super::account::check_account_session(&connection, &expected_account_session).is_ok()
+        {
             let _ = DownloadRepository::progress(&connection, &download_id, 0, total);
         }
         let mut file = tokio::fs::File::create(&temporary).await?;
         let mut received = 0_i64;
         let mut last_reported = 0_i64;
-        while let Some(chunk) = response.chunk().await? {
+        while let Some(chunk) = response.chunk().await.map_err(reqwest::Error::without_url)? {
             file.write_all(&chunk).await?;
             received += chunk.len() as i64;
             if received - last_reported >= 512 * 1024 {
-                if let Ok(connection) = database.0.lock() {
+                if let Ok(connection) = database.0.lock()
+                    && super::account::check_account_session(&connection, &expected_account_session).is_ok()
+                {
                     let _ =
                         DownloadRepository::progress(&connection, &download_id, received, total);
                 }
@@ -386,12 +394,13 @@ pub async fn download_track(
                 .0
                 .lock()
                 .map_err(|_| CommandError::database("数据库正忙"))?;
+            super::account::check_account_session(&connection, &expected_account_session)?;
             DownloadRepository::complete(&connection, &download_id, received)
                 .map_err(CommandError::database)?;
             if let Some(descriptor) = loudness.as_ref() {
                 let _ = LoudnessRepository::save_for_session(
                     &connection,
-                    &expected_session,
+                    &expected_account_session,
                     descriptor,
                 );
             }
@@ -400,13 +409,25 @@ pub async fn download_track(
         Err(error) => {
             let _ = tokio::fs::remove_file(&temporary).await;
             let _ = tokio::fs::remove_file(&converted).await;
-            if let Ok(connection) = database.0.lock() {
+            if let Ok(connection) = database.0.lock()
+                && super::account::check_account_session(&connection, &expected_account_session).is_ok()
+            {
                 let _ = DownloadRepository::fail(&connection, &download_id, &error.to_string());
             }
             Err(CommandError::provider(format!("下载失败: {error}")))
         }
     }
     }.await;
+    if operation.is_ok() {
+        crate::infrastructure::offline_media::schedule(
+            &app,
+            track_id,
+            bvid,
+            cid,
+            expected_account_session,
+            None,
+        );
+    }
     match &operation {
         Ok(true) => trace.emit(stage, Outcome::Succeeded, None),
         Ok(false) => trace.emit(stage, Outcome::Skipped, None),

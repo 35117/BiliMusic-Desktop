@@ -3,6 +3,7 @@ pub mod downloads;
 pub mod feedback_tracking;
 pub mod library;
 pub mod lyrics;
+pub mod offline_subtitle;
 pub mod playlists;
 pub mod search_history;
 

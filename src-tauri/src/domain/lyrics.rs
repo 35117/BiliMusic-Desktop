@@ -1,5 +1,5 @@
 //! Native notification/overlay lyrics use the same saved time axis on each platform.
-use serde_json::Value;
+use serde_json::{Value, json};
 
 pub fn has_lrc_timing(raw: &str) -> bool {
     fn digits(value: &str, max: usize) -> bool {
@@ -52,6 +52,66 @@ pub fn timed_lines(raw: &str, parsed: &str) -> Vec<Value> {
             .total_cmp(&b["timeMs"].as_f64().unwrap())
     });
     lines
+}
+
+pub fn parse_timed_lrc(lrc: &str) -> Vec<Value> {
+    if lrc.len() > 2_000_000 {
+        return vec![];
+    }
+    fn stamp(mark: &str) -> Option<u64> {
+        fn digits(value: &str, max: usize) -> bool {
+            !value.is_empty() && value.len() <= max && value.bytes().all(|b| b.is_ascii_digit())
+        }
+        let (minutes, seconds) = mark.split_once(':')?;
+        let (seconds, fraction) = seconds
+            .split_once(['.', ':'])
+            .map_or((seconds, None), |(s, f)| (s, Some(f)));
+        if !digits(minutes, 3) || !digits(seconds, 2) {
+            return None;
+        }
+        let millis = match fraction {
+            Some(f) if digits(f, 3) => f.parse::<u64>().ok()? * 10_u64.pow((3 - f.len()) as u32),
+            None => 0,
+            _ => return None,
+        };
+        Some(minutes.parse::<u64>().ok()? * 60_000 + seconds.parse::<u64>().ok()? * 1_000 + millis)
+    }
+
+    let mut lines = vec![];
+    for raw in lrc.lines() {
+        let mut body = raw.trim();
+        let mut starts = vec![];
+        while let Some((mark, rest)) = body.strip_prefix('[').and_then(|s| s.split_once(']')) {
+            let Some(time) = stamp(mark) else { break };
+            starts.push(time);
+            body = rest;
+        }
+        if starts.is_empty() {
+            continue;
+        }
+        let mut text = String::new();
+        while let Some((before, after)) = body.split_once('<') {
+            text.push_str(before);
+            if let Some((mark, rest)) = after.split_once('>')
+                && stamp(mark).is_some()
+            {
+                body = rest;
+                continue;
+            }
+            text.push('<');
+            body = after;
+        }
+        text.push_str(body);
+        let text = text.trim();
+        if !text.is_empty() {
+            lines.extend(starts.into_iter().map(|time| (time, text.to_owned())));
+        }
+    }
+    lines.sort_by_key(|(time, _)| *time);
+    lines
+        .into_iter()
+        .map(|(time, text)| json!({"timeMs": time, "text": text}))
+        .collect()
 }
 
 #[cfg(test)]

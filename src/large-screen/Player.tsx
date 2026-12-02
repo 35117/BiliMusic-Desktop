@@ -583,7 +583,7 @@ function LargeLyrics({track, toolsHost, density}: {readonly track: Track; readon
   const client = useQueryClient(),
     epoch = accountEpoch(),
     key = accountKeyAt(epoch, 'large-lyrics', track.id)
-  const stored = useQuery({queryKey: key, queryFn: () => getStoredLyrics(track.id)})
+  const stored = useQuery({queryKey: key, queryFn: () => getStoredLyrics(track.id), networkMode: 'always'})
   const [enriched, setEnriched] = useState<{stored: StoredLyrics; lines: LyricLine[]}>()
   const [chooserOpen, setChooserOpen] = useState(false)
   const [biasOpen, setBiasOpen] = useState(false),

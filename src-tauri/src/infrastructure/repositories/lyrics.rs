@@ -94,6 +94,27 @@ impl LyricsRepository {
         Ok(connection.execute("UPDATE lyrics SET raw_text=?5,parsed_json=?6 WHERE track_id=?1 AND provider=?2 AND COALESCE(provider_lyric_id,'')=?3 AND write_token=?4 AND raw_text=''", params![track_id,expected.provider,expected.provider_lyric_id,expected.write_token,raw,parsed])? == 1)
     }
 
+    pub fn insert_automatic_for_session(
+        connection: &Connection,
+        session: &str,
+        track_id: &str,
+        lyrics: &SaveLyricsInput,
+    ) -> rusqlite::Result<Option<StoredLyrics>> {
+        if super::super::database::account_session(connection)? != session {
+            return Ok(None);
+        }
+        let changed = connection.execute(
+            "INSERT INTO lyrics (track_id,provider,provider_lyric_id,raw_text,parsed_json,selected_manually)
+             VALUES (?1,?2,?3,?4,?5,0) ON CONFLICT(track_id) DO NOTHING",
+            params![track_id, lyrics.provider, lyrics.provider_lyric_id, lyrics.raw_text, lyrics.parsed_json],
+        )?;
+        if changed == 1 {
+            Self::get(connection, track_id)
+        } else {
+            Ok(None)
+        }
+    }
+
     pub fn save(
         connection: &Connection,
         track_id: &str,

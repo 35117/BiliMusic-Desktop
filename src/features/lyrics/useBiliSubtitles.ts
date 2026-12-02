@@ -10,6 +10,7 @@ import {commandErrorMessage, getStoredLyrics, inDesktopShell} from '../../servic
 import type {LyricLine, StoredLyrics} from '../../domain/lyrics'
 import {getSubtitles, getSubtitleLines} from '../../services/mediaSources'
 import {usePlayerStore} from '../player/playerStore'
+import {useOfflinePlayback} from '../player/offlinePlayback'
 import {storedLyricLines} from '../../domain/lyricTimeline'
 import {displaySubtitleChoice, lyricSubtitleLanguages, type SubtitleChoice} from '../../domain/subtitleLanguage'
 import {readSubtitlePreference, storeSubtitlePreference} from '../../services/subtitlePreference'
@@ -43,8 +44,9 @@ export function SubtitleController() {
   const current = usePlayerStore(player => player.current)
   const [epoch, setEpoch] = useState(accountEpoch)
   const client = useQueryClient()
+  const offline = useOfflinePlayback(player => player.offline)
   const queryKey = accountKeyAt(epoch, 'subtitle-stored-lyrics', current?.id)
-  const saved = useQuery({queryKey, queryFn: () => getStoredLyrics(current!.id), enabled: inDesktopShell && Boolean(current), retry: false})
+  const saved = useQuery({queryKey, queryFn: () => getStoredLyrics(current!.id, offline), enabled: inDesktopShell && Boolean(current), networkMode: 'always', retry: false})
   useEffect(() => {
     const change = () => setEpoch(accountEpoch())
     const update = (event: Event) => {
@@ -63,14 +65,14 @@ export function SubtitleController() {
     }
   }, [client, epoch, current?.id])
   const lyrics = useMemo(() => (saved.data ? storedLyricLines(saved.data) : []), [saved.data])
-  const subtitles = useSubtitleSession(current?.source, lyrics, saved.isLoading)
+  const subtitles = useSubtitleSession(current?.source, lyrics, saved.isLoading, offline)
   useEffect(() => {
     useSubtitleState.setState({...subtitles, scope: subtitleScope(current?.source, epoch)})
   }, [subtitles, current?.source, epoch])
   return null
 }
 
-function useSubtitleSession(source: TrackSource | undefined, lyrics: readonly LyricLine[], lyricsLoading: boolean) {
+function useSubtitleSession(source: TrackSource | undefined, lyrics: readonly LyricLine[], lyricsLoading: boolean, offline: boolean) {
   const [enabled, setEnabled] = useState(() => localStorage.getItem('lyrics-subtitles') === 'true')
   const scope = subtitleScope(source)
   const [override, setOverride] = useState<string>(() => sessionStorage.getItem('lyrics-subtitles-override') || '')
@@ -85,18 +87,20 @@ function useSubtitleSession(source: TrackSource | undefined, lyrics: readonly Ly
   const epoch = accountEpoch()
   const key = `${epoch}:${bvid}:${cid}`
   const list = useQuery({
-    queryKey: accountKeyAt(epoch, 'bili-subtitles', bvid, cid),
-    queryFn: () => getSubtitles(bvid, cid),
+    queryKey: accountKeyAt(epoch, 'bili-subtitles', bvid, cid, offline),
+    queryFn: () => getSubtitles(bvid, cid, offline),
     enabled: active,
+    networkMode: 'always',
     gcTime: 0,
     retry: false
   })
   const choices = list.data?.filter(choice => choice.language) ?? []
   const choice = displaySubtitleChoice(choices, languagePreference, languages)
   const captions = useQuery({
-    queryKey: accountKeyAt(epoch, 'bili-subtitle-lines', bvid, cid, choice?.language),
-    queryFn: () => getSubtitleLines(bvid, cid, choice.language),
+    queryKey: accountKeyAt(epoch, 'bili-subtitle-lines', bvid, cid, choice?.language, offline),
+    queryFn: () => getSubtitleLines(bvid, cid, choice.language, offline),
     enabled: active && Boolean(choice),
+    networkMode: 'always',
     gcTime: 0,
     retry: false
   })

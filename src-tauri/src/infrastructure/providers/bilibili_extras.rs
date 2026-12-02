@@ -34,7 +34,7 @@ pub struct SeasonTrack {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parts: Option<Vec<VideoPart>>,
 }
-#[derive(Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubtitleChoice {
     pub language: String,
@@ -42,7 +42,7 @@ pub struct SubtitleChoice {
     pub label: String,
     pub ai: bool,
 }
-#[derive(Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubtitleLine {
     pub time_ms: u64,
@@ -380,7 +380,7 @@ fn parse_subtitle_lines(value: &Value) -> Vec<SubtitleLine> {
     lines
 }
 
-fn subtitle_language_key(language: &str) -> String {
+pub(crate) fn subtitle_language_key(language: &str) -> String {
     let tag = language.trim().to_ascii_lowercase();
     let tag = tag.strip_prefix("ai-").unwrap_or(&tag);
     let primary = if tag == "chi-yue" {
@@ -398,37 +398,6 @@ fn subtitle_language_key(language: &str) -> String {
         other => other,
     }
     .to_string()
-}
-
-#[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos", test))]
-fn preferred_subtitle_entry<'a>(data: &'a Value, preferred: Option<&str>) -> Option<&'a Value> {
-    let preferred_key = preferred.map(subtitle_language_key);
-    let preferred_ai = preferred.is_some_and(|tag| tag.starts_with("ai-"));
-    data["subtitle"]["subtitles"]
-        .as_array()?
-        .iter()
-        .filter_map(|entry| {
-            let language = entry["lan"]
-                .as_str()
-                .filter(|language| !language.is_empty())?;
-            Some((entry, language))
-        })
-        .min_by_key(|(_, language)| {
-            let ai = language.starts_with("ai-");
-            if preferred == Some(*language) {
-                0
-            } else if preferred_key
-                .as_ref()
-                .is_some_and(|key| !key.is_empty() && *key == subtitle_language_key(language))
-            {
-                if ai == preferred_ai { 1 } else { 2 }
-            } else if ai {
-                3
-            } else {
-                4
-            }
-        })
-        .map(|(entry, _)| entry)
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -755,7 +724,12 @@ impl BilibiliProvider {
         Ok(season)
     }
 
-    async fn player_metadata(&self, bvid: &str, cid: i64) -> Result<Arc<Value>, ProviderError> {
+    async fn player_metadata(
+        &self,
+        bvid: &str,
+        cid: i64,
+        priority: RequestPriority,
+    ) -> Result<Arc<Value>, ProviderError> {
         let epoch = self.catalog_epoch.load(Ordering::Relaxed);
         let key = (epoch, bvid.to_owned(), cid);
         let entry = {
@@ -787,7 +761,7 @@ impl BilibiliProvider {
                 url.query_pairs_mut()
                     .append_pair("bvid", bvid)
                     .append_pair("cid", &cid.to_string());
-                let data: Value = self.get_data(url).await?;
+                let data: Value = self.get_data_with_priority(url, priority).await?;
                 self.check_request_epoch(epoch)?;
                 if !data.is_object() {
                     return Err(ProviderError::UnexpectedResponse);
@@ -817,26 +791,31 @@ impl BilibiliProvider {
         bvid: &str,
         cid: i64,
     ) -> Result<Vec<VideoChapter>, ProviderError> {
-        parse_video_chapters(self.player_metadata(bvid, cid).await?.as_ref())
+        parse_video_chapters(
+            self.player_metadata(bvid, cid, RequestPriority::Foreground)
+                .await?
+                .as_ref(),
+        )
     }
     pub async fn subtitles(
         &self,
         bvid: &str,
         cid: i64,
+        priority: RequestPriority,
     ) -> Result<Vec<SubtitleChoice>, ProviderError> {
-        let data = self.player_metadata(bvid, cid).await?;
+        let data = self.player_metadata(bvid, cid, priority).await?;
         Ok(data["subtitle"]["subtitles"]
             .as_array()
             .into_iter()
             .flatten()
-            .map(|s| {
-                let language = text(s, "lan");
-                SubtitleChoice {
-                    language_key: subtitle_language_key(&language),
+            .filter_map(|s| {
+                let language = s["lan"].as_str().filter(|language| !language.is_empty())?;
+                Some(SubtitleChoice {
+                    language_key: subtitle_language_key(language),
                     ai: language.starts_with("ai-"),
                     label: text(s, "lan_doc"),
-                    language,
-                }
+                    language: language.to_owned(),
+                })
             })
             .collect())
     }
@@ -845,8 +824,9 @@ impl BilibiliProvider {
         bvid: &str,
         cid: i64,
         language: &str,
+        priority: RequestPriority,
     ) -> Result<Vec<SubtitleLine>, ProviderError> {
-        let data = self.player_metadata(bvid, cid).await?;
+        let data = self.player_metadata(bvid, cid, priority).await?;
         let entry = data["subtitle"]["subtitles"]
             .as_array()
             .into_iter()
@@ -857,19 +837,6 @@ impl BilibiliProvider {
                 message: "当前字幕不可用，请刷新字幕列表".into(),
             })?;
         self.subtitle_entry_lines(entry).await
-    }
-    #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
-    pub async fn preferred_subtitle_lines(
-        &self,
-        bvid: &str,
-        cid: i64,
-        language: Option<&str>,
-    ) -> Result<Vec<SubtitleLine>, ProviderError> {
-        let data = self.player_metadata(bvid, cid).await?;
-        match preferred_subtitle_entry(&data, language) {
-            Some(entry) => self.subtitle_entry_lines(entry).await,
-            None => Ok(vec![]),
-        }
     }
     async fn subtitle_entry_lines(
         &self,
@@ -1177,7 +1144,7 @@ mod chapter_tests {
         }
         let (chapters, subtitles) = tokio::try_join!(
             provider.video_chapters(bvid, 11),
-            provider.subtitles(bvid, 11)
+            provider.subtitles(bvid, 11, RequestPriority::Foreground)
         )
         .unwrap();
         assert_eq!(chapters[0].title, "第一段");
@@ -1197,38 +1164,11 @@ mod chapter_tests {
 mod subtitle_regression_tests {
     use super::*;
     #[test]
-    fn background_default_matches_foreground_selection_policy() {
-        let choices = |entries| serde_json::json!({"subtitle": {"subtitles": entries}});
-        let both = choices(serde_json::json!([
-            {"lan":"zh-CN"}, {"lan":"ai-zh"}, {"lan":"en-US"}, {"lan":"ai-en-GB"}
-        ]));
-        let manual = choices(serde_json::json!([{"lan":""},{"lan":"en-US"}]));
-        assert_eq!(
-            preferred_subtitle_entry(&both, None).unwrap()["lan"],
-            "ai-zh"
-        );
-        assert_eq!(
-            preferred_subtitle_entry(&manual, None).unwrap()["lan"],
-            "en-US"
-        );
-        assert_eq!(
-            preferred_subtitle_entry(&both, Some("ai-en")).unwrap()["lan"],
-            "ai-en-GB"
-        );
-        assert_eq!(
-            preferred_subtitle_entry(&both, Some("en-AU")).unwrap()["lan"],
-            "en-US"
-        );
-        assert_eq!(
-            preferred_subtitle_entry(&both, Some("ai-ja")).unwrap()["lan"],
-            "ai-zh"
-        );
-        assert!(
-            preferred_subtitle_entry(&choices(serde_json::json!([{"lan":null}])), None).is_none()
-        );
+    fn normalizes_subtitle_language_tags() {
         assert_eq!(subtitle_language_key("ai-cmn-Hans"), "zh");
         assert_eq!(subtitle_language_key("AI-jpn"), "ja");
     }
+
     #[test]
     fn subtitles_keep_late_cues_in_multi_day_recordings() {
         let body: Vec<Value> = (0..40_001).rev().map(|i| serde_json::json!({

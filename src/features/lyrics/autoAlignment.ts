@@ -3,11 +3,12 @@ import type {LyricLine} from '../../domain/lyrics'
 import {alignLyricTiming, type LyricAlignment} from '../../domain/lyricAlignment'
 import {lyricSubtitleLanguages} from '../../domain/subtitleLanguage'
 import {getSubtitles, getSubtitleLines} from '../../services/mediaSources'
+import {useOfflinePlayback} from '../player/offlinePlayback'
 
 export async function automaticLyricBias(source: TrackSource, lines: readonly LyricLine[], valid: () => boolean, durationSeconds = 0) {
   if (source.provider !== 'bilibili' || !source.bvid || source.cid <= 0) throw new Error('这首歌暂时无法获取 AI 字幕')
   if (!valid()) return null
-  const choices = await getSubtitles(source.bvid, source.cid)
+  const choices = await getSubtitles(source.bvid, source.cid, useOfflinePlayback.getState().offline)
   if (!valid()) return null
   const originalLanguages = lyricSubtitleLanguages(lines)
   const translated = lines.flatMap(line => (line.translation && line.translation !== line.text ? [{timeMs: line.timeMs, text: line.translation}] : []))
@@ -28,7 +29,7 @@ export async function automaticLyricBias(source: TrackSource, lines: readonly Ly
     if (!valid()) return null
     let captions: LyricLine[]
     try {
-      captions = await getSubtitleLines(source.bvid, source.cid, choice.language)
+      captions = await getSubtitleLines(source.bvid, source.cid, choice.language, useOfflinePlayback.getState().offline)
     } catch (error) {
       if (!valid()) return null
       fetchError ??= error

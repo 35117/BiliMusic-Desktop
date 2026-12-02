@@ -354,7 +354,7 @@ impl MediaProxy {
     pub async fn cached_audio(&self, track_id: &str, quality: u32) -> Option<String> {
         let cache = self.state.cache.as_ref()?;
         let variant = cache.find(track_id, quality)?;
-        Some(self.register_cached(variant, vec![]).await)
+        Some(self.register_cached(variant, vec![], None).await)
     }
     pub async fn complete_cached_audio(&self, track_id: &str, quality: u32) -> Option<String> {
         let cache = self.state.cache.as_ref()?.clone();
@@ -363,7 +363,7 @@ impl MediaProxy {
             tauri::async_runtime::spawn_blocking(move || cache.find_complete(&id, quality))
                 .await
                 .ok()??;
-        Some(self.register_cached(variant, vec![]).await)
+        Some(self.register_cached(variant, vec![], None).await)
     }
     pub async fn guard_upgrade(&self, url: &str, bandwidth: u64) -> String {
         let id = Uuid::new_v4().simple().to_string();
@@ -406,6 +406,7 @@ impl MediaProxy {
             local
         }
     }
+    #[cfg(test)]
     pub async fn register_audio(
         &self,
         track_id: &str,
@@ -413,6 +414,19 @@ impl MediaProxy {
         cid: i64,
         quality: u32,
         source: super::providers::bilibili::PlaybackSource,
+    ) -> String {
+        self.register_scoped_audio(track_id, bvid, cid, quality, source, None)
+            .await
+    }
+
+    pub async fn register_scoped_audio(
+        &self,
+        track_id: &str,
+        bvid: &str,
+        cid: i64,
+        quality: u32,
+        source: super::providers::bilibili::PlaybackSource,
+        account_session: Option<&str>,
     ) -> String {
         if self
             .state
@@ -433,12 +447,32 @@ impl MediaProxy {
             let urls = std::iter::once(source.audio_url)
                 .chain(source.backup_urls)
                 .collect();
-            self.register_cached(variant, urls).await
+            self.register_cached(variant, urls, account_session).await
         } else {
             self.register_stream(source.audio_url, source.backup_urls, source.mime_type)
                 .await
         }
     }
+    pub fn backfill_companions(
+        &self,
+        track: &super::repositories::library::TrackRecord,
+        account_session: &str,
+    ) {
+        if let Some(app) = &self.state.app {
+            super::offline_media::schedule(
+                app,
+                track.id.clone(),
+                track.bvid.clone(),
+                track.cid,
+                account_session.to_owned(),
+                self.state
+                    .cache
+                    .as_ref()
+                    .map(|cache| cache.generation.load(std::sync::atomic::Ordering::Acquire)),
+            );
+        }
+    }
+
     pub async fn platform_cached_url(&self, url: String, duration_seconds: i64) -> String {
         let id = url.rsplit('/').next().unwrap_or_default();
         let codecs = self
@@ -537,13 +571,20 @@ impl MediaProxy {
         eprintln!("[playback] stage=fragment_index segments={count}");
         Ok(Some(format!("{url}/index.m3u8")))
     }
-    async fn register_cached(&self, mut variant: Variant, urls: Vec<String>) -> String {
+    async fn register_cached(
+        &self,
+        mut variant: Variant,
+        urls: Vec<String>,
+        account_session: Option<&str>,
+    ) -> String {
         let cache = self.state.cache.as_ref().unwrap().clone();
         variant.total = cache.total(&variant.key).unwrap_or(variant.total);
         let audio = CachedAudio {
             preferred: std::sync::atomic::AtomicUsize::new(usize::MAX),
             total: std::sync::atomic::AtomicU64::new(variant.total),
             variant,
+            account_session: account_session.map(str::to_owned),
+            companion_started: std::sync::atomic::AtomicBool::new(false),
             generation: cache.generation.load(std::sync::atomic::Ordering::Acquire),
             cache,
             urls: tokio::sync::Mutex::new(urls),
@@ -707,11 +748,39 @@ struct CachedAudio {
     total: std::sync::atomic::AtomicU64,
     cache: Arc<PlaybackCache>,
     generation: u64,
+    account_session: Option<String>,
+    companion_started: std::sync::atomic::AtomicBool,
     urls: tokio::sync::Mutex<Vec<String>>,
     locks: tokio::sync::Mutex<HashMap<u64, std::sync::Weak<tokio::sync::Mutex<()>>>>,
     active: tokio::sync::Mutex<HashMap<u64, BlockReceiver>>,
 }
 impl CachedAudio {
+    fn invalidate(&self, state: &ProxyState) {
+        if self.cache.invalidate(&self.variant.key, self.generation)
+            && let Some(app) = &state.app
+        {
+            super::offline_subtitles::prune_in_background(app);
+        }
+    }
+
+    fn schedule_companions(&self, app: Option<&tauri::AppHandle>) {
+        if let (Some(app), Some(session)) = (app, &self.account_session)
+            && !self
+                .companion_started
+                .swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            let variant = &self.variant;
+            super::offline_media::schedule(
+                app,
+                variant.track_id.clone(),
+                variant.bvid.clone(),
+                variant.cid,
+                session.clone(),
+                Some(self.generation),
+            );
+        }
+    }
+
     async fn block(
         self: &Arc<Self>,
         state: &ProxyState,
@@ -729,6 +798,7 @@ impl CachedAudio {
         index: u64,
     ) -> Result<BlockStream, std::io::Error> {
         if let Some(bytes) = self.cache.read(&self.variant.key, index) {
+            self.schedule_companions(state.app.as_ref());
             return Ok(Box::pin(futures_util::stream::once(async move {
                 Ok(bytes.into())
             })));
@@ -748,6 +818,7 @@ impl CachedAudio {
         };
         let guard = gate.lock_owned().await;
         if let Some(bytes) = self.cache.read(&self.variant.key, index) {
+            self.schedule_companions(state.app.as_ref());
             return Ok(Box::pin(futures_util::stream::once(async move {
                 Ok(bytes.into())
             })));
@@ -779,7 +850,7 @@ impl CachedAudio {
                     &source,
                 );
                 if variant.fingerprint != self.variant.fingerprint {
-                    self.cache.invalidate(&self.variant.key);
+                    self.invalidate(state);
                     return Err(std::io::Error::other("音源已更新，请重新播放"));
                 }
                 *urls = std::iter::once(source.audio_url)
@@ -821,7 +892,7 @@ impl CachedAudio {
             || span.1 != (start + CHUNK_SIZE - 1).min(span.2 - 1)
             || (total > 0 && total != span.2)
         {
-            self.cache.invalidate(&self.variant.key);
+            self.invalidate(state);
             return Err(std::io::Error::other("音频片段发生变化，请重新播放"));
         }
         self.total
@@ -858,6 +929,7 @@ impl CachedAudio {
         // not wait for the first request's entire cache block to complete.
         drop(guard);
         let audio = self.clone();
+        let app = state.app.clone();
         tokio::spawn(async move {
             futures_util::pin_mut!(stream);
             let mut bytes = Vec::new();
@@ -884,11 +956,21 @@ impl CachedAudio {
                 return;
             }
             // Persist only complete blocks and respect clear-cache generations.
-            let _ = audio
+            let saved = audio
                 .cache
                 .write(&audio.variant, span.2, index, &bytes, audio.generation);
             sender.send_replace((Arc::new(bytes), true, None));
             audio.active.lock().await.remove(&index);
+            if let Ok(saved) = saved {
+                if saved.evicted
+                    && let Some(app) = &app
+                {
+                    super::offline_subtitles::prune_in_background(app);
+                }
+                if saved.stored {
+                    audio.schedule_companions(app.as_ref());
+                }
+            }
         });
         Ok(block_progress_stream(receiver))
     }

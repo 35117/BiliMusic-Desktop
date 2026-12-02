@@ -5,6 +5,8 @@ mod fragmented_mp4;
 mod legacy_avc;
 pub mod media_proxy;
 pub mod migrations;
+pub(crate) mod offline_media;
+pub(crate) mod offline_subtitles;
 pub mod playback_cache;
 pub mod plugins;
 pub mod providers;

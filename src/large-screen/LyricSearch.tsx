@@ -35,7 +35,7 @@ export function LargeLyricSearch({track, stored: present, onSaved, onClose}: {re
   }, [])
   const results = useQuery({queryKey: accountKeyAt(epoch, 'large-lyric-search', submitted.title, submitted.artist), queryFn: () => searchLyrics(submitted.title, submitted.artist || undefined, true), enabled: Boolean(submitted.title.trim()), retry: false})
   const candidates = rankLyricCandidates(results.data?.candidates || [], submitted.title, submitted.artist, track.durationSeconds)
-  const selection = useQuery({queryKey: accountKeyAt(epoch, 'lyric-editor', track.id), queryFn: () => getStoredLyrics(track.id), enabled: present === undefined, staleTime: 0, retry: false})
+  const selection = useQuery({queryKey: accountKeyAt(epoch, 'lyric-editor', track.id), queryFn: () => getStoredLyrics(track.id), networkMode: 'always', enabled: present === undefined, staleTime: 0, retry: false})
   const stored = present === undefined ? selection.data : present
   const valid = () => alive.current && epoch === accountEpoch()
   async function save(work: () => Promise<StoredLyrics | undefined>, selectedQuery?: SongQuery) {

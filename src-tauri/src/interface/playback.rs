@@ -333,6 +333,9 @@ async fn playback_plan(
             .await
             .is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0)
         {
+            if !offline_only {
+                media_proxy.backfill_companions(&track, &account_session);
+            }
             return Ok(PlaybackPlan::direct(
                 media_proxy.register_local(path).await,
                 loudness_gain_db,
@@ -352,6 +355,9 @@ async fn playback_plan(
             .complete_cached_audio(&track_id, quality.audio_id)
             .await
     {
+        if !offline_only {
+            media_proxy.backfill_companions(&track, &account_session);
+        }
         return Ok(PlaybackPlan::direct(
             media_proxy
                 .platform_cached_url(url, track.duration_seconds)
@@ -430,7 +436,14 @@ async fn playback_plan(
     }
     let target_bandwidth = source.bandwidth;
     let target = media_proxy
-        .register_audio(&track_id, &track.bvid, track.cid, quality.audio_id, source)
+        .register_scoped_audio(
+            &track_id,
+            &track.bvid,
+            track.cid,
+            quality.audio_id,
+            source,
+            Some(&account_session),
+        )
         .await;
     if let Some(initial) = initial {
         let target = media_proxy
@@ -440,12 +453,13 @@ async fn playback_plan(
         let initial_quality = initial.quality_id;
         let initial_codecs = initial.codecs.clone();
         let url = media_proxy
-            .register_audio(
+            .register_scoped_audio(
                 &track_id,
                 &track.bvid,
                 track.cid,
                 initial.quality_id,
                 initial,
+                Some(&account_session),
             )
             .await;
         let url = media_proxy

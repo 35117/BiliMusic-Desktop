@@ -143,6 +143,7 @@ pub(super) fn clear_track_checkpoints_before(
 
 pub fn export(c: &Connection, uid: &str, history: bool) -> Result<Snapshot, String> {
     crate::infrastructure::repositories::imported_entries::init(c).map_err(|e| e.to_string())?;
+    // Downloads, playback bytes and offline subtitle tracks are device-local.
     let mut s = Snapshot::empty(uid);
     let mut add = |key: String, kind: &str, value: Value| {
         s.records.insert(
@@ -824,6 +825,61 @@ mod tests {
         c.execute("INSERT INTO linked_bili_folder_order VALUES(?1,9)", [id])
             .unwrap();
     }
+    #[test]
+    fn sync_excludes_offline_subtitles_even_for_synced_tracks_and_preserves_local_rows() {
+        use crate::infrastructure::{
+            providers::bilibili::{SubtitleChoice, SubtitleLine},
+            repositories::offline_subtitle::OfflineSubtitleRepository,
+        };
+        let local = linked_db();
+        local.execute_batch(
+            "INSERT INTO source_items(id,provider,bvid,cid) VALUES('source','bilibili','BV1test12345',42);
+             INSERT INTO tracks(id,source_item_id,title) VALUES('bilibili:BV1test12345:42','source','歌曲');
+             INSERT INTO favorites(track_id) VALUES('bilibili:BV1test12345:42');
+             INSERT INTO downloads(id,track_id,status,target_path)
+             VALUES('local','bilibili:BV1test12345:42','completed','offline-audio.m4a');",
+        ).unwrap();
+        let cues = vec![SubtitleLine {
+            time_ms: 12,
+            end_time_ms: 78,
+            text: "device-only cue".into(),
+        }];
+        OfflineSubtitleRepository::save_lines(
+            &local,
+            "BV1test12345",
+            42,
+            &SubtitleChoice {
+                language: "ai-zh".into(),
+                language_key: "zh".into(),
+                label: "device-only language".into(),
+                ai: true,
+            },
+            &cues,
+        )
+        .unwrap();
+        let snapshot = export(&local, "42", true).unwrap();
+        assert!(
+            snapshot
+                .records
+                .contains_key("track:bilibili:BV1test12345:42")
+        );
+        let json = serde_json::to_string(&snapshot).unwrap();
+        assert!(!json.contains("device-only"));
+        assert!(!json.contains("offline-audio.m4a"));
+        let peer = linked_db();
+        apply(&peer, &snapshot, true).unwrap();
+        assert!(
+            OfflineSubtitleRepository::choices(&peer, "BV1test12345", 42)
+                .unwrap()
+                .is_empty()
+        );
+        apply(&local, &Snapshot::empty("42"), true).unwrap();
+        assert_eq!(
+            OfflineSubtitleRepository::lines(&local, "BV1test12345", 42, "ai-zh").unwrap(),
+            cues
+        );
+    }
+
     #[test]
     fn linked_folder_sync_transfers_identity_without_cached_bili_data_and_preserves_local_cache() {
         let source = linked_db();

@@ -31,7 +31,7 @@ export const FAVORITES_PLAYLIST: Playlist = {id: FAVORITES_PLAYLIST_ID, name: 'æ
 
 export const inDesktopShell = isTauri()
 const scopedCommands = new Set(
-  'library_save_track library_update_metadata library_toggle_favorite library_history_presence library_remove_history lyrics_save lyrics_clear lyrics_save_with_metadata lyric_match_version lyrics_set_bias playlist_create playlist_add_track playlist_add_tracks playlist_remove_track playlist_remove_tracks playlist_delete playlist_rename playlist_reorder playlist_replace_video bili_linked_create bili_linked_folder bili_linked_refresh bili_linked_change bili_linked_remove_selected bili_linked_unlink search_history_clear download_remove_many'.split(
+  'library_save_track library_update_metadata library_toggle_favorite library_history_presence library_remove_history lyrics_save lyrics_clear lyrics_save_with_metadata lyric_match_version lyrics_set_bias playlist_create playlist_add_track playlist_add_tracks playlist_remove_track playlist_remove_tracks playlist_delete playlist_rename playlist_reorder playlist_replace_video bili_linked_create bili_linked_folder bili_linked_refresh bili_linked_change bili_linked_remove_selected bili_linked_unlink search_history_clear download_remove_many download_track'.split(
     ' '
   )
 )
@@ -193,6 +193,7 @@ const isStoredLyricLine = (line: unknown): line is LyricLine => {
   return Number.isFinite(value.timeMs) && typeof value.text === 'string'
 }
 export async function enrichStoredLyricLines(stored: StoredLyrics): Promise<LyricLine[] | null> {
+  if (globalThis.navigator?.onLine === false) return null
   if (!inDesktopShell || !['netease', 'qq'].includes(stored.provider)) return null
   const epoch = accountEpoch(),
     key = `${epoch}:${stored.provider}:${stored.providerLyricId}`
@@ -221,7 +222,7 @@ export async function enrichStoredLyricLines(stored: StoredLyrics): Promise<Lyri
   return attachSupplementalLyrics(enriched, candidate.translatedLyrics, candidate.romanizedLyrics)
 }
 
-export async function getStoredLyrics(trackId: string): Promise<StoredLyrics | null> {
+export async function getStoredLyrics(trackId: string, offlineOnly = globalThis.navigator?.onLine === false): Promise<StoredLyrics | null> {
   if (!inDesktopShell) return null
   const epoch = accountEpoch()
   const stored = await invoke<StoredLyrics | null>('lyrics_get', {trackId})
@@ -229,7 +230,7 @@ export async function getStoredLyrics(trackId: string): Promise<StoredLyrics | n
   // empty so captions cannot appear when the subtitle switch is off.
   if (epoch !== accountEpoch()) return null
   if (stored?.provider === 'bilibili') return null
-  if (stored && !stored.rawText && stored.provider !== 'local') {
+  if (!offlineOnly && stored && !stored.rawText && stored.provider !== 'local') {
     try {
       const candidate = await restoreSelectedLyrics(stored, epoch)
       if (epoch !== accountEpoch()) return null

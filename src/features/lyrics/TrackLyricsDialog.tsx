@@ -35,6 +35,7 @@ export function TrackLyricsDialog({track, stored: currentSelection, onClose, onS
   const snapshot = useQuery({
     queryKey: accountQueryKey('lyric-editor', track.id),
     queryFn: () => getStoredLyrics(track.id),
+    networkMode: 'always',
     enabled: currentSelection === undefined,
     staleTime: 0,
     retry: false

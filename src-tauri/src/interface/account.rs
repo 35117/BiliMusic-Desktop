@@ -52,6 +52,7 @@ pub async fn bili_qr_login_generate(
 
 #[tauri::command]
 pub async fn bili_qr_login_poll(
+    app: tauri::AppHandle,
     provider: State<'_, BilibiliProvider>,
     database: State<'_, Database>,
     key: String,
@@ -88,6 +89,7 @@ pub async fn bili_qr_login_poll(
             })
             .await
             .map_err(CommandError::database)?;
+        crate::infrastructure::offline_subtitles::prune_in_background(&app);
     }
     Ok(status)
 }
@@ -145,6 +147,7 @@ pub async fn bili_favorite_videos(
 
 #[tauri::command]
 pub async fn bili_logout(
+    app: tauri::AppHandle,
     provider: State<'_, BilibiliProvider>,
     database: State<'_, Database>,
     sync: State<'_, crate::sync::SyncState>,
@@ -155,5 +158,7 @@ pub async fn bili_logout(
     provider
         .commit_session_cookie(None, || database.switch(None, None))
         .await
-        .map_err(CommandError::database)
+        .map_err(CommandError::database)?;
+    crate::infrastructure::offline_subtitles::prune_in_background(&app);
+    Ok(())
 }

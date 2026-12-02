@@ -1,4 +1,5 @@
 //! Bounded, disposable, device-local audio chunks. No signed URLs or library metadata.
+use super::repositories::offline_subtitle::SubtitleSources;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -73,6 +74,12 @@ pub struct PlaybackCache {
     limit: AtomicU64,
     pub generation: AtomicU64,
 }
+#[derive(Default)]
+pub(crate) struct CacheWrite {
+    pub stored: bool,
+    pub evicted: bool,
+}
+
 fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -87,6 +94,7 @@ impl PlaybackCache {
         c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
             CREATE TABLE IF NOT EXISTS variants(key TEXT PRIMARY KEY,track_id TEXT NOT NULL,bvid TEXT NOT NULL,cid INTEGER NOT NULL,quality INTEGER NOT NULL,fingerprint TEXT NOT NULL,mime TEXT NOT NULL,total INTEGER NOT NULL DEFAULT 0,accessed INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS variant_track ON variants(track_id,quality,accessed);
+            CREATE INDEX IF NOT EXISTS variant_source ON variants(bvid,cid);
             CREATE TABLE IF NOT EXISTS chunks(variant TEXT NOT NULL REFERENCES variants(key) ON DELETE CASCADE,idx INTEGER NOT NULL,bytes INTEGER NOT NULL,accessed INTEGER NOT NULL,PRIMARY KEY(variant,idx));
             CREATE INDEX IF NOT EXISTS chunk_lru ON chunks(accessed);") .map_err(|_|"无法初始化播放缓存")?;
         let limit = std::fs::read(&config_path)
@@ -227,16 +235,16 @@ impl PlaybackCache {
         }
         bytes
     }
-    pub fn write(
+    pub(crate) fn write(
         &self,
         variant: &Variant,
         total: u64,
         index: u64,
         bytes: &[u8],
         generation: u64,
-    ) -> Result<(), String> {
+    ) -> Result<CacheWrite, String> {
         if !self.enabled() || generation != self.generation.load(Ordering::Acquire) {
-            return Ok(());
+            return Ok(CacheWrite::default());
         }
         if total == 0
             || index.saturating_mul(CHUNK_SIZE) >= total
@@ -246,7 +254,7 @@ impl PlaybackCache {
         }
         let c = self.connection.lock().map_err(|_| "缓存正忙")?;
         if generation != self.generation.load(Ordering::Acquire) {
-            return Ok(());
+            return Ok(CacheWrite::default());
         }
         let old: Option<u64> = c
             .query_row(
@@ -267,13 +275,17 @@ impl PlaybackCache {
         std::fs::rename(&temporary, &path).map_err(|_| "无法保存播放缓存")?;
         c.execute("INSERT INTO variants(key,track_id,bvid,cid,quality,fingerprint,mime,total,accessed) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(key) DO UPDATE SET accessed=excluded.accessed",params![variant.key,variant.track_id,variant.bvid,variant.cid,variant.quality,variant.fingerprint,variant.mime,total,now()]).map_err(|_|"无法保存缓存索引")?;
         c.execute("INSERT INTO chunks(variant,idx,bytes,accessed) VALUES(?1,?2,?3,?4) ON CONFLICT(variant,idx) DO UPDATE SET bytes=excluded.bytes,accessed=excluded.accessed",params![variant.key,index,bytes.len(),now()]).map_err(|_|"无法保存缓存索引")?;
-        self.evict_locked(&c)
+        let evicted = self.evict_locked(&c)?;
+        Ok(CacheWrite {
+            stored: true,
+            evicted,
+        })
     }
     fn evict(&self) -> Result<(), String> {
         let c = self.connection.lock().map_err(|_| "缓存正忙")?;
-        self.evict_locked(&c)
+        self.evict_locked(&c).map(|_| ())
     }
-    fn evict_locked(&self, c: &Connection) -> Result<(), String> {
+    fn evict_locked(&self, c: &Connection) -> Result<bool, String> {
         let mut used: u64 = c
             .query_row("SELECT COALESCE(SUM(bytes),0) FROM chunks", [], |r| {
                 r.get(0)
@@ -296,19 +308,79 @@ impl PlaybackCache {
             used = used.saturating_sub(size);
         }
         let empty:Vec<String>=c.prepare("SELECT key FROM variants WHERE NOT EXISTS(SELECT 1 FROM chunks WHERE variant=variants.key)").and_then(|mut s|s.query_map([],|r|r.get(0))?.collect()).map_err(|_|"无法清理缓存索引")?;
+        let evicted = !empty.is_empty();
         for key in empty {
             let _ = std::fs::remove_dir(self.root.join(&key));
             c.execute("DELETE FROM variants WHERE key=?1", [key])
                 .map_err(|_| "无法清理缓存索引")?;
         }
-        Ok(())
+        Ok(evicted)
     }
-    pub fn invalidate(&self, key: &str) {
-        if let Ok(c) = self.connection.lock() {
+    pub fn invalidate(&self, key: &str, generation: u64) -> bool {
+        self.connection.lock().is_ok_and(|c| {
+            if generation != self.generation.load(Ordering::Acquire) {
+                return false;
+            }
             let _ = std::fs::remove_dir_all(self.root.join(key));
-            let _ = c.execute("DELETE FROM variants WHERE key=?1", [key]);
-        }
+            c.execute("DELETE FROM variants WHERE key=?1", [key]) == Ok(1)
+        })
     }
+    // Callers already hold the profile database lock. Keep the cache index
+    // stable until subtitle pruning has committed.
+    pub(crate) fn with_subtitle_sources<T>(
+        &self,
+        use_sources: impl FnOnce(SubtitleSources) -> T,
+    ) -> Result<T, String> {
+        let c = self.connection.lock().map_err(|_| "缓存正忙")?;
+        let sources = (|| -> rusqlite::Result<_> {
+            let mut q = c.prepare("SELECT key,bvid,cid FROM variants")?;
+            let mut sources = SubtitleSources::new();
+            for variant in
+                q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?)))?
+            {
+                let (key, bvid, cid) = variant?;
+                if self.has_chunk_file(&c, &key)? {
+                    sources.insert((bvid, cid));
+                }
+            }
+            Ok(sources)
+        })()
+        .map_err(|_| "无法读取缓存索引")?;
+        Ok(use_sources(sources))
+    }
+
+    pub(crate) fn has_subtitle_source(&self, bvid: &str, cid: i64) -> bool {
+        let found = || -> Option<bool> {
+            let c = self.connection.lock().ok()?;
+            let mut query = c
+                .prepare_cached("SELECT key FROM variants WHERE bvid=?1 AND cid=?2")
+                .ok()?;
+            for key in query
+                .query_map(params![bvid, cid], |row| row.get::<_, String>(0))
+                .ok()?
+            {
+                if self.has_chunk_file(&c, &key.ok()?).ok()? {
+                    return Some(true);
+                }
+            }
+            Some(false)
+        };
+        found().unwrap_or(false)
+    }
+
+    fn has_chunk_file(&self, c: &Connection, key: &str) -> rusqlite::Result<bool> {
+        let mut chunks = c.prepare_cached("SELECT idx,bytes FROM chunks WHERE variant=?1")?;
+        for chunk in chunks.query_map([key], |r| Ok((r.get::<_, u64>(0)?, r.get::<_, u64>(1)?)))? {
+            let (index, bytes) = chunk?;
+            if std::fs::metadata(self.path(key, index))
+                .is_ok_and(|file| file.is_file() && file.len() == bytes)
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub fn status(&self) -> Result<CacheStatus, String> {
         let c = self.connection.lock().map_err(|_| "缓存正忙")?;
         let used = c

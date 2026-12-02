@@ -53,8 +53,8 @@ export function seasonTracks(season: Season): Track[] {
     return video.parts.map(part => toTrack(detail, part))
   })
 }
-export const getSubtitles = (bvid: string, cid: number) => invoke<SubtitleChoice[]>('bili_subtitles', {bvid, cid})
-export const getSubtitleLines = (bvid: string, cid: number, language: string) => invoke<LyricLine[]>('bili_subtitle_lines', {bvid, cid, language})
+export const getSubtitles = (bvid: string, cid: number, offlineOnly = globalThis.navigator?.onLine === false) => invoke<SubtitleChoice[]>('bili_subtitles', {bvid, cid, offlineOnly})
+export const getSubtitleLines = (bvid: string, cid: number, language: string, offlineOnly = globalThis.navigator?.onLine === false) => invoke<LyricLine[]>('bili_subtitle_lines', {bvid, cid, language, offlineOnly})
 export const getMediaOptions = (bvid: string, cid: number, background = false) => invoke<MediaOptions>('bili_media_options', {bvid, cid, background})
 export const getMediaPreferences = () => invoke<QualityPreferences>('media_preferences')
 export const setMediaPreferences = (value: Partial<QualityPreferences>) => invoke<QualityPreferences>('media_set_preferences', value)

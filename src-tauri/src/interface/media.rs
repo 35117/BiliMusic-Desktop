@@ -119,31 +119,56 @@ pub async fn bili_video_chapters(
 }
 #[tauri::command]
 pub async fn bili_subtitles(
-    provider: State<'_, BilibiliProvider>,
+    app: tauri::AppHandle,
     bvid: String,
     cid: i64,
+    offline_only: Option<bool>,
 ) -> Result<Vec<SubtitleChoice>, CommandError> {
-    provider
-        .subtitles(&bvid, cid)
+    subtitle_request(&app, bvid, cid)?
+        .choices(&app, offline_only.unwrap_or(false))
         .await
-        .map_err(CommandError::bilibili)
 }
+
 #[tauri::command]
 pub async fn bili_subtitle_lines(
-    provider: State<'_, BilibiliProvider>,
+    app: tauri::AppHandle,
     bvid: String,
     cid: i64,
     language: String,
+    offline_only: Option<bool>,
 ) -> Result<Vec<SubtitleLine>, CommandError> {
-    let lines = provider
-        .subtitle_lines(&bvid, cid, &language)
-        .await
-        .map_err(CommandError::bilibili)?;
+    let lines = subtitle_request(&app, bvid, cid)?
+        .lines(&app, &language, offline_only.unwrap_or(false))
+        .await?;
     if lines.is_empty() {
         return Err(CommandError::validation("这份字幕没有可显示的内容"));
     }
     Ok(lines)
 }
+
+fn subtitle_request(
+    app: &tauri::AppHandle,
+    bvid: String,
+    cid: i64,
+) -> Result<crate::infrastructure::offline_subtitles::SubtitleRequest, CommandError> {
+    let proxy = app.state::<crate::infrastructure::media_proxy::MediaProxy>();
+    crate::infrastructure::offline_subtitles::SubtitleRequest::new(
+        &app.state::<Database>(),
+        proxy.cache().ok().map(|cache| cache.as_ref()),
+        bvid,
+        cid,
+        None,
+    )
+}
+
+#[tauri::command]
+pub fn media_set_subtitle_preference(
+    offline_media: State<'_, crate::infrastructure::offline_media::OfflineMedia>,
+    language: Option<String>,
+) {
+    offline_media.set_preference(language);
+}
+
 pub fn profile(database: &Database) -> String {
     std::fs::read_to_string(database.1.join("active-profile")).unwrap_or_default()
 }

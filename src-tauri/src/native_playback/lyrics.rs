@@ -1,5 +1,6 @@
 //! Resolve the native lyric timeline independently from audio startup.
-use crate::domain::lyrics::timed_lines;
+use crate::domain::lyrics::{parse_timed_lrc, timed_lines};
+use crate::infrastructure::providers::bilibili::{SubtitleLine, valid_bvid};
 use crate::infrastructure::repositories::lyrics::{LyricsRepository, StoredLyrics};
 use serde_json::{Value, json};
 
@@ -65,72 +66,18 @@ pub(crate) async fn follow_up(
 fn source_identity(id: &str) -> Option<(&str, i64)> {
     let (bvid, cid) = id.strip_prefix("bilibili:")?.split_once(':')?;
     let cid: i64 = cid.parse().ok()?;
-    let valid_bvid = bvid.starts_with("BV")
-        && bvid.len() == 12
-        && bvid.bytes().all(|b| b.is_ascii_alphanumeric());
-    (valid_bvid && cid > 0).then_some((bvid, cid))
+    (valid_bvid(bvid) && cid > 0).then_some((bvid, cid))
 }
 
-// Provider responses use timestamped LRC. Persisted selections keep their
-// parsed word timing; an uncached selection can display its lines immediately.
-fn restored_lines(lrc: &str) -> Vec<Value> {
-    if lrc.len() > 2_000_000 {
-        return vec![];
+fn caption_timeline(lines: Vec<SubtitleLine>) -> Option<Value> {
+    if lines.is_empty() {
+        return None;
     }
-    fn stamp(mark: &str) -> Option<u64> {
-        fn digits(value: &str, max: usize) -> bool {
-            !value.is_empty() && value.len() <= max && value.bytes().all(|b| b.is_ascii_digit())
-        }
-        let (minutes, seconds) = mark.split_once(':')?;
-        let (seconds, fraction) = seconds
-            .split_once(['.', ':'])
-            .map_or((seconds, None), |(s, f)| (s, Some(f)));
-        if !digits(minutes, 3) || !digits(seconds, 2) {
-            return None;
-        }
-        let millis = match fraction {
-            Some(f) if digits(f, 3) => f.parse::<u64>().ok()? * 10_u64.pow((3 - f.len()) as u32),
-            None => 0,
-            _ => return None,
-        };
-        Some(minutes.parse::<u64>().ok()? * 60_000 + seconds.parse::<u64>().ok()? * 1_000 + millis)
-    }
-
-    let mut lines = vec![];
-    for raw in lrc.lines() {
-        let mut body = raw.trim();
-        let mut starts = vec![];
-        while let Some((mark, rest)) = body.strip_prefix('[').and_then(|s| s.split_once(']')) {
-            let Some(time) = stamp(mark) else { break };
-            starts.push(time);
-            body = rest;
-        }
-        if starts.is_empty() {
-            continue;
-        }
-        let mut text = String::new();
-        while let Some((before, after)) = body.split_once('<') {
-            text.push_str(before);
-            if let Some((mark, rest)) = after.split_once('>')
-                && stamp(mark).is_some()
-            {
-                body = rest;
-                continue;
-            }
-            text.push('<');
-            body = after;
-        }
-        text.push_str(body);
-        let text = text.trim();
-        if !text.is_empty() {
-            lines.extend(starts.into_iter().map(|time| (time, text.to_owned())));
-        }
-    }
-    lines.sort_by_key(|(time, _)| *time);
-    lines
-        .into_iter()
-        .map(|(time, text)| json!({"timeMs": time, "text": text}))
-        .collect()
+    Some(timeline(
+        serde_json::to_value(lines).ok()?.as_array()?.clone(),
+        0,
+        true,
+    ))
 }
 
 fn read_selection(
@@ -143,11 +90,12 @@ fn read_selection(
     Ok((session, saved))
 }
 
-#[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", target_env = "ohos"))]
+#[cfg_attr(test, allow(dead_code))]
 pub(crate) async fn resolve(app: &tauri::AppHandle, payload: &Value) -> Option<Value> {
     use crate::infrastructure::{
-        database::Database,
-        providers::{bilibili::BilibiliProvider, lrclib::LrclibProvider},
+        database::Database, media_proxy::MediaProxy, offline_subtitles::SubtitleRequest,
+        providers::lrclib::LrclibProvider,
     };
     use tauri::Manager;
 
@@ -172,12 +120,9 @@ pub(crate) async fn resolve(app: &tauri::AppHandle, payload: &Value) -> Option<V
     if let Some(lyrics) = saved.as_ref().and_then(saved_timeline) {
         return Some(lyrics);
     }
-    // Offline playback still uses locally available matched lyrics.
-    if payload["offlineOnly"].as_bool() == Some(true) {
-        return None;
-    }
+    let offline_only = payload["offlineOnly"].as_bool() == Some(true);
     let mut restored = None;
-    if let Some(saved) = saved.as_ref().filter(|saved| saved.raw_text.is_empty()) {
+    if !offline_only && let Some(saved) = saved.as_ref().filter(|saved| saved.raw_text.is_empty()) {
         if let Ok(provider_id) = saved.provider_lyric_id.parse::<i64>() {
             let provider = app.state::<LrclibProvider>();
             let selected = provider
@@ -186,7 +131,7 @@ pub(crate) async fn resolve(app: &tauri::AppHandle, payload: &Value) -> Option<V
                 .ok()
                 .flatten();
             if let Some(raw) = selected.and_then(|item| item.synced_lyrics) {
-                let lines = restored_lines(&raw);
+                let lines = parse_timed_lrc(&raw);
                 if !lines.is_empty() {
                     restored = Some(timeline(lines, saved.bias_ms, false));
                 }
@@ -195,17 +140,22 @@ pub(crate) async fn resolve(app: &tauri::AppHandle, payload: &Value) -> Option<V
     }
     let captions = if restored.is_none() && payload["subtitles"].as_bool() == Some(true) {
         let (bvid, cid) = source_identity(id)?;
-        let provider = app.state::<BilibiliProvider>();
         let language = payload["subtitleLanguage"]
             .as_str()
             .filter(|tag| !tag.is_empty());
-        provider
-            .preferred_subtitle_lines(bvid, cid, language)
-            .await
-            .ok()
-            .filter(|lines| !lines.is_empty())
-            .and_then(|lines| serde_json::to_value(lines).ok())
-            .and_then(|lines| Some(timeline(lines.as_array()?.clone(), 0, true)))
+        let proxy = app.state::<MediaProxy>();
+        SubtitleRequest::new(
+            &database,
+            proxy.cache().ok().map(|cache| cache.as_ref()),
+            bvid.to_owned(),
+            cid,
+            Some(&session),
+        )
+        .ok()?
+        .preferred_subtitle_lines(app, language, offline_only)
+        .await
+        .ok()
+        .and_then(caption_timeline)
     } else {
         None
     };
@@ -231,6 +181,57 @@ pub(crate) async fn resolve(app: &tauri::AppHandle, payload: &Value) -> Option<V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_playback_offline_subtitles_keep_preference_and_cue_boundaries() {
+        use crate::infrastructure::{
+            providers::bilibili::SubtitleChoice,
+            repositories::offline_subtitle::OfflineSubtitleRepository,
+        };
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&c).unwrap();
+        let bvid = "BV1test12345";
+        for (tag, key, ai, text) in [
+            ("ai-en", "en", true, "example"),
+            ("zh-CN", "zh", false, "中文字幕"),
+            ("ai-zh", "zh", true, "AI 字幕"),
+        ] {
+            OfflineSubtitleRepository::save_lines(
+                &c,
+                bvid,
+                42,
+                &SubtitleChoice {
+                    language: tag.into(),
+                    language_key: key.into(),
+                    label: tag.into(),
+                    ai,
+                },
+                &[SubtitleLine {
+                    time_ms: 1200,
+                    end_time_ms: 2400,
+                    text: text.into(),
+                }],
+            )
+            .unwrap();
+        }
+        for (preference, text) in [
+            (Some("en-US"), "example"),
+            (Some("zh-CN"), "中文字幕"),
+            (Some("ai-ja"), "AI 字幕"),
+            (None, "AI 字幕"),
+        ] {
+            let frame = caption_timeline(
+                OfflineSubtitleRepository::preferred_lines(&c, bvid, 42, preference).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(frame["biasMs"], 0);
+            assert_eq!(frame["subtitles"], true);
+            assert_eq!(
+                frame["lines"][0],
+                json!({"timeMs":1200,"endTimeMs":2400,"text":text})
+            );
+        }
+    }
 
     #[test]
     fn saved_match_preserves_offset_and_words_and_ignores_old_subtitle_slot() {
@@ -273,7 +274,7 @@ mod tests {
 
     #[test]
     fn restored_sync_lyrics_use_provider_timestamps_and_only_accept_exact_bilibili_items() {
-        let frames = restored_lines(
+        let frames = parse_timed_lrc(
             "[ar:标题]\n[00:02.50][00:01:125]<00:01>一句<00:02>\n[0:3]文字<3>\nplain text",
         );
         assert_eq!(

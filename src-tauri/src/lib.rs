@@ -125,6 +125,8 @@ pub fn run() {
             app.manage(media_proxy);
             app.manage(bilibili);
             app.manage(LrclibProvider::new()?);
+            app.manage(infrastructure::offline_media::OfflineMedia::default());
+            infrastructure::offline_subtitles::prune_in_background(app.handle());
             app.manage(MusicCatalogProvider::new()?);
             #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             app.manage(HotSearchProvider::new(
@@ -382,6 +384,7 @@ pub fn run() {
             interface::media::bili_season,
             interface::media::bili_season_cover,
             interface::media::bili_video_chapters,
+            interface::media::media_set_subtitle_preference,
             interface::media::bili_subtitles,
             interface::media::bili_subtitle_lines,
             interface::media::bili_media_options,

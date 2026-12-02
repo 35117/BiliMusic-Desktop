@@ -3,6 +3,7 @@ import {accountEpoch} from '../../services/accountScope'
 import {getStoredLyrics, inDesktopShell, saveStoredLyrics, searchLyrics} from '../../services/desktopApi'
 import type {LyricCandidate} from '../../domain/lyrics'
 import {usePlayerStore} from '../player/playerStore'
+import {useOfflinePlayback} from '../player/offlinePlayback'
 import {candidateLines} from '../../domain/lrc'
 
 import {songQueries} from '../../domain/songIdentity'
@@ -20,7 +21,7 @@ export function startAutomaticLyrics() {
   const run = async (track: Track, key: string) => {
     const valid = () => {
       const current = usePlayerStore.getState().current
-      return active && current !== null && keyFor(current) === key
+      return active && !useOfflinePlayback.getState().offline && current !== null && keyFor(current) === key
     }
     try {
       if ((await getStoredLyrics(track.id)) || !valid()) return
@@ -47,7 +48,7 @@ export function startAutomaticLyrics() {
   }
   const schedule = () => {
     const state = usePlayerStore.getState()
-    const key = state.current && state.status === 'playing' ? keyFor(state.current) : ''
+    const key = !useOfflinePlayback.getState().offline && state.current && state.status === 'playing' ? keyFor(state.current) : ''
     if (key === scheduled) return
     scheduled = key
     clearTimeout(timer)
@@ -60,10 +61,12 @@ export function startAutomaticLyrics() {
     }, 600)
   }
   const unsubscribe = usePlayerStore.subscribe(schedule)
+  const unsubscribeOffline = useOfflinePlayback.subscribe(schedule)
   schedule()
   return () => {
     active = false
     clearTimeout(timer)
     unsubscribe()
+    unsubscribeOffline()
   }
 }

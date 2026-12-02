@@ -153,7 +153,7 @@ function MiniLyric({visible}: {readonly visible: boolean}) {
   const position = usePlayerStore(state => state.progressSeconds)
   const subtitles = useBiliSubtitles()
   const client = useQueryClient()
-  const stored = useQuery({queryKey: accountQueryKey('mini-lyrics', track?.id), queryFn: () => getStoredLyrics(track!.id), enabled: visible && !!track && inDesktopShell, staleTime: 60000})
+  const stored = useQuery({queryKey: accountQueryKey('mini-lyrics', track?.id), queryFn: () => getStoredLyrics(track!.id), enabled: visible && !!track && inDesktopShell, networkMode: 'always', staleTime: 60000})
   useEffect(() => {
     const update = (event: Event) => {
       const value = (event as CustomEvent<StoredLyrics>).detail

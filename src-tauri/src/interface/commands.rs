@@ -546,24 +546,28 @@ pub async fn bili_playback_source(
     if !valid_bvid(&bvid) || cid <= 0 {
         return Err(CommandError::validation("无效的播放源标识"));
     }
-    let quality = {
+    let (quality, session) = {
         let c = database
             .0
             .lock()
             .map_err(|_| CommandError::database("数据库正忙"))?;
-        crate::interface::media::preferences(&c).map_err(CommandError::database)?
+        (
+            crate::interface::media::preferences(&c).map_err(CommandError::database)?,
+            crate::infrastructure::database::account_session(&c).map_err(CommandError::database)?,
+        )
     };
     let mut source = provider
         .playback_source_with_quality(&bvid, cid, quality.audio_id)
         .await
         .map_err(CommandError::bilibili)?;
     source.audio_url = media_proxy
-        .register_audio(
+        .register_scoped_audio(
             &format!("bilibili:{bvid}:{cid}"),
             &bvid,
             cid,
             quality.audio_id,
             source.clone(),
+            Some(&session),
         )
         .await;
     source.backup_urls.clear();
@@ -601,12 +605,13 @@ pub async fn bili_warm_playback(
         .map(|s| (s.quality_id, s))
         .unwrap_or((quality.audio_id, source));
     let url = media_proxy
-        .register_audio(
+        .register_scoped_audio(
             &format!("bilibili:{bvid}:{cid}"),
             &bvid,
             cid,
             quality,
             source,
+            None,
         )
         .await;
     media_proxy
@@ -957,7 +962,9 @@ pub fn lyrics_save(
     if !manual.unwrap_or(false)
         && let Some(existing) =
             LyricsRepository::get(&connection, &track_id).map_err(CommandError::database)?
-        && (existing.selected_manually || !existing.raw_text.is_empty())
+        && (existing.selected_manually
+            || existing.provider_lyric_id == "cleared"
+            || !existing.raw_text.is_empty())
     {
         return Ok(existing);
     }

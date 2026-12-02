@@ -259,16 +259,29 @@ export function startFloatingLyrics() {
     stop.push(() => window.clearInterval(timer))
   }
   if (isMobile && !isIOS) void setSystemTitleLyrics(localStorage.getItem('system-title-lyrics') === 'true').catch(() => undefined)
-  if (isMobile) {
-    let pendingSubtitles = Promise.resolve<unknown>(undefined)
-    const syncSubtitles = () => {
-      const enabled = localStorage.getItem('lyrics-subtitles') === 'true'
-      const language = readSubtitlePreference()?.language ?? ''
-      pendingSubtitles = pendingSubtitles.then(() => !disposed && nativeLyrics({action: 'subtitle-preference', enabled, language})).catch(() => undefined)
-    }
-    onWindow('bilimusic-subtitle-preference', syncSubtitles)
-    syncSubtitles()
+  let pendingSubtitles = Promise.resolve<unknown>(undefined)
+  const syncSubtitles = () => {
+    const enabled = localStorage.getItem('lyrics-subtitles') === 'true'
+    const language = readSubtitlePreference()?.language ?? ''
+    pendingSubtitles = pendingSubtitles
+      .then(() => {
+        if (disposed) return
+        return Promise.allSettled([invoke('media_set_subtitle_preference', {language}), ...(isMobile ? [nativeLyrics({action: 'subtitle-preference', enabled, language})] : [])])
+      })
+      .catch(() => undefined)
   }
+  onWindow('bilimusic-subtitle-preference', syncSubtitles)
+  syncSubtitles()
+  onDesktop<string>('offline-media-lyrics-saved', id => {
+    if (id !== usePlayerStore.getState().current?.id) return
+    const key = currentKey()
+    const request = revision
+    void getStoredLyrics(id, true)
+      .then(saved => {
+        if (saved && !disposed && key === currentKey() && request === revision) window.dispatchEvent(new CustomEvent('bilimusic-lyrics-updated', {detail: saved}))
+      })
+      .catch(() => undefined)
+  })
   void load()
   return () => {
     if (disposed) return

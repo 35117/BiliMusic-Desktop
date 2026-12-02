@@ -1,7 +1,7 @@
 //! One transactional entry point for fresh, account and guest databases.
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
-const VERSION: i64 = 13;
+const VERSION: i64 = 14;
 
 pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     let version: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -122,12 +122,54 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     } else if version < 13 {
         c.execute_batch("PRAGMA user_version=13;")?;
     }
+    if version < 14 {
+        c.execute_batch(include_str!("../../migrations/0014_offline_subtitles.sql"))?;
+        c.execute_batch(
+            "INSERT OR IGNORE INTO schema_migrations(version) VALUES(14); PRAGMA user_version=14;",
+        )?;
+    }
     tx.commit()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn offline_subtitles_upgrade_from_v13_and_reopen_idempotently() {
+        let c = Connection::open_in_memory().unwrap();
+        migrate(&c).unwrap();
+        c.execute_batch(
+            "DROP TABLE offline_subtitles;
+             DELETE FROM schema_migrations WHERE version=14;
+             PRAGMA user_version=13;
+             INSERT INTO source_items(id,provider,bvid,cid) VALUES('source','bilibili','BV1test12345',42);
+             INSERT INTO tracks(id,source_item_id,title) VALUES('existing','source','既有歌曲');
+             INSERT INTO lyrics(track_id,provider,provider_lyric_id,raw_text,parsed_json,selected_manually)
+             VALUES('existing','local','cleared','','[]',1);",
+        ).unwrap();
+        migrate(&c).unwrap();
+        c.execute("INSERT INTO offline_subtitles(bvid,cid,language,language_key,label,ai) VALUES('BV1test12345',42,'ai-zh','zh','简体中文',1)", []).unwrap();
+        migrate(&c).unwrap();
+        assert_eq!(
+            c.query_row(
+                "SELECT COUNT(*) FROM offline_subtitles WHERE updated_at>0",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+        assert_eq!(
+            c.query_row(
+                "SELECT provider_lyric_id FROM lyrics WHERE track_id='existing'",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+            "cleared"
+        );
+    }
+
     #[test]
     fn legacy_collection_checkpoint_survives_the_membership_migration() {
         let c = Connection::open_in_memory().unwrap();
