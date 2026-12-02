@@ -1518,6 +1518,7 @@ export function App() {
                   <X size={18} />
                 </button>
               </header>
+              {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the new-playlist dialog focuses its name field when it opens */}
               <input autoFocus aria-label="歌单名称" maxLength={createLinked ? 40 : 80} value={playlistName} onChange={e => setPlaylistName(e.target.value)} placeholder="歌单名称" />
               <label className="create-linked-option">
                 <input type="checkbox" checked={createLinked} disabled={createList.isPending} onChange={event => setCreateLinked(event.target.checked)} />

@@ -487,7 +487,7 @@ export function LargePlayer({
           <ChapterRows
             items={chapters.items}
             duration={chapters.duration}
-            autoFocus
+            focusCurrent
             onSeek={seconds => {
               chapters.seek(seconds)
               chapters.close()
@@ -542,7 +542,7 @@ function LargeChapterDirectory({model}: {readonly model: PlaybackChapters}) {
           <X />
         </button>
       </header>
-      <ChapterRows items={model.items} duration={model.duration} autoFocus onSeek={model.seek} />
+      <ChapterRows items={model.items} duration={model.duration} focusCurrent onSeek={model.seek} />
     </section>
   )
 }

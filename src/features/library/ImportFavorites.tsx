@@ -325,6 +325,7 @@ function ImportFavoritesFlow({onClose, onImported, onViewCollections}: Omit<Impo
                     <label htmlFor="playlist-import-input" className="sr-only">
                       {page === 'text' ? '歌曲列表' : '歌单链接'}
                     </label>
+                    {/* eslint-disable jsx-a11y/no-autofocus -- the import dialog focuses its input when the page opens */}
                     <textarea
                       id="playlist-import-input"
                       autoFocus
@@ -336,6 +337,7 @@ function ImportFavoritesFlow({onClose, onImported, onViewCollections}: Omit<Impo
                       rows={page === 'text' ? 7 : 4}
                       maxLength={page === 'text' ? 1_000_000 : 16_000}
                     />
+                    {/* eslint-enable jsx-a11y/no-autofocus */}
                     {spotifyLink && (
                       <p className="import-detected-source">
                         <Check size={14} />

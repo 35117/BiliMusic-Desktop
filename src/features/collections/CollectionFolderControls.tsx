@@ -103,6 +103,7 @@ export function FolderEditor({
             ) : (
               <label className="folder-name-field">
                 <span>{kind}名称</span>
+                {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the folder editor focuses its name field when it opens */}
                 <input autoFocus data-dialog-autofocus aria-label={`${kind}名称`} value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder={`为${kind}起个名字`} />
               </label>
             )}

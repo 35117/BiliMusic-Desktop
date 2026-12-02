@@ -10,7 +10,7 @@ import {commandErrorMessage} from '../../services/desktopApi'
 import {ChapterEditor} from '../comments/ChapterEditor'
 import type {PlaybackChapters} from './usePlaybackChapters'
 
-export function ChapterRows({items, duration, onSeek, autoFocus = false}: {readonly items: readonly PlaybackChapter[]; readonly duration: number; readonly onSeek: (seconds: number) => void; readonly autoFocus?: boolean}) {
+export function ChapterRows({items, duration, onSeek, focusCurrent = false}: {readonly items: readonly PlaybackChapter[]; readonly duration: number; readonly onSeek: (seconds: number) => void; readonly focusCurrent?: boolean}) {
   const index = usePlayerStore(state => chapterIndexAt(items, state.progressSeconds * 1000))
   const list = useRef<HTMLOListElement>(null)
   const initialIndex = useRef(index)
@@ -19,8 +19,8 @@ export function ChapterRows({items, duration, onSeek, autoFocus = false}: {reado
     const button = box?.querySelectorAll<HTMLButtonElement>('button')[Math.max(0, initialIndex.current)]
     if (!button || !box) return
     box.scrollTop = Math.max(0, button.offsetTop - (box.clientHeight - button.offsetHeight) / 2)
-    if (autoFocus) button.focus({preventScroll: true})
-  }, [autoFocus])
+    if (focusCurrent) button.focus({preventScroll: true})
+  }, [focusCurrent])
   return (
     <ol className="chapter-rows" ref={list}>
       {items.map((chapter, position) => (

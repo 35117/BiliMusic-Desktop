@@ -1,5 +1,4 @@
 {
-  "jsx-a11y/no-autofocus": 8,
   "promise/always-return": 82,
   "promise/no-nesting": 6,
   "react-hooks/exhaustive-deps": 52,

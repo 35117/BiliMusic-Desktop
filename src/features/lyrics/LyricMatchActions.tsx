@@ -12,6 +12,7 @@ export function LyricMatchActions({stored, busy, onClear, children}: {readonly s
         <>
           <span className="lyric-clear-prompt">移除当前歌词？</span>
           <div className="lyric-clear-action">
+            {/* eslint-disable-next-line jsx-a11y/no-autofocus -- confirming focuses the safe cancel action */}
             <button type="button" autoFocus disabled={busy} onClick={() => setConfirm(false)}>
               取消
             </button>

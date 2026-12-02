@@ -92,8 +92,10 @@ export default tseslint.config(
       'react-hooks/set-state-in-effect': 'warn',
       'react-hooks/static-components': 'warn',
       'react-hooks/use-memo': 'warn',
-      // Dialogs intentionally focus their first field when they open.
-      'jsx-a11y/no-autofocus': 'warn',
+      // Dialogs intentionally focus their first field when they open. Those
+      // sites carry explicit disables, and the chapter list takes a renamed
+      // `focusCurrent` prop, so new autofocus usage fails.
+      'jsx-a11y/no-autofocus': 'error',
       // Structural maintainability rules are reported, not enforced: rewriting
       // these call sites has to preserve behavior and is tracked separately.
       'sonarjs/cognitive-complexity': 'warn',

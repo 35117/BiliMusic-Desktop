@@ -90,6 +90,7 @@ export function CreatorActions({item, folders, contextPosition}: {readonly item:
           >
             <label>
               {item.title}
+              {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the creator note dialog focuses its field when it opens */}
               <input autoFocus aria-label="UP 主备注" maxLength={160} value={note} onChange={event => setNote(event.target.value)} placeholder="添加备注，原昵称会保留" />
             </label>
             <button className="collection-primary" disabled={busy}>
