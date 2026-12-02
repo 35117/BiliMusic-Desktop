@@ -24,6 +24,7 @@ const service = await build({
 })
 const domain = await build({entryPoints: ['src/domain/windowChrome.ts'], bundle: true, write: false, format: 'cjs', platform: 'node'})
 const titleBar = await build({entryPoints: ['src/shared/DesktopTitleBar.tsx'], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'automatic', external: ['react'], define: {'import.meta.env': '{}'}})
+const resizeHandles = await build({entryPoints: ['src/shared/WindowResizeHandles.tsx'], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'automatic', external: ['react'], define: {'import.meta.env': '{}'}})
 
 function load(built) {
   const module = {exports: {}}
@@ -95,6 +96,23 @@ test('desktop controls call the authorized main-window commands in order', async
   }
 })
 
+test('resize drag sends the native command with each direction', async () => {
+  const {module, calls, restore} = setup()
+  try {
+    const directions = ['North', 'South', 'East', 'West', 'NorthEast', 'NorthWest', 'SouthEast', 'SouthWest']
+    for (const direction of directions) await module.startResizeMainWindow(direction)
+    assert.deepEqual(
+      calls.map(call => call.command),
+      directions.map(() => 'plugin:window|start_resize_dragging')
+    )
+    for (const [index, call] of calls.entries()) {
+      assert.deepEqual(call.args, {label: 'main', value: directions[index]})
+    }
+  } finally {
+    restore()
+  }
+})
+
 test('the maximize state follows resizes and the listener stops on cleanup', async () => {
   const {module, calls, restore} = setup()
   try {
@@ -127,6 +145,32 @@ test('the macOS title bar renders a drag strip and delegates every control to Ap
       const markup = renderToStaticMarkup(createElement(DesktopTitleBar))
       assert.match(markup, /class="desktop-titlebar-drag" data-tauri-drag-region="true"/)
       assert.equal([...markup.matchAll(/data-window-control=/g)].length, controls, userAgent)
+    } finally {
+      restore()
+    }
+  }
+})
+
+test('the resize overlay renders all eight edge and corner handles on Windows only', async () => {
+  const {createElement} = await import('react')
+  const {renderToStaticMarkup} = await import('react-dom/server')
+  for (const [userAgent, expected] of [
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', true],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)', false],
+    ['Mozilla/5.0 (X11; Linux x86_64)', false]
+  ]) {
+    const {restore} = setup({userAgent})
+    try {
+      const {WindowResizeHandles} = load(resizeHandles)
+      const markup = renderToStaticMarkup(createElement(WindowResizeHandles))
+      if (!expected) {
+        assert.equal(markup, '', userAgent)
+        continue
+      }
+      for (const direction of ['north', 'south', 'west', 'east', 'north-west', 'north-east', 'south-west', 'south-east']) {
+        assert.ok(markup.includes(`window-resize-handle-${direction}`), direction)
+      }
+      assert.equal([...markup.matchAll(/class="window-resize-handle /g)].length, 8)
     } finally {
       restore()
     }
@@ -174,6 +218,8 @@ test('macOS uses native overlay decorations and Windows/Linux keep frameless con
     'core:window:allow-internal-toggle-maximize',
     'core:window:allow-close',
     'core:window:allow-start-dragging',
+    // The transparent resize handles call startResizeDragging on Windows.
+    'core:window:allow-start-resize-dragging',
     'core:window:allow-is-maximized'
   ]) {
     assert.ok(capability.permissions.includes(permission), `${permission} is missing`)
@@ -191,7 +237,17 @@ test('the compact window controls leave the browsing toolbar in the content stag
   assert.doesNotMatch(titlebar, /SearchField|AccountControl|brand|<img/)
   const shell = await readFile('src/app/App.tsx', 'utf8')
   assert.match(shell, /<DesktopTitleBar \/>/)
+  assert.match(shell, /<WindowResizeHandles \/>/)
   assert.match(shell, /className="stage-route-frame"[\s\S]*?<form className=\{`topbar[\s\S]*?<SearchField[\s\S]*?<AccountControl/)
+})
+
+test('the resize handles stay transparent and cover all eight directions', async () => {
+  const css = await readFile('src/styles/desktop-titlebar.css', 'utf8')
+  assert.match(css, /\.window-resize-handles \{[^}]*pointer-events:\s*none/)
+  assert.match(css, /\.window-resize-handle \{[^}]*pointer-events:\s*auto/)
+  for (const direction of ['north', 'south', 'west', 'east', 'north-west', 'north-east', 'south-west', 'south-east']) {
+    assert.ok(css.includes(`.window-resize-handle-${direction} {`), direction)
+  }
 })
 
 test('the lyric backdrop reaches the top while lyrics and queue controls clear the titlebar', async () => {
