@@ -197,6 +197,18 @@ pub struct ExecutableManifest {
     pub contributes: BTreeMap<String, Value>,
 }
 
+impl ExecutableManifest {
+    pub(super) fn is_pure_theme(&self) -> bool {
+        self.entry.is_none()
+            && self.contributes.len() == 1
+            && self
+                .contributes
+                .get("themes")
+                .and_then(Value::as_array)
+                .is_some_and(|themes| !themes.is_empty())
+    }
+}
+
 #[derive(Clone)]
 pub struct ExecutablePlugin {
     pub manifest: ExecutableManifest,

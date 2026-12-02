@@ -1,10 +1,11 @@
 import './copy-command.js?v=1'
+import {filterMarketPlugins, marketPlatforms, marketSearchParams, marketSorts, readMarketFilters} from './plugin-market-filters.js?v=1'
 
 const registry = '/plugin-registry/'
 const categories = new Map([
+  ['theme', {label: '外观', symbol: '◒'}],
   ['recommendation', {label: '推荐', symbol: '♫'}],
   ['hot-search', {label: '热搜', symbol: '↗'}],
-  ['theme', {label: '外观', symbol: '◒'}],
   ['tool', {label: '工具', symbol: '◇'}],
   ['provider', {label: '内容来源', symbol: '♫'}]
 ])
@@ -30,7 +31,9 @@ const intro = document.querySelector('#plugin-intro')
 const searchBox = document.querySelector('#plugin-browse')
 const form = document.querySelector('#plugin-form')
 const query = document.querySelector('#plugin-query')
-const filters = document.querySelector('#plugin-filters')
+const categoryField = document.querySelector('#plugin-category')
+const platformField = document.querySelector('#plugin-platform')
+const sortField = document.querySelector('#plugin-sort')
 const content = document.querySelector('#plugin-content')
 const status = document.querySelector('#plugin-status')
 const back = document.querySelector('#plugin-back')
@@ -42,8 +45,7 @@ const marketPage = !authorPage && !pluginPage
 for (const marketOnly of document.querySelectorAll('#plugin-market-actions, #plugin-developer, #plugin-submit')) {
   marketOnly.hidden = !marketPage
 }
-const params = new URLSearchParams(location.search)
-let category = categories.has(params.get('category')) ? params.get('category') : ''
+let marketFilters = readMarketFilters(location.search, categories, query.maxLength)
 let statistics
 const numberFormat = new Intl.NumberFormat('zh-CN')
 const compactNumberFormat = new Intl.NumberFormat('zh-CN', {notation: 'compact', maximumFractionDigits: 1})
@@ -62,11 +64,7 @@ function link(label, href, className) {
 }
 
 function marketPath(subpath = '') {
-  const normalized = new URLSearchParams()
-  if (params.get('q')) normalized.set('q', params.get('q').slice(0, query.maxLength))
-  if (category) normalized.set('category', category)
-  const search = normalized.toString()
-  return '/plugins' + subpath + (search ? `?${search}` : '')
+  return '/plugins' + subpath + marketSearchParams(marketFilters)
 }
 
 function setStatus(message) {
@@ -201,14 +199,15 @@ function pluginStatistics(plugin) {
   return node
 }
 
-async function loadStatistics() {
+async function loadStatistics(refreshMarket) {
   try {
     const response = await fetch('/api/v1/plugin-download-stats')
     if (!response.ok) return
     const result = await response.json()
     if (result.available !== true || !result.counts || !result.ratings) return
     statistics = result
-    document.querySelectorAll('[data-plugin-stats]').forEach(applyStatistics)
+    if (refreshMarket && marketFilters.sort !== 'recommended') refreshMarket()
+    else document.querySelectorAll('[data-plugin-stats]').forEach(applyStatistics)
   } catch {
     // Browsing the registry is independent of the statistics service.
   }
@@ -245,45 +244,54 @@ function renderMarket(plugins) {
     return
   }
   searchBox.hidden = false
-  query.value = params.get('q') || ''
-  const visibleCategories = [...categories].filter(([id]) => plugins.some(plugin => plugin.category === id))
-  if (!visibleCategories.some(([id]) => category === id)) category = ''
-  const groups = [['', {label: '全部'}], ...visibleCategories]
-  for (const [id, {label}] of groups) {
-    const button = element('button', '', label)
-    button.type = 'button'
-    button.dataset.category = id
-    button.addEventListener('click', () => {
-      category = id
-      search()
-    })
-    filters.append(button)
-  }
-  filters.hidden = groups.length <= 2
+  const displayedCategories = new Map([...categories].filter(([id]) => plugins.some(plugin => plugin.category === id)))
+  categoryField.replaceChildren(new Option('全部', ''), ...Array.from(displayedCategories, ([id, {label}]) => new Option(label, id)))
+  platformField.replaceChildren(...Array.from(marketPlatforms, ([id, label]) => new Option(label, id)))
+  sortField.replaceChildren(...Array.from(marketSorts, ([id, label]) => new Option(label, id)))
 
-  function search() {
-    const input = query.value.trim()
-    params.set('q', input)
-    history.replaceState(null, '', marketPath())
-    const terms = input.toLowerCase().split(/\s+/).filter(Boolean)
-    const compactQuery = terms.join('')
-    const matched = plugins.filter(plugin => {
-      if (category && category !== plugin.category) return false
-      const fields = [plugin.id, plugin.name, plugin.description, plugin.author, plugin.publisher.name, ...plugin.keywords].map(field => field.toLowerCase())
-      const text = fields.join(' ')
-      return terms.every(word => text.includes(word)) || fields.some(field => field.replace(/\s+/g, '').includes(compactQuery))
-    })
-    for (const button of filters.children) button.setAttribute('aria-pressed', String(button.dataset.category === category))
-    setStatus(matched.length ? '' : '没有找到匹配的插件。试试其他关键词或分类。')
+  let editingQuery = false
+  function renderResults() {
+    const matched = filterMarketPlugins(plugins, marketFilters, statistics)
+    setStatus(matched.length ? '' : '没有找到匹配的插件。试试其他关键词或筛选条件。')
     content.replaceChildren(...(matched.length ? [cards(matched)] : []))
+  }
+
+  function restoreFilters() {
+    marketFilters = readMarketFilters(location.search, displayedCategories, query.maxLength)
+    query.value = marketFilters.q
+    categoryField.value = marketFilters.category
+    sortField.value = marketFilters.sort
+    platformField.value = marketFilters.platform
+    editingQuery = false
+    renderResults()
+  }
+
+  function updateFilters(replace) {
+    marketFilters = {q: query.value.trim(), sort: sortField.value, category: categoryField.value, platform: platformField.value}
+    const next = marketPath()
+    if (next !== location.pathname + location.search) {
+      if (replace) history.replaceState(null, '', next)
+      else history.pushState(null, '', next)
+      renderResults()
+    }
   }
 
   form.addEventListener('submit', event => {
     event.preventDefault()
-    search()
+    updateFilters(editingQuery)
+    editingQuery = false
   })
-  query.addEventListener('input', search)
-  search()
+  query.addEventListener('input', () => {
+    updateFilters(editingQuery)
+    editingQuery = true
+  })
+  query.addEventListener('blur', () => {
+    editingQuery = false
+  })
+  for (const field of [categoryField, sortField, platformField]) field.addEventListener('change', () => updateFilters(false))
+  window.addEventListener('popstate', restoreFilters)
+  restoreFilters()
+  return renderResults
 }
 
 function renderRelease(release, latest) {
@@ -492,17 +500,18 @@ async function loadMarket() {
         const releases = plugin.releases.filter(release => !revoked.has(`${plugin.id}/${release.version}`) && (!authoritativeDesktop || release.format !== 'bmplugin/1'))
         const prior = pluginsById.get(plugin.id)
         const combined = [...releases, ...(prior?.releases ?? [])]
-        if (combined.length) pluginsById.set(plugin.id, {...plugin, releases: combined})
+        if (combined.length) pluginsById.set(plugin.id, {...plugin, category: plugin.category === 'integration' ? 'provider' : plugin.category, releases: combined})
       }
     }
     const plugins = Array.from(pluginsById.values()).flatMap(plugin => {
       const publisher = authors.get(plugin.author)
       return publisher ? [{...plugin, publisher, screenshots: plugin.screenshots || []}] : []
     })
+    let refreshMarket
     if (authorPage) renderAuthor(authors.get(paths[2]), plugins)
     else if (pluginPage) renderPlugin(plugins.find(plugin => plugin.id === paths[1]))
-    else renderMarket(plugins)
-    if (plugins.length) void loadStatistics()
+    else refreshMarket = renderMarket(plugins)
+    if (plugins.length) void loadStatistics(refreshMarket)
   } catch {
     setStatus('插件目录暂时无法加载，请稍后重试。')
     retry.hidden = false

@@ -17,14 +17,14 @@
 :root[data-extension-theme] :is(.rail, .library-panel, .queue-drawer) { background: var(--panel); }
 :root[data-extension-theme] .content-stage { background: transparent; }
 :root[data-extension-theme] .player-dock { --dock-fill: var(--panel); --dock-divider: var(--line); }
-:root[data-extension-theme-backgrounds~="player"] .app-shell:not(.lyrics-immersive) .player-dock:not([data-dock-lyrics-open], [data-dock-crossfade]),
-:root[data-extension-theme-backgrounds~="player"] .player-dock[data-dock-crossfade]:not([data-dock-lyrics-open])::before {
+:root[data-extension-theme-backgrounds~="player"] :is(.app-shell, .desktop-lyrics-surface, .mobile-player-surface):not(.lyrics-immersive) > .player-dock:not([data-dock-lyrics-open], [data-dock-crossfade]),
+:root[data-extension-theme-backgrounds~="player"] :is(.app-shell, .desktop-lyrics-surface, .mobile-player-surface):not(.lyrics-immersive) > .player-dock[data-dock-crossfade]:not([data-dock-lyrics-open])::before {
   background-image: linear-gradient(var(--extension-theme-player-shade), var(--extension-theme-player-shade)),
     var(--extension-theme-backgrounds-player, none);
   background-position: center;
   background-size: cover;
 }
-:root[data-extension-theme] :is(.app-shell, .desktop-lyrics-surface):not(.lyrics-immersive) .lyrics-view {
+:root[data-extension-theme] :is(.app-shell, .desktop-lyrics-surface, .mobile-player-surface):not(.lyrics-immersive) > .lyrics-view {
   background: linear-gradient(var(--extension-theme-lyrics-shade), var(--extension-theme-lyrics-shade)),
     var(--extension-theme-backgrounds-lyrics, none) center / cover, var(--base);
 }

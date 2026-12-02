@@ -3,10 +3,11 @@ import {create} from 'zustand'
 import type {CapabilityReason, Platform, PluginManifest} from '../../packages/plugin-sdk/sdk.mjs'
 import {meetsWebViewMinimum} from '../../packages/plugin-sdk/webview.mjs'
 import {compareVersions} from '../shared/version'
+import {readPluginDisplayIndex} from './pluginMarketDisplay'
 import {clearLegacyPluginStorage, legacyPluginStorage} from './pluginPrivateStorage'
 
 export type PluginPlatform = Platform
-export type PluginCategory = 'hot-search' | 'recommendation' | 'theme' | 'tool' | 'integration'
+export type PluginCategory = 'hot-search' | 'recommendation' | 'theme' | 'tool' | 'integration' | 'provider'
 export type PluginPermission = 'recommendation-account'
 export type PluginGrant = {name: string; scope?: unknown}
 export type PluginPermissionRequest = PluginGrant & {required?: boolean; platforms?: PluginPlatform[]}
@@ -40,6 +41,7 @@ export type InstalledPlugin = {
   trusted: boolean
   authorityIssue?: 'unavailable' | 'invalid' | 'trustChanged' | 'expired' | 'clockMismatch' | 'dependencyMissing'
   executable?: boolean
+  manifest?: PluginManifest | null
   grants?: PluginGrant[]
   previousVersion?: string
   pinned?: boolean
@@ -62,7 +64,7 @@ export function matchingPlugins(catalog: Catalog | null | undefined, query: stri
   const words = normalized.split(/\s+/).filter(Boolean)
   const compact = normalized.replace(/\s+/g, '')
   return (catalog?.plugins ?? []).filter(entry => {
-    if (filter !== 'all' && entry.category !== filter) return false
+    if (filter !== 'all' && pluginMarketCategory(entry.category) !== pluginMarketCategory(filter)) return false
     const author = catalog?.authors.find(author => author.id === entry.author)
     const fields = [entry.id, entry.name, entry.description, entry.author, author?.name ?? '', ...entry.keywords].map(value => value.toLowerCase())
     const text = fields.join(' ')
@@ -93,6 +95,51 @@ export function pluginReleases(snapshot: PluginSnapshot, entry: PluginEntry, ins
   return {latest, installable: available ? installable : undefined, incompatible: undefined}
 }
 
+export function pluginMarketCategory(category: PluginCategory) {
+  return category === 'integration' ? 'provider' : category
+}
+
+export const pluginMarketCategories: Readonly<Record<ReturnType<typeof pluginMarketCategory>, string>> = {
+  theme: '外观',
+  recommendation: '推荐',
+  'hot-search': '热搜',
+  tool: '工具',
+  provider: '内容来源'
+}
+export const pluginPlatformLabels: Readonly<Record<PluginPlatform, string>> = {
+  macos: 'macOS',
+  windows: 'Windows',
+  linux: 'Linux',
+  ios: 'iOS',
+  android: 'Android',
+  car: '车机 / TV',
+  harmony: '鸿蒙'
+}
+
+export type PluginSort = 'recommended' | 'rating' | 'popular'
+export type PluginPlatformFilter = PluginPlatform | 'current' | 'all'
+export const pluginSortLabels: Readonly<Record<PluginSort, string>> = {recommended: '综合', rating: '高评分', popular: '热门'}
+
+export function marketPlugins(snapshot: PluginSnapshot | undefined, query: string, category: PluginCategory | 'all', platform: PluginPlatformFilter, sort: PluginSort, stats?: PluginStats) {
+  const catalog = snapshot?.catalog
+  const entries = matchingPlugins(catalog, query, category).filter(entry => {
+    if (!snapshot || platform === 'all') return true
+    if (platform === 'current') return Boolean(pluginReleases(snapshot, entry).installable)
+    return entry.releases.some(release => release.platforms.includes(platform) && !catalog?.revoked.some(row => row.id === entry.id && row.version === release.version))
+  })
+  if (!stats?.available || sort === 'recommended') return entries
+  if (sort === 'popular') return entries.sort((a, b) => (stats.counts[b.id] ?? 0) - (stats.counts[a.id] ?? 0))
+  const rating = (id: string) => {
+    const value = stats.ratings[id]
+    return value?.count > 0 && Number.isFinite(value.average) ? value : {average: 0, count: 0}
+  }
+  return entries.sort((a, b) => {
+    const first = rating(a.id)
+    const second = rating(b.id)
+    return second.average - first.average || second.count - first.count
+  })
+}
+
 const absent: PluginSnapshot = {catalog: null, status: 'unavailable', installed: [], platform: 'linux', appVersion: '0.0.0'}
 export type PluginInstallPlan = {
   id: string
@@ -115,14 +162,17 @@ export type InstallPlanConsent = {id: string; target: string; version: string; o
 type PluginState = {
   snapshot?: PluginSnapshot
   stats?: PluginStats
+  display?: ReturnType<typeof readPluginDisplayIndex>
   busy?: string
   error?: string
+  errorSource?: string
   developmentErrors?: Record<string, string | undefined>
   permissionConsent?: PluginPermissionConsent
   refresh: () => Promise<boolean>
   install: (id: string, version: string) => Promise<boolean>
   applyInstallPlan: (consent: InstallPlanConsent) => Promise<boolean>
-  setEnabled: (id: string, enabled: boolean) => Promise<boolean>
+  setEnabled: (id: string, enabled: boolean, source?: string) => Promise<boolean>
+  resetTheme: () => Promise<boolean>
   uninstall: (id: string, retainPrivate?: boolean) => Promise<boolean>
   grantPermission: (id: string, permission: PluginPermissionRequest, signal?: AbortSignal) => Promise<boolean>
   revokePermission: (id: string, name: string) => Promise<boolean>
@@ -134,6 +184,8 @@ let initialRead: Promise<boolean> | undefined
 const native = isTauri()
 const refreshInterval = 30 * 60_000
 let lastRefresh = 0
+let displayRequest: Promise<void> | undefined
+let lastDisplayRefresh = 0
 let statsRequest: Promise<void> | undefined
 let ratingRevision = 0
 
@@ -275,11 +327,26 @@ function updateStats() {
   return statsRequest
 }
 
+function updateDisplay() {
+  if (!native || usePluginStore.getState().snapshot?.development || displayRequest || Date.now() - lastDisplayRefresh < refreshInterval) return
+  displayRequest = invoke<unknown>('plugin_market_display')
+    .then(input => {
+      const display = readPluginDisplayIndex(input)
+      if (!display) return
+      lastDisplayRefresh = Date.now()
+      usePluginStore.setState({display})
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      displayRequest = undefined
+    })
+}
+
 async function run(command: string, busy: string, args?: Record<string, unknown>): Promise<boolean> {
   const state = usePluginStore.getState()
   if (state.busy || state.permissionConsent) return false
   if (command === 'plugin_market_refresh') lastRefresh = Date.now()
-  usePluginStore.setState({busy, error: undefined})
+  usePluginStore.setState({busy, error: undefined, errorSource: undefined})
   try {
     const result = native ? normalizeSnapshot(await invoke<NativeSnapshot>(command, args)) : absent
     const previous = usePluginStore.getState().snapshot
@@ -290,7 +357,7 @@ async function run(command: string, busy: string, args?: Record<string, unknown>
     return true
   } catch (error) {
     const message = typeof error === 'object' && error && 'message' in error && typeof error.message === 'string' ? error.message : '插件操作失败，请重试'
-    usePluginStore.setState({error: message})
+    usePluginStore.setState({error: message, errorSource: busy})
     return false
   } finally {
     usePluginStore.setState({busy: undefined})
@@ -361,6 +428,7 @@ export const usePluginStore = create<PluginState>(() => ({
   async refresh() {
     await initPluginRegistry()
     void updateStats()
+    updateDisplay()
     return run('plugin_market_refresh', 'refresh')
   },
   async install(id, version) {
@@ -397,7 +465,8 @@ export const usePluginStore = create<PluginState>(() => ({
     if (installed) void Promise.resolve(statsRequest).then(updateStats)
     return installed
   },
-  setEnabled: (id, enabled) => run('plugin_set_enabled', id, {id, enabled}),
+  setEnabled: (id, enabled, source = id) => run('plugin_set_enabled', source, {id, enabled}),
+  resetTheme: () => run('plugin_reset_theme', 'theme'),
   async uninstall(id, retainPrivate = true) {
     const removed = await run('plugin_uninstall', id, {id, retainPrivate})
     if (removed && !retainPrivate) clearLegacyPluginStorage(id)

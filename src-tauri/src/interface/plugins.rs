@@ -70,6 +70,20 @@ pub async fn plugin_market_stats(
 }
 
 #[tauri::command]
+pub async fn plugin_market_display(
+    registry: State<'_, PluginRegistry>,
+) -> Result<Option<serde_json::Value>, CommandError> {
+    Ok(registry.market_display_index().await)
+}
+
+#[tauri::command]
+pub async fn plugin_reset_theme(
+    registry: State<'_, PluginRegistry>,
+) -> Result<Snapshot, CommandError> {
+    Ok(registry.reset_plugin_theme().await?)
+}
+
+#[tauri::command]
 pub async fn plugin_rate(
     registry: State<'_, PluginRegistry>,
     id: String,

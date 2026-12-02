@@ -574,6 +574,26 @@ impl PluginRegistry {
         }
     }
 
+    pub async fn market_display_index(&self) -> Option<serde_json::Value> {
+        if self.development {
+            return None;
+        }
+        // The public website index is presentation data. It never enters the catalog cache.
+        for origin in &self.origins {
+            let Some(bytes) = self.fetch(origin, "index-v4.json", 2 * 1024 * 1024).await else {
+                continue;
+            };
+            if let Ok(index) = serde_json::from_slice::<serde_json::Value>(&bytes)
+                && index["schemaVersion"].as_u64() == Some(4)
+                && index["authors"].is_array()
+                && index["plugins"].is_array()
+            {
+                return Some(index);
+            }
+        }
+        None
+    }
+
     async fn fetch(&self, origin: &Url, path: &str, limit: usize) -> Option<Vec<u8>> {
         let response = self
             .client()?

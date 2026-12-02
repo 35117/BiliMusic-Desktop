@@ -1,3 +1,4 @@
+import {PluginThemeSetting} from '../features/settings/PluginThemeSetting'
 import {LocalDataSettings} from '../features/settings/LocalDataSettings'
 import {SettingsDisclosure} from '../features/settings/SettingsDisclosure'
 import {AndroidDownloadDestinationField} from '../features/downloads/AndroidDownloadDestination'
@@ -94,6 +95,7 @@ export function LargeSettings({onOpenExtensions, loginRequested}: {readonly onOp
             )}
           </div>
         </div>
+        <PluginThemeSetting large />
         <div className="large-setting-row">
           <span>界面大小</span>
           <div className="large-options">

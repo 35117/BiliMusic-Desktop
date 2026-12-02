@@ -3,6 +3,8 @@ import {THEME_ASSET_SLOTS, THEME_LIMITS, validateThemeDocument, validThemeAsset,
 export type InstalledTheme = {id: string; document: unknown; assets: Record<string, string>}
 export type ThemeCandidate = {plugin: string; version: string; theme: InstalledTheme}
 export type ThemeDeclaration = {id: string; title: string; entry: string}
+export type ExtensionThemeSelection = {plugin: string; themeId: string}
+export const DEFAULT_EXTENSION_THEME = 'default'
 export const THEME_SELECTION_EVENT = 'bilimusic-extension-theme-selected'
 type Mode = 'light' | 'dark'
 type FontSlot = (typeof THEME_ASSET_SLOTS.fonts)[number]
@@ -87,6 +89,14 @@ export function selectExtensionTheme<T extends {plugin: string; theme: {id: stri
 export function themeDeclarations(input: ThemeDeclaration[] | undefined) {
   if (!Array.isArray(input)) return []
   return input.filter(theme => typeof theme?.id === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(theme.id) && typeof theme.title === 'string' && theme.title.length <= 120)
+}
+
+export function isPureTheme(manifest: {entry: string | null; contributes?: {themes?: ThemeDeclaration[]}}) {
+  return manifest.entry === null && Object.keys(manifest.contributes ?? {}).length === 1 && Boolean(manifest.contributes?.themes?.length)
+}
+
+export function requestExtensionTheme(choice?: ExtensionThemeSelection) {
+  window.dispatchEvent(new CustomEvent(THEME_SELECTION_EVENT, {detail: choice ?? {plugin: DEFAULT_EXTENSION_THEME, themeId: ''}}))
 }
 
 function decodeAsset(raw: unknown, maximum: number) {

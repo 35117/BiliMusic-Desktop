@@ -107,6 +107,7 @@ test('home and market serve the new plugin sections with versioned assets', asyn
     assert.match(market, /清晰区分官方与社区来源，附维护者、源码仓库与独立反馈入口/)
     assert.match(market, /id="plugin-developer"[^>]* hidden>/)
     assert.match(market, /data-copy-command/)
+    for (const field of ['sort', 'category', 'platform']) assert.ok(market.includes(`id="plugin-${field}" name="${field}"`))
     const commands = market.match(/<code>(npm install [\s\S]*?)<\/code>/)?.[1]?.split('\n')
     assert.deepEqual(commands, ['npm install @bilimusic/plugin-sdk @bilimusic/plugin-tools', 'npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.0', 'npx bilimusic-plugin dev my-plugin', 'npx bilimusic-plugin publish my-plugin --release-url &lt;GitHub Release .bmplugin URL&gt;'])
 
@@ -114,14 +115,17 @@ test('home and market serve the new plugin sections with versioned assets', asyn
       [home, 'style.css?v=plugin-ecosystem-1', /\.plugin-capabilities/],
       [home, 'app.js?v=universal-car-1', /copy-command\.js\?v=1/],
       [market, 'style.css?v=plugin-ecosystem-1', /\.command-copy/],
-      [market, 'plugins.css?v=6', /\.plugin-ownership-badge/],
-      [market, 'plugins.js?v=9', /plugin-community-note/]
+      [market, 'plugins.css?v=7', /\.plugin-ownership-badge/],
+      [market, 'plugins.js?v=10', /plugin-community-note/]
     ]) {
       assert.ok(page.includes(`"/${asset}"`), asset)
       const response = await fetch(`${url}/${asset}`)
       assert.equal(response.status, 200, asset)
       assert.match(await response.text(), content, asset)
     }
+    const filters = await fetch(`${url}/plugin-market-filters.js?v=1`)
+    assert.equal(filters.status, 200)
+    assert.match(await filters.text(), /export function filterMarketPlugins/)
     const copy = await fetch(`${url}/copy-command.js?v=1`)
     assert.equal(copy.status, 200)
     assert.match(await copy.text(), /navigator\.clipboard\.writeText/)

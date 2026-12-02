@@ -14,7 +14,7 @@ import {audioCaptureAvailable, disconnectedAccountView, ioHandlers} from './io'
 import {appearance, createApplicationHandlers, disposeHostedState, reconcileScheduledTasks, suspendScheduledTasks} from './workspace'
 import {checkCall, failure, PluginCallError, PluginSession, record, requireAction, string, type Call, type Data, type Grant, type PluginManifest} from './context'
 import {installExtensionAppearance} from './appearanceRuntime'
-import {themeDeclarations} from './theme'
+import {isPureTheme, themeDeclarations} from './theme'
 import {holdSelection, type ExtensionSelection} from './selection'
 import {installDownloadEvents} from './downloadEvents'
 import {dismissEmbeddedView, forgetEmbeddedView} from './embeddedView'
@@ -294,7 +294,11 @@ export function installExtensionHost() {
   )
   refreshDownloadEvents = downloadEvents.refresh
   const themes = installExtensionAppearance({
-    sources: () => useDesktopExtensions.getState().extensions.flatMap(({manifest}) => themeDeclarations(manifest.contributes?.themes).map(theme => ({plugin: manifest.id, version: manifest.version, theme}))),
+    sources: () => useDesktopExtensions.getState().extensions.flatMap(({manifest}) => themeDeclarations(manifest.contributes?.themes).map(theme => ({plugin: manifest.id, version: manifest.version, theme, pure: isPureTheme(manifest)}))),
+    isDisabled(plugin) {
+      const snapshot = usePluginStore.getState().snapshot
+      return Boolean(snapshot && !snapshot.installed.some(row => row.package.id === plugin && row.enabled))
+    },
     changed(selectedTheme) {
       useDesktopExtensions.setState({selectedTheme})
       const value = appearance()

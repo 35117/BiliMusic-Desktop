@@ -540,6 +540,7 @@ impl PluginRegistry {
                 }
             }
         }
+        self.select_staged_theme(&live, &mut next, &latest_catalog, &staged)?;
         if releases.iter().any(|(id, release)| {
             !self.required_dependencies_ready(&latest_catalog, &next, id, release)
         }) {

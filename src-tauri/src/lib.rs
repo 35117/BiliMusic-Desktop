@@ -296,6 +296,8 @@ pub fn run() {
             interface::plugins::plugin_snapshot,
             interface::plugins::plugin_market_refresh,
             interface::plugins::plugin_market_stats,
+            interface::plugins::plugin_market_display,
+            interface::plugins::plugin_reset_theme,
             interface::plugins::plugin_rate,
             interface::plugins::plugin_set_enabled,
             interface::plugins::plugin_uninstall,

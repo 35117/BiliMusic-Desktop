@@ -6,22 +6,34 @@ import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage} from '../../services/userErrors'
 import {ChevronRight, Puzzle, RefreshCw, Search, X} from 'lucide-react'
 import {diagnosticsRecent, type DiagnosticRecord} from '../../services/diagnostics'
-import {applicablePluginPermissions, isPluginActive, matchingPlugins, pluginPermissionLabel, pluginReleases, supportsPluginPermission, usePluginStore, type InstalledPlugin, type PluginCategory, type PluginEntry, type PluginSnapshot, type PluginStats} from '../../services/pluginRegistry'
+import {
+  applicablePluginPermissions,
+  isPluginActive,
+  marketPlugins,
+  pluginMarketCategories,
+  pluginMarketCategory,
+  pluginPermissionLabel,
+  pluginPlatformLabels,
+  pluginReleases,
+  pluginSortLabels,
+  supportsPluginPermission,
+  usePluginStore,
+  type InstalledPlugin,
+  type PluginCategory,
+  type PluginEntry,
+  type PluginPlatformFilter,
+  type PluginSnapshot,
+  type PluginSort,
+  type PluginStats
+} from '../../services/pluginRegistry'
 import {ExtensionCommands} from '../plugins/Contributions'
 import {hasExtensionHost, useDesktopExtensions} from '../plugins/host'
 import {DiagnosticTimeline} from './DiagnosticTimeline'
 import {PluginInstallPlan} from './PluginInstallPlan'
-import {PluginCommunityLine, PluginDetails, PluginIcon, PluginRatingSelector} from './PluginDetails'
+import {pluginDisplayFor, type PluginDisplay} from '../../services/pluginMarketDisplay'
+import {PluginCommunityLine, PluginDetails, PluginIcon, PluginOwnershipBadge, PluginRatingSelector} from './PluginDetails'
 import './extensions-settings.css'
 
-const categories = [
-  {id: 'all', name: '全部'},
-  {id: 'recommendation', name: '推荐'},
-  {id: 'hot-search', name: '热搜'},
-  {id: 'theme', name: '外观'},
-  {id: 'tool', name: '工具'},
-  {id: 'integration', name: '集成'}
-] as const
 const marketMessages = {
   online: '',
   cached: '正在显示上次加载的目录',
@@ -48,12 +60,17 @@ export function ExtensionSettingsEntry({onOpen}: {readonly onOpen: () => void}) 
 export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?: string; onOpenPlugin: (id: string, origin: HTMLButtonElement) => void}>) {
   const snapshot = usePluginStore(state => state.snapshot)
   const stats = usePluginStore(state => state.stats)
+  const displayIndex = usePluginStore(state => state.display)
   const busy = usePluginStore(state => state.busy)
   const error = usePluginStore(state => state.error)
   const [tab, setTab] = useState<'market' | 'installed'>('market')
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<PluginCategory | 'all'>('all')
-  const entries = matchingPlugins(snapshot?.catalog, query, category)
+  const [sort, setSort] = useState<PluginSort>('recommended')
+  const [platform, setPlatform] = useState<PluginPlatformFilter>('current')
+  const categories = Object.entries(pluginMarketCategories).filter(([id]) => snapshot?.catalog?.plugins.some(entry => pluginMarketCategory(entry.category) === id))
+  const visibleCategory = categories.some(([id]) => id === category) ? category : 'all'
+  const entries = marketPlugins(snapshot, query, visibleCategory, platform, sort, stats)
   const hasInstalled = Boolean(snapshot?.installed.length)
   const marketStatus = snapshot?.status
   const {refresh} = usePluginStore.getState()
@@ -76,7 +93,10 @@ export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?
         <PluginIcon entry={entry} />
         <span className="plugin-card-copy">
           <strong>{entry.name}</strong>
-          <span className="plugin-author">{pluginAuthor(entry, snapshot)}</span>
+          <span className="plugin-credit">
+            <span className="plugin-author">{pluginAuthor(entry, snapshot)}</span>
+            <PluginOwnershipBadge display={pluginDisplayFor(displayIndex, entry)} />
+          </span>
           <span className="plugin-description">{entry.description}</span>
           {stats?.available && <PluginCommunityLine id={entry.id} stats={stats} />}
         </span>
@@ -96,7 +116,7 @@ export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?
     const entry = published ?? installed?.entry
     return (
       <section className="extension-settings extension-settings-detail" aria-label="插件详情">
-        {entry ? <PluginDetailPage key={pluginId} entry={entry} installed={installed} snapshot={snapshot} stats={stats} busy={busy} error={error} /> : <PluginEmpty>此插件已不在当前目录</PluginEmpty>}
+        {entry ? <PluginDetailPage key={pluginId} entry={entry} installed={installed} snapshot={snapshot} display={pluginDisplayFor(displayIndex, entry)} stats={stats} busy={busy} error={error} /> : <PluginEmpty>此插件已不在当前目录</PluginEmpty>}
       </section>
     )
   }
@@ -118,7 +138,7 @@ export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?
       </div>
       {tab === 'installed' && hasExtensionHost && <PluginSafeMode />}
       {tab === 'market' && (
-        <>
+        <div className="plugin-market-tools">
           <div className="plugin-search">
             <Search size={18} aria-hidden="true" />
             <input type="search" data-focus="plugin-search" aria-label="搜索插件" placeholder="搜索插件名称、作者或关键词" value={query} onChange={event => setQuery(event.currentTarget.value)} />
@@ -136,15 +156,43 @@ export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?
             )}
           </div>
           {Boolean(snapshot?.catalog?.plugins.length) && (
-            <div className="plugin-categories" role="group" aria-label="插件分类">
-              {categories.map(item => (
-                <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>
-                  {item.name}
-                </button>
-              ))}
+            <div className="plugin-market-filters" role="group" aria-label="插件市场筛选">
+              <label>
+                <span>排序</span>
+                <select className="plugin-field" data-focus="plugin-sort" value={sort} onChange={event => setSort(event.currentTarget.value as PluginSort)}>
+                  {Object.entries(pluginSortLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>分类</span>
+                <select className="plugin-field" data-focus="plugin-category" value={visibleCategory} onChange={event => setCategory(event.currentTarget.value as typeof category)}>
+                  <option value="all">全部</option>
+                  {categories.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>平台</span>
+                <select className="plugin-field" data-focus="plugin-platform" value={platform} onChange={event => setPlatform(event.currentTarget.value as PluginPlatformFilter)}>
+                  <option value="current">当前设备</option>
+                  <option value="all">全部平台</option>
+                  {Object.entries(pluginPlatformLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           )}
-        </>
+        </div>
       )}
       {error && (
         <p className="plugin-message plugin-error" role="alert">
@@ -278,7 +326,7 @@ const compatibilityMessages = {
   format: '此安装包的插件格式不受客户端支持'
 } satisfies Record<NonNullable<ReturnType<typeof pluginReleases>['incompatible']>, string>
 
-function PluginDetailPage({entry, installed, snapshot, stats, busy, error}: Readonly<{entry: PluginEntry; installed?: InstalledPlugin; snapshot?: PluginSnapshot; stats?: PluginStats; busy?: string; error?: string}>) {
+function PluginDetailPage({entry, installed, snapshot, display, stats, busy, error}: Readonly<{entry: PluginEntry; installed?: InstalledPlugin; snapshot?: PluginSnapshot; display?: PluginDisplay; stats?: PluginStats; busy?: string; error?: string}>) {
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [clearPrivate, setClearPrivate] = useState(false)
   const actions = useRef<HTMLDivElement>(null)
@@ -346,7 +394,10 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error}: Read
           <h2 id="plugin-detail-title" tabIndex={-1}>
             {entry.name}
           </h2>
-          <p className="plugin-author">{pluginAuthor(entry, snapshot)}</p>
+          <div className="plugin-credit">
+            <span className="plugin-author">{pluginAuthor(entry, snapshot)}</span>
+            <PluginOwnershipBadge display={display} />
+          </div>
           {stats?.available && <PluginCommunityLine id={entry.id} stats={stats} />}
         </div>
       </header>
@@ -399,7 +450,7 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error}: Read
           </p>
         )}
         {installed?.trusted && installed.compatible && !installed.revoked && <PluginRatingSelector name={entry.name} score={stats?.myRatings[entry.id] ?? 0} disabled={Boolean(busy)} pending={busy === `rate:${entry.id}`} onRate={score => void rate(entry.id, score)} />}
-        <PluginDetails entry={entry} release={release} platform={snapshot?.platform} />
+        <PluginDetails entry={entry} release={release} platform={snapshot?.platform} display={display} />
       </DialogScrollRegion>
       {plannedVersion && <PluginInstallPlan target={entry.id} version={plannedVersion} onClose={() => setPlannedVersion(undefined)} />}
       <footer className="plugin-detail-actions" ref={actions}>

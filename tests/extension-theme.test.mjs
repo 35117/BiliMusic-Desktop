@@ -6,7 +6,7 @@ import {buildProject} from '../packages/plugin-tools/project.mjs'
 import {buildPluginArchive, readPluginArchive} from '../packages/plugin-tools/archive.mjs'
 
 const source = await build({entryPoints: ['src/features/plugins/theme.ts'], bundle: true, platform: 'node', format: 'esm', write: false})
-const {createExtensionTheme, selectExtensionTheme, themePalette} = await import('data:text/javascript;base64,' + Buffer.from(source.outputFiles[0].contents).toString('base64'))
+const {createExtensionTheme, isPureTheme, selectExtensionTheme, themePalette} = await import('data:text/javascript;base64,' + Buffer.from(source.outputFiles[0].contents).toString('base64'))
 const {manifest, bytes} = await buildProject('plugins/desktop/bilimusic-examples.lantern', {write: false})
 const {files} = readPluginArchive(bytes)
 const declaration = manifest.contributes.themes[0]
@@ -17,7 +17,9 @@ const candidate = {plugin: manifest.id, version: manifest.version, theme: {id: d
 test('Lantern uses the original plugin ID and declares resource-only support across platforms', () => {
   assert.equal(manifest.id, 'bilimusic-examples.lantern')
   assert.deepEqual(new Set(manifest.platforms), new Set(['macos', 'windows', 'linux', 'ios', 'android', 'car', 'harmony']))
-  assert.equal(manifest.entry, null)
+  assert.equal(isPureTheme(manifest), true)
+  assert.equal(isPureTheme({...manifest, entry: 'code/main.js'}), false)
+  assert.equal(isPureTheme({...manifest, contributes: {...manifest.contributes, views: []}}), false)
   assert.ok(files.has(document.backgrounds.app))
   assert.ok(files.has(document.icons.play))
   assert.ok(files.has(document.fonts.mono))
@@ -144,7 +146,9 @@ test('theme variants load by scoped version and a superseded response cannot cha
   const dawn = {plugin: candidate.plugin, version: candidate.version, theme: {...declaration, id: 'dawn'}}
   let desktop = [dusk, dawn]
   const chosen = []
-  const layer = installExtensionAppearance({sources: () => desktop, changed: value => chosen.push(value)})
+  const disabled = new Set()
+  const ports = {sources: () => desktop, isDisabled: plugin => disabled.has(plugin), changed: value => chosen.push(value)}
+  const layer = installExtensionAppearance(ports)
   try {
     layer.refresh()
     assert.deepEqual(pending[0].args, {pluginId: candidate.plugin, version: candidate.version, themeId: 'dusk'})
@@ -161,6 +165,37 @@ test('theme variants load by scoped version and a superseded response cannot cha
     layer.refresh()
     assert.equal(chosen.at(-1), undefined)
     assert.equal(rootStyle.size, 0)
+
+    const hybrid = {...dawn, plugin: 'test.hybrid'}
+    desktop = [hybrid, {...dusk, pure: true}]
+    layer.refresh()
+    assert.equal(pending.at(-1).args.pluginId, dusk.plugin)
+    pending.at(-1).resolve({...candidate.theme, id: 'dusk'})
+    await Promise.resolve()
+    assert.equal(chosen.at(-1).plugin, dusk.plugin)
+
+    disabled.add(dusk.plugin)
+    desktop = [hybrid]
+    layer.refresh()
+    assert.equal(chosen.at(-1), undefined)
+    assert.equal(storage.get('bilimusic-extension-theme'), 'default:')
+    const restarted = installExtensionAppearance(ports)
+    restarted.refresh()
+    assert.equal(chosen.at(-1), undefined)
+    restarted.stop()
+
+    const otherTheme = {...dawn, plugin: 'test.other', pure: true}
+    window.dispatchEvent(new CustomEvent('bilimusic-extension-theme-selected', {detail: {plugin: otherTheme.plugin, themeId: 'dawn'}}))
+    desktop = [hybrid, {...otherTheme, theme: dusk.theme}, otherTheme]
+    layer.refresh()
+    assert.equal(pending.at(-1).args.themeId, 'dawn')
+    pending.at(-1).resolve({...candidate.theme, id: 'dawn'})
+    await Promise.resolve()
+    assert.equal(chosen.at(-1).plugin, otherTheme.plugin)
+    const reopened = installExtensionAppearance(ports)
+    reopened.refresh()
+    assert.equal(pending.at(-1).args.themeId, 'dawn')
+    reopened.stop()
   } finally {
     layer.stop()
     for (const [key, descriptor] of Object.entries(initial)) {
@@ -182,4 +217,52 @@ test('playback icon selectors are compatible with Chrome 66 and cover both host 
   assert.ok(car.includes('data-theme-icon="queue"'))
   assert.match(entry, /styles\/extension-theme\.css/)
   assert.match(css, /-webkit-mask:/)
+})
+
+test('immersive lyric surfaces do not inherit an opaque plugin lyric or dock background', async () => {
+  const [extension, immersive, app] = await Promise.all(['../src/styles/extension-theme.css', '../src/styles/immersive.css', '../src/app/App.tsx'].map(path => readFile(new URL(path, import.meta.url), 'utf8')))
+  assert.match(extension, /:is\(\.app-shell, \.desktop-lyrics-surface, \.mobile-player-surface\):not\(\.lyrics-immersive\) > \.lyrics-view/)
+  assert.equal([...extension.matchAll(/:not\(\.lyrics-immersive\) > \.player-dock/g)].length, 2)
+  assert.match(extension, /backgrounds~="lyrics"\] \.immersive-backdrop \{[\s\S]*?--extension-theme-backgrounds-lyrics/)
+  assert.match(immersive, /\.lyrics-immersive > \.immersive-backdrop \{[^}]*inset:0/)
+  assert.match(immersive, /\.lyrics-immersive \.lyrics-view \{ background:transparent/)
+  assert.match(app, /desktop-lyrics-surface lyrics-immersive/)
+  assert.match(app, /mobile-player-surface lyrics-immersive/)
+})
+
+test('appearance only renders a plugin theme picker when installed theme declarations exist', async () => {
+  const {createRequire} = await import('node:module')
+  const require = createRequire(import.meta.url)
+  const {createElement} = require('react')
+  const {renderToStaticMarkup} = require('react-dom/server')
+  const output = await build({
+    entryPoints: ['src/features/settings/PluginThemeSetting.tsx'],
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'node',
+    packages: 'external',
+    jsx: 'automatic',
+    external: ['../../services/pluginRegistry', '../plugins/host']
+  })
+  const module = {exports: {}}
+  const plugin = {manifest, package: {id: manifest.id}, trusted: true, compatible: true, revoked: false}
+  let installed = []
+  const selectedTheme = {plugin: manifest.id, id: declaration.id}
+  new Function('module', 'require', output.outputFiles[0].text)(module, id => {
+    if (id === '../../services/pluginRegistry') return {usePluginStore: select => select({snapshot: {installed}})}
+    if (id === '../plugins/host') return {useDesktopExtensions: select => select({selectedTheme})}
+    return require(id)
+  })
+  const {PluginThemeSetting} = module.exports
+
+  assert.equal(renderToStaticMarkup(createElement(PluginThemeSetting)), '')
+  installed = [plugin, {...plugin, package: {id: 'demo.other'}, manifest: {...manifest, id: 'demo.other', contributes: {themes: [{...declaration, title: '另一款主题'}]}}}]
+  for (const large of [false, true]) {
+    const html = renderToStaticMarkup(createElement(PluginThemeSetting, {large}))
+    assert.match(html, /插件主题/)
+    assert.match(html, /<option value="">默认<\/option>/)
+    assert.ok(html.includes(`value="${manifest.id}:${declaration.id}" selected=""`))
+    assert.match(html, /另一款主题/)
+  }
 })

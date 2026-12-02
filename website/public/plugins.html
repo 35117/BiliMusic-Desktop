@@ -8,8 +8,8 @@
   <title>插件市场 · BiliMusic</title>
   <link rel="icon" href="/assets/app-icon.png">
   <link rel="stylesheet" href="/style.css?v=plugin-ecosystem-1">
-  <link rel="stylesheet" href="/plugins.css?v=6">
-  <script type="module" src="/plugins.js?v=9"></script>
+  <link rel="stylesheet" href="/plugins.css?v=7">
+  <script type="module" src="/plugins.js?v=10"></script>
 </head>
 <body class="plugin-site">
   <header class="site-header">
@@ -37,7 +37,11 @@
         <span class="plugin-search-icon" aria-hidden="true"></span>
         <input id="plugin-query" name="q" type="search" maxlength="120" autocomplete="off" placeholder="搜索名称、作者或关键词">
       </form>
-      <div class="plugin-filters" id="plugin-filters" role="group" aria-label="插件分类"></div>
+      <div class="plugin-filters" role="group" aria-label="插件市场筛选">
+        <label><span>排序</span><select id="plugin-sort" name="sort"></select></label>
+        <label><span>分类</span><select id="plugin-category" name="category"></select></label>
+        <label><span>平台</span><select id="plugin-platform" name="platform"></select></label>
+      </div>
     </div>
     <p class="plugin-status" id="plugin-status" role="status">正在加载插件目录…</p>
     <button class="button" id="plugin-retry" type="button" hidden>重新加载</button>

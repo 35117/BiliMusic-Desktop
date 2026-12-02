@@ -15,7 +15,7 @@ const {
 })
 const module = {exports: {}}
 new Function('module', 'require', bundle.text)(module, createRequire(import.meta.url))
-const {matchingPlugins, pluginCapability, pluginReleases, supportsPluginPermission} = module.exports
+const {marketPlugins, matchingPlugins, pluginCapability, pluginReleases, supportsPluginPermission} = module.exports
 
 const id = 'bilimusic.bili'
 const release = (version, platforms = ['car'], minAppVersion = '0.4.7') => ({version, platforms, minAppVersion, format: 'bmplugin/1', hostApiVersion: 2})
@@ -112,4 +112,31 @@ test('file-style catalog releases cannot be installed on any supported platform'
   const platforms = ['macos', 'windows', 'linux', 'ios', 'android', 'car', 'harmony']
   const older = {...entry, releases: [{...release('1.0.0', platforms), format: 'declaration/1'}]}
   for (const platform of platforms) assert.equal(pluginReleases({...snapshot, platform}, older).incompatible, 'format')
+})
+
+test('sorting keeps combined order, breaks rating ties by count and shows downloads in descending order', () => {
+  const missing = {...entry, id: 'demo.missing'}
+  const higher = {...entry, id: 'demo.higher'}
+  const tie = {...entry, id: 'demo.tie'}
+  const plugins = [missing, entry, higher, tie]
+  const market = {...snapshot, catalog: {...catalog, plugins}}
+  const stats = {available: true, counts: {[missing.id]: 500, [tie.id]: 12}, ratings: {[id]: {average: 4.5, count: 2}, [tie.id]: {average: 4.5, count: 8}, [higher.id]: {average: 4.7, count: 1}}}
+  const sort = (order, data = stats) => marketPlugins(market, '', 'all', 'all', order, data)
+  assert.deepEqual(sort('recommended'), plugins)
+  assert.deepEqual(sort('rating'), [higher, tie, entry, missing])
+  assert.deepEqual(sort('popular'), [missing, tie, entry, higher])
+  assert.deepEqual(sort('rating', {...stats, available: false}), plugins)
+  assert.deepEqual(market.catalog.plugins, plugins)
+})
+
+test('market combines category and search with current-device or ecosystem platform filters', () => {
+  const carTheme = {...entry, id: 'demo.theme', name: '北极', category: 'theme', releases: [release('1.0.0', ['car'], '0.6.0')]}
+  const other = {...entry, id: 'demo.windows', category: 'theme', releases: [release('1.0.0', ['windows'])]}
+  const market = {...snapshot, catalog: {...catalog, plugins: [entry, carTheme, other]}}
+  assert.deepEqual(marketPlugins(market, '', 'all', 'current', 'recommended'), [entry])
+  assert.deepEqual(marketPlugins(market, '北极', 'theme', 'car', 'recommended'), [carTheme])
+  assert.deepEqual(marketPlugins(market, '', 'theme', 'windows', 'recommended'), [other])
+  assert.deepEqual(marketPlugins(market, '', 'theme', 'all', 'recommended'), [carTheme, other])
+  market.catalog.revoked = [{id: other.id, version: '1.0.0'}]
+  assert.deepEqual(marketPlugins(market, '', 'theme', 'windows', 'recommended'), [])
 })

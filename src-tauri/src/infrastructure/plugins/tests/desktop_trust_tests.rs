@@ -606,3 +606,141 @@ fn desktop_v4_restart_preserves_pointer_when_install_stops_before_atomic_rename(
         );
     });
 }
+
+fn theme_release(id: &str, with_code: bool, files: &mut Files) -> Value {
+    use std::io::Cursor;
+
+    let mut release = json!({
+        "format": "bmplugin/1", "version": "1.0.0", "hostApiVersion": 2,
+        "minAppVersion": "0.4.7", "platforms": ["macos"], "permissions": []
+    });
+    let mut manifest = release.clone();
+    manifest["id"] = json!(id);
+    manifest["entry"] = if with_code {
+        json!("code/main.js")
+    } else {
+        Value::Null
+    };
+    manifest["contributes"] =
+        json!({"themes": [{"id": "sample", "title": "Sample", "entry": "themes/sample.json"}]});
+    let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    archive.start_file("manifest.json", options).unwrap();
+    archive
+        .write_all(&serde_json::to_vec(&manifest).unwrap())
+        .unwrap();
+    archive.start_file("themes/sample.json", options).unwrap();
+    archive
+        .write_all(br##"{"dark":{"background":"#102030"}}"##)
+        .unwrap();
+    if with_code {
+        archive.start_file("code/main.js", options).unwrap();
+        archive.write_all(b"export function activate() {}").unwrap();
+    }
+    let bytes = archive.finish().unwrap().into_inner();
+    let digest = schema::sha256(&bytes);
+    release["size"] = json!(bytes.len());
+    release["sha256"] = json!(digest);
+    release["changelog"] = json!([]);
+    files.insert(
+        format!("/plugin-registry/packages/{id}/1.0.0/{digest}.bmplugin"),
+        bytes,
+    );
+    release
+}
+
+#[test]
+fn signed_theme_install_enable_and_reset_preserve_other_plugins_and_restart_state() {
+    run(async {
+        let root = SigningKey::new();
+        let signer = SigningKey::new();
+        let legacy = SigningKey::new();
+        let directory = TemporaryRegistry::new();
+        let mut files = Files::new();
+        let first = "demo.first";
+        let second = "demo.second";
+        let hybrid = "demo.hybrid";
+        let plugins: Vec<_> = [(first, false), (second, false), (hybrid, true)]
+            .into_iter()
+            .map(|(id, with_code)| {
+                plugin(id, "theme", vec![theme_release(id, with_code, &mut files)])
+            })
+            .collect();
+        let mut fixture = Fixture::new(&signer, 1, 1, vec![], files);
+        fixture.catalog["plugins"] = json!(plugins);
+        let host = Host::start(fixture.publication(&root, &signer)).await;
+        let client = registry(&directory, &legacy, &root, &[&host]);
+        client.refresh().await.unwrap();
+        for id in [hybrid, first, second] {
+            client
+                .install_executable(id, Version::new(1, 0, 0), vec![])
+                .await
+                .unwrap();
+        }
+        async fn active(client: &PluginRegistry) -> Vec<String> {
+            client
+                .active_executables()
+                .await
+                .into_iter()
+                .map(|p| p.manifest.id)
+                .collect()
+        }
+        assert_eq!(active(&client).await, [hybrid, second]);
+        let installed = serde_json::to_value(client.snapshot().await).unwrap();
+        assert!(
+            installed["desktopInstalled"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| {
+                    row["id"] == first
+                        && row["enabled"] == false
+                        && row["manifest"]["contributes"]["themes"][0]["title"] == "Sample"
+                })
+        );
+        client.set_enabled(first, true).await.unwrap();
+        assert_eq!(active(&client).await, [first, hybrid]);
+        let restarted = registry(&directory, &legacy, &root, &[&host]);
+        assert_eq!(active(&restarted).await, [first, hybrid]);
+        restarted.set_enabled(first, false).await.unwrap();
+        assert_eq!(active(&restarted).await, [hybrid]);
+        restarted.set_enabled(second, true).await.unwrap();
+        restarted.reset_plugin_theme().await.unwrap();
+        assert_eq!(active(&restarted).await, [hybrid]);
+        let installed = serde_json::to_value(restarted.snapshot().await).unwrap();
+        assert_eq!(installed["desktopInstalled"].as_array().unwrap().len(), 3);
+    });
+}
+
+#[test]
+fn website_display_index_falls_back_without_granting_catalog_authority() {
+    run(async {
+        let root = SigningKey::new();
+        let legacy = SigningKey::new();
+        let directory = TemporaryRegistry::new();
+        let display = "/plugin-registry/index-v4.json";
+        let mut advertised = Files::new();
+        let release = theme_release(ID, false, &mut advertised);
+        let unsigned = json!({"schemaVersion":4, "authors":[], "plugins":[plugin(ID, "theme", vec![release])]});
+        advertised.insert(display.into(), serde_json::to_vec(&unsigned).unwrap());
+        let mirror = Host::start(advertised).await;
+        let primary = Host::start(Files::from([(display.into(), b"broken".to_vec())])).await;
+        let client = registry(&directory, &legacy, &root, &[&primary, &mirror]);
+        assert_eq!(client.market_display_index().await, Some(unsigned));
+        assert!(client.refresh().await.unwrap().desktop_catalog.is_none());
+        assert!(
+            client
+                .install_executable(ID, Version::new(1, 0, 0), vec![])
+                .await
+                .is_err()
+        );
+        assert!(client.active_executables().await.is_empty());
+        assert!(
+            mirror
+                .requests()
+                .iter()
+                .all(|path| !path.contains("/packages/"))
+        );
+    });
+}

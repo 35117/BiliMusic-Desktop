@@ -1,22 +1,23 @@
 import {invoke} from '@tauri-apps/api/core'
 import {subscribeMediaQuery} from '../../shared/subscribeMediaQuery'
-import {createExtensionTheme, selectExtensionTheme, THEME_SELECTION_EVENT, type InstalledTheme, type ThemeCandidate, type ThemeDeclaration} from './theme'
+import {createExtensionTheme, DEFAULT_EXTENSION_THEME, selectExtensionTheme, THEME_SELECTION_EVENT, type ExtensionThemeSelection, type InstalledTheme, type ThemeCandidate, type ThemeDeclaration} from './theme'
 
-type Choice = {plugin: string; version: string; theme: ThemeDeclaration}
+type Choice = {plugin: string; version: string; theme: ThemeDeclaration; pure?: boolean}
 type Ports = {
   sources: () => Choice[]
+  isDisabled?: (plugin: string) => boolean
   changed: (theme?: {plugin: string; id: string}) => void
 }
 const preferenceKey = 'bilimusic-extension-theme'
 const id = (choice: {plugin: string; version: string; theme: {id: string}}) => `${choice.plugin}:${choice.version}:${choice.theme.id}`
 
-export function installExtensionAppearance({sources, changed}: Ports) {
+export function installExtensionAppearance({sources, isDisabled, changed}: Ports) {
   const root = document.documentElement
   const theme = createExtensionTheme(root, document)
   const forcedColors = window.matchMedia('(forced-colors: active)')
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let [preferredPlugin, preferredId] = (localStorage.getItem(preferenceKey) ?? '').split(':')
-  let enabled: Set<string> | undefined
+  let enabled: Map<string, boolean> | undefined
   let applied: ThemeCandidate | undefined
   let request: {key: string} | undefined
   let disposed = false
@@ -34,14 +35,24 @@ export function installExtensionAppearance({sources, changed}: Ports) {
     }
   }
 
-  function refresh(force = true) {
+  function refresh(force = true, explicit = false) {
     const choices = sources()
-    const current = new Set(choices.map(item => item.plugin))
+    const current = new Map(choices.map(item => [item.plugin, Boolean(item.pure)]))
     const previous = enabled
-    const added = previous && [...current].find(plugin => !previous.has(plugin))
-    if (added) prefer(added)
+    const added = previous && choices.filter(item => !previous.has(item.plugin))
+    const newTheme = added && (added.find(item => item.pure) ?? (preferredPlugin !== DEFAULT_EXTENSION_THEME && !choices.some(item => item.pure) ? added[0] : undefined))
+    if (!explicit && newTheme && newTheme.plugin !== preferredPlugin) prefer(newTheme.plugin)
+    else if (!explicit && previous?.get(preferredPlugin) && !current.has(preferredPlugin) && isDisabled?.(preferredPlugin)) prefer(DEFAULT_EXTENSION_THEME)
     enabled = current
-    const target = selectExtensionTheme(choices, preferredPlugin, preferredId)
+    if (!preferredPlugin) {
+      const initialTheme = choices.find(item => item.pure)
+      if (initialTheme) prefer(initialTheme.plugin)
+    }
+    if (explicit && preferredPlugin !== DEFAULT_EXTENSION_THEME && !current.has(preferredPlugin)) {
+      request = undefined
+      return
+    }
+    const target = preferredPlugin === DEFAULT_EXTENSION_THEME ? undefined : selectExtensionTheme(choices, preferredPlugin, preferredId)
     if (!target) {
       request = undefined
       apply(undefined, force)
@@ -76,11 +87,10 @@ export function installExtensionAppearance({sources, changed}: Ports) {
   const stopForcedColors = subscribeMediaQuery(forcedColors, () => refresh())
   const stopReducedMotion = subscribeMediaQuery(reducedMotion, () => refresh())
   const choose = (event: Event) => {
-    const choice = (event as CustomEvent<{plugin: string; themeId: string}>).detail
-    if (choice && sources().some(item => item.plugin === choice.plugin && item.theme.id === choice.themeId)) {
-      prefer(choice.plugin, choice.themeId)
-      refresh()
-    }
+    const choice = (event as CustomEvent<ExtensionThemeSelection>).detail
+    if (!choice) return
+    prefer(choice.plugin, choice.themeId)
+    refresh(true, true)
   }
   window.addEventListener(THEME_SELECTION_EVENT, choose)
 

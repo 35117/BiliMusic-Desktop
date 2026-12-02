@@ -73,6 +73,7 @@ struct StagedCandidate {
     version: Version,
     digest: String,
     repairing: bool,
+    active_pure_theme: bool,
     discarded: Option<ExecutablePointer>,
     source: Option<String>,
     storage: Option<String>,
@@ -550,7 +551,17 @@ impl PluginRegistry {
                 continue;
             }
             let _current = ensure_current()?;
-            return self.commit_candidate(state, &release, &package, &bytes, data, source);
+            return self.commit_candidate(
+                state,
+                &catalog,
+                CandidatePackage {
+                    release: &release,
+                    package: &package,
+                    bytes: &bytes,
+                },
+                data,
+                source,
+            );
         }
         Err(PluginError::StorageConflict)
     }
@@ -595,25 +606,15 @@ impl PluginRegistry {
     fn commit_candidate(
         &self,
         mut state: DesktopState,
-        release: &DesktopRelease,
-        package: &ExecutablePlugin,
-        bytes: &[u8],
+        catalog: &DesktopCatalog,
+        candidate: CandidatePackage<'_>,
         data: PrivateStorage,
         source: Option<String>,
     ) -> Result<Snapshot, PluginError> {
         let original = state.clone();
-        let staged = self.stage_candidate(
-            &mut state,
-            CandidatePackage {
-                release,
-                package,
-                bytes,
-            },
-            &data,
-            source,
-            false,
-        )?;
-        self.finish_candidates(&original, &state, &[staged])?;
+        let staged = [self.stage_candidate(&mut state, candidate, &data, source, false)?];
+        self.select_staged_theme(&original, &mut state, catalog, &staged)?;
+        self.finish_candidates(&original, &state, &staged)?;
         Ok(self.snapshot_from(self.cached_catalog(), false))
     }
 
@@ -679,10 +680,27 @@ impl PluginRegistry {
             version: release.version.clone(),
             digest: release.sha256.clone(),
             repairing,
+            active_pure_theme: enabled && package.manifest.is_pure_theme(),
             discarded,
             source,
             storage,
         })
+    }
+
+    fn select_staged_theme(
+        &self,
+        original: &DesktopState,
+        next: &mut DesktopState,
+        catalog: &DesktopCatalog,
+        staged: &[StagedCandidate],
+    ) -> Result<(), PluginError> {
+        if let Some(theme) = staged.iter().rev().find(|row| row.active_pure_theme)
+            && let Err(error) = self.disable_other_themes(next, catalog, Some(&theme.id))
+        {
+            self.discard_staged(original, staged);
+            return Err(error);
+        }
+        Ok(())
     }
 
     fn discard_staged(&self, original: &DesktopState, staged: &[StagedCandidate]) {
@@ -861,6 +879,9 @@ impl PluginRegistry {
         };
         installed.previous = Some(std::mem::replace(&mut installed.active, target));
         installed.pinned = true;
+        if installed.enabled && old.manifest.is_pure_theme() {
+            self.disable_other_themes(state, catalog, Some(id))?;
+        }
         Ok(old)
     }
 
@@ -948,39 +969,82 @@ impl PluginRegistry {
         Ok(self.snapshot_from(self.cached_catalog(), false))
     }
 
-    pub(super) fn set_desktop_enabled(&self, id: &str, enabled: bool) -> Result<bool, PluginError> {
-        let mut state = self.read_desktop_state()?;
-        if !enabled && let Some(catalog) = self.cached_desktop_catalog() {
-            self.protect_dependents(&catalog, &state, id)?;
-        }
-        if enabled && let Some(item) = state.plugins.get(id) {
-            let catalog = self
-                .cached_desktop_catalog()
-                .ok_or(PluginError::Unavailable)?;
-            let release = self.trusted_release(&catalog, id, &item.active.version)?;
-            if !self.required_dependencies_ready(&catalog, &state, id, release) {
-                return Err(PluginError::DependencyPlanRequired);
+    fn disable_other_themes(
+        &self,
+        state: &mut DesktopState,
+        catalog: &DesktopCatalog,
+        selected: Option<&str>,
+    ) -> Result<(), PluginError> {
+        let mut disabled = Vec::new();
+        for (id, row) in &mut state.plugins {
+            if !row.enabled || Some(id.as_str()) == selected {
+                continue;
+            }
+            // Disabling works for incompatible packages too. Enabling still requires
+            // a current, compatible release and its full grant and dependency checks.
+            let package = find_release(catalog, id, &row.active.version)
+                .and_then(|release| self.load_published_package(id, &row.active, release).ok());
+            if package.is_some_and(|package| package.manifest.is_pure_theme()) {
+                row.enabled = false;
+                disabled.push(id.clone());
             }
         }
-        let Some(installed) = state.plugins.get_mut(id) else {
+        for id in disabled {
+            self.protect_dependents(catalog, state, &id)?;
+        }
+        Ok(())
+    }
+
+    pub async fn reset_plugin_theme(&self) -> Result<Snapshot, PluginError> {
+        let _guard = self.operations.lock().await;
+        let mut state = self.read_desktop_state()?;
+        if let Some(catalog) = self.cached_desktop_catalog() {
+            self.disable_other_themes(&mut state, &catalog, None)?;
+            self.save_desktop_state(&state)?;
+        }
+        Ok(self.snapshot_from(self.cached_catalog(), false))
+    }
+
+    pub(super) fn set_desktop_enabled(&self, id: &str, enabled: bool) -> Result<bool, PluginError> {
+        let mut state = self.read_desktop_state()?;
+        let Some(item) = state.plugins.get(id) else {
             return Ok(false);
         };
+        let catalog = self.cached_desktop_catalog();
         if enabled {
-            let catalog = self
-                .cached_desktop_catalog()
-                .ok_or(PluginError::Unavailable)?;
-            let package = self.load_executable(&catalog, id, &installed.active)?;
+            let catalog = catalog.as_ref().ok_or(PluginError::Unavailable)?;
+            let release = self.trusted_release(catalog, id, &item.active.version)?;
+            if !self.required_dependencies_ready(catalog, &state, id, release) {
+                return Err(PluginError::DependencyPlanRequired);
+            }
+            let package = self.load_executable(catalog, id, &item.active)?;
             let grants = effective_grants(
                 &package.manifest.permissions,
                 self.platform,
-                &installed.active.grants,
+                &item.active.grants,
                 self.supports_executable_page(&package),
             );
             if !required_grants(&package.manifest.permissions, self.platform, &grants) {
                 return Err(PluginError::PermissionRequired);
             }
+            state
+                .plugins
+                .get_mut(id)
+                .ok_or(PluginError::NotInstalled)?
+                .enabled = true;
+            if package.manifest.is_pure_theme() {
+                self.disable_other_themes(&mut state, catalog, Some(id))?;
+            }
+        } else {
+            if let Some(catalog) = catalog.as_ref() {
+                self.protect_dependents(catalog, &state, id)?;
+            }
+            state
+                .plugins
+                .get_mut(id)
+                .ok_or(PluginError::NotInstalled)?
+                .enabled = false;
         }
-        installed.enabled = enabled;
         self.save_desktop_state(&state)?;
         Ok(true)
     }
@@ -1064,6 +1128,15 @@ impl PluginRegistry {
         pointer: &ExecutablePointer,
     ) -> Result<ExecutablePlugin, PluginError> {
         let release = self.trusted_release(catalog, id, &pointer.version)?;
+        self.load_published_package(id, pointer, release)
+    }
+
+    fn load_published_package(
+        &self,
+        id: &str,
+        pointer: &ExecutablePointer,
+        release: &DesktopRelease,
+    ) -> Result<ExecutablePlugin, PluginError> {
         if release.sha256 != pointer.digest {
             return Err(PluginError::InvalidPackage);
         }

@@ -1,3 +1,4 @@
+import {PluginThemeSetting} from './PluginThemeSetting'
 import {LocalDataSettings} from './LocalDataSettings'
 import {ExtensionSettingsEntry} from './ExtensionsSettings'
 import {LoudnessSettings} from './LoudnessSettings'
@@ -91,6 +92,7 @@ export function SettingsView({embedded = false, onOpenExtensions}: {readonly emb
               )}
             </div>
           </div>
+          <PluginThemeSetting />
           {supportsSafeAreaTweak && <SafeAreaSettings />}
         </div>
       </section>

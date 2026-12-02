@@ -1,20 +1,16 @@
-import {useState} from 'react'
+import {useState, type ReactNode} from 'react'
+import {invoke, isTauri} from '@tauri-apps/api/core'
+import {CollectionDialog} from '../../shared/CollectionDialog'
+import {LargeDialog} from '../../large-screen/LargeDialog'
+import {isLargeScreen} from '../../services/platform'
+import {pluginDisplayLink, type PluginDisplay} from '../../services/pluginMarketDisplay'
 import {ArrowDownToLine, Flame, Music2, Palette, Puzzle, Star} from 'lucide-react'
 import {formatPlayCount} from '../../shared/count'
-import {pluginPermissionLabel, type PluginEntry, type PluginPlatform, type PluginRelease, type PluginStats} from '../../services/pluginRegistry'
+import {pluginPermissionLabel, pluginPlatformLabels, type PluginEntry, type PluginPlatform, type PluginRelease, type PluginStats} from '../../services/pluginRegistry'
 import {useDesktopExtensions} from '../plugins/host'
-import {themeDeclarations, THEME_SELECTION_EVENT} from '../plugins/theme'
+import {themeDeclarations, requestExtensionTheme} from '../plugins/theme'
 import {PluginConfiguration} from './PluginConfiguration'
 
-const platformLabels: Record<PluginPlatform, string> = {
-  macos: 'macOS',
-  windows: 'Windows',
-  linux: 'Linux',
-  ios: 'iOS',
-  android: 'Android',
-  car: '车机／TV',
-  harmony: '鸿蒙'
-}
 const categoryIcons = {
   'theme': Palette,
   'recommendation': Music2,
@@ -78,21 +74,13 @@ export function PluginRatingSelector({name, score, disabled, pending, onRate}: R
   )
 }
 
-export function PluginDetails({entry, release, platform}: Readonly<{entry: PluginEntry; release?: PluginRelease; platform?: PluginPlatform}>) {
+export function PluginDetails({entry, release, platform, display}: Readonly<{entry: PluginEntry; release?: PluginRelease; platform?: PluginPlatform; display?: PluginDisplay}>) {
   return (
     <>
       <PluginThemeChoices plugin={entry.id} />
       <PluginConfiguration plugin={entry.id} />
-      {(entry.screenshots?.length ?? 0) > 0 && (
-        <section className="plugin-section">
-          <h3>预览</h3>
-          <div className="plugin-screenshots">
-            {entry.screenshots.map((asset, index) => (
-              <PluginImage key={asset} asset={asset} alt={`${entry.name}预览 ${index + 1}`} />
-            ))}
-          </div>
-        </section>
-      )}
+      {entry.screenshots.length > 0 && <PluginScreenshots entry={entry} />}
+      {display && <PluginContacts display={display} />}
       {release && release.changelog.length > 0 && (
         <section className="plugin-section plugin-changes">
           <h3>更新记录</h3>
@@ -113,7 +101,7 @@ export function PluginDetails({entry, release, platform}: Readonly<{entry: Plugi
             <>
               <div>
                 <dt>适用平台</dt>
-                <dd>{release.platforms.map(item => platformLabels[item]).join('、')}</dd>
+                <dd>{release.platforms.map(item => pluginPlatformLabels[item]).join('、')}</dd>
               </div>
               <div>
                 <dt>应用版本</dt>
@@ -126,7 +114,7 @@ export function PluginDetails({entry, release, platform}: Readonly<{entry: Plugi
                     {release.platforms
                       .flatMap(item => {
                         const minimum = release.minWebView?.[item]
-                        return minimum ? [`${platformLabels[item]} ${minimum}+`] : []
+                        return minimum ? [`${pluginPlatformLabels[item]} ${minimum}+`] : []
                       })
                       .join('、')}
                   </dd>
@@ -135,7 +123,7 @@ export function PluginDetails({entry, release, platform}: Readonly<{entry: Plugi
               {platform && !release.platforms.includes(platform) && (
                 <div>
                   <dt>当前设备</dt>
-                  <dd>{platformLabels[platform]}</dd>
+                  <dd>{pluginPlatformLabels[platform]}</dd>
                 </div>
               )}
               <div>
@@ -154,6 +142,111 @@ export function PluginDetails({entry, release, platform}: Readonly<{entry: Plugi
   )
 }
 
+export function PluginOwnershipBadge({display}: Readonly<{display?: PluginDisplay}>) {
+  return display ? (
+    <span className="plugin-ownership-badge" data-ownership={display.official ? 'official' : 'community'}>
+      {display.official ? '官方' : '社区'}
+    </span>
+  ) : null
+}
+
+function PluginContacts({display}: Readonly<{display: PluginDisplay}>) {
+  const [failed, setFailed] = useState(false)
+  const {author, maintainers, repository, supportUrl, official} = display
+  if (official && !author?.description && !author?.url && !maintainers.length && !repository && !supportUrl) return null
+
+  function external(url: string | undefined, label: ReactNode) {
+    const href = pluginDisplayLink(url)
+    if (!href) return <>{label}</>
+    return (
+      <a
+        className="plugin-external-link"
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={event => {
+          if (!isTauri()) return
+          event.preventDefault()
+          setFailed(false)
+          void invoke('extension_open_external', {url: href}).catch(() => setFailed(true))
+        }}
+      >
+        {label}
+      </a>
+    )
+  }
+
+  return (
+    <section className="plugin-section">
+      <h3>维护与反馈</h3>
+      <dl className="plugin-meta">
+        {(author?.description || author?.url) && (
+          <div>
+            <dt>作者简介</dt>
+            <dd>
+              {author.description}
+              {author.url && <div>{external(author.url, '作者主页')}</div>}
+            </dd>
+          </div>
+        )}
+        {maintainers.length > 0 && (
+          <div>
+            <dt>维护者</dt>
+            <dd>
+              <ul className="plugin-maintainers">
+                {maintainers.map(({name, url}, index) => (
+                  <li key={index}>{external(url, name)}</li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        )}
+        {repository && (
+          <div>
+            <dt>源码仓库</dt>
+            <dd>{external(repository, '查看源码')}</dd>
+          </div>
+        )}
+        {supportUrl && (
+          <div>
+            <dt>问题反馈</dt>
+            <dd>{external(supportUrl, '前往反馈页')}</dd>
+          </div>
+        )}
+      </dl>
+      {!official && <p className="plugin-message">此插件由社区作者独立维护，请通过插件仓库或反馈页联系维护者。</p>}
+      {failed && (
+        <p className="plugin-message plugin-error" role="alert">
+          无法打开链接，请重试。
+        </p>
+      )}
+    </section>
+  )
+}
+
+function PluginScreenshots({entry}: Readonly<{entry: PluginEntry}>) {
+  const [selected, setSelected] = useState<number>()
+  const Dialog = isLargeScreen ? LargeDialog : CollectionDialog
+  const caption = (index: number) => `${entry.name}预览 ${index + 1}`
+  return (
+    <section className="plugin-section">
+      <h3>预览</h3>
+      <div className="plugin-screenshots">
+        {entry.screenshots.map((asset, index) => (
+          <button type="button" key={asset} aria-label={`放大${caption(index)}`} onClick={() => setSelected(index)}>
+            <PluginImage asset={asset} alt={caption(index)} />
+          </button>
+        ))}
+      </div>
+      {selected !== undefined && (
+        <Dialog title={caption(selected)} className="plugin-screenshot-dialog" onClose={() => setSelected(undefined)}>
+          <PluginImage asset={entry.screenshots[selected]} alt={caption(selected)} eager />
+        </Dialog>
+      )}
+    </section>
+  )
+}
+
 function PluginThemeChoices({plugin}: Readonly<{plugin: string}>) {
   const declarations = useDesktopExtensions(state => state.extensions.find(({manifest}) => manifest.id === plugin)?.manifest.contributes?.themes)
   const selected = useDesktopExtensions(state => (state.selectedTheme?.plugin === plugin ? state.selectedTheme.id : undefined))
@@ -164,7 +257,7 @@ function PluginThemeChoices({plugin}: Readonly<{plugin: string}>) {
       <h3>外观</h3>
       <div className="theme-options" role="group" aria-label="插件主题">
         {choices.map(theme => (
-          <button key={theme.id} type="button" aria-pressed={selected === theme.id} className={selected === theme.id ? 'selected' : undefined} onClick={() => window.dispatchEvent(new CustomEvent(THEME_SELECTION_EVENT, {detail: {plugin, themeId: theme.id}}))}>
+          <button key={theme.id} type="button" aria-pressed={selected === theme.id} className={selected === theme.id ? 'selected' : undefined} onClick={() => requestExtensionTheme({plugin, themeId: theme.id})}>
             {theme.title}
           </button>
         ))}
@@ -184,9 +277,9 @@ export function PluginIcon({entry}: Readonly<{entry: PluginEntry}>) {
 }
 
 const assetOrigins = ['https://bilimusic.cn/plugin-registry/', 'https://raw.giteeusercontent.com/yoaker/BiliMusic-Plugins/raw/main/plugin-registry/']
-function PluginImage({asset, alt}: Readonly<{asset: string; alt: string}>) {
+function PluginImage({asset, alt, eager = false}: Readonly<{asset: string; alt: string; eager?: boolean}>) {
   const [originIndex, setOrigin] = useState(0)
   const origin = assetOrigins[originIndex]
   if (!origin) return null
-  return <img src={origin + asset} alt={alt} loading="lazy" decoding="async" onError={() => setOrigin(index => index + 1)} />
+  return <img src={origin + asset} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setOrigin(index => index + 1)} />
 }
