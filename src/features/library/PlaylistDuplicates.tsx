@@ -36,6 +36,15 @@ export function usePlaylistDuplicateNotice(playlistId: string | undefined, track
   const ids = useRef(tracks)
   ids.current = tracks
   const generation = useRef(0)
+  const review = async (matched: ReadonlySet<string>) => {
+    if (!playlistId || !matched.size) return
+    const ticket = ++generation.current,
+      epoch = accountEpoch()
+    const groups = await scan(playlistId)
+    if (epoch === accountEpoch() && ticket === generation.current) {
+      setCount(groups.filter(group => group.some(track => matched.has(track.id))).length)
+    }
+  }
   useEffect(() => {
     setCount(0)
     setOpen(false)
@@ -58,15 +67,6 @@ export function usePlaylistDuplicateNotice(playlistId: string | undefined, track
       window.removeEventListener('bilimusic-account-changing', close)
     }
   }, [playlistId])
-  const review = async (matched: ReadonlySet<string>) => {
-    if (!playlistId || !matched.size) return
-    const ticket = ++generation.current,
-      epoch = accountEpoch()
-    const groups = await scan(playlistId)
-    if (epoch === accountEpoch() && ticket === generation.current) {
-      setCount(groups.filter(group => group.some(track => matched.has(track.id))).length)
-    }
-  }
   return {count, open, setOpen, clear: () => setCount(0), review}
 }
 

@@ -161,6 +161,15 @@ export function App() {
     cancelCollectionScroll.current = top > 0 ? restoreScroll(scroller, top) : undefined
   })
   useEffect(() => () => cancelCollectionScroll.current?.(), [])
+  const [activeNav, setBaseNav] = useState('此刻')
+  const setActiveNav = useCallback((nav: string) => {
+    dismissEmbeddedView(false)
+    setBaseNav(nav)
+  }, [])
+  const [lyricsOpen, setLyricsOpen] = useState(false)
+  const [searchFocused, setSearchFocused] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [rematchPlaylist, setRematchPlaylist] = useState<Playlist>()
   const resetCollection = () => {
     collectionHistory.current = []
     setSelectedCollection(null)
@@ -202,11 +211,6 @@ export function App() {
     window.addEventListener('bilimusic-account-changing', clear)
     return () => window.removeEventListener('bilimusic-account-changing', clear)
   }, [])
-  const [activeNav, setBaseNav] = useState('此刻')
-  const setActiveNav = useCallback((nav: string) => {
-    dismissEmbeddedView(false)
-    setBaseNav(nav)
-  }, [])
   const embeddedView = useEmbeddedExtensionView(state => state.current)
   const embeddedOrigin = useRef<{view: string; collection: Collection | null} | undefined>(undefined)
   const embeddedActive = Boolean(embeddedView && (embeddedOrigin.current?.view !== embeddedView.view || selectedCollection === embeddedOrigin.current.collection || !selectedCollection))
@@ -223,6 +227,7 @@ export function App() {
     }
     embeddedOrigin.current = {view: embeddedView.view, collection: selectedCollection}
     searchInput.current?.blur()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the embedded view must clear the search focus in the same layout pass; deferring it would flash the focused field.
     setSearchFocused(false)
   }, [embeddedView])
   const [feedbackLoginRequested, requestFeedbackLogin] = useState(false)
@@ -233,7 +238,6 @@ export function App() {
   useEffect(() => {
     if (searchScroll.current) searchScroll.current.scrollTop = 0
   }, [submittedQuery])
-  const [lyricsOpen, setLyricsOpen] = useState(false)
   const [duplicatePreview, setDuplicatePreview] = useState(false)
   const [miniMode, setMiniMode] = useState(false)
   const chapters = usePlaybackChapters(lyricsOpen && !miniMode)
@@ -276,17 +280,14 @@ export function App() {
   const [windowReady, setWindowReady] = useState(!miniPlayerSupported)
   const miniRestoreLyrics = useRef(false)
   const miniChanging = useRef(false)
-  const [searchFocused, setSearchFocused] = useState(false)
   const [creatingPlaylist, setCreatingPlaylist] = useState(false)
   const createDialog = useRef<HTMLDivElement>(null)
   useOverlayDismiss(createDialog, creatingPlaylist, () => setCreatingPlaylist(false))
   const [playlistName, setPlaylistName] = useState('')
   const [createLinked, setCreateLinked] = useState(false)
   const [actionError, setActionError] = useState('')
-  const [importOpen, setImportOpen] = useState(false)
   const importJobState = usePlaylistImport(value => value.job?.state)
   const importRunning = importJobState === 'matching' || importJobState === 'waiting' || importJobState === 'saving'
-  const [rematchPlaylist, setRematchPlaylist] = useState<Playlist>()
   const [favoritePending, setFavoritePending] = useState(false)
   const favoriteDesired = useRef<boolean | undefined>(undefined)
   const favoriteRunning = useRef(false)

@@ -84,7 +84,10 @@ export default tseslint.config(
       // Compiler; this project is not. Rules that can be kept clean today are
       // errors; the remaining patterns (keep-alive refs, external stores) stay
       // visible as warnings until that migration is planned.
-      'react-hooks/immutability': 'warn',
+      // Setters are declared before the callbacks that use them, shared refs
+      // end in Ref, and the queue's cross-mount memory keeps an explicit
+      // disable, so immutability now fails.
+      'react-hooks/immutability': 'error',
       'react-hooks/incompatible-library': 'warn',
       'react-hooks/preserve-manual-memoization': 'warn',
       // Clock reads now live in effects, timers, or event handlers; one
