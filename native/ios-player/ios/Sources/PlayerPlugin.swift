@@ -73,6 +73,7 @@ struct ExtensionClipboardArgs: Decodable {
     let type: String
     let value: String?
 }
+
 struct ListenerArgs: Decodable { let event: String
     let handler: Channel
 }
@@ -686,7 +687,9 @@ class PlayerPlugin: Plugin {
             if queueSession != args.accountSession || shuffled != args.shuffled {
                 shuffleDeck.reset()
             }
-            if replacedOwner { consumedNext = [:] }
+            if replacedOwner {
+                consumedNext = [:]
+            }
             let requested = args.playNextEntries ?? []
             let requestedIds = Set(requested.map(\.id))
             consumedNext = consumedNext.filter { requestedIds.contains($0.key) }
@@ -1007,7 +1010,7 @@ class PlayerPlugin: Plugin {
         }
     }
 
-    // Only the Rust application calls this after checking the plugin grant and consent.
+    /// Only the Rust application calls this after checking the plugin grant and consent.
     @objc public func extension_clipboard(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(ExtensionClipboardArgs.self)
         onMain {
@@ -1974,7 +1977,9 @@ class PlayerPlugin: Plugin {
             consumedNext[id] = entry.ticket
             playNext.removeAll { $0.id == id }
         }
-        if shuffled { shuffleDeck.observe(shuffleItems(), id) }
+        if shuffled {
+            shuffleDeck.observe(shuffleItems(), id)
+        }
     }
 
     private func advance(_ direction: Int, ended: Bool = false, restartCurrent: Bool = true) {
