@@ -216,9 +216,9 @@ pub async fn track_playback_url(
     prefer_online: Option<bool>,
 ) -> Result<String, CommandError> {
     playback_plan(
-        database,
-        provider,
-        media_proxy,
+        &database,
+        &provider,
+        &media_proxy,
         track_id,
         refresh,
         prefer_online,
@@ -242,9 +242,9 @@ pub async fn track_playback_plan(
     let offline_only = offline_only.unwrap_or(false);
     let prefer_online = prefer_online.filter(|_| !offline_only);
     playback_plan(
-        database,
-        provider,
-        media_proxy,
+        &database,
+        &provider,
+        &media_proxy,
         track_id,
         refresh,
         prefer_online,
@@ -270,9 +270,9 @@ pub(crate) async fn compatible_playback_plan(
     track_id: String,
 ) -> Result<PlaybackPlan, CommandError> {
     playback_plan(
-        database,
-        provider,
-        media_proxy,
+        &database,
+        &provider,
+        &media_proxy,
         track_id,
         Some(true),
         Some(true),
@@ -284,9 +284,9 @@ pub(crate) async fn compatible_playback_plan(
 
 #[allow(clippy::too_many_arguments)]
 async fn playback_plan(
-    database: State<'_, Database>,
-    provider: State<'_, BilibiliProvider>,
-    media_proxy: State<'_, MediaProxy>,
+    database: &Database,
+    provider: &BilibiliProvider,
+    media_proxy: &MediaProxy,
     track_id: String,
     refresh: Option<bool>,
     prefer_online: Option<bool>,
@@ -422,6 +422,7 @@ async fn playback_plan(
     }
     let target_quality = source.quality_id;
     let target_codecs = source.codecs.clone();
+    let target_codec = (!target_codecs.is_empty()).then(|| target_codecs.clone());
     if startup == PlaybackStartup::Compatible {
         // The decoder might have rejected the cached bytes of this same rendition.
         let url = media_proxy
@@ -430,7 +431,7 @@ async fn playback_plan(
         return Ok(PlaybackPlan {
             requested_quality: Some(quality.audio_id),
             actual_quality: Some(target_quality),
-            codec: Some(target_codecs),
+            codec: target_codec,
             ..PlaybackPlan::direct(url, loudness_gain_db, Source::Online)
         });
     }
@@ -479,8 +480,102 @@ async fn playback_plan(
         Ok(PlaybackPlan {
             requested_quality: Some(quality.audio_id),
             actual_quality: Some(target_quality),
-            codec: Some(target_codecs),
+            codec: target_codec,
             ..PlaybackPlan::direct(target, loudness_gain_db, Source::Online)
         })
+    }
+}
+
+#[cfg(test)]
+mod progressive_mp4_tests {
+    use super::*;
+    use crate::infrastructure::diagnostics::Source;
+    use crate::infrastructure::repositories::downloads::DownloadRepository;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn playback_plan_keeps_progressive_mp4_direct_for_online_and_downloaded_audio() {
+        let (bvid, cid, id) = ("BV1fs411U7ot", 3939226, "bilibili:BV1fs411U7ot:3939226");
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&connection).unwrap();
+        connection.execute(
+            "INSERT INTO source_items(id,provider,bvid,cid,page,source_title) VALUES(?1,'bilibili',?2,?3,6,'Sample')",
+            rusqlite::params![id, bvid, cid],
+        ).unwrap();
+        connection.execute(
+            "INSERT INTO tracks(id,source_item_id,title,duration_seconds) VALUES(?1,?1,'Sample',225)",
+            [id],
+        ).unwrap();
+        connection
+            .execute(
+                "INSERT INTO playback_preferences(id,audio_id,video_height) VALUES(1,30280,0)",
+                [],
+            )
+            .unwrap();
+        let provider = BilibiliProvider::new().unwrap();
+        provider.seed_playurl(bvid, cid, json!({
+            "dash":null, "format":"hdmp4", "timelength":225419,
+            "durl":[{"order":1,"url":"https://cdn.test/sample.mp4","size":9070502,"length":225419}]
+        }), 225).await;
+        let proxy = MediaProxy::start().await.unwrap();
+        let db = Database(std::sync::Mutex::new(connection), std::path::PathBuf::new());
+        for startup in [
+            PlaybackStartup::Selected,
+            PlaybackStartup::Progressive,
+            PlaybackStartup::Compatible,
+        ] {
+            let plan = playback_plan(
+                &db,
+                &provider,
+                &proxy,
+                id.into(),
+                None,
+                None,
+                startup,
+                false,
+            )
+            .await
+            .unwrap();
+            assert!(matches!(plan.source, Source::Online));
+            assert_eq!(plan.requested_quality, Some(30280));
+            assert_eq!(plan.actual_quality, Some(0));
+            assert!(plan.codec.is_none());
+            assert!(plan.upgrade_url.is_none());
+            assert!(plan.url.starts_with("http://127.0.0.1:"));
+            assert!(!plan.url.ends_with("index.m3u8"));
+        }
+
+        let path =
+            std::env::temp_dir().join(format!("bilimusic-playback-{}.mp4", uuid::Uuid::new_v4()));
+        let sample = b"\0\0\0\x0cftypisom";
+        std::fs::write(&path, sample).unwrap();
+        {
+            let c = db.0.lock().unwrap();
+            DownloadRepository::create(&c, "download", id, path.to_str().unwrap()).unwrap();
+            DownloadRepository::complete(&c, "download", sample.len() as i64).unwrap();
+        }
+        let plan = playback_plan(
+            &db,
+            &provider,
+            &proxy,
+            id.into(),
+            None,
+            None,
+            PlaybackStartup::Progressive,
+            true,
+        )
+        .await
+        .unwrap();
+        assert!(matches!(plan.source, Source::LocalDownload));
+        let response = reqwest::Client::new()
+            .get(plan.url)
+            .header("range", "bytes=4-7")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 206);
+        assert_eq!(response.headers()["content-type"], "video/mp4");
+        assert_eq!(response.bytes().await.unwrap().as_ref(), b"ftyp");
+        std::fs::remove_file(path).unwrap();
     }
 }

@@ -265,34 +265,11 @@ pub async fn download_track(
         .playback_source_with_quality(&bvid, cid, requested_audio)
         .await
         .map_err(CommandError::bilibili)?;
-    if requested_audio != 0 && source.quality_id != requested_audio {
-        return Err(CommandError::validation(
-            "当前视频或账号无法获取所选音质，请重新选择",
-        ));
-    }
+    let format = download_media_format(&source, requested_audio, &export_format)?;
     let loudness = provider.cached_loudness(&bvid, cid).await;
     trace.event.actual_quality = Some(source.quality_id);
     trace.event.codec = Some(source.codecs.clone());
-    let lossless = source.codecs.eq_ignore_ascii_case("flac");
-    if export_format == "flac" && !lossless {
-        return Err(CommandError::validation(
-            "当前音源没有可用的无损音轨，请选择 AAC 或其他视频",
-        ));
-    }
-    let original_extension = audio_download_extension(&source.mime_type, &source.codecs)
-        .ok_or_else(|| CommandError::validation("这个音频格式暂不支持下载"))?;
-    let extract_flac = lossless && original_extension == "m4a" && export_format != "original";
-    let extension = if extract_flac {
-        "flac"
-    } else {
-        original_extension
-    };
-    let quality_tag = if lossless {
-        "HiRes".to_owned()
-    } else {
-        format!("AAC-{}k", (source.bandwidth + 500) / 1000)
-    };
-    let target = directory.join(download_filename(&title, &bvid, cid, &quality_tag, extension));
+    let target = directory.join(download_filename(&title, &bvid, cid, &format.quality_tag, format.extension));
     let download_id = uuid::Uuid::new_v4().to_string();
     let temporary = directory.join(format!(".download-{download_id}.part"));
     let converted = directory.join(format!(".download-{download_id}.flac.part"));
@@ -358,7 +335,7 @@ pub async fn download_track(
         file.flush().await?;
         drop(file);
         trace.event.bytes = Some(received as u64);
-        if extract_flac {
+        if format.extract_flac {
             trace.emit(stage, Outcome::Succeeded, None);
             stage = Step::Convert;
             trace.emit(stage, Outcome::Started, None);
@@ -446,6 +423,49 @@ pub async fn download_track(
     operation
 }
 
+struct DownloadMediaFormat {
+    extension: &'static str,
+    quality_tag: String,
+    extract_flac: bool,
+}
+
+fn download_media_format(
+    source: &crate::infrastructure::providers::bilibili::PlaybackSource,
+    requested_audio: u32,
+    export_format: &str,
+) -> Result<DownloadMediaFormat, CommandError> {
+    if requested_audio != 0 && source.quality_id != requested_audio {
+        return Err(CommandError::validation(
+            "当前视频或账号无法获取所选音质，请重新选择",
+        ));
+    }
+    let lossless = source.codecs.eq_ignore_ascii_case("flac");
+    if export_format == "flac" && !lossless {
+        return Err(CommandError::validation(
+            "当前音源没有可用的无损音轨，请选择 AAC 或其他视频",
+        ));
+    }
+    let original_extension = audio_download_extension(&source.mime_type, &source.codecs)
+        .ok_or_else(|| CommandError::validation("这个音频格式暂不支持下载"))?;
+    let extract_flac = lossless && original_extension == "m4a" && export_format != "original";
+    let quality_tag = if original_extension == "mp4" {
+        "Original".to_owned()
+    } else if lossless {
+        "HiRes".to_owned()
+    } else {
+        format!("AAC-{}k", (source.bandwidth + 500) / 1000)
+    };
+    Ok(DownloadMediaFormat {
+        extension: if extract_flac {
+            "flac"
+        } else {
+            original_extension
+        },
+        quality_tag,
+        extract_flac,
+    })
+}
+
 // Preserve the source container. Bilibili Hi-Res is usually FLAC inside MP4:
 // renaming those bytes to .flac or .mp3 does not convert the audio.
 fn audio_download_extension(mime: &str, codecs: &str) -> Option<&'static str> {
@@ -457,7 +477,8 @@ fn audio_download_extension(mime: &str, codecs: &str) -> Option<&'static str> {
         .to_ascii_lowercase()
         .as_str()
     {
-        "audio/mp4" | "video/mp4" | "application/mp4" => Some("m4a"),
+        "audio/mp4" | "application/mp4" => Some("m4a"),
+        "video/mp4" => Some("mp4"),
         "audio/flac" | "audio/x-flac" => Some("flac"),
         "audio/aac" | "audio/x-aac" => Some("aac"),
         "audio/mpeg" => Some("mp3"),
@@ -573,6 +594,37 @@ mod tests {
     fn filename_removes_cross_platform_reserved_characters() {
         assert_eq!(super::safe_filename("a/b:c*?\"<>|", 80), "abc");
         assert_eq!(super::safe_filename("...", 80), "未命名歌曲");
+    }
+
+    #[test]
+    fn downloads_keep_progressive_mp4_and_reject_unavailable_explicit_quality() {
+        use super::{download_filename, download_media_format};
+        use crate::infrastructure::providers::bilibili::PlaybackSource;
+        let source = PlaybackSource {
+            quality_id: 0,
+            audio_url: "https://cdn.test/sample.mp4".into(),
+            backup_urls: vec![],
+            mime_type: "video/mp4".into(),
+            codecs: String::new(),
+            bandwidth: 321_907,
+        };
+        for export in ["auto", "original"] {
+            let format = download_media_format(&source, 0, export).unwrap();
+            assert!(!format.extract_flac);
+            assert_eq!(format.extension, "mp4");
+            assert_eq!(
+                download_filename(
+                    "Sample",
+                    "BV1fs411U7ot",
+                    3939226,
+                    &format.quality_tag,
+                    format.extension
+                ),
+                "Sample-BV1fs411U7ot-3939226-Original.mp4"
+            );
+        }
+        assert!(download_media_format(&source, 0, "flac").is_err());
+        assert!(download_media_format(&source, 30280, "auto").is_err());
     }
 
     #[test]

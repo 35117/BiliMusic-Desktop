@@ -75,6 +75,7 @@ pub struct AudioQuality {
 pub struct MediaOptions {
     pub audio: Vec<QualityOption>,
     pub video: Vec<QualityOption>,
+    pub progressive_mp4: bool,
 }
 fn text(value: &Value, key: &str) -> String {
     value[key].as_str().unwrap_or_default().to_owned()
@@ -906,7 +907,11 @@ impl BilibiliProvider {
             .collect();
         video.sort_by_key(|s| s.id);
         video.dedup_by_key(|s| s.id);
-        Ok(MediaOptions { audio, video })
+        Ok(MediaOptions {
+            audio,
+            video,
+            progressive_mp4: dash.progressive_mp4.is_some(),
+        })
     }
 }
 

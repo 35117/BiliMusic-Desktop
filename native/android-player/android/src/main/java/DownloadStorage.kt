@@ -121,6 +121,7 @@ internal class DownloadStorage(
         val mime =
             when (source.extension.lowercase()) {
                 "m4a" -> "audio/mp4"
+                "mp4" -> "video/mp4"
                 "flac" -> "audio/flac"
                 "aac" -> "audio/aac"
                 "mp3" -> "audio/mpeg"

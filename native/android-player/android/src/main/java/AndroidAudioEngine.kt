@@ -69,6 +69,9 @@ internal class ExoAudioEngine(
                 false,
             ).setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+            .apply {
+                trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+            }
 
     override var onStateChanged: (() -> Unit)? = null
     override var onError: ((Int) -> Unit)? = null

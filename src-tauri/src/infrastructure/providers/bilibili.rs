@@ -523,6 +523,9 @@ pub(super) struct PageData {
 #[derive(Deserialize)]
 struct PlayData {
     dash: Option<DashData>,
+    format: Option<String>,
+    timelength: Option<u64>,
+    durl: Option<Vec<DurlSegment>>,
     #[serde(default)]
     is_preview: serde_json::Value,
     #[serde(default)]
@@ -535,13 +538,78 @@ impl PlayData {
     }
 
     fn has_audio(&self) -> bool {
-        self.dash.as_ref().is_some_and(|dash| {
-            !dash.audio.is_empty() || dash.flac.as_ref().is_some_and(|flac| flac.audio.is_some())
-        })
+        self.dash
+            .as_ref()
+            .is_some_and(|dash| audio_streams(dash).next().is_some())
     }
 
-    fn into_dash(self, bvid: &str, cid: i64) -> Result<DashData, ProviderError> {
-        let mut dash = self.dash.ok_or(ProviderError::NoAudio)?;
+    fn progressive_mp4(
+        &self,
+        part_seconds: Option<u64>,
+        guest: bool,
+    ) -> Result<Option<ProgressiveMp4>, ProviderError> {
+        let Some([segment]) = self.durl.as_deref() else {
+            return Ok(None);
+        };
+        let part_ms = part_seconds
+            .filter(|duration| *duration > 0)
+            .map(|duration| duration.saturating_mul(1000));
+        let length = segment.length;
+        // playurl can report the full duration while only serving a preview.
+        // Also check the independent duration of this CID, rounded to seconds.
+        if length > 0
+            && (length < self.timelength.unwrap_or_default()
+                || part_ms.is_some_and(|full| length.saturating_add(999) < full))
+        {
+            return Err(if guest {
+                ProviderError::NotAuthenticated
+            } else {
+                ProviderError::PreviewOnly
+            });
+        }
+        if !matches!(self.format.as_deref(), Some("mp4" | "hdmp4"))
+            || self.timelength.unwrap_or_default() == 0
+            || !part_ms.is_some_and(|full| full.abs_diff(length) < 1000)
+            || segment.order.is_some_and(|order| order != 1)
+            || segment.size == 0
+            || length == 0
+            || !is_https_mp4(&segment.url)
+        {
+            return Ok(None);
+        }
+        Ok(Some(ProgressiveMp4 {
+            url: segment.url.clone(),
+            backup_urls: segment
+                .backup_url
+                .iter()
+                .flatten()
+                .filter(|url| is_https_mp4(url))
+                .cloned()
+                .collect(),
+            bandwidth: segment.size.saturating_mul(8000) / length,
+        }))
+    }
+
+    fn into_dash(
+        self,
+        bvid: &str,
+        cid: i64,
+        part_seconds: Option<u64>,
+        guest: bool,
+    ) -> Result<DashData, ProviderError> {
+        if self.is_preview() {
+            return Err(ProviderError::PreviewOnly);
+        }
+        let progressive_mp4 = if self.has_audio() {
+            None
+        } else {
+            self.progressive_mp4(part_seconds, guest)?
+        };
+        if self.dash.is_none() && progressive_mp4.is_none() {
+            return Err(ProviderError::NoAudio);
+        }
+        let mut dash = self.dash.unwrap_or_default();
+        dash.progressive_mp4 = progressive_mp4;
         dash.loudness =
             crate::domain::loudness::LoudnessDescriptor::from_volume(bvid, cid, &self.volume);
         Ok(dash)
@@ -549,15 +617,120 @@ impl PlayData {
 }
 
 #[derive(Deserialize)]
+struct DurlSegment {
+    order: Option<u32>,
+    #[serde(default)]
+    url: String,
+    backup_url: Option<Vec<String>>,
+    #[serde(default)]
+    length: u64,
+    #[serde(default)]
+    size: u64,
+}
+
+fn is_https_mp4(raw: &str) -> bool {
+    Url::parse(raw).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.fragment().is_none()
+            && url
+                .path()
+                .rsplit_once('.')
+                .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("mp4"))
+    })
+}
+
+struct ProgressiveMp4 {
+    url: String,
+    backup_urls: Vec<String>,
+    bandwidth: u64,
+}
+
+impl ProgressiveMp4 {
+    fn audio_source(&self) -> PlaybackSource {
+        PlaybackSource {
+            quality_id: 0,
+            audio_url: self.url.clone(),
+            backup_urls: self.backup_urls.clone(),
+            mime_type: "video/mp4".into(),
+            // durl identifies the container and total bitrate only.
+            codecs: String::new(),
+            bandwidth: self.bandwidth,
+        }
+    }
+
+    fn video_source(&self) -> VideoSource {
+        VideoSource {
+            video_url: self.url.clone(),
+            backup_urls: self.backup_urls.clone(),
+            mime_type: "video/mp4".into(),
+            codecs: String::new(),
+            bandwidth: self.bandwidth,
+        }
+    }
+}
+
+#[derive(Default, Deserialize)]
 struct DashData {
     #[serde(skip)]
     loudness: Option<crate::domain::loudness::LoudnessDescriptor>,
+    #[serde(skip)]
+    progressive_mp4: Option<ProgressiveMp4>,
     #[serde(default)]
     flac: Option<FlacData>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_dash_streams")]
     audio: Vec<DashStream>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_dash_streams")]
     video: Vec<DashStream>,
+}
+
+fn null_dash_streams<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<DashStream>, D::Error> {
+    Option::deserialize(deserializer).map(Option::unwrap_or_default)
+}
+
+impl DashData {
+    fn audio_sources(
+        &self,
+        audio_id: u32,
+        progressive_startup: bool,
+    ) -> Result<(PlaybackSource, Option<PlaybackSource>), ProviderError> {
+        if let Some(target) = select_audio(self, audio_id) {
+            let initial = progressive_startup
+                .then(|| startup_audio(self, target))
+                .flatten()
+                .cloned()
+                .map(BilibiliProvider::audio_source);
+            return Ok((BilibiliProvider::audio_source(target.clone()), initial));
+        }
+        self.progressive_audio_source().map(|source| (source, None))
+    }
+
+    fn progressive_audio_source(&self) -> Result<PlaybackSource, ProviderError> {
+        self.progressive_mp4
+            .as_ref()
+            .map(ProgressiveMp4::audio_source)
+            .ok_or(ProviderError::NoAudio)
+    }
+
+    fn video_source(
+        &self,
+        height: u32,
+        ios: bool,
+        compatible: bool,
+    ) -> Result<VideoSource, ProviderError> {
+        BilibiliProvider::select_video_for_platform(&self.video, height, ios, compatible).or_else(
+            |error| {
+                self.progressive_mp4
+                    .as_ref()
+                    .map(ProgressiveMp4::video_source)
+                    .ok_or(error)
+            },
+        )
+    }
 }
 
 #[derive(Deserialize)]
@@ -599,6 +772,7 @@ fn dash_cache_ttl(dash: &DashData) -> Duration {
         .chain(dash.flac.as_ref().and_then(|flac| flac.audio.as_ref()))
         .chain(&dash.video)
         .flat_map(|stream| [&stream.base_url, &stream.base_url_camel])
+        .chain(dash.progressive_mp4.as_ref().map(|mp4| &mp4.url))
         .filter_map(|raw| Url::parse(raw).ok())
         .filter_map(|url| {
             url.query_pairs()
@@ -1214,10 +1388,8 @@ impl BilibiliProvider {
         audio_id: u32,
     ) -> Result<PlaybackSource, ProviderError> {
         let dash = self.play_dash(bvid, cid, false).await?;
-        let stream = select_audio(&dash, audio_id)
-            .cloned()
-            .ok_or(ProviderError::NoAudio)?;
-        Ok(Self::audio_source(stream))
+        dash.audio_sources(audio_id, false)
+            .map(|(source, _)| source)
     }
 
     pub async fn playback_startup_sources(
@@ -1245,11 +1417,7 @@ impl BilibiliProvider {
         let dash = self
             .play_dash_with_priority(bvid, cid, false, priority)
             .await?;
-        let target = select_audio(&dash, audio_id).ok_or(ProviderError::NoAudio)?;
-        let initial = startup_audio(&dash, target)
-            .cloned()
-            .map(Self::audio_source);
-        Ok((Self::audio_source(target.clone()), initial))
+        dash.audio_sources(audio_id, true)
     }
 
     pub(crate) async fn compatible_audio_source(
@@ -1261,7 +1429,7 @@ impl BilibiliProvider {
         compatible_audio(&dash)
             .cloned()
             .map(Self::audio_source)
-            .ok_or(ProviderError::NoAudio)
+            .map_or_else(|| dash.progressive_audio_source(), Ok)
     }
 
     fn audio_source(stream: DashStream) -> PlaybackSource {
@@ -1307,23 +1475,14 @@ impl BilibiliProvider {
             let key = (bvid.to_owned(), cid, true);
             if let Some((expires, dash)) = cache.get(&key).and_then(|entry| entry.get())
                 && *expires > Instant::now()
-                && let Ok(source) = Self::select_video_for_platform(
-                    &dash.video,
-                    video_height,
-                    cfg!(target_os = "ios"),
-                    compatible,
-                )
+                && let Ok(source) =
+                    dash.video_source(video_height, cfg!(target_os = "ios"), compatible)
             {
                 return Ok(source);
             }
         }
         let dash = self.play_dash(bvid, cid, expanded).await?;
-        Self::select_video_for_platform(
-            &dash.video,
-            video_height,
-            cfg!(target_os = "ios"),
-            compatible,
-        )
+        dash.video_source(video_height, cfg!(target_os = "ios"), compatible)
     }
 
     pub async fn invalidate_playback(&self, bvid: &str, cid: i64) {
@@ -1331,6 +1490,32 @@ impl BilibiliProvider {
             .write()
             .await
             .retain(|(video, part, _), _| video != bvid || *part != cid);
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn seed_playurl(
+        &self,
+        bvid: &str,
+        cid: i64,
+        response: serde_json::Value,
+        part_seconds: u64,
+    ) {
+        let dash = serde_json::from_value::<PlayData>(response)
+            .unwrap()
+            .into_dash(bvid, cid, Some(part_seconds), true)
+            .unwrap();
+        let dash = Arc::new(dash);
+        let expires = Instant::now() + dash_cache_ttl(&dash);
+        let mut cache = self.dash_cache.write().await;
+        for expanded in [false, true] {
+            cache.insert(
+                (bvid.to_owned(), cid, expanded),
+                Arc::new(tokio::sync::OnceCell::new_with(Some((
+                    expires,
+                    dash.clone(),
+                )))),
+            );
+        }
     }
 
     /// Reads only the existing DASH result, never adds a network request.
@@ -1420,6 +1605,7 @@ impl BilibiliProvider {
         expanded: bool,
         priority: RequestPriority,
     ) -> Result<DashData, ProviderError> {
+        let (epoch, session) = self.request_session().await;
         let mut url = self.api_url("/x/player/playurl");
         url.query_pairs_mut()
             .append_pair("bvid", bvid)
@@ -1437,10 +1623,10 @@ impl BilibiliProvider {
                     ..
                 },
             ) => {
-                return Err(self
-                    .restricted_playback(bvid, false, priority)
-                    .await
-                    .unwrap_or(error));
+                let detail = self.playback_detail(bvid, priority).await;
+                let restriction = self.playback_restriction(detail.as_ref(), priority).await;
+                self.check_request_epoch(epoch)?;
+                return Err(restriction.unwrap_or(error));
             }
             Err(error @ ProviderError::Api { code: -404, .. }) => {
                 return match tokio::time::timeout(
@@ -1455,41 +1641,62 @@ impl BilibiliProvider {
             }
             Err(error) => return Err(error),
         };
-        let preview = play.is_preview();
-        // A guest may receive a short durl and no DASH even though the
-        // envelope says success and timelength describes the full video.
-        if (preview || !play.has_audio())
-            && let Some(error) = self.restricted_playback(bvid, preview, priority).await
-        {
-            return Err(error);
+        let mut part_seconds = None;
+        if play.is_preview() || !play.has_audio() {
+            if !play.is_preview() && matches!(play.durl.as_deref(), Some([_])) {
+                // The part list can remain available even when the detail API fails.
+                part_seconds = tokio::time::timeout(
+                    Duration::from_secs(3),
+                    self.video_pagelist_with_priority(bvid, priority),
+                )
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .and_then(|parts| parts.into_iter().find(|part| part.cid == cid))
+                .map(|part| part.duration_seconds);
+            }
+            let detail = self.playback_detail(bvid, priority).await;
+            let restriction = self.playback_restriction(detail.as_ref(), priority).await;
+            self.check_request_epoch(epoch)?;
+            if let Some(error) = restriction {
+                return Err(error);
+            }
+            part_seconds = detail
+                .as_ref()
+                .filter(|detail| detail.bvid == bvid)
+                .and_then(|detail| detail.pages.iter().find(|page| page.cid == cid))
+                .map(|page| page.duration)
+                .or(part_seconds);
         }
-        play.into_dash(bvid, cid)
+        self.check_request_epoch(epoch)?;
+        play.into_dash(bvid, cid, part_seconds, session.is_none())
     }
 
-    async fn restricted_playback(
-        &self,
-        bvid: &str,
-        preview: bool,
-        priority: RequestPriority,
-    ) -> Option<ProviderError> {
-        if let Ok(Ok(detail)) = tokio::time::timeout(
+    async fn playback_detail(&self, bvid: &str, priority: RequestPriority) -> Option<DetailData> {
+        tokio::time::timeout(
             Duration::from_secs(3),
             self.video_detail_with_priority(bvid, priority),
         )
         .await
-        {
-            if detail.access.blocked_kind(None).is_some() {
-                let charge = self.charge_info_with_priority(&detail, priority).await;
-                return detail
-                    .access
-                    .blocked_kind(charge.as_ref())
-                    .map(ProviderError::AccessRestricted);
-            }
-            if detail.access.is_upower_preview && !detail.access.is_upower_play {
-                return Some(ProviderError::PreviewOnly);
-            }
+        .ok()?
+        .ok()
+    }
+
+    async fn playback_restriction(
+        &self,
+        detail: Option<&DetailData>,
+        priority: RequestPriority,
+    ) -> Option<ProviderError> {
+        let detail = detail?;
+        if detail.access.blocked_kind(None).is_some() {
+            let charge = self.charge_info_with_priority(detail, priority).await;
+            return detail
+                .access
+                .blocked_kind(charge.as_ref())
+                .map(ProviderError::AccessRestricted);
         }
-        preview.then_some(ProviderError::PreviewOnly)
+        (detail.access.is_upower_preview && !detail.access.is_upower_play)
+            .then_some(ProviderError::PreviewOnly)
     }
 
     #[cfg(test)]
@@ -1501,7 +1708,7 @@ impl BilibiliProvider {
         ios: bool,
     ) -> Result<VideoSource, ProviderError> {
         let dash = self.play_dash(bvid, cid, height > 1080).await?;
-        Self::select_video_for_platform(&dash.video, height, ios, false)
+        dash.video_source(height, ios, false)
     }
     fn select_video_for_platform(
         streams: &[DashStream],
@@ -2205,22 +2412,218 @@ mod tests {
     }
 
     #[test]
-    fn guest_preview_can_report_the_full_duration_without_a_dash_stream() {
-        use super::PlayData;
+    fn preview_durl_cannot_supply_audio_or_video() {
+        use super::{PlayData, ProviderError};
         use serde_json::{from_value, json};
 
+        for (timelength, part_seconds) in [(3365941, None), (654989, Some(3366))] {
+            let response = json!({
+                "timelength": timelength, "format":"hdmp4", "dash":null,
+                "durl":[{"length":654989,"size":9000000,"url":"https://cdn.test/preview.mp4"}]
+            });
+            let guest: PlayData = from_value(response.clone()).unwrap();
+            assert!(matches!(
+                guest.into_dash("BVtest", 42, part_seconds, true),
+                Err(ProviderError::NotAuthenticated)
+            ));
+            let signed_in: PlayData = from_value(response).unwrap();
+            assert!(matches!(
+                signed_in.into_dash("BVtest", 42, part_seconds, false),
+                Err(ProviderError::PreviewOnly)
+            ));
+        }
         let response: PlayData = from_value(json!({
-            "timelength": 3365941, "durl":[{"length": 654989}]
-        }))
-        .unwrap();
-        assert!(!response.has_audio());
-        assert!(!response.is_preview());
-        let response: PlayData = from_value(json!({
-            "dash": {"audio":[{"baseUrl":"https://cdn.test/audio"}]}, "is_preview":1
+            "dash":{"audio":[{"baseUrl":"https://cdn.test/audio","codecs":"mp4a.40.2"}]}, "is_preview":1
         }))
         .unwrap();
         assert!(response.has_audio());
-        assert!(response.is_preview());
+        assert!(matches!(
+            response.into_dash("BVtest", 42, None, true),
+            Err(ProviderError::PreviewOnly)
+        ));
+    }
+
+    fn reported_mp4() -> serde_json::Value {
+        serde_json::json!({
+            "format":"hdmp4", "quality":64, "timelength":225419, "dash":null,
+            "durl":[{
+                "order":1,"length":225419,"size":9070502,
+                "url":"https://cdn.test/3939226-1-48.mp4?token=example",
+                "backup_url":["https://mirror.test/3939226-1-48.mp4?token=example",
+                    "http://mirror.test/3939226-1-48.mp4","https://mirror.test/stream.flv?mp4=1"]
+            }]
+        })
+    }
+
+    #[tokio::test]
+    async fn complete_durl_supplies_selected_startup_retry_and_video_sources() {
+        use super::{BilibiliProvider, RequestPriority};
+        use serde_json::json;
+        let provider = BilibiliProvider::new().unwrap();
+        let (bvid, cid) = ("BV1fs411U7ot", 3939226);
+        for dash in [
+            json!(null),
+            json!({"audio":null,"video":null}),
+            json!({
+                "audio":[{"codecs":"ec-3","baseUrl":"https://cdn.test/dolby"}, {"codecs":"mp4a.40.2"}]
+            }),
+        ] {
+            let mut response = reported_mp4();
+            response["dash"] = dash;
+            provider.seed_playurl(bvid, cid, response, 225).await;
+            let selected = provider
+                .playback_source_with_quality(bvid, cid, 30251)
+                .await
+                .unwrap();
+            let (startup, upgrade) = provider
+                .playback_startup_sources(bvid, cid, 30280)
+                .await
+                .unwrap();
+            let compatible = provider.compatible_audio_source(bvid, cid).await.unwrap();
+            assert!(upgrade.is_none());
+            for source in [selected, startup, compatible] {
+                assert_eq!(source.quality_id, 0);
+                assert_eq!(source.mime_type, "video/mp4");
+                assert!(source.codecs.is_empty());
+                assert_eq!(source.bandwidth, 321_907);
+                assert_eq!(
+                    source.audio_url,
+                    "https://cdn.test/3939226-1-48.mp4?token=example"
+                );
+                assert_eq!(
+                    source.backup_urls,
+                    ["https://mirror.test/3939226-1-48.mp4?token=example"]
+                );
+            }
+            for (height, ios) in [(0, false), (480, true), (2160, false)] {
+                let video = provider
+                    .video_probe_for_platform(bvid, cid, height, ios)
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    video.video_url,
+                    "https://cdn.test/3939226-1-48.mp4?token=example"
+                );
+                assert_eq!(video.backup_urls.len(), 1);
+                assert_eq!(video.mime_type, "video/mp4");
+                assert!(video.codecs.is_empty());
+            }
+            let options = provider
+                .media_options(bvid, cid, RequestPriority::Foreground)
+                .await
+                .unwrap();
+            assert!(options.progressive_mp4);
+            assert!(options.audio.is_empty());
+            assert!(options.video.is_empty());
+        }
+    }
+
+    #[test]
+    fn rejects_unverified_durl_and_preserves_usable_dash_tracks() {
+        use super::{PlayData, ProviderError};
+        use serde_json::{from_value, json};
+        let parse = |response, part_seconds| {
+            from_value::<PlayData>(response)
+                .unwrap()
+                .into_dash("BVtest", 42, part_seconds, true)
+        };
+        for part_seconds in [None, Some(0), Some(100)] {
+            assert!(matches!(
+                parse(reported_mp4(), part_seconds),
+                Err(ProviderError::NoAudio)
+            ));
+        }
+        for (field, value) in [
+            ("url", json!("https://cdn.test/sample.flv?name=sample.mp4")),
+            ("url", json!("http://cdn.test/sample.mp4")),
+            ("url", json!("not-a-url")),
+            ("url", json!("https://user@cdn.test/sample.mp4")),
+            ("order", json!(2)),
+            ("length", json!(0)),
+            ("size", json!(0)),
+        ] {
+            let mut response = reported_mp4();
+            response["durl"][0][field] = value;
+            assert!(matches!(
+                parse(response, Some(225)),
+                Err(ProviderError::NoAudio)
+            ));
+        }
+        let mut response = reported_mp4();
+        response["format"] = json!("flv");
+        response["durl"] = json!([
+            {"order":1,"url":"https://cdn.test/sample-1.flv","length":110000,"size":1000},
+            {"order":2,"url":"https://cdn.test/sample-2.flv","length":115419,"size":1000}
+        ]);
+        assert!(matches!(
+            parse(response.clone(), Some(225)),
+            Err(ProviderError::NoAudio)
+        ));
+        response["format"] = json!("hdmp4");
+        response["durl"][0] = reported_mp4()["durl"][0].clone();
+        assert!(matches!(
+            parse(response, Some(225)),
+            Err(ProviderError::NoAudio)
+        ));
+
+        let mut response = reported_mp4();
+        response["dash"] = json!({
+            "audio":[{"baseUrl":"https://cdn.test/audio","id":30280,"codecs":"mp4a.40.2"}],
+            "video":[{"baseUrl":"https://cdn.test/video","height":720,"codecs":"avc1.64001f"}]
+        });
+        let dash = parse(response.clone(), None).unwrap();
+        assert!(dash.progressive_mp4.is_none());
+        assert_eq!(dash.audio_sources(0, true).unwrap().0.quality_id, 30280);
+        assert_eq!(
+            dash.video_source(0, false, false).unwrap().video_url,
+            "https://cdn.test/video"
+        );
+
+        response["dash"]["audio"] = json!(null);
+        let dash = parse(response, Some(225)).unwrap();
+        assert_eq!(
+            dash.audio_sources(0, true).unwrap().0.mime_type,
+            "video/mp4"
+        );
+        assert_eq!(
+            dash.video_source(0, false, false).unwrap().video_url,
+            "https://cdn.test/video"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "manual read-only check against Bilibili and its CDN"]
+    async fn live_reported_progressive_mp4() {
+        use super::{BilibiliProvider, RequestPriority};
+        let provider = BilibiliProvider::new().unwrap();
+        let (bvid, cid) = ("BV1fs411U7ot", 3939226);
+        let source = provider.playback_source(bvid, cid).await.unwrap();
+        let video = provider.video_source(bvid, cid).await.unwrap();
+        assert_eq!(source.mime_type, "video/mp4");
+        assert_eq!(source.audio_url, video.video_url);
+        assert!(!source.backup_urls.is_empty());
+        assert!(
+            provider
+                .media_options(bvid, cid, RequestPriority::Foreground)
+                .await
+                .unwrap()
+                .progressive_mp4
+        );
+        let proxy = crate::infrastructure::media_proxy::MediaProxy::start()
+            .await
+            .unwrap();
+        let url = proxy
+            .register_stream(source.audio_url, source.backup_urls, source.mime_type)
+            .await;
+        let response = reqwest::Client::new()
+            .get(url)
+            .header("range", "bytes=0-63")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 206);
+        assert_eq!(response.headers()["content-type"], "video/mp4");
+        assert_eq!(&response.bytes().await.unwrap()[4..8], b"ftyp");
     }
 
     #[tokio::test]
@@ -2292,7 +2695,7 @@ mod tests {
             let response = serde_json::json!({"volume":volume,"dash":{"audio":[{"id":30280,"baseUrl":"https://cdn.test/audio","bandwidth":192000}],"video":[]}});
             let dash = serde_json::from_value::<super::PlayData>(response)
                 .unwrap()
-                .into_dash("BVtest", 42)
+                .into_dash("BVtest", 42, None, true)
                 .unwrap();
             assert_eq!(dash.audio[0].id, 30280);
             assert_eq!(dash.audio[0].bandwidth, 192000);
@@ -2323,6 +2726,14 @@ mod tests {
             super::dash_cache_ttl(&dash(now - 1)),
             std::time::Duration::ZERO
         );
+        let mut response = reported_mp4();
+        response["durl"][0]["url"] =
+            serde_json::json!(format!("https://cdn.test/sample.mp4?deadline={}", now + 45));
+        let mp4 = serde_json::from_value::<super::PlayData>(response)
+            .unwrap()
+            .into_dash("BVtest", 42, Some(225), true)
+            .unwrap();
+        assert!(super::dash_cache_ttl(&mp4) <= std::time::Duration::from_secs(15));
     }
 
     #[test]

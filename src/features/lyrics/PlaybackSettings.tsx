@@ -60,7 +60,8 @@ export function PlaybackSettings({track, kind, onChanged}: {readonly track: Trac
   }
 
   if (!supported) return null
-  const automatic = audio ? '自动 · 最高 AAC 音质' : '自动 · 优先流畅'
+  let automatic = audio ? '自动 · 最高 AAC 音质' : '自动 · 优先流畅'
+  if (options.data?.progressiveMp4 && choices?.length === 0) automatic = audio ? '自动 · MP4 原始音轨' : '自动 · 原始画质'
   const touchOptions = [{value: '0', label: automatic}, ...(choices ?? []).map(choice => ({value: String(choice.id), label: choice.label})), ...(missing ? [{value: String(selected), label: isMobile ? '已记住偏好' : audio ? '已记住偏好 · 本曲使用可用音质' : '已记住偏好 · 本片自动适配'}] : [])]
   return (
     <div className="playback-quality-settings" data-kind={kind}>

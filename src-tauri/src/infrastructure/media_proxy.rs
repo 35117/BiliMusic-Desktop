@@ -334,7 +334,7 @@ impl MediaProxy {
                 manifest: None,
                 upgrade_gate: None,
                 upstream_urls: vec![],
-                content_type: "audio/mp4".into(),
+                content_type: audio_mime(&path).unwrap_or("audio/mp4").into(),
                 expires_at: Instant::now() + Duration::from_secs(24 * 3600),
                 local_path: Some(path),
                 prefix: Arc::new(RwLock::new((Vec::new(), 0))),
@@ -1313,7 +1313,7 @@ async fn serve_media_entry(
     request_headers: &HeaderMap,
 ) -> Response<Body> {
     if let Some(path) = entry.local_path {
-        return serve_local(&path, request_headers).await;
+        return serve_local(&path, &entry.content_type, request_headers).await;
     }
     if let Some(audio) = &entry.cached {
         return serve_cached_audio(state, audio.clone(), request_headers).await;
@@ -1656,7 +1656,7 @@ pub async fn fetch_upstream(
     Err(failure)
 }
 
-async fn serve_local(path: &std::path::Path, headers: &HeaderMap) -> Response<Body> {
+async fn serve_local(path: &std::path::Path, mime: &str, headers: &HeaderMap) -> Response<Body> {
     let Ok(mut file) = tokio::fs::File::open(path).await else {
         return status_response(StatusCode::NOT_FOUND);
     };
@@ -1685,10 +1685,7 @@ async fn serve_local(path: &std::path::Path, headers: &HeaderMap) -> Response<Bo
         } else {
             StatusCode::OK
         })
-        .header(
-            header::CONTENT_TYPE,
-            audio_mime(path).unwrap_or("audio/mp4"),
-        )
+        .header(header::CONTENT_TYPE, mime)
         .header(header::CONTENT_LENGTH, length)
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
@@ -1792,6 +1789,7 @@ pub(crate) fn audio_mime(path: &std::path::Path) -> Option<&'static str> {
     match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
         "mp3" => Some("audio/mpeg"),
         "m4a" => Some("audio/mp4"),
+        "mp4" => Some("video/mp4"),
         "flac" => Some("audio/flac"),
         "aac" => Some("audio/aac"),
         "wav" => Some("audio/wav"),
@@ -2023,6 +2021,122 @@ mod tests {
             .unwrap();
         assert_eq!(response.bytes().await.unwrap().as_ref(), valid_edit);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn progressive_mp4_keeps_mime_and_bytes_across_mirrors_ranges_and_offline_cache() {
+        use super::*;
+        use crate::infrastructure::providers::bilibili::PlaybackSource;
+
+        let payload = b"\0\0\0\x0cftypisom\0\0\0\x0bmoovabc\0\0\0\x0cmdat0123";
+        let total = payload.len();
+        let app = Router::new()
+            .route("/primary.mp4", get(|| async { StatusCode::NOT_FOUND }))
+            .route(
+                "/backup.mp4",
+                get(move |headers: HeaderMap| async move {
+                    let range = headers
+                        .get(header::RANGE)
+                        .and_then(|value| value.to_str().ok());
+                    let (start, end) = byte_range(range, total as u64).unwrap();
+                    let mut response = Response::builder()
+                        .header(header::CONTENT_TYPE, "application/octet-stream")
+                        .header(header::CONTENT_LENGTH, end - start + 1);
+                    if range.is_some() {
+                        response = response.status(StatusCode::PARTIAL_CONTENT).header(
+                            header::CONTENT_RANGE,
+                            format!("bytes {start}-{end}/{total}"),
+                        );
+                    }
+                    response
+                        .body(Body::from(&payload[start as usize..=end as usize]))
+                        .unwrap()
+                }),
+            );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let upstream = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let source = PlaybackSource {
+            quality_id: 0,
+            audio_url: format!("{base}/primary.mp4"),
+            backup_urls: vec![format!("{base}/backup.mp4")],
+            mime_type: "video/mp4".into(),
+            codecs: String::new(),
+            bandwidth: 321_907,
+        };
+        let client = Client::new();
+        let (download, selected) = fetch_upstream(
+            &client,
+            &[source.audio_url.clone(), source.backup_urls[0].clone()],
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(selected, 1);
+        assert_eq!(download.bytes().await.unwrap().as_ref(), payload);
+
+        let direct = MediaProxy::start().await.unwrap();
+        let url = direct
+            .register_stream(
+                source.audio_url.clone(),
+                source.backup_urls.clone(),
+                source.mime_type.clone(),
+            )
+            .await;
+        assert_eq!(
+            direct.platform_video_url(url.clone(), &source.codecs).await,
+            url
+        );
+        let response = client
+            .get(&url)
+            .header(header::RANGE, "bytes=4-7")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "video/mp4");
+        assert_eq!(
+            response.headers()[header::CONTENT_RANGE],
+            format!("bytes 4-7/{total}")
+        );
+        assert_eq!(response.bytes().await.unwrap().as_ref(), b"ftyp");
+
+        let root = std::env::temp_dir().join(format!("bilimusic-cache-mp4-{}", Uuid::new_v4()));
+        let cache =
+            Arc::new(PlaybackCache::open(root.join("media"), root.join("config.json")).unwrap());
+        let proxy = MediaProxy::start_inner(Some(cache.clone()), None)
+            .await
+            .unwrap();
+        let url = proxy.register_audio("test", "BVtest", 1, 0, source).await;
+        assert_eq!(proxy.platform_audio_url(url.clone(), 225, "").await, url);
+        let response = client
+            .get(format!("{url}?legacy_mp4=1"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "video/mp4");
+        assert_eq!(response.bytes().await.unwrap().as_ref(), payload);
+        upstream.abort();
+        let _ = upstream.await;
+
+        let url = proxy.complete_cached_audio("test", 0).await.unwrap();
+        assert_eq!(proxy.platform_cached_url(url.clone(), 225).await, url);
+        let response = client
+            .get(&url)
+            .header(header::RANGE, "bytes=-4")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "video/mp4");
+        assert_eq!(
+            response.headers()[header::CONTENT_RANGE],
+            format!("bytes {}-{}/{total}", total - 4, total - 1)
+        );
+        assert_eq!(response.bytes().await.unwrap().as_ref(), b"0123");
+        drop(proxy);
+        drop(cache);
+        remove_temp_dir(&root).await;
     }
 
     #[tokio::test]
@@ -3128,7 +3242,7 @@ mod tests {
         tokio::fs::write(&path, b"0123456789").await.unwrap();
         let mut headers = axum::http::HeaderMap::new();
         headers.insert(axum::http::header::RANGE, "bytes=3-6".parse().unwrap());
-        let response = super::serve_local(&path, &headers).await;
+        let response = super::serve_local(&path, "audio/mp4", &headers).await;
         assert_eq!(response.status(), axum::http::StatusCode::PARTIAL_CONTENT);
         assert_eq!(
             response.headers()[axum::http::header::CONTENT_RANGE],

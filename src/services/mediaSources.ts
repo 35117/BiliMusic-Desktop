@@ -13,6 +13,7 @@ export type QualityPreferences = {audioId: number; videoHeight: number}
 export type MediaOptions = {
   audio: {id: number; label: string; audioQuality?: {lossless: boolean; bitrate: number}}[]
   video: {id: number; label: string}[]
+  progressiveMp4?: boolean
 }
 export function seasonCollection(season: SeasonSummary): Collection {
   return {

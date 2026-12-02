@@ -39,6 +39,7 @@ function DownloadDialog({request}: {readonly request: NonNullable<ReturnType<typ
     staleTime: 60000
   })
   const choices = single ? quality.data?.audio || [] : batchChoices
+  const progressiveMp4 = quality.data?.progressiveMp4
   const missing = options.audioId !== 0 && !choices.some(choice => choice.id === options.audioId)
   const formatMissing = options.exportFormat === 'flac' && single && !!quality.data && !choices.some(choice => choice.id === 30251)
   const busy = starting || batchBusy
@@ -77,7 +78,7 @@ function DownloadDialog({request}: {readonly request: NonNullable<ReturnType<typ
           下载音质
         </span>
         <div className="download-quality-options" role="radiogroup" aria-label="下载音质">
-          {[{id: 0, label: '自动 · 最高 AAC 音质'}, ...choices].map(choice => (
+          {[{id: 0, label: progressiveMp4 ? '自动 · MP4 原始音轨' : '自动 · 最高 AAC 音质'}, ...choices].map(choice => (
             <label key={choice.id} data-selected={options.audioId === choice.id}>
               <input type="radio" name="download-audio-quality" value={choice.id} checked={options.audioId === choice.id} disabled={busy} onChange={() => setOptions(value => ({...value, audioId: choice.id, exportFormat: choice.id !== 30251 && value.exportFormat === 'flac' ? 'auto' : value.exportFormat}))} />
               <span>{choice.label}</span>
@@ -92,7 +93,7 @@ function DownloadDialog({request}: {readonly request: NonNullable<ReturnType<typ
         </span>
         <div className="download-format-options" role="radiogroup" aria-label="下载保存格式">
           {[
-            {value: 'auto' as const, label: '智能格式', detail: 'FLAC / M4A'},
+            {value: 'auto' as const, label: '智能格式', detail: progressiveMp4 ? 'MP4' : 'FLAC / M4A'},
             {value: 'flac' as const, label: 'FLAC 无损', detail: '需无损音源', disabled: (options.audioId !== 0 && options.audioId !== 30251) || (single && !!quality.data && !choices.some(choice => choice.id === 30251))},
             {value: 'original' as const, label: '原始封装', detail: '保持源格式'}
           ].map(item => (
@@ -103,7 +104,7 @@ function DownloadDialog({request}: {readonly request: NonNullable<ReturnType<typ
           ))}
         </div>
       </div>
-      <p className="download-format-hint">{options.exportFormat === 'original' ? '按音源原本的封装保存。' : options.exportFormat === 'flac' ? '无损提取 FLAC 音轨，保留原始采样率和位深。' : 'Hi-Res 保存为真正的 .flac，AAC 保存为 .m4a。'}</p>
+      <p className="download-format-hint">{options.exportFormat === 'original' ? '按音源原本的封装保存。' : options.exportFormat === 'flac' ? '无损提取 FLAC 音轨，保留原始采样率和位深。' : progressiveMp4 ? '保存包含音轨和画面的原始 MP4。' : 'Hi-Res 保存为 .flac，AAC 保存为 .m4a，旧版 MP4 保留音画。'}</p>
       {isAndroid && <AndroidDownloadDestinationField disabled={busy} />}
       {single && quality.isPending && (
         <p role="status" className="batch-message">

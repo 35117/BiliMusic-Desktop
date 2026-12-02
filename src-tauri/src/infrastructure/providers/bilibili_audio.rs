@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn audio_streams(dash: &DashData) -> Vec<&DashStream> {
+pub(super) fn audio_streams(dash: &DashData) -> impl Iterator<Item = &DashStream> {
     dash.audio
         .iter()
         .chain(dash.flac.as_ref().and_then(|flac| flac.audio.as_ref()))
@@ -9,7 +9,6 @@ pub(super) fn audio_streams(dash: &DashData) -> Vec<&DashStream> {
             (codec.starts_with("mp4a") || codec == "flac")
                 && (!stream.base_url.is_empty() || !stream.base_url_camel.is_empty())
         })
-        .collect()
 }
 fn lossless(stream: &DashStream) -> bool {
     stream.codecs.eq_ignore_ascii_case("flac")
@@ -19,7 +18,6 @@ fn rank(stream: &DashStream) -> (bool, u64) {
 }
 pub(super) fn startup_audio<'a>(dash: &'a DashData, target: &DashStream) -> Option<&'a DashStream> {
     audio_streams(dash)
-        .into_iter()
         .filter(|s| {
             !lossless(s)
                 && s.id != 30251
@@ -35,25 +33,19 @@ pub(crate) fn prefer_progressive_startup(codecs: &str, target: u64, initial: u64
             || target >= 256000 && initial.saturating_mul(2) <= target)
 }
 pub(super) fn select_audio(dash: &DashData, requested: u32) -> Option<&DashStream> {
-    let streams = audio_streams(dash);
     // Lossless is opt-in: automatic playback uses the best available AAC.
     // An unavailable explicit choice also falls back to AAC, never to Hi-Res.
-    streams
-        .iter()
-        .copied()
+    audio_streams(dash)
         .filter(|stream| requested != 0 && stream.id == requested)
         .max_by_key(|stream| rank(stream))
         .or_else(|| {
-            streams
-                .iter()
-                .copied()
+            audio_streams(dash)
                 .filter(|stream| !lossless(stream) && stream.id != 30251)
                 .max_by_key(|stream| rank(stream))
         })
 }
 pub(super) fn compatible_audio(dash: &DashData) -> Option<&DashStream> {
     audio_streams(dash)
-        .into_iter()
         .filter(|stream| !lossless(stream) && stream.id != 30251)
         .min_by_key(|stream| {
             (
@@ -64,7 +56,7 @@ pub(super) fn compatible_audio(dash: &DashData) -> Option<&DashStream> {
         })
 }
 pub(super) fn audio_options(dash: &DashData) -> Vec<QualityOption> {
-    let mut streams = audio_streams(dash);
+    let mut streams: Vec<_> = audio_streams(dash).collect();
     streams.sort_by_key(|stream| std::cmp::Reverse(rank(stream)));
     let mut seen = std::collections::HashSet::new();
     streams
