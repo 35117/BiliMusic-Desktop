@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "更新应用基础版本至 0.5.1，并同步原生平台的首个构建号。"
+}
