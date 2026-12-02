@@ -141,53 +141,53 @@
       "id": "android-large",
       "name": "车机 / TV",
       "status": "available",
-      "architecture": "ARM64",
+      "architecture": "ARM64 / ARMv7",
       "requirements": "Android 8+ · 支持触控与遥控器",
       "version": "0.5.0",
-      "file": "BiliMusic_0.5.0_build3-android-all_Android_LargeScreen_arm64.apk",
-      "size": 23572629,
-      "sha256": "1ccaf7d338b4399b12decc4ad595416f7d4a9cc12722322fe6f975eefe5fa876",
+      "file": "BiliMusic_0.5.0_build4-car_Android_LargeScreen_universal.apk",
+      "size": 38428902,
+      "sha256": "2ab646b157316a2f2d0d4e69b0ba12a814a11b81cebf3965971091dd481e9344",
       "channels": [
         {
           "id": "gitee",
           "name": "Gitee",
           "recommended": true,
-          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build3-android-all_Android_LargeScreen_arm64.apk"
+          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build4-car_Android_LargeScreen_universal.apk"
         },
         {
           "id": "github",
           "name": "GitHub",
-          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build3-android-all_Android_LargeScreen_arm64.apk"
+          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build4-car_Android_LargeScreen_universal.apk"
         }
       ],
-      "build": 3,
-      "sourceCommit": "597aae3b453125e77f5747fff3a5eef145e2d2e4"
+      "build": 4,
+      "sourceCommit": "dea71a74035f611df0d3c48f69c768aad2c60af8"
     },
     {
       "id": "android-large-armv7",
       "name": "车机 / TV",
       "status": "available",
-      "architecture": "ARMv7",
+      "architecture": "ARM64 / ARMv7",
       "requirements": "Android 8+ · 支持触控与遥控器",
       "version": "0.5.0",
-      "file": "BiliMusic_0.5.0_build3-android-all_Android_LargeScreen_armv7.apk",
-      "size": 17399959,
-      "sha256": "950a35a1546c49f196b819d8ee111b22ba311139be5b9c4faab28d53abae47c7",
+      "file": "BiliMusic_0.5.0_build4-car_Android_LargeScreen_universal.apk",
+      "size": 38428902,
+      "sha256": "2ab646b157316a2f2d0d4e69b0ba12a814a11b81cebf3965971091dd481e9344",
       "channels": [
         {
           "id": "gitee",
           "name": "Gitee",
           "recommended": true,
-          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build3-android-all_Android_LargeScreen_armv7.apk"
+          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build4-car_Android_LargeScreen_universal.apk"
         },
         {
           "id": "github",
           "name": "GitHub",
-          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build3-android-all_Android_LargeScreen_armv7.apk"
+          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build4-car_Android_LargeScreen_universal.apk"
         }
       ],
-      "build": 3,
-      "sourceCommit": "597aae3b453125e77f5747fff3a5eef145e2d2e4"
+      "build": 4,
+      "sourceCommit": "dea71a74035f611df0d3c48f69c768aad2c60af8"
     },
     {
       "id": "ios",
@@ -361,6 +361,11 @@
       "publishedAt": "2026-12-01T08:18:42.405522+00:00",
       "kind": "release",
       "changes": [
+        "车机和 TV 恢复使用同一个 ARM64 / ARMv7 安装包。",
+        "修复部分早期 B 站视频无法播放或下载的问题。",
+        "UP 主的全部投稿可以按最新或最多播放排序，歌曲菜单可查看 B 站视频简介，评论顶部也能展开简介。",
+        "下载和边听边存时自动保存匹配歌词与首选 B 站字幕，离线也可查看。",
+        "长篇插件介绍、依赖和权限可独立滚动，安装操作始终可达。快速进出收藏、关注等列表时清除加载占位残留。",
         "Android 手机、平板和车机切换到 Media3 ExoPlayer，改善 B 站分片音频和 Hi-Res FLAC 的播放兼容性。",
         "修复长歌单整理时拖动歌曲并滚动页面严重掉帧的问题，拖到边缘可持续滚动，松手按指示线完成排序。",
         "修复 Android 手机、车机和电视在跟随系统外观时可能以错误主题启动的问题。",
@@ -760,6 +765,35 @@
     }
   ],
   "updateNotes": [
+    {
+      "version": "0.5.0",
+      "builds": {
+        "android-large": 4,
+        "android-large-armv7": 4
+      },
+      "changes": [
+        {
+          "id": "android-large-universal-apk",
+          "text": "车机和 TV 恢复使用同一个 ARM64 / ARMv7 安装包。"
+        },
+        {
+          "id": "bilibili-progressive-mp4",
+          "text": "修复部分早期 B 站视频无法播放或下载的问题。"
+        },
+        {
+          "id": "creator-sort-next-play-description",
+          "text": "UP 主的全部投稿可以按最新或最多播放排序，歌曲菜单可查看 B 站视频简介，评论顶部也能展开简介。"
+        },
+        {
+          "id": "offline-audio-lyrics-subtitles",
+          "text": "下载和边听边存时自动保存匹配歌词与首选 B 站字幕，离线也可查看。"
+        },
+        {
+          "id": "plugin-settings-and-list-navigation",
+          "text": "长篇插件介绍、依赖和权限可独立滚动，安装操作始终可达。快速进出收藏、关注等列表时清除加载占位残留。"
+        }
+      ]
+    },
     {
       "version": "0.5.0",
       "builds": {
