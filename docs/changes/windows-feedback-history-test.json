@@ -1,0 +1,8 @@
+{
+  "kind": "internal",
+  "platforms": [
+    "windows"
+  ],
+  "summary": "修复 Windows 上反馈历史测试的源码路径解析。",
+  "pr": 67
+}

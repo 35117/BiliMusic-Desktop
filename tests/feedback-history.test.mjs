@@ -18,7 +18,8 @@ const {outputFiles} = await build({
       name: 'feedback-history-loaded-state',
       setup(builder) {
         builder.onResolve({filter: /^react$/}, ({importer}) => {
-          if (importer.endsWith('/FeedbackHistory.tsx')) return {path: 'react-hooks', namespace: 'fixture'}
+          // esbuild reports Windows importers with backslashes.
+          if (/[\\/]FeedbackHistory\.tsx$/.test(importer)) return {path: 'react-hooks', namespace: 'fixture'}
           return {path: 'react', external: true}
         })
         builder.onResolve({filter: /^(\.\/FeedbackFollowUpComposer|\.\.\/\.\.\/services\/(accountScope|feedback|userErrors))$/}, ({path}) => ({path, namespace: 'fixture'}))
