@@ -1,3 +1,6 @@
+import type {CreatorVideoOrder} from '../domain/bilibili'
+import {getCreatorCatalog} from '../services/desktopApi'
+import {CreatorVideoSort, resetCreatorVideoPages} from '../features/collections/CreatorVideoSort'
 import {offlineEntries, offlineUnavailable, useOfflinePlayback, waitForOfflineLibrary} from '../features/player/offlinePlayback'
 import {LargeBatchMatch} from './BatchMatch'
 import {LinkedMatchStatus, LinkedSelectionActions} from '../features/library/LinkedSelectionActions'
@@ -18,7 +21,6 @@ import {CoverBadge} from '../shared/CoverBadge'
 import {loadCollectionMetadata} from './collectionMetadata'
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react'
 import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
-import {invoke} from '@tauri-apps/api/core'
 import {ArrowLeft, Check, ChevronRight, Folder, Heart, History, Link2, ListChecks, MoreHorizontal, Palette, Play, RefreshCw, ScanSearch, Search, UserRound, X} from 'lucide-react'
 import type {Track} from '../domain/track'
 import {DownloadListButton, type LinkedTrackActions} from './TrackActions'
@@ -78,7 +80,7 @@ export type Route =
   | {kind: 'playlist'; playlist: Playlist}
   | {kind: 'folder'; id: string; title: string; scope: LibraryTab}
   | {kind: 'collection'; item: Collection; resume?: CollectionResumeRequest; parentRef?: string}
-  | {kind: 'creator'; item: Collection; tab?: 'videos' | 'seasons'; query?: string}
+  | {kind: 'creator'; item: Collection; tab?: 'videos' | 'seasons'; query?: string; order?: CreatorVideoOrder}
 export type Navigate = (route: Route) => void
 type FilterState = [string, (value: string) => void]
 function useFilter(controlled?: FilterState): FilterState {
@@ -936,7 +938,7 @@ export function LargeCollection({
 
 type Creator = {mid: number; uname: string; upic: string; fans?: number}
 type Catalog = {page: number; data: {numResults?: number; result?: Creator[]; page?: {count: number}; list?: {vlist: Parameters<typeof creatorVideoRow>[0][]}; items_lists?: {page?: {total: number}; seasons_list?: {meta: {season_id: number; name: string; cover: string; total: number}}[]}}}
-const catalog = (action: string, mid: number | undefined, page: number, keyword = '') => invoke<Catalog>('bili_creator_catalog', {action, mid, page, keyword})
+const catalog = (action: string, mid: number | undefined, page: number, keyword = '', order?: CreatorVideoOrder) => getCreatorCatalog<Catalog>(action, mid, page, keyword, order)
 
 export function LargeSearch({query, setQuery, navigate, kind, setKind, onBack}: {readonly kind: 'video' | 'creator'; readonly setKind: (kind: 'video' | 'creator') => void; readonly query: string; readonly setQuery: (q: string) => void; readonly navigate: Navigate; readonly onBack: () => void}) {
   const [input, setInput] = useState(query)
@@ -1045,17 +1047,20 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
     mid = Number(item.bvid.slice(3)),
     tab = route.tab || 'videos',
     [input, setInput] = useState(route.query || '')
+  const order = route.order ?? 'pubdate'
+  const client = useQueryClient()
+  const catalogKey = (sort: CreatorVideoOrder) => accountQueryKey('large-creator', mid, tab, route.query || '', tab === 'videos' ? sort : undefined)
   const result = useInfiniteQuery({
-    queryKey: accountQueryKey('large-creator', mid, tab, route.query || ''),
+    queryKey: catalogKey(order),
     initialPageParam: 1,
-    queryFn: ({pageParam}) => catalog(tab, mid, pageParam, route.query),
+    queryFn: ({pageParam}) => catalog(tab, mid, pageParam, route.query, order),
     getNextPageParam: last => (last.page * (tab === 'videos' ? 30 : 20) < (tab === 'videos' ? last.data.page?.count || 0 : last.data.items_lists?.page?.total || 0) ? last.page + 1 : undefined)
   })
   const saved = useQuery({queryKey: accountQueryKey('collections'), queryFn: listCollections})
   const followed = saved.data?.items.some(creator => creator.bvid === item.bvid) ?? false
   const latest = useCollectionProgress(item.bvid, followed)
   const seasons = tab === 'seasons' ? (result.data?.pages.flatMap(p => p.data.items_lists?.seasons_list || []) ?? []) : []
-  const opener = useVideoEntry(navigate, `${item.bvid}:${tab}:${route.query ?? ''}`)
+  const opener = useVideoEntry(navigate, `${item.bvid}:${tab}:${route.query ?? ''}:${order}`)
   const [resuming, setResuming] = useState(false),
     [resumeError, setResumeError] = useState<unknown>()
   const resumeVersion = useRef(0)
@@ -1079,7 +1084,7 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
       const target = await resolveCreatorContinuation(checkpoint, item, current)
       if (!target || !current()) return
       if ('collection' in target) navigate({kind: 'collection', item: target.collection, resume: request})
-      else await resumeCreatorUploads(item, checkpoint, target.detail, current, page => catalog('videos', mid, page), tab === 'videos' && !route.query ? result.data?.pages : undefined)
+      else await resumeCreatorUploads(item, checkpoint, target.detail, current, page => catalog('videos', mid, page), tab === 'videos' && !route.query && order === 'pubdate' ? result.data?.pages : undefined)
     } catch (error) {
       if (current()) setResumeError(error)
     } finally {
@@ -1102,22 +1107,31 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
       <div className="large-tabs" role="tablist" aria-label="UP主内容">
         {(['videos', 'seasons'] as const).map((t, i) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => replace({...route, tab: t})}>
-            {['视频', '合集'][i]}
+            {['全部投稿', '合集'][i]}
           </button>
         ))}
       </div>
       {tab === 'videos' && (
-        <form
-          className="large-search"
-          onSubmit={e => {
-            e.preventDefault()
-            replace({...route, query: input.trim()})
-          }}
-        >
-          <Search size={22} />
-          <input data-primary-focus aria-label="搜索这个UP主的视频" placeholder="搜索这个UP主的视频" value={input} onChange={e => setInput(e.target.value)} />
-          <button type="submit">搜索</button>
-        </form>
+        <div className="large-creator-toolbar">
+          <form
+            className="large-search"
+            onSubmit={e => {
+              e.preventDefault()
+              replace({...route, query: input.trim()})
+            }}
+          >
+            <Search size={22} />
+            <input data-primary-focus aria-label="搜索这个UP主的视频" placeholder="搜索这个UP主的视频" value={input} onChange={e => setInput(e.target.value)} />
+            <button type="submit">搜索</button>
+          </form>
+          <CreatorVideoSort
+            order={order}
+            onChange={sort => {
+              resetCreatorVideoPages(client, catalogKey(sort))
+              replace({...route, order: sort})
+            }}
+          />
+        </div>
       )}
       <Failure error={result.error} retry={() => void result.refetch()} />
       <Failure error={resumeError} />

@@ -5,7 +5,7 @@ import {build} from 'esbuild'
 const stubs = {
   '@tauri-apps/api/core': 'export const isTauri = () => false; export const invoke = async () => null',
   '../../services/desktopApi': 'export const listPlaylists = null; export const listPlaylistTracks = null',
-  './music': "export const musicHandlers = {'catalog.resolve': (...args) => globalThis.testPluginDownload.resolve(...args)}",
+  './music': "export const queueNextFromWorkspace = () => null; export const musicHandlers = {'catalog.resolve': (...args) => globalThis.testPluginDownload.resolve(...args)}",
   './library': "export const playlistInfo = null; export const pluginPlaylistTracks = null; export const libraryHandlers = {'downloads.request': (...args) => globalThis.testPluginDownload.download(...args)}",
   './context': `
     export const failure = (code, message) => { throw Object.assign(new Error(message), {code}) }

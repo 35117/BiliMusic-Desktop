@@ -17,6 +17,14 @@ internal class NativeQueue {
     val expanded = JSONObject()
     private var repeatMode = "off"
     private val shuffle = ShuffleDeck()
+
+    private data class NextEntry(
+        val id: String,
+        val ticket: Long,
+    )
+
+    private var playNext = emptyList<NextEntry>()
+    private val consumedNext = mutableMapOf<String, Long>()
     private var shuffled = false
     private var autoResume = true
     private var threshold = 0.0
@@ -41,6 +49,17 @@ internal class NativeQueue {
         val incoming = (0 until items.length()).map { items.getJSONObject(it) }
         require(incoming.all { it.optString("id").isNotEmpty() && it.optJSONObject("source") != null })
         val nextSession = data.optString("accountSession")
+        if (nextSession != accountSession || nextOwner != owner) consumedNext.clear()
+        val requested = data.optJSONArray("playNextEntries") ?: JSONArray()
+        val nextEntries =
+            (0 until requested.length()).mapNotNull { index ->
+                val item = requested.optJSONObject(index) ?: return@mapNotNull null
+                val id = item.optString("id")
+                val ticket = item.optLong("ticket")
+                if (id.isNotEmpty() && ticket > 0) NextEntry(id, ticket) else null
+            }
+        consumedNext.keys.retainAll(nextEntries.map { it.id }.toSet())
+        playNext = nextEntries.filter { (consumedNext[it.id] ?: 0L) < it.ticket }
         if (nextOwner != owner) {
             if (owner.isNotEmpty()) retiredOwners.add(owner)
             owner = nextOwner
@@ -117,7 +136,17 @@ internal class NativeQueue {
         val index = tracks.indexOfFirst { it.optString("id") == id }
         if (ended && repeatMode == "one" && index >= 0) return find(id)
         if (ended && !shuffled && repeatMode == "off" && index == tracks.lastIndex) return null
-        if (shuffled) return find(shuffle.target(shuffleItems(), id, direction) ?: "")
+        if (shuffled) {
+            if (direction > 0) {
+                val requested = playNext.firstNotNullOfOrNull { if (it.id != id) find(it.id) else null }
+                if (requested != null) {
+                    observe(id)
+                    observe(requested.getString("id"))
+                    return requested
+                }
+            }
+            return find(shuffle.target(shuffleItems(), id, direction) ?: "")
+        }
         val visible = tracks.map { it.getString("id") }
         val sequence = if (index >= 0) visible else entryOrder
         val sourceIndex = sequence.indexOf(id)
@@ -137,6 +166,10 @@ internal class NativeQueue {
         }
 
     fun observe(id: String) {
+        playNext.firstOrNull { it.id == id }?.let { entry ->
+            consumedNext[id] = entry.ticket
+            playNext = playNext.filterNot { it.id == id }
+        }
         if (shuffled) shuffle.observe(shuffleItems(), id)
     }
 

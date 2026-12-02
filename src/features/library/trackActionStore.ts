@@ -7,7 +7,7 @@ export type TrackMenuActions = {
   visibilityScope?: string
   openParts?: () => void
   play?: () => void
-  enqueue?: () => void
+  playNext?: () => void
   replaceVideo?: () => void
   linkedVideo?: {onRemove: () => void; multipart: boolean}
   editLyrics?: boolean

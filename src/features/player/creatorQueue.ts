@@ -44,7 +44,8 @@ export function startCreatorQueue() {
         action: 'videos',
         mid: creatorMid,
         page: expected.page + 1,
-        keyword: source.creatorKeyword || ''
+        keyword: source.creatorKeyword || '',
+        order: source.creatorOrder ?? 'pubdate'
       })
       if (disposed) return
       const tracks = result.data.list.vlist.map(video => creatorVideoRow(video, creatorMid, source.title))

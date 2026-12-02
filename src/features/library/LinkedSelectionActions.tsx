@@ -69,11 +69,11 @@ export function LinkedSelectionActions({
       if (!result) return
       const {tracks, failed} = result
       if (tracks.length) {
-        if (target === 'queue') usePlayerStore.getState().enqueue(tracks)
+        if (target === 'queue') usePlayerStore.getState().playNext(tracks)
         else onChoosePlaylist(tracks)
       }
       if (failed) setMessage(`${failed} 个视频未能读取可用分 P。`)
-      else if (target === 'queue') setMessage(`已加入队列 ${tracks.length} 首`)
+      else if (target === 'queue') setMessage(`已将 ${tracks.length} 首设为下一首播放`)
     })
   const remove = (ids: string[]) =>
     run(async () => {
@@ -87,7 +87,7 @@ export function LinkedSelectionActions({
   const selectedCount = selection.selected.length
   const actions = (close?: () => void) =>
     [
-      {label: '加入队列', icon: <ListPlus size={16} />, run: () => void apply('queue')},
+      {label: '下一首播放', icon: <ListPlus size={16} />, run: () => void apply('queue')},
       {label: '加入歌单', icon: <FolderPlus size={16} />, run: () => void apply('playlist')},
       {label: '下载所选', icon: <Download size={16} />, run: () => void apply('download')},
       {

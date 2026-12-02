@@ -88,7 +88,7 @@ export function LibraryView({
   const play = usePlayerStore(state => state.playFromList)
   const playAll = usePlayerStore(state => state.playAll)
   const offline = useOfflinePlayback()
-  const enqueue = usePlayerStore(state => state.enqueue)
+  const playNext = usePlayerStore(state => state.playNext)
   const updatePlayerTrack = usePlayerStore(state => state.updateTrack)
   const tracks = useQuery({queryKey: accountQueryKey('library', recent ? 'recent' : 'saved', playlist?.id), queryFn: () => (playlist ? listPlaylistTracks(playlist.id) : recent ? listRecentTracks() : listLibraryTracks(false, true))})
   const trackRows = useListDataDuringNavigation(tracks.data, recent ? 'recent' : playlist?.id)
@@ -239,9 +239,9 @@ export function LibraryView({
                 {filter.trim() ? '播放搜索结果' : '播放全部'}
               </button>
               {!compact && (
-                <button disabled={!visibleTracks.length} onClick={() => enqueue(visibleTracks)}>
+                <button disabled={!visibleTracks.length} onClick={() => playNext(visibleTracks)}>
                   <ListPlus size={16} />
-                  全部加入队列
+                  下一首播放
                 </button>
               )}
             </div>
@@ -264,7 +264,7 @@ export function LibraryView({
                           play: () => {
                             void playAll(visibleTracks)
                           },
-                          enqueue: () => enqueue(visibleTracks),
+                          playNext: () => playNext(visibleTracks),
                           disabled: !visibleTracks.length
                         }
                       : undefined
@@ -288,11 +288,11 @@ export function LibraryView({
                           disabled={!visibleTracks.length}
                           onClick={() => {
                             close()
-                            enqueue(visibleTracks)
+                            playNext(visibleTracks)
                           }}
                         >
                           <ListPlus size={16} />
-                          全部加入队列
+                          下一首播放
                         </button>
                       </>
                     )}

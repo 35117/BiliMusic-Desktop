@@ -73,7 +73,7 @@ function VideoResultsView({query, active = true, onCollectionOpen}: VideoResults
   const resultsSection = useRef<HTMLElement>(null)
   const resultList = useRef<HTMLDivElement>(null)
   const play = usePlayerStore(state => state.playFromList)
-  const enqueue = usePlayerStore(state => state.enqueue)
+  const playNext = usePlayerStore(state => state.playNext)
   const selection = useRef(0)
   const browsing = useRef(0)
   const activeRef = useRef(active)
@@ -147,13 +147,13 @@ function VideoResultsView({query, active = true, onCollectionOpen}: VideoResults
         const liked = await toggleStoredFavorite(stored.id)
         setFavoriteState(value => ({...value, [track.id]: liked}))
         usePlayerStore.getState().updateTrack({...stored, liked})
-      } else enqueue([stored])
+      } else playNext([stored])
       await client.invalidateQueries({queryKey: accountQueryKey('library')})
       if (favorite) {
         await client.invalidateQueries({queryKey: accountQueryKey('playlists')})
         await client.invalidateQueries({queryKey: accountQueryKey('home-recent')})
       }
-      setActionNotice({kind: 'info', text: favorite ? '已更新喜欢状态' : '已加入播放队列'})
+      setActionNotice({kind: 'info', text: favorite ? '已更新喜欢状态' : '已设为下一首播放'})
     } catch (error) {
       if (favorite) {
         setFavoriteState(value => ({...value, [track.id]: previous}))
@@ -214,8 +214,8 @@ function VideoResultsView({query, active = true, onCollectionOpen}: VideoResults
         else chooseDownload(result.tracks)
       } else if (action === 'playlist') chooseVideoPlaylist(detail)
       else if (action === 'queue') {
-        enqueue(tracks)
-        setActionNotice({kind: 'info', text: '已加入播放队列'})
+        playNext(tracks)
+        setActionNotice({kind: 'info', text: '已设为下一首播放'})
       } else {
         if (request !== selection.current || before !== playbackIntent()) return
         const selected = tracks[0]
@@ -279,7 +279,7 @@ function VideoResultsView({query, active = true, onCollectionOpen}: VideoResults
           const liked = favoriteState[track.id] ?? track.liked
           return (
             <>
-              <button className="icon-action" aria-label="加入队列" title="加入队列" onClick={() => void add(track)}>
+              <button className="icon-action" aria-label="下一首播放" title="下一首播放" onClick={() => void add(track)}>
                 <ListPlus size={16} />
               </button>
               <button className={`icon-action${liked ? ' liked' : ''}`} aria-label="切换喜欢" title="切换喜欢" onClick={() => void add(track, true)}>
@@ -415,7 +415,7 @@ function VideoResultsView({query, active = true, onCollectionOpen}: VideoResults
                                 }}
                               >
                                 <ListPlus size={16} />
-                                加入播放队列
+                                下一首播放
                               </button>
                               <button
                                 role="menuitem"

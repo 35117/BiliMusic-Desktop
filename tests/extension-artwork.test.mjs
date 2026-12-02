@@ -6,7 +6,7 @@ const dataUrl = 'data:image/png;base64,iVBORw0KGgo='
 const stubs = {
   '@tauri-apps/api/core': 'export const isTauri = () => false; export const invoke = () => { throw new Error("image bytes must not go through frontend IPC") }',
   '../../services/desktopApi': 'export const listPlaylists = null',
-  './music': 'export const musicHandlers = {}',
+  './music': 'export const queueNextFromWorkspace = () => null; export const musicHandlers = {}',
   './library': 'export const libraryHandlers = {}; export const playlistInfo = null; export const pluginPlaylistTracks = null'
 }
 const {outputFiles} = await build({

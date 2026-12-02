@@ -7,7 +7,7 @@ use crate::infrastructure::providers::bilibili::FeedPage;
 pub(super) use crate::infrastructure::providers::bilibili::valid_bvid;
 use crate::infrastructure::providers::bilibili::{
     BilibiliProvider, CommentItem, CommentPage, DanmakuItem, PlaybackSource, ProviderError,
-    RequestPriority, SearchPage, VideoPart, VideoParts, VideoSource,
+    RequestPriority, SearchPage, VideoDescription, VideoPart, VideoParts, VideoSource,
 };
 use crate::infrastructure::providers::lrclib::{LrclibProvider, LyricCandidate};
 use crate::infrastructure::providers::music_catalog::{CatalogCandidate, MusicCatalogProvider};
@@ -451,6 +451,20 @@ pub fn playlist_delete(
         .map_err(|_| CommandError::database("数据库正忙"))?;
     check_account_session(&connection, &expected_account_session)?;
     PlaylistRepository::delete(&connection, &playlist_id).map_err(CommandError::database)
+}
+
+#[tauri::command]
+pub async fn bili_video_description(
+    provider: State<'_, BilibiliProvider>,
+    bvid: String,
+) -> Result<VideoDescription, CommandError> {
+    if !valid_bvid(&bvid) {
+        return Err(CommandError::validation("无效的 BV 号"));
+    }
+    provider
+        .video_description(&bvid)
+        .await
+        .map_err(CommandError::bilibili)
 }
 
 #[tauri::command]

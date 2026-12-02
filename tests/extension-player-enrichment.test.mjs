@@ -57,6 +57,9 @@ async function fixture(complete) {
     queue: [],
     progressSeconds: 0,
     durationSeconds: 0,
+    playNext() {
+      assert.fail('The SDK default queue action must append at the tail')
+    },
     enqueue(tracks) {
       this.queue.push(...tracks)
     }
@@ -129,4 +132,20 @@ test('forged enrichment proofs and unrelated tracks cannot use the queue to writ
   await assert.rejects(env.execute([env.enrichment, {...env.enrichment, track: other}]), {code: 'invalid_argument'})
   assert.deepEqual(env.invokeCalls, [])
   assert.deepEqual(env.player.queue, [])
+})
+
+test('the SDK default add still appends to the end of an existing queue', async () => {
+  const env = await fixture()
+  env.player.queue.push({id: 'current'}, {id: 'existing-tail'})
+  env.player.current = {...env.track, id: 'current'}
+  const {queueRevision} = playerSnapshot(env.session)
+  await musicHandlers['player.editQueue'](env.session, {
+    args: [{revision: queueRevision, edit: {kind: 'add', tracks: [env.session.handle('track', env.track, env.track.id)]}}],
+    context: {userInitiated: true},
+    signal: new AbortController().signal
+  })
+  assert.deepEqual(
+    env.player.queue.map(track => track.id),
+    ['current', 'existing-tail', env.track.id]
+  )
 })

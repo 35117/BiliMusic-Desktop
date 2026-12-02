@@ -40,6 +40,11 @@ struct ControlArgs: Decodable {
     let theme: String?
 }
 
+struct PlayNextEntry: Decodable {
+    let id: String
+    let ticket: Int64
+}
+
 struct QueueArgs: Decodable {
     let offlineOnly: Bool?
     let accountSession: String?
@@ -47,6 +52,7 @@ struct QueueArgs: Decodable {
     let owner: String?
     let entryOrigins: [String: [String]]?
     let entryOrder: [String]?
+    let playNextEntries: [PlayNextEntry]?
     let tracks: [QueueTrack]
     let repeatMode: String
     let shuffled: Bool
@@ -243,6 +249,8 @@ class PlayerPlugin: Plugin {
     private var entryOrigins: [String: [String]] = [:]
     private var offlineOnly = false
     private var entryOrder: [String] = []
+    private var playNext: [PlayNextEntry] = []
+    private var consumedNext: [String: Int64] = [:]
     private var expandedEntries: [String: [QueueTrack]] = [:]
     private var collectionRef: String?
     private var positionSavedAt: TimeInterval = 0
@@ -624,9 +632,7 @@ class PlayerPlugin: Plugin {
             hasMediaAdvanced = false
             lastMediaPosition = -1
             state.revision = generation
-            if shuffled {
-                shuffleDeck.observe(shuffleItems(), args.id)
-            }
+            observeQueueTrack(args.id)
             let suppliedTrack = args.track?.id == args.id ? args.track : nil
             let preparedTrack = state.track?.id == args.id ? state.track : nil
             state.track = tracks.first { $0.id == args.id } ?? suppliedTrack ?? preparedTrack
@@ -680,6 +686,11 @@ class PlayerPlugin: Plugin {
             if queueSession != args.accountSession || shuffled != args.shuffled {
                 shuffleDeck.reset()
             }
+            if replacedOwner { consumedNext = [:] }
+            let requested = args.playNextEntries ?? []
+            let requestedIds = Set(requested.map(\.id))
+            consumedNext = consumedNext.filter { requestedIds.contains($0.key) }
+            playNext = requested.filter { (consumedNext[$0.id] ?? 0) < $0.ticket }
             queueVersion = version
             queueSession = args.accountSession
             var seen = Set<String>()
@@ -1926,6 +1937,14 @@ class PlayerPlugin: Plugin {
         tracks.map { ShuffleItem(id: $0.id, artist: $0.artist ?? "", bvid: $0.source.bvid) }
     }
 
+    private func observeQueueTrack(_ id: String) {
+        if let entry = playNext.first(where: { $0.id == id }) {
+            consumedNext[id] = entry.ticket
+            playNext.removeAll { $0.id == id }
+        }
+        if shuffled { shuffleDeck.observe(shuffleItems(), id) }
+    }
+
     private func advance(_ direction: Int, ended: Bool = false, restartCurrent: Bool = true) {
         if expireSleepIfNeeded() {
             return
@@ -1951,6 +1970,13 @@ class PlayerPlugin: Plugin {
             return
         }
         if shuffled {
+            if direction > 0, let requested = playNext.lazy.compactMap({ entry in
+                self.tracks.first { $0.id == entry.id && $0.id != self.state.id }
+            }).first {
+                observeQueueTrack(state.id ?? "")
+                resolve(requested)
+                return
+            }
             if let id = shuffleDeck.target(shuffleItems(), state.id ?? "", direction),
                let track = tracks.first(where: { $0.id == id }) {
                 resolve(track)
@@ -2008,6 +2034,7 @@ class PlayerPlugin: Plugin {
         itemStatus = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
+        observeQueueTrack(track.id)
         state.id = track.id
         state.track = track
         state.position = 0

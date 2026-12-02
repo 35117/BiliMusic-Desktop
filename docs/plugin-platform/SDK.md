@@ -112,7 +112,7 @@ type RankedListModel = {
 | `views.referenceArtwork({url})` | 在当前页面操作中为已授权的 HTTPS 图像生成引用。使用页面 SDK 解析时才读取图像 | `views.open` 和 `http.request`，原生层检查已授权的域名和路径。仅使用无凭据的 GET |
 | `views.publishSlot(id, model)` | 写入已声明卡片或榜单的结构化快照。传 `null` 撤下 | `views.contribute`，限本插件声明的槽位 |
 | `workspace.open(target)` | `{kind:'search', query}`、`{kind:'track', track: TrackRef}`、`{kind:'video', source: SourceId}`、`{kind:'playlist', playlist: PlaylistRef}`、`{kind:'collection', collection: CollectionRef}`、`{kind:'settings', section:'account'}` 或 `{kind:'external', url}` | 应用内操作解析经过授权的引用。外链另需 `workspace.external`，由宿主显示目的地址 |
-| `workspace.showActions({target, actions?})` | 用宿主菜单展示当前内容允许的动作。视频可包含打开视频、打开合集、播放、加入队列、加入歌单、收藏合集及下载。返回用户操作结果或取消 | 复用各动作的权限检查、参数校验、确认和后端入口。视频下载由用户选择分 P 和目标目录 |
+| `workspace.showActions({target, actions?})` | 用宿主菜单展示当前内容允许的动作。视频可包含打开视频、打开合集、播放、下一首播放、加入歌单、收藏合集及下载。返回用户操作结果或取消 | 复用各动作的权限检查、参数校验、确认和后端入口。视频下载由用户选择分 P 和目标目录 |
 | `workspace.notify({severity, message, command?})` | 在应用内发送通知，命令必须是自己的声明 | `workspace.notify`，限制频次 |
 | `workspace.prompt({kind, title, detail, options?})` | 由宿主展示确认、选项、输入或进度提示，返回用户选择或交互句柄 | 用户动作触发。宿主标注发起插件。敏感写入仍由对应能力完成授权 |
 | `workspace.updateProgress(handle, {completed?, total?, message?, done?})` | 更新或完成由本插件发起的进度提示 | 用户取消时触发操作的取消信号 |

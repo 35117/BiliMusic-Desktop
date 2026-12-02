@@ -44,7 +44,7 @@ const compiled = await build({
   ]
 })
 function setup(invoke) {
-  const fixture = {state: {current: {source: {bvid: 'first'}}, queue: [{source: {bvid: 'first'}}], queueSource: {creatorMid: 42, creatorPage: 1, creatorTotal: 60, creatorKeyword: '钢琴', title: 'UP'}}, invoke, commits: []}
+  const fixture = {state: {current: {source: {bvid: 'first'}}, queue: [{source: {bvid: 'first'}}], queueSource: {creatorMid: 42, creatorPage: 1, creatorTotal: 60, creatorKeyword: '钢琴', creatorOrder: 'click', title: 'UP'}}, invoke, commits: []}
   globalThis.creatorQueueTest = fixture
   const module = {exports: {}}
   new Function('require', 'module', 'exports', compiled.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports)
@@ -60,7 +60,7 @@ test('creator playback continues paging with the selected creator and search key
     return response
   })
   await f.listener(f.state)
-  assert.deepEqual(args, {action: 'videos', mid: 42, page: 2, keyword: '钢琴'})
+  assert.deepEqual(args, {action: 'videos', mid: 42, page: 2, keyword: '钢琴', order: 'click'})
   assert.deepEqual(f.commits, [{expected: {source: f.state.queueSource, page: 1, epoch: 0}, tracks: [{id: 'next', source: {bvid: 'next'}}], total: 60}])
 })
 test('a newly selected search queue starts its own request after the old request completes', async () => {
@@ -73,15 +73,18 @@ test('a newly selected search queue starts its own request after the old request
   )
   const originalSource = f.state.queueSource
   const pending = f.listener(f.state)
-  f.state = {...f.state, queueSource: {...f.state.queueSource, creatorKeyword: '爵士'}}
+  f.state = {...f.state, queueSource: {...f.state.queueSource, creatorKeyword: '爵士', creatorOrder: 'pubdate'}}
   await f.listener(f.state)
   assert.equal(requests.length, 1)
   requests[0].resolve(response)
   await pending
   assert.equal(f.commits[0].expected.source, originalSource)
   assert.deepEqual(
-    requests.map(({input}) => input.keyword),
-    ['钢琴', '爵士']
+    requests.map(({input}) => [input.keyword, input.order]),
+    [
+      ['钢琴', 'click'],
+      ['爵士', 'pubdate']
+    ]
   )
   requests[1].resolve(response)
   await new Promise(resolve => setImmediate(resolve))

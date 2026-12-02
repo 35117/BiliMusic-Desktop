@@ -1,3 +1,5 @@
+import {VideoDescriptionBody, videoDescriptionBvid} from '../video/VideoDescription'
+import {CollectionDialog} from '../../shared/CollectionDialog'
 import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {offlineUnavailable, useOfflinePlayback} from '../player/offlinePlayback'
 import {HideAction} from '../../shared/VisibilityControls'
@@ -5,7 +7,7 @@ import {useVisibilityRules} from '../../services/contentVisibility'
 import {accountQueryKey} from '../../services/queryKeys'
 import {useQueryClient} from '@tanstack/react-query'
 import {ExtensionCommands} from '../plugins/Contributions'
-import {Captions, Download, FolderPlus, ListMusic, ListVideo, Pencil, Play, RefreshCw, Trash2} from 'lucide-react'
+import {Captions, Download, FileText, FolderPlus, ListMusic, ListVideo, Pencil, Play, RefreshCw, Trash2} from 'lucide-react'
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 import type {Track} from '../../domain/track'
@@ -27,6 +29,8 @@ export function TrackActionsHost() {
   const {menu, adding} = useTrackActions()
   const visibilityRules = useVisibilityRules()
   const [editing, setEditing] = useState<Track | null>(null)
+  const [description, setDescription] = useState<{bvid: string; title: string} | null>(null)
+  const bvid = menu ? videoDescriptionBvid(menu.track.source) : undefined
   const [matching, setMatching] = useState<Track | null>(null)
   const [error, setError] = useState('')
   const element = useRef<HTMLDivElement>(null)
@@ -39,6 +43,7 @@ export function TrackActionsHost() {
       useTrackActions.setState({menu: null, adding: null})
       setEditing(null)
       setMatching(null)
+      setDescription(null)
     }
     window.addEventListener('bilimusic-account-changing', clear)
     return () => {
@@ -195,17 +200,29 @@ export function TrackActionsHost() {
               role="menuitem"
               disabled={offlineUnavailable(menu.track, offline) || Boolean(menu.linkedVideo && menu.track.sourceExpired && !offline.offline)}
               onClick={() => {
-                if (menu.enqueue) {
-                  menu.enqueue()
+                if (menu.playNext) {
+                  menu.playNext()
                 } else {
-                  usePlayerStore.getState().enqueue([menu.track])
+                  usePlayerStore.getState().playNext([menu.track])
                 }
                 useTrackActions.setState({menu: null})
               }}
             >
               <ListMusic size={15} />
-              加入播放队列
+              下一首播放
             </button>
+            {bvid && (
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setDescription({bvid, title: menu.track.videoTitle || menu.track.title})
+                  closeMenu()
+                }}
+              >
+                <FileText size={15} />
+                查看简介
+              </button>
+            )}
             {menu.visibilityScope && <HideAction track={menu.track} scope={menu.visibilityScope} rules={visibilityRules} onDone={() => useTrackActions.setState({menu: null})} />}
             <ExtensionCommands placement="track.context" menu onInvoke={closeMenu} getSelection={() => ({tracks: [menu.track]})} />
             <button role="menuitem" onClick={() => chooseTrackPlaylist([menu.track])}>
@@ -268,6 +285,11 @@ export function TrackActionsHost() {
             refresh()
           }}
         />
+      )}
+      {description && (
+        <CollectionDialog title="视频简介" className="video-description-dialog" onClose={() => setDescription(null)} mobileSheet>
+          <VideoDescriptionBody bvid={description.bvid} title={description.title} />
+        </CollectionDialog>
       )}
       {matching && <TrackLyricsDialog key={matching.id} track={matching} onClose={() => setMatching(null)} />}
       {error && (

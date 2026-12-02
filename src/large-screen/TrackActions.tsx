@@ -1,9 +1,10 @@
+import {VideoDescriptionBody, videoDescriptionBvid} from '../features/video/VideoDescription'
 import {HideAction} from '../shared/VisibilityControls'
 import {useVisibilityRules} from '../services/contentVisibility'
 import {accountQueryKey} from '../services/queryKeys'
 import {useEffect, useRef, useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {Captions, Download, Heart, Link2, ListMusic, ListPlus, ListVideo, Pencil, RefreshCw, Trash2} from 'lucide-react'
+import {Captions, Download, FileText, Heart, Link2, ListMusic, ListPlus, ListVideo, Pencil, RefreshCw, Trash2} from 'lucide-react'
 import type {Track} from '../domain/track'
 import {addTrackToPlaylist, changeLinkedVideo, getVideoParts, listPlaylists, saveLibraryTrack, commandErrorMessage} from '../services/desktopApi'
 import {offlineUnavailable, useOfflinePlayback} from '../features/player/offlinePlayback'
@@ -80,7 +81,7 @@ export function LargeTrackActions({
 }) {
   const unavailable = useOfflinePlayback(state => offlineUnavailable(track, state))
   const visibilityRules = useVisibilityRules()
-  const [page, setPage] = useState<'menu' | 'playlists'>('menu'),
+  const [page, setPage] = useState<'menu' | 'playlists' | 'description'>('menu'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const [editor, setEditor] = useState<{track: Track; lyrics: boolean}>()
@@ -109,6 +110,7 @@ export function LargeTrackActions({
       setBusy(false)
     }
   }
+  const bvid = videoDescriptionBvid(track.source)
   const multipart = (track.partCount ?? detail.data?.parts.length ?? 0) > 1
   const canEdit = !track.resolveParts || (Boolean(linked) && !multipart && Boolean(track.partCount || detail.data))
   const linkedExpired = Boolean(linked && track.sourceExpired)
@@ -144,6 +146,12 @@ export function LargeTrackActions({
         )}
       />
     )
+  if (page === 'description' && bvid)
+    return (
+      <LargeDialog key="description" title="视频简介" className="video-description-dialog" onClose={onClose}>
+        <VideoDescriptionBody bvid={bvid} title={track.videoTitle || track.title} directional />
+      </LargeDialog>
+    )
   return (
     <LargeDialog title={page === 'menu' ? track.displayTitle || track.title : '收藏到歌单'} onClose={onClose}>
       <div className="large-action-list">
@@ -158,13 +166,19 @@ export function LargeTrackActions({
             <button
               disabled={busy || unavailable || linkedExpired}
               onClick={() => {
-                usePlayerStore.getState().enqueue([track])
+                usePlayerStore.getState().playNext([track])
                 onClose()
               }}
             >
               <ListMusic />
-              加入播放队列
+              下一首播放
             </button>
+            {bvid && (
+              <button onClick={() => setPage('description')}>
+                <FileText />
+                查看简介
+              </button>
+            )}
             {linked && (multipart || (!detail.data && !track.partCount)) && (
               <button
                 disabled={busy || unavailable}

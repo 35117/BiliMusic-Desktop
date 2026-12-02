@@ -1,12 +1,13 @@
 import {invoke} from '@tauri-apps/api/core'
 import {accountEpoch} from '../../services/accountScope'
+import type {PlayNextEntry} from '../../domain/playNext'
 import type {Track} from '../../domain/track'
 import type {ResumeThreshold} from './resumePolicy'
 import {sourceTrack} from '../../domain/importedPresentation'
 
 let version = 0
 const owner = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-export async function nativeQueueEnvelope(tracks: Track[], repeatMode: string, shuffled: boolean, threshold: ResumeThreshold, source?: {offlineOnly?: boolean; collectionRef?: string; kind: string; entryOrigins?: Record<string, string[]>; entryOrder?: string[]}) {
+export async function nativeQueueEnvelope(tracks: Track[], repeatMode: string, shuffled: boolean, threshold: ResumeThreshold, source?: {offlineOnly?: boolean; collectionRef?: string; kind: string; entryOrigins?: Record<string, string[]>; entryOrder?: string[]; playNextEntries?: PlayNextEntry[]}) {
   const epoch = accountEpoch(),
     currentVersion = ++version
   const accountSession = await invoke<string>('account_session')
@@ -15,6 +16,7 @@ export async function nativeQueueEnvelope(tracks: Track[], repeatMode: string, s
     tracks: tracks.map(sourceTrack),
     entryOrder: source?.entryOrder ?? tracks.map(t => t.id),
     entryOrigins: source?.entryOrigins ?? {},
+    ...(source?.playNextEntries?.length ? {playNextEntries: source.playNextEntries} : {}),
     repeatMode,
     shuffled,
     autoResume: threshold !== null,

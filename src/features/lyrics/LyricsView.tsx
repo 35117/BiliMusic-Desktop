@@ -1,3 +1,4 @@
+import {videoDescriptionBvid} from '../video/VideoDescription'
 import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {useVerticalDismiss} from '../../shared/useVerticalDismiss'
 import {usePanelReveal} from '../../shared/usePanelReveal'
@@ -1304,6 +1305,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
           key={current.id}
           trackId={current.id}
           aid={current.source.aid}
+          bvid={videoDescriptionBvid(current.source)}
           onClose={closeComments}
           chapters={
             chapters.canImport

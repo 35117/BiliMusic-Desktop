@@ -310,12 +310,12 @@ function StandardCollectionDetail({
                         role="menuitem"
                         disabled={!playbackTracks.some(canPlay)}
                         onClick={() => {
-                          player.enqueue(playbackTracks.filter(canPlay))
+                          player.playNext(playbackTracks.filter(canPlay))
                           close()
                         }}
                       >
                         <ListPlus size={16} />
-                        全部加入队列
+                        下一首播放
                       </button>
                       <button
                         role="menuitem"

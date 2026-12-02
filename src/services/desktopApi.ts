@@ -13,7 +13,7 @@ export type {StoredTrack, MetadataPatch, Playlist, CatalogSource, CatalogCandida
 import type {LyricLine, LyricCandidate, LyricSearchResult, StoredLyrics} from '../domain/lyrics'
 import {LyricBiasConflict} from '../domain/lyrics'
 export type {LyricWord, LyricLine, LyricCandidate, LyricSearchResult, StoredLyrics} from '../domain/lyrics'
-import type {BiliSearchPage, PlaybackSource, VideoSource, DanmakuItem, FavoriteFolder, FavoritePage, LinkedFolder} from '../domain/bilibili'
+import type {BiliSearchPage, BiliVideoDescription, CreatorVideoOrder, PlaybackSource, VideoSource, DanmakuItem, FavoriteFolder, FavoritePage, LinkedFolder} from '../domain/bilibili'
 export type {BiliSearchItem, BiliSearchPage, BiliVideoPart, BiliVideoParts, PlaybackSource, VideoSource, DanmakuItem, FavoriteFolder, FavoriteVideo, FavoritePage, LinkedFolder} from '../domain/bilibili'
 import {accountEpoch} from './accountScope'
 import {Channel, invoke, isTauri} from '@tauri-apps/api/core'
@@ -48,6 +48,14 @@ async function write<T>(command: string, args: Record<string, unknown>): Promise
   if (command === 'lyrics_save' || command === 'lyrics_clear') window.dispatchEvent(new CustomEvent('bilimusic-lyrics-updated', {detail: value}))
   window.dispatchEvent(new Event('bilimusic-data-changed'))
   return value
+}
+
+export function getCreatorCatalog<T>(action: string, mid: number | undefined, page: number, keyword: string, order?: CreatorVideoOrder): Promise<T> {
+  return invoke<T>('bili_creator_catalog', {action, mid, page, keyword, order: action === 'videos' ? (order ?? 'pubdate') : undefined})
+}
+
+export function getVideoDescription(bvid: string): Promise<BiliVideoDescription> {
+  return invoke<BiliVideoDescription>('bili_video_description', {bvid})
 }
 
 export async function searchBilibili(keyword: string, page = 1): Promise<BiliSearchPage> {

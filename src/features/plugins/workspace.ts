@@ -9,7 +9,7 @@ import {artworkThumbnail} from '../../shared/artworkThumbnail'
 import {dispatchBack} from '../../shared/overlayStack'
 import {requireRandomUuid} from '../../shared/randomUuid'
 import {checkCall, failure, confirm, integer, list, page, record, requireAction, string, type Call, type Data, type Grant, type PluginManifest, type PluginSession} from './context'
-import {musicHandlers, type Handler} from './music'
+import {musicHandlers, queueNextFromWorkspace, type Handler} from './music'
 import {libraryHandlers, playlistInfo, pluginPlaylistTracks} from './library'
 import {extensionAppearance} from './theme'
 import {createTaskScheduler} from './tasks'
@@ -250,7 +250,7 @@ export function createApplicationHandlers(ports: Ports): Record<string, Handler>
       requireAction(call)
       const input = record(call.args[0])
       const targets = record(input.target)
-      const names: Record<string, string> = {open: '打开视频', openCollection: '打开合集', play: '播放', queue: '加入队列', playlist: '添加到歌单', bookmark: '收藏合集', download: '下载'}
+      const names: Record<string, string> = {open: '打开视频', openCollection: '打开合集', play: '播放', queue: '下一首播放', playlist: '添加到歌单', bookmark: '收藏合集', download: '下载'}
       const actions = (input.actions ? list(input.actions, 7) : ['open']).filter(action => {
         if (action === 'open') return true
         if (action === 'openCollection' || action === 'bookmark') return targets.kind === 'video' || targets.kind === 'collection'
@@ -293,7 +293,7 @@ export function createApplicationHandlers(ports: Ports): Record<string, Handler>
       if (selection === 'play') await musicHandlers['player.run'](session, {...call, args: [{kind: 'play', tracks: [track], collection}]})
       if (selection === 'queue') {
         const state = musicHandlers['player.getState'](session, call) as {queueRevision: string}
-        await musicHandlers['player.editQueue'](session, {...call, args: [{revision: state.queueRevision, edit: {kind: 'add', tracks: [track]}}]})
+        await queueNextFromWorkspace(session, call, track, state.queueRevision)
       }
       if (selection === 'playlist') {
         const playlist = (await handlers['library.choosePlaylist'](session, {...call, args: [{title: '选择添加到的歌单'}]})) as {ref: string; revision: string} | null

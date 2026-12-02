@@ -1,3 +1,5 @@
+import type {CreatorVideoOrder} from '../../domain/bilibili'
+import {nextRequestedId, type PlayNextEntry} from '../../domain/playNext'
 import {audioDiagnosticEngine, startDiagnosticTrace, type DiagnosticDetails} from '../../services/diagnostics'
 import {listVisibilityOrigins, entryAllowed, orderedQueueTarget, visibleCheckpoint, unpackQueueBase, type VisibilityOrigin} from '../../domain/contentVisibility'
 import {ensureVisibility, useContentVisibility} from '../../services/contentVisibility'
@@ -42,8 +44,10 @@ export type QueueSource = {
   offlineOnly?: boolean
   visibilityManaged?: boolean
   entryOrder?: string[]
+  playNextEntries?: PlayNextEntry[]
   entryOrigins?: Record<string, VisibilityOrigin[]>
   creatorKeyword?: string
+  creatorOrder?: CreatorVideoOrder
   creatorMid?: number
   creatorPage?: number
   creatorTotal?: number
@@ -55,6 +59,7 @@ type PlayerState = {
   queueBase?: Track[]
   queueOrigins?: Record<string, VisibilityOrigin[]>
   shuffleState?: ShuffleState
+  playNextEntries?: PlayNextEntry[]
   queueSource?: QueueSource
   queueFeedback?: {serial: number; title?: string}
   sleep: SleepState
@@ -78,6 +83,7 @@ type PlayerState = {
   playAll: (tracks: Track[]) => Promise<void>
   playFromList: (tracks: Track[], trackId: string, source?: QueueSource, startAt?: number, resumeCheckpoint?: boolean) => Promise<void>
   enqueue: (tracks: Track[]) => void
+  playNext: (tracks: Track[]) => void
   removeFromQueue: (id: string) => void
   removeQueueRows: (ids: string[]) => void
   moveQueueRows: (ids: string[], direction: -1 | 1, byVideo: boolean) => void
@@ -152,6 +158,7 @@ let loadedTrackId: string | null = null
 let androidDetachedPosition: {request: number; trackId: string; seconds: number; observedAt?: number} | undefined
 let nativePositionObservedAt: number | undefined
 let queueIntent = 0
+let playNextTicket = 0
 let loadedCollectionRef: string | undefined
 let recoveryAttempted = false
 let accountResetting = false
@@ -389,7 +396,7 @@ export function resetPlayerForAccount() {
     audio.removeAttribute('src')
     audio.load()
   }
-  usePlayerStore.setState({shuffleState: undefined, sleep: noSleep, current: null, queue: [], queueBase: [], queueOrigins: {}, queueSource: undefined, queueFeedback: undefined, queueOpen: false, queueReversed: false, status: 'paused', progressSeconds: 0, durationSeconds: 0, error: null})
+  usePlayerStore.setState({shuffleState: undefined, playNextEntries: undefined, sleep: noSleep, current: null, queue: [], queueBase: [], queueOrigins: {}, queueSource: undefined, queueFeedback: undefined, queueOpen: false, queueReversed: false, status: 'paused', progressSeconds: 0, durationSeconds: 0, error: null})
   flushPlayerSnapshot()
   accountReset = (async () => {
     // Stop native playback immediately, even if saving the old position fails.
@@ -688,7 +695,7 @@ export const usePlayerStore = create<PlayerState>()(
             const remaining = queue.filter(item => !rejected.has(item.id) && !rejected.has(item.source.bvid))
             const order = queueEntryOrder(queueBase ?? queue)
             const id = shuffled
-              ? shuffleDeck.target(shuffleItems(remaining), track.id, 1)
+              ? (nextRequestedId(get().playNextEntries, remaining, track.id) ?? shuffleDeck.target(shuffleItems(remaining), track.id, 1))
               : orderedQueueTarget(
                   order,
                   remaining.map(item => item.id),
@@ -756,6 +763,7 @@ export const usePlayerStore = create<PlayerState>()(
         const keepPlaying = selected.id === current?.id && status !== 'error' && (loadedTrackId === current.id || status === 'resolving')
         const changed = oldSource?.collectionRef !== queueSource?.collectionRef || oldSource?.kind !== queueSource?.kind || oldSource?.title !== queueSource?.title || oldQueue.length !== queue.length || oldQueue.some((track, index) => track.id !== queue[index].id)
         set({
+          playNextEntries: undefined,
           queue: current ? queue.map(item => (item.id === current.id ? {...item, ...current, resolveParts: item.resolveParts} : item)) : queue,
           queueReversed: false,
           queueSource: queueSource && {...queueSource},
@@ -784,6 +792,36 @@ export const usePlayerStore = create<PlayerState>()(
           return {queue: projectQueue(queueBase, queueOrigins, useContentVisibility.getState().rules), queueBase, queueOrigins}
         })
       },
+      playNext: tracks => {
+        if (accountResetting || !tracks.length) return
+        const state = get()
+        const currentId = state.current?.id
+        const candidates = uniqueTracks(tracks.filter(track => track.id !== currentId))
+        if (!candidates.length) return
+        const base = state.queueBase ?? state.queue
+        const currentVisible = state.queue.some(track => track.id === currentId)
+        const queueOrigins = {...state.queueOrigins}
+        const baseById = new Map(base.map(track => [track.id, track]))
+        const inserted = candidates.map(track => {
+          const existing = baseById.get(track.id)
+          queueOrigins[track.id] ??= existing ? [''] : queueTrackOrigins(state, track)
+          return existing ?? track
+        })
+        const incoming = new Set(inserted.map(track => track.id))
+        const retained = currentVisible ? base.filter(track => !incoming.has(track.id)) : base
+        const anchor = currentVisible ? retained.find(track => track.id === currentId || offlineEntries(track).some(part => part.id === currentId)) : undefined
+        const queueBase = insertAfterTrack(retained, anchor?.id, inserted)
+        const rules = useContentVisibility.getState().rules
+        const projected = projectQueue(queueBase, queueOrigins, rules)
+        const selected = inserted.flatMap(track => visibleQueueParts(track, queueOrigins, rules)).filter(track => track.id !== currentId)
+        const ticket = ++playNextTicket
+        const selectedIds = new Set(selected.map(track => track.id))
+        const visible = new Set(projected.map(track => track.id))
+        const playNextEntries = currentVisible ? [...Array.from(selectedIds, id => ({id, ticket})), ...(state.playNextEntries ?? []).filter(entry => !selectedIds.has(entry.id) && visible.has(entry.id))] : []
+        const queue = currentVisible && useOfflinePlayback.getState().offline ? insertAfterTrack(projected, currentId, uniqueTracks(selected)) : projected
+        ++queueIntent
+        set({queue, queueBase, queueOrigins, playNextEntries})
+      },
       removeFromQueue: id => get().removeQueueRows([id]),
       removeQueueRows: ids => {
         ++queueIntent
@@ -794,7 +832,7 @@ export const usePlayerStore = create<PlayerState>()(
         ++queueIntent
         set(state => {
           const queue = moveQueueTracks(state.queue, ids, direction, byVideo)
-          return {queue, queueBase: reorderVisibleBase(state, queue)}
+          return {queue, queueBase: reorderVisibleBase(state, queue), playNextEntries: undefined}
         })
       },
       reorderQueueRows: (sourceIds, targetIds, position, scope) => {
@@ -802,16 +840,16 @@ export const usePlayerStore = create<PlayerState>()(
         const queue = reorderQueueTracks(state.queue, sourceIds, targetIds, position, scope, state.queueSource?.kind)
         if (queue === state.queue) return
         ++queueIntent
-        set({queue, queueBase: reorderVisibleBase(state, queue)})
+        set({queue, queueBase: reorderVisibleBase(state, queue), playNextEntries: undefined})
       },
       clearQueue: () => {
         ++queueIntent
         switchCollectionContext()
-        set({queue: [], queueBase: [], queueOrigins: {}, queueReversed: false, queueSource: undefined})
+        set({queue: [], queueBase: [], queueOrigins: {}, playNextEntries: undefined, queueReversed: false, queueSource: undefined})
       },
       reverseQueue: () => {
         ++queueIntent
-        set(state => ({queue: [...state.queue].reverse(), queueBase: [...(state.queueBase ?? state.queue)].reverse(), queueReversed: !state.queueReversed}))
+        set(state => ({queue: [...state.queue].reverse(), queueBase: [...(state.queueBase ?? state.queue)].reverse(), queueReversed: !state.queueReversed, playNextEntries: undefined}))
       },
       moveInQueue: (id, direction) => {
         ++queueIntent
@@ -823,7 +861,7 @@ export const usePlayerStore = create<PlayerState>()(
             return {}
           }
           ;[next[index], next[target]] = [next[target], next[index]]
-          return {queue: next, queueBase: reorderVisibleBase(state, next)}
+          return {queue: next, queueBase: reorderVisibleBase(state, next), playNextEntries: undefined}
         })
       },
       toggle: async () => {
@@ -926,7 +964,7 @@ export const usePlayerStore = create<PlayerState>()(
           return
         }
         const id = shuffled
-          ? shuffleDeck.target(shuffleItems(queue), current?.id ?? '', 1)
+          ? (nextRequestedId(get().playNextEntries, queue, current?.id) ?? shuffleDeck.target(shuffleItems(queue), current?.id ?? '', 1))
           : orderedQueueTarget(
               queueEntryOrder(get().queueBase ?? queue),
               queue.map(t => t.id),
@@ -1149,10 +1187,22 @@ usePlayerStore.subscribe((state, previous) => {
       if (recoveryAttempted && previous.status !== 'paused') trace.emit('recovery', 'succeeded')
     }
   }
+  if (state.playNextEntries?.length && (state.queue !== previous.queue || state.current?.id !== previous.current?.id)) {
+    const ids = new Set(state.queue.map(track => track.id))
+    const remaining = state.playNextEntries.filter(entry => ids.has(entry.id) && entry.id !== state.current?.id)
+    if (remaining.length !== state.playNextEntries.length) usePlayerStore.setState({playNextEntries: remaining})
+  }
   if (isMobile) return
   if (state.status === 'paused' && previous.status !== 'paused' && state.current?.id === previous.current?.id) flushPosition(true)
   else if (state.status === 'playing' && (previous.status !== 'playing' || (state.progressSeconds !== previous.progressSeconds && Date.now() - lastPositionWrite >= 15_000))) flushPosition()
 })
+
+function insertAfterTrack(tracks: Track[], anchor: string | undefined, incoming: Track[]) {
+  const at = anchor ? tracks.findIndex(track => track.id === anchor) : -1
+  if (at < 0) return uniqueTracks([...tracks, ...incoming])
+  const ids = new Set(incoming.map(track => track.id))
+  return [...tracks.slice(0, at + 1).filter(track => !ids.has(track.id)), ...incoming, ...tracks.slice(at + 1).filter(track => !ids.has(track.id))]
+}
 
 function uniqueTracks(tracks: Track[]) {
   return [...new Map(tracks.map(track => [track.id, track])).values()]
@@ -1456,7 +1506,7 @@ const syncNativeQueue: typeof nativeQueueWriter = (tracks, mode, shuffled, thres
     for (const part of offlineEntries(track)) {
       entryOrigins[part.id] ??= entryOrigins[track.id] ?? ['']
     }
-  return nativeQueueWriter(tracks, mode, shuffled, threshold, {...source, kind: source?.kind ?? 'video', title: source?.title ?? '', entryOrigins, entryOrder: queueEntryOrder(base), offlineOnly: useOfflinePlayback.getState().offline})
+  return nativeQueueWriter(tracks, mode, shuffled, threshold, {...source, kind: source?.kind ?? 'video', title: source?.title ?? '', entryOrigins, playNextEntries: state.playNextEntries, entryOrder: queueEntryOrder(base), offlineOnly: useOfflinePlayback.getState().offline})
 }
 function reorderVisibleBase(state: PlayerState, queue: Track[]) {
   const base = state.queueBase ?? state.queue
@@ -1483,7 +1533,9 @@ function reprojectVisibility(offlineChanged = false) {
   const state = usePlayerStore.getState(),
     rules = useContentVisibility.getState().rules
   const base = state.queueBase ?? state.queue
-  const queue = projectQueue(base, state.queueOrigins, rules)
+  const projected = projectQueue(base, state.queueOrigins, rules)
+  const next = useOfflinePlayback.getState().offline && state.current && state.playNextEntries?.length ? state.playNextEntries.flatMap(entry => projected.filter(track => track.id === entry.id)) : []
+  const queue = next.length && projected.some(track => track.id === state.current?.id) ? insertAfterTrack(projected, state.current?.id, next) : projected
   if (offlineChanged || queue.length !== state.queue.length || queue.some((track, i) => track.id !== state.queue[i]?.id)) usePlayerStore.setState({queue})
 }
 useOfflinePlayback.subscribe((state, previous) => {
@@ -1494,7 +1546,7 @@ useContentVisibility.subscribe((state, previous) => {
 })
 if (isMobile)
   usePlayerStore.subscribe((state, previous) => {
-    if (state.queue !== previous.queue || state.repeatMode !== previous.repeatMode || state.shuffled !== previous.shuffled || state.resumeThresholdSeconds !== previous.resumeThresholdSeconds || state.queueSource !== previous.queueSource) {
+    if (state.queue !== previous.queue || state.repeatMode !== previous.repeatMode || state.shuffled !== previous.shuffled || state.resumeThresholdSeconds !== previous.resumeThresholdSeconds || state.queueSource !== previous.queueSource || state.playNextEntries !== previous.playNextEntries) {
       nativeQueuePending = ensureNativeReady().then(() => {
         const current = usePlayerStore.getState()
         return syncNativeQueue(current.queue, current.repeatMode, current.shuffled, current.resumeThresholdSeconds, current.queueSource)

@@ -100,12 +100,12 @@ export function BatchTrackActions({
         <button
           disabled={!selected.length || removing}
           onClick={() => {
-            usePlayerStore.getState().enqueue(selected)
-            setMessage(`已加入队列 ${selected.length} 首`)
+            usePlayerStore.getState().playNext(selected)
+            setMessage(`已将 ${selected.length} 首设为下一首播放`)
           }}
         >
           <ListPlus size={16} />
-          加入队列
+          下一首播放
         </button>
         <button
           disabled={!selected.length || removing}

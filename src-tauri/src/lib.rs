@@ -394,6 +394,7 @@ pub fn run() {
             sync::statistics::listening_sync,
             sync::statistics::listening_sync_configure,
             interface::commands::bili_video_parts,
+            interface::commands::bili_video_description,
             interface::commands::bili_video_pagelist,
             interface::commands::bili_playback_source,
             interface::commands::bili_video_source,

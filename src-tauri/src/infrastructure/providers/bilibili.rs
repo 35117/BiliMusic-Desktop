@@ -6,12 +6,12 @@ mod audio;
 mod comments;
 pub use comments::{CommentItem, CommentPage};
 #[path = "bilibili_creators.rs"]
-mod creators;
+mod bilibili_creators;
 #[cfg(test)]
 pub(crate) use audio::prefer_progressive_startup;
 use audio::*;
 #[path = "bilibili_extras.rs"]
-mod extras;
+mod bilibili_extras;
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[path = "bilibili_feed.rs"]
 mod feed;
@@ -21,7 +21,7 @@ pub use feed::FeedPage;
 mod requests;
 #[path = "bilibili_wbi.rs"]
 mod wbi;
-pub use extras::*;
+pub use bilibili_extras::*;
 pub(crate) use requests::{Priority as RequestPriority, initialize as initialize_requests};
 use reqwest::{
     Client, Url,
@@ -428,7 +428,9 @@ struct DetailData {
     title: String,
     pic: String,
     #[serde(default)]
-    desc: String,
+    desc: Option<String>,
+    #[serde(default)]
+    desc_v2: serde_json::Value,
     #[serde(default)]
     duration: u64,
     owner: Owner,
@@ -919,7 +921,7 @@ impl BilibiliProvider {
                     cover_url: normalize_url(&detail.pic),
                     duration_seconds: detail.duration,
                     play_count: detail.stat.and_then(|stat| stat.view).unwrap_or(0),
-                    description: detail.desc,
+                    description: detail.desc.unwrap_or_default(),
                 }]
             } else {
                 vec![]

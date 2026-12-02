@@ -25,7 +25,7 @@ export function PlaylistMenu({
   disabled
 }: {
   readonly playlist: Playlist
-  readonly listActions?: {select: () => void; play: () => void; enqueue: () => void; disabled: boolean}
+  readonly listActions?: {select: () => void; play: () => void; playNext: () => void; disabled: boolean}
   readonly onOpen?: () => void
   readonly onRemoved?: () => void
   readonly onRefresh?: () => Promise<unknown>
@@ -59,13 +59,13 @@ export function PlaylistMenu({
       setBusy(false)
     }
   }
-  const play = (enqueue: boolean) =>
+  const play = (queueNext: boolean) =>
     run(async () => {
       const epoch = accountEpoch()
       const tracks = await listPlaylistTracks(playlist.id)
       if (epoch !== accountEpoch()) return
       const player = usePlayerStore.getState()
-      if (enqueue) player.enqueue(tracks)
+      if (queueNext) player.playNext(tracks)
       else await player.playAll(tracks)
     })
   return (
@@ -143,12 +143,12 @@ export function PlaylistMenu({
                   disabled={busy || (listActions ? listActions.disabled : !playlist.trackCount)}
                   onClick={() => {
                     close()
-                    if (listActions) listActions.enqueue()
+                    if (listActions) listActions.playNext()
                     else void play(true)
                   }}
                 >
                   <ListPlus size={16} />
-                  全部加入队列
+                  下一首播放
                 </button>
                 {onRematch && (
                   <button

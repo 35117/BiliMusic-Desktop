@@ -244,7 +244,11 @@ async function playAction(session: PluginSession, call: Call) {
   }
 }
 
-async function editQueue(session: PluginSession, call: Call) {
+export function queueNextFromWorkspace(session: PluginSession, call: Call, track: unknown, revision: string) {
+  return editQueue(session, {...call, args: [{revision, edit: {kind: 'add', tracks: [track]}}]}, true)
+}
+
+async function editQueue(session: PluginSession, call: Call, workspaceNext = false) {
   const input = record(call.args[0])
   const edit = record(input.edit)
   const scoped = session.grant('player.queue.write').scope
@@ -264,6 +268,10 @@ async function editQueue(session: PluginSession, call: Call) {
       if (edit.enrich !== undefined) {
         await enrichPlayerTracks(session, call, tracks, edit.enrich, checkQueue)
         checkQueue()
+      }
+      if (workspaceNext) {
+        state.playNext(tracks)
+        break
       }
       const before = new Set(state.queue.map(track => track.id))
       state.enqueue(tracks)
@@ -308,7 +316,7 @@ export const musicHandlers: Record<string, Handler> = {
   'player.getState': playerSnapshot,
   'player.getQueue': queueStatus,
   'player.run': playAction,
-  'player.editQueue': editQueue,
+  'player.editQueue': (session, call) => editQueue(session, call),
   'chapters.readCurrent': chapters,
   'chapters.commit': saveChapters,
   async 'catalog.search'(session, {args: [raw]}) {

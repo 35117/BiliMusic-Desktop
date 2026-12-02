@@ -24,6 +24,7 @@ import './styles/safe-area.css'
 import './styles/mobile.css'
 import './styles/immersive.css'
 import './styles/comments.css'
+import './features/video/video-description.css'
 
 document.documentElement.dataset.platform = isOHOS ? 'ohos' : isIOS ? 'ios' : isAndroid ? 'android' : 'desktop'
 document.documentElement.dataset.layout = isMobile ? 'mobile' : 'desktop'

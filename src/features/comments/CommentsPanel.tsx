@@ -1,3 +1,4 @@
+import {CommentVideoDescription} from '../video/VideoDescription'
 import {accountQueryKey} from '../../services/queryKeys'
 import {CommentEmotes, useCommentEmotes} from './CommentEmotes'
 import {CommentEditor, type CommentEditorHandle} from './CommentEditor'
@@ -51,7 +52,7 @@ function CommentsPages({threadOpen, children}: {readonly threadOpen: boolean; re
   )
 }
 
-export const CommentsPanel = memo(function CommentsPanel({aid, trackId, open, onClose, video, chapters}: {open: boolean; aid: number; trackId: string; onClose: () => void; video?: HTMLElement | null; chapters?: ChaptersForComments}) {
+export const CommentsPanel = memo(function CommentsPanel({aid, bvid, trackId, open, onClose, video, chapters}: {open: boolean; aid: number; bvid?: string; trackId: string; onClose: () => void; video?: HTMLElement | null; chapters?: ChaptersForComments}) {
   const client = useQueryClient()
   const comments = useInfiniteQuery(commentQuery(aid))
   const [expanded, setExpanded] = useState<Record<number, BiliComment[]>>({})
@@ -360,6 +361,7 @@ export const CommentsPanel = memo(function CommentsPanel({aid, trackId, open, on
                 </button>
               </header>
               <div className="comments-scroll" ref={listRef}>
+                {open && bvid && <CommentVideoDescription bvid={bvid} />}
                 {comments.isLoading ? (
                   <div className="comments-status">
                     <LoaderCircle className="spin" />

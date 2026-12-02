@@ -3,10 +3,21 @@ use serde_json::{Value, json};
 
 use super::wbi::signed_query;
 
-fn creator_video_query(mid: i64, keyword: &str, page: u32, timestamp: u64, salt: &str) -> String {
+fn creator_video_query(
+    mid: i64,
+    keyword: &str,
+    page: u32,
+    order: Option<&str>,
+    timestamp: u64,
+    salt: &str,
+) -> String {
+    let order = match order {
+        Some("click") => "click",
+        _ => "pubdate",
+    };
     let mut fields = std::collections::BTreeMap::from([
         ("mid", mid.to_string()),
-        ("order", "pubdate".into()),
+        ("order", order.into()),
         ("pn", page.to_string()),
         ("ps", "30".into()),
     ]);
@@ -28,6 +39,7 @@ impl BilibiliProvider {
         keyword: &str,
         mid: i64,
         page: u32,
+        order: Option<&str>,
     ) -> Result<Value, ProviderError> {
         let page = page.max(1);
         let mut url = match action {
@@ -88,7 +100,7 @@ impl BilibiliProvider {
                     .unwrap_or_default()
                     .as_secs();
                 url.set_query(Some(&creator_video_query(
-                    mid, keyword, page, timestamp, &salt,
+                    mid, keyword, page, order, timestamp, &salt,
                 )));
             }
         }
@@ -109,13 +121,32 @@ impl BilibiliProvider {
 mod tests {
     #[test]
     fn creator_video_search_signs_unicode_spaces_and_scope_in_sorted_order() {
-        let query = super::creator_video_query(42, "  星 + piano!'()*  ", 2, 1700000000, "salt");
+        let query = super::creator_video_query(
+            42,
+            "  星 + piano!'()*  ",
+            2,
+            Some("pubdate"),
+            1700000000,
+            "salt",
+        );
         assert_eq!(
             query,
             "keyword=%E6%98%9F%20%2B%20piano&mid=42&order=pubdate&pn=2&ps=30&wts=1700000000&w_rid=287e4393232ce6133b99b3817eeaae15"
         );
-        let empty = super::creator_video_query(42, "", 1, 1700000000, "salt");
+        let empty = super::creator_video_query(42, "", 1, None, 1700000000, "salt");
         assert!(empty.starts_with("mid=42&order=pubdate&pn=1&ps=30&wts=1700000000&w_rid="));
+    }
+
+    #[test]
+    fn creator_video_search_signs_click_and_defaults_for_unknown_order() {
+        let query =
+            super::creator_video_query(42, "星 + piano", 2, Some("click"), 1700000000, "salt");
+        assert_eq!(
+            query,
+            "keyword=%E6%98%9F%20%2B%20piano&mid=42&order=click&pn=2&ps=30&wts=1700000000&w_rid=4289e2f41729a4e957299462d1786382"
+        );
+        let query = |order| super::creator_video_query(42, "", 1, order, 1700000000, "salt");
+        assert_eq!(query(Some("click&pn=99")), query(None));
     }
 
     use super::*;
@@ -124,7 +155,7 @@ mod tests {
     async fn creator_catalog_smoke() {
         let provider = BilibiliProvider::new().unwrap();
         let found = provider
-            .creator_catalog("search", "小Lin说", 0, 1)
+            .creator_catalog("search", "小Lin说", 0, 1, None)
             .await
             .unwrap();
         assert!(
@@ -134,12 +165,12 @@ mod tests {
         );
         let mid = found["data"]["result"][0]["mid"].as_i64().unwrap();
         let videos = provider
-            .creator_catalog("videos", "", mid, 1)
+            .creator_catalog("videos", "", mid, 1, Some("click"))
             .await
             .unwrap();
         assert!(videos["data"]["list"]["vlist"].is_array());
         let seasons = provider
-            .creator_catalog("seasons", "", mid, 1)
+            .creator_catalog("seasons", "", mid, 1, None)
             .await
             .unwrap();
         assert!(seasons["data"]["items_lists"].is_object());

@@ -348,6 +348,7 @@ pub async fn bili_creator_catalog(
     keyword: Option<String>,
     mid: Option<i64>,
     page: Option<u32>,
+    order: Option<String>,
     expected_account_session: Option<String>,
 ) -> Result<Value, CommandError> {
     if action == "following" {
@@ -356,7 +357,7 @@ pub async fn bili_creator_catalog(
             .ok_or_else(|| CommandError::validation("ACCOUNT_SESSION_EXPIRED"))?;
         let scoped_provider = authenticated_provider(&database, session).await?;
         let result = scoped_provider
-            .creator_catalog(&action, "", 0, page.unwrap_or(1))
+            .creator_catalog(&action, "", 0, page.unwrap_or(1), None)
             .await;
         let c = database.0.lock().map_err(CommandError::database)?;
         check_account_session(&c, session)?;
@@ -368,6 +369,7 @@ pub async fn bili_creator_catalog(
             keyword.as_deref().unwrap_or(""),
             mid.unwrap_or(0),
             page.unwrap_or(1),
+            order.as_deref(),
         )
         .await
         .map_err(CommandError::bilibili)

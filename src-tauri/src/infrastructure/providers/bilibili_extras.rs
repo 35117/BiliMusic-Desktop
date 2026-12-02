@@ -431,7 +431,52 @@ fn preferred_subtitle_entry<'a>(data: &'a Value, preferred: Option<&str>) -> Opt
         .map(|(entry, _)| entry)
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoDescription {
+    pub bvid: String,
+    pub title: String,
+    pub uploader_name: String,
+    pub published_at: Option<u64>,
+    pub description: Option<String>,
+}
+
+fn meaningful_description(text: &str) -> Option<&str> {
+    let text = text.trim();
+    (!text.is_empty() && text != "-").then_some(text)
+}
+
+impl From<DetailData> for VideoDescription {
+    fn from(detail: DetailData) -> Self {
+        let description = detail
+            .desc
+            .as_deref()
+            .and_then(meaningful_description)
+            .map(str::to_owned)
+            .or_else(|| {
+                let text: String = detail
+                    .desc_v2
+                    .as_array()?
+                    .iter()
+                    .filter_map(|part| part["raw_text"].as_str())
+                    .collect();
+                meaningful_description(&text).map(str::to_owned)
+            });
+        Self {
+            bvid: detail.bvid,
+            title: detail.title,
+            uploader_name: detail.owner.name,
+            published_at: detail.pubdate.filter(|date| *date > 0),
+            description,
+        }
+    }
+}
+
 impl BilibiliProvider {
+    pub async fn video_description(&self, bvid: &str) -> Result<VideoDescription, ProviderError> {
+        self.video_detail(bvid).await.map(VideoDescription::from)
+    }
+
     pub(super) async fn remember_pages(&self, epoch: u64, bvid: &str, parts: Vec<VideoPart>) {
         if parts.is_empty() {
             return;
@@ -1204,5 +1249,53 @@ mod subtitle_regression_tests {
         ]}));
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].text, "第一句");
+    }
+}
+
+#[cfg(test)]
+mod description_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn description(desc: Value, desc_v2: Value) -> VideoDescription {
+        let detail: DetailData = serde_json::from_value(json!({
+            "bvid": "BV1EAHyeKEkG", "aid": 31, "title": "制作笔记", "pic": "",
+            "owner": {"name": "示例 UP 主", "mid": 42}, "pubdate": 1700000000,
+            "desc": desc, "desc_v2": desc_v2
+        }))
+        .unwrap();
+        detail.into()
+    }
+
+    #[test]
+    fn video_description_preserves_plain_text_and_metadata() {
+        let result = description(
+            json!("  第一行\n第二行 "),
+            json!([{"raw_text": "备用简介"}]),
+        );
+        assert_eq!(
+            result,
+            VideoDescription {
+                bvid: "BV1EAHyeKEkG".into(),
+                title: "制作笔记".into(),
+                uploader_name: "示例 UP 主".into(),
+                published_at: Some(1700000000),
+                description: Some("第一行\n第二行".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn video_description_joins_fragments_and_ignores_placeholders() {
+        let fragments = json!([{"raw_text": "  歌词："}, {"raw_text": "示例 UP 主"}, {"raw_text": "\n感谢收听 "}, {}]);
+        assert_eq!(
+            description(json!(" - "), fragments).description.as_deref(),
+            Some("歌词：示例 UP 主\n感谢收听")
+        );
+        assert_eq!(
+            description(Value::Null, json!([{"raw_text": " - "}])).description,
+            None
+        );
+        assert_eq!(description(json!("  "), Value::Null).description, None);
     }
 }

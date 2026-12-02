@@ -1,0 +1,24 @@
+import {type InfiniteData, type QueryClient, type QueryKey} from '@tanstack/react-query'
+import type {CreatorVideoOrder} from '../../domain/bilibili'
+
+const orders = [
+  ['pubdate', '最新'],
+  ['click', '最多播放']
+] as const
+
+export function resetCreatorVideoPages(client: QueryClient, queryKey: QueryKey) {
+  void client.cancelQueries({queryKey, exact: true})
+  client.setQueryData<InfiniteData<unknown>>(queryKey, cached => (cached && cached.pages.length > 1 ? {pages: cached.pages.slice(0, 1), pageParams: cached.pageParams.slice(0, 1)} : cached))
+}
+
+export function CreatorVideoSort({order, onChange}: {readonly order: CreatorVideoOrder; readonly onChange: (order: CreatorVideoOrder) => void}) {
+  return (
+    <div className="creator-video-sort" role="group" aria-label="投稿排序">
+      {orders.map(([value, label]) => (
+        <button key={value} type="button" aria-pressed={order === value} onClick={() => order !== value && onChange(value)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}

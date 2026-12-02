@@ -80,6 +80,9 @@ html[data-layout="large"],html[data-layout="large"] body,html[data-layout="large
 [data-layout="large"] .large-tabs>button { min-width:108px; }
 [data-layout="large"] .large-tabs>button[aria-selected="true"] { color:var(--coral);background:var(--panel-raised);background:color-mix(in srgb,var(--coral) 10%,transparent); }
 .large-search { display:flex;align-items:center;gap:14px;padding:6px 8px 6px 20px;min-height:62px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--panel-raised) 70%,transparent);margin-bottom:22px;color:var(--muted); }
+.large-creator-toolbar { display:flex;flex-wrap:wrap;align-items:center;margin-bottom:22px; }
+.large-creator-toolbar .large-search { flex:1 1 300px;min-width:0;margin:0 12px 8px 0; }
+.large-creator-toolbar .creator-video-sort { margin-bottom:8px; }
 .large-search:focus-within { border-color:var(--cyan); }
 .large-search>svg { flex:none; }
 .large-search input { flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font-size:1.1rem;padding:10px 0;outline:0;box-shadow:none; }

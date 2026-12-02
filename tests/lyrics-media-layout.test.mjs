@@ -19,7 +19,7 @@ const mocks = {
   useArtworkFit: `export const useArtworkFit=()=>({stage:{current:null},onRatio(){}});`,
   mobileAudio: `export const controlMobileAudio=async()=>{};`,
   trackActionStore: `export const chooseTrackPlaylist=()=>{};`,
-  desktopApi: `${['getDanmaku', 'getVideoSource', 'getStoredLyrics', 'clearStoredLyrics', 'enrichStoredLyricLines', 'getVideoParts', 'saveStoredLyrics', 'lyricMatchVersion', 'saveLyricsWithMetadata', 'searchMetadataCatalog', 'searchLyrics', 'setStoredLyricsBias'].map(n => 'export const ' + n + '=async()=>null;').join('')}export const commandErrorMessage=String;export const toTrackInput=track=>track;`
+  desktopApi: `${['getDanmaku', 'getVideoSource', 'getStoredLyrics', 'clearStoredLyrics', 'enrichStoredLyricLines', 'getVideoParts', 'getVideoDescription', 'saveStoredLyrics', 'lyricMatchVersion', 'saveLyricsWithMetadata', 'searchMetadataCatalog', 'searchLyrics', 'setStoredLyricsBias'].map(n => 'export const ' + n + '=async()=>null;').join('')}export const commandErrorMessage=String;export const toTrackInput=track=>track;`
 }
 for (const [module, names] of Object.entries({
   SeekRange: ['SeekRange'],

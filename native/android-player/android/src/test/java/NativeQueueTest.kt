@@ -48,6 +48,40 @@ class NativeQueueTest {
         for (index in 0..1) assertNotEquals("2", queue(shuffled = true).target("2", 1, true)!!.getString("id"))
     }
 
+    @Test fun playNextSurvivesQueueMirrorsWithoutReplayingConsumedRequests() {
+        val q = NativeQueue()
+
+        fun entry(
+            id: String,
+            ticket: Long,
+        ) = JSONObject().put("id", id).put("ticket", ticket)
+
+        fun mirror(
+            version: Long,
+            firstTicket: Long,
+        ) {
+            q.update(
+                JSONObject()
+                    .put("version", version)
+                    .put("tracks", JSONArray(listOf(track("1"), track("2"), track("3"), track("4"))))
+                    .put("repeatMode", "all")
+                    .put("shuffled", true)
+                    .put("playNextEntries", JSONArray(listOf(entry("4", firstTicket), entry("3", 1)))),
+            )
+        }
+
+        mirror(1, 1)
+        assertEquals("4", q.target("1", 1, true)!!.getString("id"))
+        mirror(2, 1)
+        assertEquals("3", q.target("4", 1, false)!!.getString("id"))
+        mirror(3, 1)
+        assertEquals("4", q.target("3", -1, false)!!.getString("id"))
+        assertEquals("3", q.target("4", 1, false)!!.getString("id"))
+        assertEquals("2", q.target("3", 1, true)!!.getString("id"))
+        mirror(4, 2)
+        assertEquals("4", q.target("2", 1, true)!!.getString("id"))
+    }
+
     @Test fun portableShuffleFixtureMatchesDesktopSwiftAndHarmony() {
         val root =
             generateSequence(java.io.File(System.getProperty("user.dir"))) {

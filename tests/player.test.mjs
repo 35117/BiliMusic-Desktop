@@ -1426,3 +1426,104 @@ test('launch playback is opt-in, uses the last position and starts only once', a
   assert.equal(on.audio[0].plays, 1)
   on.listeners.pagehide()
 })
+
+test('play next fills an empty queue without starting playback', () => {
+  const {store, audio} = setup()
+  store.getState().playNext([track('1'), track('2'), track('1')])
+  assert.deepEqual(
+    store.getState().queue.map(song => song.id),
+    ['1', '2']
+  )
+  assert.deepEqual(
+    store.getState().queueBase.map(song => song.id),
+    ['1', '2']
+  )
+  assert.equal(store.getState().current, null)
+  assert.equal(audio.length, 0)
+})
+
+test('play next moves existing songs before later entries, in the requested order and without duplicating the current song', async () => {
+  const {store, audio} = setup()
+  const rows = ['1', '2', '3', '4', '5'].map(track)
+  await store.getState().playFromList(rows, '2', {kind: 'season', title: '合集', collectionRef: 'season:1:2'})
+  const originalCurrent = store.getState().current
+  const originalOrigin = store.getState().queueOrigins['5']
+  store.getState().seek(21)
+  store.getState().playNext([track('5')])
+  assert.deepEqual(
+    store.getState().queue.map(song => song.id),
+    ['1', '2', '5', '3', '4']
+  )
+  store.getState().playNext([track('4'), track('2'), track('1'), track('6'), track('4')])
+  assert.deepEqual(
+    store.getState().queue.map(song => song.id),
+    ['2', '4', '1', '6', '5', '3']
+  )
+  assert.deepEqual(
+    store.getState().queueBase.map(song => song.id),
+    ['2', '4', '1', '6', '5', '3']
+  )
+  assert.equal(store.getState().queueOrigins['5'], originalOrigin)
+  assert.equal(store.getState().current, originalCurrent)
+  assert.equal(audio[0].plays, 1)
+  assert.equal(store.getState().status, 'playing')
+  assert.equal(store.getState().progressSeconds, 21)
+  await store.getState().next()
+  assert.equal(store.getState().current.id, '4')
+})
+
+test('shuffle advances through requested songs first and keeps the previous-track history', async () => {
+  const {store} = setup()
+  await store.getState().playFromList(['1', '2', '3', '4', '5'].map(track), '1')
+  store.getState().toggleShuffle()
+  store.getState().playNext([track('5'), track('3')])
+  await store.getState().next(true)
+  assert.equal(store.getState().current.id, '5')
+  await store.getState().next()
+  assert.equal(store.getState().current.id, '3')
+  assert.equal(store.getState().playNextEntries.length, 0)
+  await store.getState().previous()
+  assert.equal(store.getState().current.id, '5')
+  await store.getState().next()
+  assert.equal(store.getState().current.id, '3')
+})
+
+test('play next retains scoped visibility for existing tracks and reprojects hidden entries', async () => {
+  const {store, module} = setup()
+  const source = {kind: 'season', title: '合集', collectionRef: 'season:1:2', visibilityManaged: true}
+  await store.getState().playFromList(['1', '2', '3'].map(track), '1', source)
+  const hidden = {scope: 'video:BVTEST00001', target: 'cid:3', hidden: true}
+  module.useContentVisibility.setState({rules: [hidden]})
+  store.getState().playNext([track('3'), track('4')])
+  assert.deepEqual(
+    store.getState().queue.map(song => song.id),
+    ['1', '4', '2']
+  )
+  assert.deepEqual(
+    store.getState().queueBase.map(song => song.id),
+    ['1', '3', '4', '2']
+  )
+  module.useContentVisibility.setState({rules: []})
+  assert.deepEqual(
+    store.getState().queue.map(song => song.id),
+    ['1', '3', '4', '2']
+  )
+})
+
+test('play next works after a downloaded part without replacing its unresolved video in the base queue', async () => {
+  const {store, module} = setup()
+  const first = track('1')
+  const second = {...track('2'), source: {...track('2').source, page: 2}}
+  const third = {...track('3'), source: {...track('3').source, bvid: 'BVother00003'}}
+  const raw = {...first, resolveParts: true}
+  module.useOfflinePlayback.setState({offline: true, library: module.indexOfflineTracks([first, second, third])})
+  await store.getState().playFromList([raw, third], first.id)
+  store.getState().playNext([third])
+  assert.deepEqual(
+    store.getState().queue.map(song => song.id),
+    ['1', '3', '2']
+  )
+  assert.equal(store.getState().queueBase[0].resolveParts, true)
+  await store.getState().next()
+  assert.equal(store.getState().current.id, '3')
+})

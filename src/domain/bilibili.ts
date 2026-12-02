@@ -7,6 +7,8 @@ export function bilibiliVideoLink(video: {bvid: string; page?: number}): string 
   return `https://www.bilibili.com/video/BV${video.bvid.slice(2)}?p=${Number.isSafeInteger(page) && page > 0 ? page : 1}`
 }
 
+export type CreatorVideoOrder = 'pubdate' | 'click'
+export type BiliVideoDescription = {bvid: string; title: string; uploaderName: string; publishedAt: number | null; description: string | null}
 export type BiliSearchItem = {publishedAt?: number; bvid: string; title: string; uploaderName: string; uploaderId: number; coverUrl: string; durationSeconds: number; playCount: number; description: string}
 export type BiliSearchPage = {items: BiliSearchItem[]; page: number; pageSize: number; total: number}
 export type BiliFeedPage = {items: BiliSearchItem[]; nextPage: number | null}

@@ -40,6 +40,7 @@ const scope = {
   useQueryClient() {
     return {invalidateQueries: async () => {}}
   },
+  videoDescriptionBvid: () => undefined,
   useTrackActions: Object.assign(() => ({menu: {track, x: 0, y: 0}, adding: null}), {setState() {}}),
   saveLibraryTrack() {
     return new Promise(resolve => {

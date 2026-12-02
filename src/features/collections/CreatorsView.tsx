@@ -1,3 +1,6 @@
+import type {CreatorVideoOrder} from '../../domain/bilibili'
+import {getCreatorCatalog} from '../../services/desktopApi'
+import {CreatorVideoSort, resetCreatorVideoPages} from './CreatorVideoSort'
 import {useListRows} from '../../shared/useListRows'
 import {useListDataDuringNavigation, useListReveal} from '../../shared/useListMotion'
 import {ListSkeleton} from '../../shared/ListSkeleton'
@@ -11,7 +14,6 @@ import {CreatorActions, CreatorManager} from './CreatorTools'
 import {formatAudienceCount} from '../../shared/count'
 import {accountEpoch} from '../../services/accountScope'
 import {formatDuration} from '../../shared/time'
-import {invoke} from '@tauri-apps/api/core'
 import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {UserRound, ArrowLeft, ChevronDown, Bookmark, Check, RefreshCw, Play, LoaderCircle} from 'lucide-react'
@@ -57,7 +59,7 @@ function CreatorSeasonRow({collection, count, onOpen}: {readonly collection: Col
   )
 }
 
-const catalog = (action: string, mid?: number, page = 1, keyword = '') => invoke<CreatorCatalog>('bili_creator_catalog', {action, mid, page, keyword})
+const catalog = (action: string, mid?: number, page = 1, keyword = '', order?: CreatorVideoOrder) => getCreatorCatalog<CreatorCatalog>(action, mid, page, keyword, order)
 const creatorVideos = (pages?: CreatorCatalog[]) => [...new Map((pages?.flatMap(page => page.data.list?.vlist || []) || []).map(video => [video.bvid, video] as const)).values()]
 export const creatorItem = (up: Creator): Collection => ({
   followers: up.fans,
@@ -293,16 +295,19 @@ export function CreatorPage({item, onOpen, searchQuery, active = true}: {readonl
   }, [inputQuery])
   const [tab, setTab] = useState<'videos' | 'seasons'>('videos')
   const activeTab = inputQuery ? 'videos' : tab
+  const [order, setOrder] = useState<CreatorVideoOrder>('pubdate')
+  const client = useQueryClient()
+  const videoKey = (sort: CreatorVideoOrder) => accountQueryKey('creator-catalog', mid, 'videos', keyword, sort)
   const epoch = accountEpoch()
   // A -> B -> A is a new browsing session: cached responses may supply data,
   // but only the current session's explicit choice can open an inline panel.
-  const partsScope = useMemo(() => ({}), [epoch, mid, inputQuery, activeTab])
+  const partsScope = useMemo(() => ({}), [epoch, mid, inputQuery, activeTab, order])
   const [partsChoice, setPartsChoice] = useState<{scope: object; bvid: string}>()
   const [error, setError] = useState('')
   const videoResult = useInfiniteQuery({
-    queryKey: accountQueryKey('creator-catalog', mid, 'videos', keyword),
+    queryKey: videoKey(order),
     initialPageParam: 1,
-    queryFn: ({pageParam}) => catalog('videos', mid, pageParam, keyword),
+    queryFn: ({pageParam}) => catalog('videos', mid, pageParam, keyword, order),
     enabled: activeTab === 'videos' && !settling,
     getNextPageParam: last => (last.page * 30 < (last.data.page?.count ?? 0) ? last.page + 1 : undefined)
   })
@@ -314,7 +319,7 @@ export function CreatorPage({item, onOpen, searchQuery, active = true}: {readonl
     getNextPageParam: last => (last.page * 20 < (last.data.items_lists?.page?.total ?? 0) ? last.page + 1 : undefined)
   })
   const result = activeTab === 'videos' ? videoResult : seasonResult
-  const videoData = useListDataDuringNavigation(videoResult.data, `${mid}:videos:${keyword}`)
+  const videoData = useListDataDuringNavigation(videoResult.data, `${mid}:videos:${keyword}:${order}`)
   const seasonData = useListDataDuringNavigation(seasonResult.data, `${mid}:seasons`)
   const loadingVideos = settling || videoResult.isLoading || Boolean(videoResult.data && !videoData)
   const loadingSeasons = seasonResult.isLoading || Boolean(seasonResult.data && !seasonData)
@@ -341,7 +346,8 @@ export function CreatorPage({item, onOpen, searchQuery, active = true}: {readonl
     creatorMid: mid,
     creatorPage: videoData?.pages.length || 1,
     creatorTotal: totalVideos || 0,
-    creatorKeyword: keyword
+    creatorKeyword: keyword,
+    creatorOrder: order
   }
   useEffect(() => {
     setError('')
@@ -365,7 +371,7 @@ export function CreatorPage({item, onOpen, searchQuery, active = true}: {readonl
         return
       }
       const detail = 'detail' in target ? target.detail : await getVideoParts(point.bvid)
-      await resumeCreatorUploads(item, point, detail, current, page => catalog('videos', mid, page), keyword ? [] : videoResult.data?.pages)
+      await resumeCreatorUploads(item, point, detail, current, page => catalog('videos', mid, page), keyword || order !== 'pubdate' ? undefined : videoResult.data?.pages)
     } catch (cause) {
       if (current()) setError(commandErrorMessage(cause))
     } finally {
@@ -458,7 +464,18 @@ export function CreatorPage({item, onOpen, searchQuery, active = true}: {readonl
         </div>
       </header>
       {error && <p role="alert">{error}</p>}
-      {searchQuery === undefined && <ScopedSearchField creator value={localSearch} onChange={setLocalSearch} className="creator-content-search" />}
+      <div className="creator-content-toolbar">
+        {searchQuery === undefined && <ScopedSearchField creator value={localSearch} onChange={setLocalSearch} className="creator-content-search" />}
+        {activeTab === 'videos' && (
+          <CreatorVideoSort
+            order={order}
+            onChange={sort => {
+              resetCreatorVideoPages(client, videoKey(sort))
+              setOrder(sort)
+            }}
+          />
+        )}
+      </div>
       {inputQuery ? (
         <>
           <p className="creator-search-summary" role="status">
