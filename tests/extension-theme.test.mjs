@@ -266,3 +266,44 @@ test('appearance only renders a plugin theme picker when installed theme declara
     assert.match(html, /另一款主题/)
   }
 })
+
+test('extension palettes override component colors only while active and retain legacy engine fallbacks', async () => {
+  const css = await readFile('src/styles/extension-theme.css', 'utf8')
+  const palette = css.slice(0, css.indexOf(':root[data-extension-theme] :is(code'))
+  const [fallback, mixed] = palette.split('@supports (color: color-mix(in srgb, white, black)) {')
+  assert.ok(mixed, 'Every mixed color must be guarded by feature detection')
+  assert.ok(!fallback.includes('color-mix('))
+  for (const line of palette.split('\n').map(line => line.trim())) {
+    if (line.startsWith(':root')) assert.ok(line.startsWith(':root[data-extension-theme]'), line)
+  }
+  for (const selector of ['.hero', '.primary-action', '.search-field', '.settings-card .theme-options', '.settings-card .theme-options > button.selected']) {
+    assert.ok(palette.includes(`:root[data-extension-theme] ${selector}`), selector)
+    assert.ok(palette.includes(`:root[data-extension-theme][data-theme="light"] ${selector}`), selector)
+  }
+  assert.match(palette, /\.settings-organized \.settings-icon,[\s\S]*\.settings-statistics-entry \.settings-icon/)
+  assert.match(palette, /color: var\(--extension-accent-foreground, #ffffff\);\s+background: var\(--cyan\);/)
+  for (const [token, base] of [
+    ['blue', 'cyan'],
+    ['faint', 'muted'],
+    ['range-track', 'panel-raised']
+  ]) {
+    assert.ok(fallback.includes(`--${token}: var(--${base});`))
+    assert.ok(mixed.includes(`--${token}: color-mix(`))
+  }
+  for (const block of mixed
+    .split('}')
+    .map(block => block.trim())
+    .filter(Boolean)) {
+    const [selector, declarations] = block.split('{')
+    const selectorKey = selector.trim().replaceAll('\n  ', '\n')
+    const legacy = fallback.split(`${selectorKey} {`)[1]?.split('}')[0]
+    assert.ok(legacy, selectorKey)
+    for (const declaration of declarations.trim().split('\n')) {
+      const property = declaration.trim().split(':')[0]
+      assert.ok(
+        legacy.split('\n').some(line => line.trim().startsWith(`${property}: `) && line.includes('var(')),
+        property
+      )
+    }
+  }
+})

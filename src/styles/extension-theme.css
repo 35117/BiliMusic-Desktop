@@ -1,8 +1,71 @@
 :root[data-extension-theme] {
+  --blue: var(--cyan);
+  --faint: var(--muted);
+  --range-track: var(--panel-raised);
+  --extension-accent-foreground: var(--extension-theme-accent-text, #ffffff);
   color: var(--ink);
   background-color: var(--base);
   font-family: var(--extension-theme-font-ui, -apple-system), system-ui, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
 }
+:root[data-extension-theme] .hero,
+:root[data-extension-theme][data-theme="light"] .hero {
+  border-color: var(--line);
+  background: linear-gradient(115deg, var(--panel-raised), var(--panel), var(--base));
+}
+:root[data-extension-theme] .primary-action,
+:root[data-extension-theme][data-theme="light"] .primary-action {
+  color: var(--extension-accent-foreground, #ffffff);
+  background: var(--cyan);
+  box-shadow: 0 8px 24px var(--line);
+}
+:root[data-extension-theme] .search-field,
+:root[data-extension-theme][data-theme="light"] .search-field { background: var(--panel-raised); }
+:root[data-extension-theme] .search-field:focus-within {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 3px var(--line);
+}
+:root[data-extension-theme] .search-field input::placeholder { color: var(--muted); }
+:root[data-extension-theme][data-theme="light"] .settings-organized .settings-icon,
+:root[data-extension-theme][data-theme="light"] .settings-statistics-entry .settings-icon {
+  color: var(--cyan);
+  background: var(--panel-raised);
+}
+:root[data-extension-theme] .settings-card .theme-options,
+:root[data-extension-theme][data-theme="light"] .settings-card .theme-options { background: var(--base); }
+:root[data-extension-theme] .settings-card .theme-options > button.selected,
+:root[data-extension-theme][data-theme="light"] .settings-card .theme-options > button.selected {
+  border-color: var(--line);
+  background: var(--panel-raised);
+}
+/* A variable inside an unsupported function can invalidate a declaration after cascade. */
+@supports (color: color-mix(in srgb, white, black)) {
+  :root[data-extension-theme] {
+    --blue: color-mix(in srgb, var(--cyan) 82%, var(--ink));
+    --faint: color-mix(in srgb, var(--muted) 85%, var(--base));
+    --range-track: color-mix(in srgb, var(--panel-raised) 72%, var(--muted));
+  }
+  :root[data-extension-theme] .hero,
+  :root[data-extension-theme][data-theme="light"] .hero {
+    background: linear-gradient(115deg, color-mix(in srgb, var(--cyan) 14%, var(--panel-raised)), var(--panel), var(--base));
+  }
+  :root[data-extension-theme] .primary-action,
+  :root[data-extension-theme][data-theme="light"] .primary-action {
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--cyan) 20%, transparent);
+  }
+  :root[data-extension-theme] .search-field:focus-within {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 12%, transparent);
+  }
+  :root[data-extension-theme][data-theme="light"] .settings-organized .settings-icon,
+  :root[data-extension-theme][data-theme="light"] .settings-statistics-entry .settings-icon {
+    background: color-mix(in srgb, var(--cyan) 12%, var(--panel));
+  }
+  :root[data-extension-theme] .settings-card .theme-options > button.selected,
+  :root[data-extension-theme][data-theme="light"] .settings-card .theme-options > button.selected {
+    border-color: color-mix(in srgb, var(--cyan) 34%, var(--line));
+    background: color-mix(in srgb, var(--cyan) 12%, var(--panel-raised));
+  }
+}
+
 :root[data-extension-theme] :is(code, kbd, pre, samp) {
   font-family: var(--extension-theme-font-mono, ui-monospace), monospace;
 }
