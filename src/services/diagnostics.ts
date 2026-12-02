@@ -39,7 +39,7 @@ export type DiagnosticStep =
   | 'plugin-exit'
 export type DiagnosticOutcome = 'started' | 'succeeded' | 'failed' | 'skipped' | 'cancelled'
 export type DiagnosticSource = 'online' | 'local-download' | 'cache' | 'linked-favorite' | 'collection' | 'playlist' | 'imported' | 'cloud' | 'webdav'
-export type DiagnosticEngine = 'web-audio' | 'web-video' | 'android-media-player' | 'av-player' | 'ohos-avplayer' | 'webview2' | 'wk-webview'
+export type DiagnosticEngine = 'web-audio' | 'web-video' | 'android-media-player' | 'android-exoplayer' | 'av-player' | 'ohos-avplayer' | 'webview2' | 'wk-webview'
 export type DiagnosticDetails = {
   code?: string
   initialCode?: string
@@ -61,7 +61,7 @@ export type DiagnosticDetails = {
 export type DiagnosticEvent = DiagnosticDetails & {operation: string; area: DiagnosticArea; step: DiagnosticStep; outcome: DiagnosticOutcome}
 export type DiagnosticRecord = {at: number; build?: string; event: DiagnosticEvent}
 
-export const audioDiagnosticEngine = (): DiagnosticEngine => (isAndroid ? 'android-media-player' : isIOS ? 'av-player' : isOHOS ? 'ohos-avplayer' : 'web-audio')
+export const audioDiagnosticEngine = (): DiagnosticEngine => (isAndroid ? 'android-exoplayer' : isIOS ? 'av-player' : isOHOS ? 'ohos-avplayer' : 'web-audio')
 
 export const diagnosticId = randomUuid
 

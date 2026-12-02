@@ -23,7 +23,7 @@ import android.widget.LinearLayout
 import org.json.JSONArray
 import org.json.JSONObject
 
-// The service owns the renderer and reads the same MediaPlayer clock. No
+// The service owns the renderer and reads the same audio engine clock. No
 // WebView timer or second audio session is needed when the app is backgrounded.
 object FloatingLyricsOverlay {
     private const val PREFS = "bilimusic-lyrics-style"

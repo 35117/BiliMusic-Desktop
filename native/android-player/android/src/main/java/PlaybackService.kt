@@ -15,8 +15,6 @@ import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.MediaPlayer
-import android.media.PlaybackParams
 import android.media.session.MediaController
 import android.net.Uri
 import android.os.Build
@@ -45,6 +43,7 @@ import java.util.concurrent.atomic.AtomicLong
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     companion object {
+        internal var audioEngineFactory: ((Context, Handler) -> AndroidAudioEngine)? = null
         var instance: PlaybackService? = null
         var listener: ((JSObject) -> Unit)? = null
 
@@ -82,8 +81,8 @@ class PlaybackService : MediaSessionService() {
         val gain: OutputGain,
     )
 
-    private var player: MediaPlayer? = null
-    private var sourceCandidate: MediaPlayer? = null
+    private var player: AndroidAudioEngine? = null
+    private var sourceCandidate: AndroidAudioEngine? = null
     private var sourceReply: ((String?) -> Unit)? = null
     private var sourceTimeout: Runnable? = null
     private var sourceReadinessCheck: Runnable? = null
@@ -155,10 +154,11 @@ class PlaybackService : MediaSessionService() {
                 .put("area", "playback")
                 .put("step", step)
                 .put("outcome", outcome)
-                .put("engine", "android-media-player")
+                .put("engine", "android-exoplayer")
                 .put("elapsedMs", SystemClock.elapsedRealtime() - diagnosticStarted)
                 .put("bvid", track[1])
                 .put("cid", track[2].toLongOrNull())
+                .put("source", playbackSource)
                 .put("code", code)
                 .put("initialCode", initialErrorCode)
         runCatching {
@@ -201,8 +201,8 @@ class PlaybackService : MediaSessionService() {
     private var playbackLyricsAccount = ""
     private var resolvingNative = false
     private var recoveryAttempted = false
-    private var cacheFallbackAttempted = false
-    private var cachedAudio = false
+    private var compatibleFallbackAttempted = false
+    private var playbackSource: String? = null
     private var resolveProfile: String? = null
     private var resolveAccount: String? = null
     private var transitionWakeLock: PowerManager.WakeLock? = null
@@ -299,11 +299,23 @@ class PlaybackService : MediaSessionService() {
         notifyLyricsChanged()
     }
 
+    private fun holdTransitionWakeLock() {
+        if (transitionWakeLock?.isHeld == true) return
+        transitionWakeLock =
+            getSystemService(PowerManager::class.java)
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiliMusic:queue")
+                ?.also { it.acquire(30_000) }
+    }
+
+    private fun releaseTransitionWakeLock() {
+        transitionWakeLock?.let { if (it.isHeld) it.release() }
+        transitionWakeLock = null
+    }
+
     private fun cancelResolution() {
         nativeRequest = resolutionRequests.incrementAndGet()
         resolvingNative = false
-        transitionWakeLock?.let { if (it.isHeld) it.release() }
-        transitionWakeLock = null
+        releaseTransitionWakeLock()
     }
 
     private fun advance(
@@ -426,11 +438,8 @@ class PlaybackService : MediaSessionService() {
         updateMetadata()
         updateSessionPlaybackState()
         startPlaybackForeground()
-        // MediaPlayer's wake lock does not cover the gap between two tracks.
-        transitionWakeLock =
-            getSystemService(
-                PowerManager::class.java,
-            )?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiliMusic:queue").also { it?.acquire(30_000) }
+        // The engine's wake lock does not cover the gap between two tracks.
+        holdTransitionWakeLock()
         val request = nativeRequest
         android.util.Log.i("BiliMusicPlayback", "resolve request=$request refresh=$refresh compatibleAudio=$compatibleAudio")
         handler.postDelayed({ if (resolvingNative && request == nativeRequest) fail("后台音源解析超时，请重新播放", "source_timeout") }, 25_000)
@@ -509,7 +518,7 @@ class PlaybackService : MediaSessionService() {
                 .putExtra("durationSeconds", track.optDouble("durationSeconds", 0.0))
                 .putExtra("url", url)
                 .putExtra("upgradeUrl", result.optString("upgradeUrl").takeIf { it.startsWith("http://127.0.0.1:") })
-                .putExtra("cachedAudio", result.optString("source") == "cache")
+                .putExtra("playbackSource", result.optString("source"))
                 .putExtra("loudnessGainDb", result.optDouble("loudnessGainDb", 0.0))
                 .putExtra("position", result.optDouble("position", 0.0))
                 .putExtra("volume", volume.toDouble())
@@ -541,25 +550,19 @@ class PlaybackService : MediaSessionService() {
 
     private fun resetRecovery() {
         recoveryAttempted = false
-        cacheFallbackAttempted = false
+        compatibleFallbackAttempted = false
         initialErrorCode = null
     }
 
-    private fun recover(
-        compatibleAudio: Boolean = false,
-        mediaServerDied: Boolean = false,
-    ): Boolean {
+    private fun recover(compatibleAudio: Boolean = false): Boolean {
         val track = nativeTrack ?: return false
-        if (resolveListener == null) return false
-        // A fresh player may have retried the same cached bytes after the first server death.
-        val retryWithoutCache =
-            mediaServerDied && recoveryAttempted && cachedAudio && !cacheFallbackAttempted &&
-                initialErrorCode?.startsWith("android_media:${MediaPlayer.MEDIA_ERROR_SERVER_DIED}:") == true
-        if (recoveryAttempted && !retryWithoutCache) return false
-        val useCompatibleAudio = compatibleAudio || retryWithoutCache
+        if (resolveListener == null || compatibleFallbackAttempted) return false
+        val local = playbackSource == "cache" || playbackSource == "local-download"
+        val useCompatibleAudio = compatibleAudio || (recoveryAttempted && local && !queue.offlineOnly)
+        if (recoveryAttempted && !useCompatibleAudio) return false
         if (useCompatibleAudio && (queue.offlineOnly || track.optJSONObject("source")?.optString("provider") != "bilibili")) return false
         recoveryAttempted = true
-        if (retryWithoutCache) cacheFallbackAttempted = true
+        compatibleFallbackAttempted = useCompatibleAudio
         diagnostic("recovery", "started", if (useCompatibleAudio) "compatible_audio" else null)
         resolveTrack(
             track,
@@ -674,7 +677,7 @@ class PlaybackService : MediaSessionService() {
                     if (player !== media) return
                     val now = SystemClock.elapsedRealtime()
                     val level = outputGain.level(volume, if (focusDucked) .2f else 1f, now)
-                    media.setVolume(level, level)
+                    media.volume = level
                     if (outputGain.active(now)) {
                         handler.postDelayed(this, 20)
                     } else {
@@ -704,11 +707,11 @@ class PlaybackService : MediaSessionService() {
     private var lastSystemPosition = -10.0
     private var lastSystemStatus = ""
     private var mediaAdvancedAt = SystemClock.elapsedRealtime()
-    private var watchdogPosition = -1
+    private var watchdogPosition = -1L
 
     private fun resetPlaybackWatchdog() {
         mediaAdvancedAt = SystemClock.elapsedRealtime()
-        watchdogPosition = -1
+        watchdogPosition = -1L
     }
 
     private val ticker =
@@ -716,7 +719,7 @@ class PlaybackService : MediaSessionService() {
             override fun run() {
                 if (expireSleepIfNeeded()) return
                 if (status == "playing" || status == "buffering") {
-                    val position = if (prepared && !seeking) runCatching { player?.currentPosition ?: -1 }.getOrDefault(-1) else -1
+                    val position = if (prepared && !seeking) runCatching { player?.currentPosition ?: -1L }.getOrDefault(-1L) else -1L
                     if (position >= 0 && watchdogPosition >= 0 &&
                         position > watchdogPosition + 10
                     ) {
@@ -736,7 +739,7 @@ class PlaybackService : MediaSessionService() {
                 ) {
                     val url = pendingUpgradeUrl
                     pendingUpgradeUrl = null
-                    if (url != null) switchSource(url, id) { /* Keep the initial stream if preparation fails. */ }
+                    if (url != null) switchSource(url, id, source = "online") { /* Keep the initial stream if preparation fails. */ }
                 }
                 if (mediaLyric() != displayedLyric) {
                     updateMetadata()
@@ -988,11 +991,11 @@ class PlaybackService : MediaSessionService() {
         intent: Intent,
         waitingForFocus: Boolean = false,
     ) {
-        // Keep the transition wake lock until MediaPlayer has prepared and sought.
+        // Keep the transition wake lock until the engine has prepared and sought.
         nativeRequest = resolutionRequests.incrementAndGet()
         resolvingNative = false
         if (!intent.getBooleanExtra("nativeRecovery", false)) resetRecovery()
-        cachedAudio = intent.getBooleanExtra("cachedAudio", false)
+        playbackSource = intent.getStringExtra("playbackSource")
         val nextDiagnostic =
             intent.getStringExtra("diagnosticId") ?: java.util.UUID
                 .randomUUID()
@@ -1018,7 +1021,11 @@ class PlaybackService : MediaSessionService() {
                     .randomUUID()
                     .toString()
         }
-        playbackRate = intent.getDoubleExtra("rate", 1.0).coerceIn(0.75, 2.0).toFloat()
+        playbackRate = intent
+            .getDoubleExtra("rate", 1.0)
+            .takeIf { it.isFinite() }
+            ?.coerceIn(0.75, 2.0)
+            ?.toFloat() ?: 1f
         positionSavedAt = SystemClock.elapsedRealtime() - 15_000
         collectionRef = intent.getStringExtra("collectionRef")
         didFinishTrack = false
@@ -1054,23 +1061,23 @@ class PlaybackService : MediaSessionService() {
         requestedStartPosition = intent.getDoubleExtra("position", 0.0)
         val automaticResume = intent.getBooleanExtra("automaticResume", false)
         lastPosition = if (automaticResume) 0.0 else requestedStartPosition
-        lastDuration = 0.0
+        lastDuration = metadataDuration
         pendingUpgradeUrl = intent.getStringExtra("upgradeUrl")
         upgradeAfterPosition = intent.getDoubleExtra("position", 0.0) + 0.75
         val playWhenReady = intent.getBooleanExtra("playing", true)
         status = if (playWhenReady && !waitingForFocus) "buffering" else "paused"
         error = null
+        errorCode = null
         updateMetadata()
         updateSessionPlaybackState()
         startPlaybackForeground()
         if (!playWhenReady) abandonFocus()
         if (status == "buffering" && !requestFocus()) status = "paused"
+        if (status == "buffering") holdTransitionWakeLock()
         try {
             resetPlaybackWatchdog()
-            val media = MediaPlayer()
+            val media = newAudioEngine()
             player = media
-            media.setAudioAttributes(playbackAttributes)
-            media.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
             applyOutput()
             val resumePolicy =
                 if (automaticResume) {
@@ -1085,8 +1092,7 @@ class PlaybackService : MediaSessionService() {
                 }
             initialResumePolicy = resumePolicy
             bindMedia(media, intent.getDoubleExtra("position", 0.0), resumePolicy)
-            media.setDataSource(mediaPlayerSource(intent.getStringExtra("url")))
-            media.prepareAsync()
+            media.prepare(requireNotNull(intent.getStringExtra("url")))
             publish()
             handler.removeCallbacks(ticker)
             handler.post(ticker)
@@ -1096,122 +1102,115 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun newAudioEngine() = audioEngineFactory?.invoke(this, handler) ?: ExoAudioEngine(this, handler)
+
     private fun bindMedia(
-        media: MediaPlayer,
+        media: AndroidAudioEngine,
         initialPosition: Double,
         resumePolicy: AutomaticResumePolicy? = null,
     ) {
-        media.setOnPreparedListener {
-            if (player !== it) return@setOnPreparedListener
-            diagnostic("media-ready", "succeeded")
-            prepared = true
-            lastDuration = it.duration / 1000.0
-            val position =
-                runCatching { playbackStartPosition(initialPosition, lastDuration, resumePolicy) }.getOrElse {
-                    prepared = false
-                    fail(it.message ?: "无法读取视频总时长", "duration_unavailable")
-                    return@setOnPreparedListener
-                }
-            transitionWakeLock?.let { lock -> if (lock.isHeld) lock.release() }
-            transitionWakeLock = null
-            val offset = (position * 1000).toLong()
-            initialResumePolicy = null
-            lastPosition = position
-            upgradeAfterPosition = position + 0.75
-            updateMetadata()
-            if (offset > 0) {
-                seeking = true
-                it.seekTo(offset, MediaPlayer.SEEK_CLOSEST)
-            } else if (status == "buffering" && hasAudioFocus) {
-                if (!startReadyMedia(it)) return@setOnPreparedListener
-            }
-            if (status == "paused" && !focusResume.pending) stopForeground(STOP_FOREGROUND_DETACH)
-            publish()
-            handler.removeCallbacks(ticker)
-            handler.post(ticker)
-        }
-        media.setOnSeekCompleteListener {
-            if (player !== it) return@setOnSeekCompleteListener
-            seeking = false
-            listeningPosition = null
-            val userSeek = userPositionSeek
-            userPositionSeek = false
-            if (userSeek) savePosition(force = true, observed = true)
-            if (status == "buffering" && hasAudioFocus && !it.isPlaying && !startReadyMedia(it)) return@setOnSeekCompleteListener
-            if (mediaLyric() != displayedLyric) {
-                updateMetadata()
-                publish()
-            } else {
-                publish(false)
-            }
-        }
-        media.setOnCompletionListener {
-            if (player !== it) return@setOnCompletionListener
-            didFinishTrack = true
-            savePosition(force = true, observed = true)
-            accountListening(true)
-            if (!expireSleepIfNeeded()) advance(1, ended = true)
-            handler.postDelayed({
-                if (player === it && status == "paused" &&
-                    !focusResume.pending
-                ) {
-                    stopForeground(STOP_FOREGROUND_DETACH)
-                }
-            }, 5000)
-        }
-        media.setOnErrorListener { candidate, what, extra ->
-            if (player === candidate) {
-                android.util.Log.w("BiliMusicPlayback", "media error what=$what extra=$extra status=$status")
-                val code = "android_media:$what:$extra"
-                if (!recoveryAttempted) initialErrorCode = code
-                val serviceDied = what == MediaPlayer.MEDIA_ERROR_SERVER_DIED
-                val connectionFailed =
-                    what == MediaPlayer.MEDIA_ERROR_IO || extra == MediaPlayer.MEDIA_ERROR_IO ||
-                        what == MediaPlayer.MEDIA_ERROR_TIMED_OUT || extra == MediaPlayer.MEDIA_ERROR_TIMED_OUT
-                val incompatible =
-                    what == MediaPlayer.MEDIA_ERROR_MALFORMED || extra == MediaPlayer.MEDIA_ERROR_MALFORMED ||
-                        what == MediaPlayer.MEDIA_ERROR_UNSUPPORTED || extra == MediaPlayer.MEDIA_ERROR_UNSUPPORTED ||
-                        (what == MediaPlayer.MEDIA_ERROR_UNKNOWN && !prepared)
-                when {
-                    serviceDied -> {
-                        if (status == "paused" || !recover(mediaServerDied = true)) fail("Android 媒体服务已中断，请重新播放", code)
+        media.onStateChanged = state@{
+            if (player !== media) return@state
+            when (media.state) {
+                Player.STATE_READY -> {
+                    if (!prepared && !prepareTimeline(media, initialPosition, resumePolicy)) return@state
+                    finishSeek()
+                    val duration = media.duration / 1000.0
+                    if (duration > 0 && duration != lastDuration) {
+                        lastDuration = duration
+                        updateMetadata()
                     }
-
-                    connectionFailed -> {
-                        if (status == "paused" || !recover()) fail("无法连接音频服务，请重试", code)
+                    if (status == "buffering" && hasAudioFocus) {
+                        if (!startReadyMedia(media)) return@state
                     }
+                    if (status == "paused" && !focusResume.pending) stopForeground(STOP_FOREGROUND_DETACH)
+                    if (mediaLyric() != displayedLyric) updateMetadata()
+                    publish()
+                }
 
-                    incompatible -> {
-                        if (status == "paused" || !recover(compatibleAudio = true)) {
-                            fail(if (queue.offlineOnly) "本地音频无法播放，请联网后重新下载" else "当前音源无法解码，请尝试更换音质", code)
+                Player.STATE_BUFFERING -> {
+                    if (status == "playing") {
+                        diagnostic("buffer", "started")
+                        accountListening()
+                        status = "buffering"
+                        publish()
+                    }
+                }
+
+                Player.STATE_ENDED -> {
+                    if (!prepared) return@state
+                    finishSeek()
+                    if (didFinishTrack || status == "paused") return@state
+                    didFinishTrack = true
+                    savePosition(force = true, observed = true)
+                    accountListening(true)
+                    cancelSourceSwitch()
+                    if (!expireSleepIfNeeded()) advance(1, ended = true)
+                    handler.postDelayed({
+                        if (player === media && status == "paused" && !focusResume.pending) {
+                            stopForeground(STOP_FOREGROUND_DETACH)
                         }
-                    }
+                    }, 5000)
+                }
+            }
+        }
+        media.onError = error@{ error ->
+            if (player !== media) return@error
+            val code = "android_exo:$error"
+            if (initialErrorCode == null) initialErrorCode = code
+            samplePlaybackPosition()
+            val retry = status != "paused"
+            when (classifyAndroidAudioFailure(error)) {
+                AndroidAudioFailure.IO -> {
+                    if (!retry || !recover()) fail("无法连接音频服务，请重试", code)
+                }
 
-                    else -> {
-                        fail("音频播放失败，请重试", code)
+                AndroidAudioFailure.INCOMPATIBLE -> {
+                    if (!retry || !recover(compatibleAudio = true)) {
+                        fail(if (queue.offlineOnly) "本地音频无法播放，请联网后重新下载" else "当前音源无法解码，请尝试更换音质", code)
                     }
                 }
-            }
-            true
-        }
-        media.setOnInfoListener { candidate, what, _ ->
-            if (player === candidate && status != "paused" && !seeking) {
-                if (what ==
-                    MediaPlayer.MEDIA_INFO_BUFFERING_START
-                ) {
-                    diagnostic("buffer", "started")
-                    accountListening()
-                    status = "buffering"
-                    publish()
-                }
-                if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) {
-                    diagnostic("buffer", "succeeded")
-                    status = "playing"
-                    publish()
+
+                AndroidAudioFailure.OTHER -> {
+                    fail("音频播放失败，请重试", code)
                 }
             }
-            false
         }
+    }
+
+    // Returns false when the initial seek needs another READY event.
+    private fun prepareTimeline(
+        media: AndroidAudioEngine,
+        initialPosition: Double,
+        resumePolicy: AutomaticResumePolicy?,
+    ): Boolean {
+        diagnostic("media-ready", "succeeded")
+        lastDuration = media.duration.takeIf { it > 0 }?.div(1000.0) ?: metadataDuration
+        val position =
+            runCatching { playbackStartPosition(initialPosition, lastDuration, resumePolicy) }.getOrElse {
+                fail(it.message ?: "无法读取视频总时长", "duration_unavailable")
+                return false
+            }
+        prepared = true
+        initialResumePolicy = null
+        lastPosition = position
+        upgradeAfterPosition = position + 0.75
+        updateMetadata()
+        val offset = (position * 1000).toLong()
+        if (offset <= 0) return true
+        seeking = true
+        media.seekTo(offset)
+        return false
+    }
+
+    private fun finishSeek() {
+        releaseTransitionWakeLock()
+        if (!seeking) return
+        seeking = false
+        listeningPosition = null
+        val userSeek = userPositionSeek
+        userPositionSeek = false
+        if (userSeek) savePosition(force = true, observed = true)
     }
 
     private fun cancelSourceSwitch(message: String? = "音质切换已取消") {
@@ -1230,6 +1229,7 @@ class PlaybackService : MediaSessionService() {
         url: String,
         expectedId: String,
         gainDb: Double? = null,
+        source: String? = null,
         reply: (String?) -> Unit,
     ) {
         pendingUpgradeUrl = null
@@ -1241,7 +1241,15 @@ class PlaybackService : MediaSessionService() {
         }
         val revision = playbackRevision
         val seek = seekRevision
-        val candidate = MediaPlayer()
+        val account = queue.accountSession
+        val profile = currentProfile()
+        val candidate =
+            try {
+                newAudioEngine()
+            } catch (_: Exception) {
+                reply("新音源无法加载，已保留原音质")
+                return
+            }
         sourceCandidate = candidate
         sourceReply = reply
         sourceTimeout =
@@ -1254,17 +1262,23 @@ class PlaybackService : MediaSessionService() {
             }.also { handler.postDelayed(it, 12000) }
 
         fun valid() =
-            sourceCandidate === candidate && player === original && id == expectedId && playbackRevision == revision && seekRevision == seek
-        var previewRate: Float? = null
+            sourceCandidate === candidate && player === original &&
+                playbackRevision == revision && seekRevision == seek && queue.accountSession == account
+
+        var warming = false
+        var lastAlignmentBaseline: Long? = null
 
         fun commit(shouldPlay: Boolean) {
-            if (shouldPlay && previewRate != playbackRate) startAtRate(candidate)
+            if (currentProfile() != profile) {
+                cancelSourceSwitch()
+                return
+            }
             sourceReadinessCheck = null
             accountListening(true)
-            if (original.isPlaying) original.pause()
+            original.pause()
             player = candidate
             sourceCandidate = null
-            cachedAudio = false
+            playbackSource = source
             sourceTimeout?.let { handler.removeCallbacks(it) }
             sourceTimeout = null
             prepared = true
@@ -1272,43 +1286,52 @@ class PlaybackService : MediaSessionService() {
             playbackRevision += 1
             listeningPosition = null
             lastPosition = candidate.currentPosition / 1000.0
-            lastDuration = candidate.duration / 1000.0
+            lastDuration = candidate.duration.takeIf { it > 0 }?.div(1000.0) ?: lastDuration
             bindMedia(candidate, 0.0)
             gainDb?.let { outputGain.plan(it) }
             applyOutput()
             resetPlaybackWatchdog()
             original.release()
+            updateMetadata()
             status = if (shouldPlay) "playing" else "paused"
             publish()
             val completion = sourceReply
             sourceReply = null
             completion?.invoke(null)
         }
-        var candidateBuffering = false
 
-        fun originalPosition() = if (seeking) (lastPosition * 1000).toLong() else original.currentPosition.toLong()
+        fun originalPosition() = if (seeking) (lastPosition * 1000).toLong() else original.currentPosition
 
         fun alignAndWarm() {
             if (!valid()) {
                 if (sourceCandidate === candidate) cancelSourceSwitch()
                 return
             }
+            sourceReadinessCheck?.let(handler::removeCallbacks)
+            sourceReadinessCheck = null
             val position = originalPosition()
             val baseline = candidate.currentPosition
             if (kotlin.math.abs(baseline - position) > 250) {
-                candidate.seekTo(position, MediaPlayer.SEEK_CLOSEST)
+                if (baseline == lastAlignmentBaseline) {
+                    cancelSourceSwitch("新音源无法定位，已保留原音质")
+                } else {
+                    lastAlignmentBaseline = baseline
+                    candidate.seekTo(position)
+                }
                 return
             }
+            lastAlignmentBaseline = null
             if (status == "paused" || !hasAudioFocus) {
-                if (previewRate != null) candidate.pause()
+                if (warming) candidate.pause()
                 commit(false)
                 return
             }
-            // MediaPlayer can finish a seek before its target range has decoded.
+            // READY can precede audible output from the decoder.
             // Run the candidate muted and keep the original audible until it advances.
-            if (previewRate == null) {
-                startAtRate(candidate)
-                previewRate = playbackRate
+            if (!warming) {
+                candidate.rate = playbackRate
+                candidate.play()
+                warming = true
             }
             sourceReadinessCheck =
                 object : Runnable {
@@ -1319,13 +1342,19 @@ class PlaybackService : MediaSessionService() {
                         }
                         try {
                             val candidatePosition = candidate.currentPosition
-                            if (!sourceHasPlayableProgress(baseline, candidatePosition, candidate.isPlaying, candidateBuffering)) {
+                            if (!sourceHasPlayableProgress(
+                                    baseline,
+                                    candidatePosition,
+                                    candidate.isPlaying,
+                                    candidate.state == Player.STATE_BUFFERING,
+                                )
+                            ) {
                                 handler.postDelayed(this, 50)
                                 return
                             }
                             val current = originalPosition()
                             if (kotlin.math.abs(candidatePosition - current) > 250) {
-                                candidate.seekTo(current, MediaPlayer.SEEK_CLOSEST)
+                                candidate.seekTo(current)
                             } else {
                                 commit(true)
                             }
@@ -1336,45 +1365,23 @@ class PlaybackService : MediaSessionService() {
                 }.also { handler.postDelayed(it, 50) }
         }
         try {
-            candidate.setAudioAttributes(playbackAttributes)
-            candidate.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
-            candidate.setVolume(0f, 0f)
-            candidate.setOnErrorListener { _, _, _ ->
+            candidate.volume = 0f
+            candidate.onError = {
                 if (sourceCandidate === candidate) cancelSourceSwitch("新音源无法播放，已保留原音质")
-                true
             }
-            candidate.setOnInfoListener { _, what, _ ->
-                if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) candidateBuffering = true
-                if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) candidateBuffering = false
-                false
-            }
-            val advance = {
-                try {
-                    alignAndWarm()
-                } catch (_: IllegalStateException) {
-                    cancelSourceSwitch("新音源无法播放，已保留原音质")
+            candidate.onStateChanged = {
+                if (sourceCandidate === candidate && candidate.state == Player.STATE_READY) {
+                    try {
+                        alignAndWarm()
+                    } catch (_: IllegalStateException) {
+                        cancelSourceSwitch("新音源无法播放，已保留原音质")
+                    }
                 }
             }
-            candidate.setOnPreparedListener {
-                candidate.setOnSeekCompleteListener { advance() }
-                advance()
-            }
-            candidate.setDataSource(mediaPlayerSource(url))
-            candidate.prepareAsync()
+            candidate.prepare(url)
         } catch (_: Exception) {
             cancelSourceSwitch("新音源无法加载，已保留原音质")
         }
-    }
-
-    private fun mediaPlayerSource(url: String?): String? {
-        if (url == null || Build.VERSION.SDK_INT >= 29 || packageName != "app.bilimusic.large") return url
-        val uri = android.net.Uri.parse(url)
-        if (uri.scheme != "http" || uri.host != "127.0.0.1" || uri.query != null) return url
-        return uri
-            .buildUpon()
-            .appendQueryParameter("legacy_mp4", "1")
-            .build()
-            .toString()
     }
 
     private fun fail(
@@ -1382,13 +1389,14 @@ class PlaybackService : MediaSessionService() {
         code: String,
     ) {
         android.util.Log.w("BiliMusicPlayback", "failed: $code")
+        val failure = code.removePrefix("android_exo:").toIntOrNull()?.let(::classifyAndroidAudioFailure)
         diagnostic(
-            if (resolvingNative) {
-                "source"
-            } else if (prepared) {
-                "control"
-            } else {
-                "start"
+            when {
+                resolvingNative -> "source"
+                failure == AndroidAudioFailure.IO || code == "audio_stalled" -> "buffer"
+                failure == AndroidAudioFailure.INCOMPATIBLE -> "decode"
+                prepared -> "control"
+                else -> "start"
             },
             "failed",
             code,
@@ -1415,7 +1423,7 @@ class PlaybackService : MediaSessionService() {
         if (!focusResume.pending) cancelResolution()
         savePosition(force = true)
         accountListening(true)
-        if (prepared && player?.isPlaying == true) player?.pause()
+        player?.pause()
         samplePlaybackPosition()
         status = "paused"
         handler.removeCallbacks(ticker)
@@ -1452,30 +1460,25 @@ class PlaybackService : MediaSessionService() {
         return true
     }
 
-    private fun startAtRate(media: MediaPlayer) {
+    private fun startReadyMedia(media: AndroidAudioEngine): Boolean {
         try {
-            media.playbackParams = PlaybackParams().allowDefaults().setSpeed(playbackRate)
-        } catch (_: IllegalArgumentException) {
-            playbackRate = 1f
-            media.playbackParams = PlaybackParams().allowDefaults().setSpeed(playbackRate)
-        }
-        // A nonzero speed can start decoding without registering playback with AudioService.
-        // Explicitly start so Android can route global media keys to this session.
-        media.start()
-    }
-
-    private fun startReadyMedia(media: MediaPlayer): Boolean {
-        try {
-            startAtRate(media)
+            media.rate = playbackRate
+            media.play()
         } catch (_: IllegalStateException) {
             if (!recover()) fail("音频无法恢复播放，请重试", "audio_resume_failed")
             return false
         }
-        status = "playing"
-        if (!diagnosticPlaying) {
-            diagnosticPlaying = true
-            diagnostic("start", "succeeded")
-            if (recoveryAttempted) diagnostic("recovery", "succeeded")
+        if (media.isPlaying) {
+            status = "playing"
+            if (!diagnosticPlaying) {
+                diagnosticPlaying = true
+                diagnostic("start", "succeeded")
+                if (recoveryAttempted) diagnostic("recovery", "succeeded")
+            } else {
+                diagnostic("buffer", "succeeded")
+            }
+        } else if (media.state != Player.STATE_ENDED) {
+            status = "buffering"
         }
         return true
     }
@@ -1597,7 +1600,15 @@ class PlaybackService : MediaSessionService() {
             return
         }
         if (media != null && prepared && !seeking) {
-            if (!startReadyMedia(media)) return
+            if (media.state == Player.STATE_ENDED) {
+                didFinishTrack = false
+                lastPosition = 0.0
+                seeking = true
+                status = "buffering"
+                media.seekTo(0)
+            } else if (!startReadyMedia(media)) {
+                return
+            }
         } else {
             status = "buffering"
         }
@@ -1673,10 +1684,10 @@ class PlaybackService : MediaSessionService() {
             }
             if (position != null && queue.checkpointThreshold() >= 0) {
                 runCatching {
-                    media.seekTo((position * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
                     lastPosition = position
                     seeking = true
                     listeningPosition = null
+                    media.seekTo((position * 1000).toLong())
                 }
             }
             control("resume")
@@ -1750,7 +1761,8 @@ class PlaybackService : MediaSessionService() {
             "seek" -> {
                 val resumePending = resumeCheckpointReply != null
                 resumeCheckpointReply = null
-                if (prepared) {
+                if (prepared && value.isFinite()) {
+                    cancelSourceSwitch()
                     didFinishTrack = false
                     accountListening(true)
                     seeking = true
@@ -1758,7 +1770,7 @@ class PlaybackService : MediaSessionService() {
                     resetPlaybackWatchdog()
                     seekRevision += 1
                     lastPosition = value.coerceAtLeast(0.0).coerceAtMost(if (lastDuration > 0) lastDuration else value.coerceAtLeast(0.0))
-                    player?.seekTo((value.coerceAtLeast(0.0) * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
+                    player?.seekTo((lastPosition * 1000).toLong())
                     publish()
                 }
                 if (resumePending && prepared) control("resume")
@@ -1767,12 +1779,9 @@ class PlaybackService : MediaSessionService() {
             "rate" -> {
                 if (value in 0.75..2.0) {
                     accountListening()
-                    val rate = value.toFloat()
-                    if (prepared && !seeking && status != "paused" && player != null) {
-                        val media = player ?: return
-                        media.playbackParams = PlaybackParams().allowDefaults().setSpeed(rate)
-                    }
-                    playbackRate = rate
+                    playbackRate = value.toFloat()
+                    player?.rate = playbackRate
+                    sourceCandidate?.rate = playbackRate
                     publish()
                 }
             }
@@ -1815,7 +1824,7 @@ class PlaybackService : MediaSessionService() {
         expireSleepIfNeeded()
         samplePlaybackPosition()
         if (prepared) {
-            lastDuration = runCatching { (player?.duration ?: 0) / 1000.0 }.getOrDefault(lastDuration)
+            player?.duration?.takeIf { it > 0 }?.let { lastDuration = it / 1000.0 }
         }
         val snapshot =
             JSObject()
@@ -2183,8 +2192,8 @@ class PlaybackService : MediaSessionService() {
 }
 
 internal fun sourceHasPlayableProgress(
-    baseline: Int,
-    position: Int,
+    baseline: Long,
+    position: Long,
     playing: Boolean,
     buffering: Boolean,
 ) = playing && !buffering && position - baseline >= 50

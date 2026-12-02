@@ -32,7 +32,7 @@ const output = await build({
       export const recordPlayedTrack = async t => t;
       export const getVideoParts = async () => ({ parts: [] });
       export const getTrackPlaybackUrl = t => globalThis.nativeTest.resolve(t);
-      export const getTrackPlaybackPlan = async (t,r) => globalThis.iosTest?.plan ? globalThis.iosTest.plan(t,r) : ({url:await getTrackPlaybackUrl(t,r)});
+      export const getTrackPlaybackPlan = async (t,r) => globalThis.nativeTest.plan ? globalThis.nativeTest.plan(t,r) : ({url:await getTrackPlaybackUrl(t,r)});
     `
               : path === 'platform'
                 ? 'export const isOHOS = false; export const isAndroid = true; export const isMobile = true; export const isIOS = false'
@@ -82,6 +82,16 @@ function setup() {
   return m.exports.usePlayerStore
 }
 const track = {id: 'bilibili:BV123:1', title: '歌曲', artist: '歌手', durationSeconds: 120, source: {bvid: 'BV123', cid: 1, page: 1}}
+test('Android foreground playback passes the resolved audio source to native recovery', async () => {
+  const store = setup()
+  nativeTest.plan = async t => ({url: await nativeTest.resolve(t), source: 'local-download'})
+
+  await store.getState().play(track)
+
+  assert.equal(nativeTest.plays.length, 1)
+  assert.equal(nativeTest.plays[0][13], 'local-download')
+})
+
 test('Android resumes the same queue entry from its paused position after the native service was destroyed', async () => {
   const store = setup()
   const second = {...track, id: 'bilibili:BV123:2', source: {...track.source, cid: 2, page: 2}}

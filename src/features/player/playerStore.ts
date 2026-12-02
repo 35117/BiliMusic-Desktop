@@ -652,7 +652,7 @@ export const usePlayerStore = create<PlayerState>()(
           if (isMobile) {
             loadedTrackId = storedTrack.id
             initialPositionPending = position > 0
-            await playMobileAudio(storedTrack, plan.url, position, get().volume, true, loadedCollectionRef, get().rate, false, plan.upgradeUrl, resumePolicy, plan.loudnessGainDb, trace.operation, accountSession)
+            await playMobileAudio(storedTrack, plan.url, position, get().volume, true, loadedCollectionRef, get().rate, false, plan.upgradeUrl, resumePolicy, plan.loudnessGainDb, trace.operation, accountSession, plan.source)
             return
           }
           const element = playerAudio()
@@ -1557,7 +1557,7 @@ export async function reloadCurrentAudioSource() {
     }
     if (isMobile) {
       const state = usePlayerStore.getState()
-      await playMobileAudio(track, plan.url, playbackClock(), state.volume, state.status === 'playing' || state.status === 'buffering', loadedCollectionRef, state.rate, true, undefined, undefined, plan.loudnessGainDb)
+      await playMobileAudio(track, plan.url, playbackClock(), state.volume, state.status === 'playing' || state.status === 'buffering', loadedCollectionRef, state.rate, true, undefined, undefined, plan.loudnessGainDb, undefined, undefined, plan.source)
     } else {
       await switchDesktopSource(plan.url, valid, plan.loudnessGainDb)
     }

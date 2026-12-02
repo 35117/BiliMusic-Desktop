@@ -37,6 +37,18 @@ test('playback diagnostics preserve native, upstream and account errors with the
   assert.equal(playbackIssue('audio-playback', '播放账号已变更，请重新播放', '', 'account_changed').stage, 'account')
 })
 
+test('Media3 diagnostics classify IO, format and audio output errors', () => {
+  const buffered = playbackIssue('audio-playback', '', '', 'android_exo:2002')
+  assert.equal(buffered.stage, 'audio-buffer')
+  assert.equal(buffered.message, '无法连接音频服务，请重试')
+  const decode = playbackIssue('audio-playback', '本地音频无法播放，请联网后重新下载', '', 'android_exo:4005', 'android_exo:2002')
+  assert.equal(decode.message, '本地音频无法播放，请联网后重新下载')
+  assert.equal(decode.stage, 'audio-decode')
+  assert.equal(decode.initialCode, 'android_exo:2002')
+  assert.equal(playbackIssue('audio-playback', '', '', 'android_exo:5001').stage, 'audio-decode')
+  assert.equal(playbackIssue('audio-playback', '', '', 'android_exo:5001:unsafe').code, undefined)
+})
+
 test('copied details exclude raw responses and signed URLs', () => {
   const issue = playbackIssue('video-source', {code: 'untrusted_token_123', message: 'HTTP 403 https://cdn.test/private?auth=secret'}, '视频线路暂不可用')
   const environment = describeDiagnosticEnvironment(

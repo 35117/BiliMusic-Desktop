@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["android", "android-large", "android-large-armv7"],
+  "summary": "Android 手机、平板和车机切换到 Media3 ExoPlayer，改善 B 站分片音频和 Hi-Res FLAC 的播放兼容性。",
+  "detail": "遇到解码故障时，联网模式下尝试从原进度改用兼容 AAC。离线模式仍只使用本地音源。"
+}

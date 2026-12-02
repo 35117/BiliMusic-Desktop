@@ -253,7 +253,7 @@ async fn resolve_inner(
     trace.event.bvid = track["source"]["bvid"].as_str().map(str::to_owned);
     trace.event.cid = track["source"]["cid"].as_u64();
     trace.event.engine = Some(if cfg!(target_os = "android") {
-        Engine::AndroidMediaPlayer
+        Engine::AndroidExoplayer
     } else if cfg!(target_os = "ios") {
         Engine::AvPlayer
     } else {

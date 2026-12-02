@@ -4,6 +4,7 @@ import {normalizeNativeSnapshot} from './contracts'
 import {createSnapshotOrder} from './snapshotOrder'
 import {addPluginListener, invoke} from '@tauri-apps/api/core'
 import type {Track} from '../../domain/track'
+import type {DiagnosticSource} from '../../services/diagnostics'
 import {createNativeClock} from './nativeClock'
 import type {AutomaticResumePolicy} from './resumePolicy'
 
@@ -47,12 +48,13 @@ export function createNativeAudio(plugin: string, bind?: (callback: (state: Stat
       })
     return ready
   }
-  async function play(track: Track, url: string, position: number, volume: number, playing = true, collectionRef?: string, rate = 1, seamless = false, upgradeUrl?: string, automaticResume?: AutomaticResumePolicy, loudnessGainDb = 0, diagnosticId?: string, accountSession?: string) {
+  async function play(track: Track, url: string, position: number, volume: number, playing = true, collectionRef?: string, rate = 1, seamless = false, upgradeUrl?: string, automaticResume?: AutomaticResumePolicy, loudnessGainDb = 0, diagnosticId?: string, accountSession?: string, playbackSource?: DiagnosticSource) {
     await ready
     await invoke(`plugin:${plugin}|play`, {
       ...mediaMetadata(track),
       ...(accountSession ? {accountSession} : {}),
       ...(diagnosticId ? {diagnosticId} : {}),
+      ...(plugin === 'android-player' && playbackSource ? {playbackSource} : {}),
       loudnessEnabled: useLoudnessSettings.getState().enabled,
       loudnessRevision: useLoudnessSettings.getState().revision,
       loudnessGainDb,

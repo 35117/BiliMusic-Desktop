@@ -44,12 +44,13 @@ const codes = new Set([
 ])
 const iosSystemDomains = new Set(['NSURLErrorDomain', 'NSOSStatusErrorDomain', 'NSPOSIXErrorDomain', 'AVFoundationErrorDomain', 'CoreMediaErrorDomain', 'other'])
 const androidSystemCode = /^android_media:-?\d{1,10}:-?\d{1,10}$/
+const androidExoCode = /^android_exo:([1-9]\d{3})$/
 const iosSystemCode = /^ios_media:([^:]+):-?\d{1,16}$/
 const ohosSystemCode = /^ohos_media:-?\d{1,16}$/
 const htmlSystemCode = /^html_media:[1-4]$/
 function isSystemCode(value: string) {
   const iosDomain = iosSystemCode.exec(value)?.[1]
-  return androidSystemCode.test(value) || Boolean(iosDomain && iosSystemDomains.has(iosDomain)) || ohosSystemCode.test(value) || htmlSystemCode.test(value)
+  return androidSystemCode.test(value) || androidExoCode.test(value) || Boolean(iosDomain && iosSystemDomains.has(iosDomain)) || ohosSystemCode.test(value) || htmlSystemCode.test(value)
 }
 
 export function playbackIssue(stage: PlaybackStage, cause: unknown, fallback: string, nativeCode?: string, initialCode?: string): PlaybackIssue {
@@ -59,13 +60,20 @@ export function playbackIssue(stage: PlaybackStage, cause: unknown, fallback: st
   const biliStatus = /^Bilibili 接口返回错误 (-?\d{1,8}):/.exec(raw)?.[1]
   const httpStatus = /\bHTTP\s+([345]\d{2})\b/i.exec(raw)?.[1]
   const code = biliStatus ? `bili_api:${biliStatus}` : httpStatus ? `http:${httpStatus}` : knownCode
-  const message = commandErrorMessage(cause, fallback)
+  let message = commandErrorMessage(cause, fallback)
+  const exo = Number(knownCode && androidExoCode.exec(knownCode)?.[1])
   if (knownCode === 'account_changed' || knownCode === 'profile_unavailable' || /播放账号已变更/.test(message)) stage = 'account'
   else if (knownCode === 'audio_stalled') stage = 'audio-buffer'
   else if (knownCode === 'source_unavailable' || knownCode === 'source_timeout' || knownCode === 'invalid_source' || knownCode === 'track_missing' || knownCode === 'cid_mismatch' || knownCode === 'proxy_unavailable') stage = 'audio-source'
   else if (stage === 'audio-playback' && (knownCode === 'provider_error' || knownCode === 'database_error' || knownCode === 'invalid_input')) stage = 'audio-source'
   else if (knownCode === 'native_not_ready' || knownCode === 'audio_focus_denied' || knownCode === 'audio_prepare_failed' || knownCode === 'duration_unavailable') stage = 'audio-start'
-  else if (knownCode?.startsWith('android_media:') && /解码|本地音频无法播放/.test(message)) stage = 'audio-decode'
+  else if (exo === 1003 || (exo >= 2000 && exo < 3000)) {
+    stage = 'audio-buffer'
+    message = '无法连接音频服务，请重试'
+  } else if (exo >= 3000 && exo < 6000) {
+    stage = 'audio-decode'
+    message = message === '本地音频无法播放，请联网后重新下载' ? message : '当前音源无法解码，请尝试更换音质'
+  } else if (knownCode?.startsWith('android_media:') && /解码|本地音频无法播放/.test(message)) stage = 'audio-decode'
   else if (knownCode?.startsWith('android_media:') && /:(?:-1004|-110)(?::|$)/.test(knownCode)) stage = 'audio-buffer'
   else if (knownCode?.startsWith('ios_media:NSURLErrorDomain:')) stage = 'audio-buffer'
   return {stage, message, code, ...(initialCode && initialCode !== code && isSystemCode(initialCode) ? {initialCode} : {}), occurredAt: new Date().toISOString()}

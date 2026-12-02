@@ -101,6 +101,7 @@ pub enum Engine {
     WebAudio,
     WebVideo,
     AndroidMediaPlayer,
+    AndroidExoplayer,
     AvPlayer,
     OhosAvplayer,
     Webview2,
@@ -342,6 +343,11 @@ fn safe_code(value: &str) -> bool {
     let number = |part: &str| part.len() <= 16 && part.parse::<i64>().is_ok();
     match parts.as_slice() {
         ["android_media", what, extra] => number(what) && number(extra),
+        ["android_exo", code] => {
+            code.len() == 4
+                && code.as_bytes()[0] != b'0'
+                && code.bytes().all(|byte| byte.is_ascii_digit())
+        }
         ["ios_media", domain, code] => {
             matches!(
                 *domain,
@@ -855,6 +861,20 @@ mod tests {
         assert_eq!(records[0].record.event.operation, id);
         drop(sender);
         worker.join().unwrap();
+    }
+
+    #[test]
+    fn exoplayer_diagnostics_preserve_only_numeric_media3_codes() {
+        let mut failure = Input::new(&operation(), Area::Playback, Step::Decode, Outcome::Failed);
+        failure.engine = Some(Engine::AndroidExoplayer);
+        failure.code = Some("android_exo:4005".into());
+        failure.initial_code = Some("android_exo:2002".into());
+        let sanitized = failure.clone().sanitized().unwrap();
+        assert_eq!(sanitized.code.as_deref(), Some("android_exo:4005"));
+        assert_eq!(sanitized.initial_code.as_deref(), Some("android_exo:2002"));
+        assert_eq!(sanitized.engine, Some(Engine::AndroidExoplayer));
+        failure.code = Some("android_exo:4005:unsafe".into());
+        assert!(failure.sanitized().unwrap().code.is_none());
     }
 
     #[test]

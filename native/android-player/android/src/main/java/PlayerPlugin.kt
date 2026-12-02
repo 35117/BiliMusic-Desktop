@@ -45,6 +45,7 @@ class PlayArgs {
     var automaticResume: AutomaticResumePolicy? = null
     var diagnosticId: String? = null
     var accountSession: String? = null
+    var playbackSource: String? = null
 }
 
 @InvokeArg
@@ -574,7 +575,7 @@ class PlayerPlugin(
                 ) {
                     invoke.reject("当前没有可切换的音源")
                 } else {
-                    service.switchSource(args.url, args.id, args.loudnessGainDb) { message ->
+                    service.switchSource(args.url, args.id, args.loudnessGainDb, args.playbackSource) { message ->
                         if (message ==
                             null
                         ) {
@@ -596,6 +597,7 @@ class PlayerPlugin(
                 ).putExtra("id", args.id)
                 .putExtra("diagnosticId", args.diagnosticId)
                 .putExtra("accountSession", args.accountSession)
+                .putExtra("playbackSource", args.playbackSource)
                 .putExtra("upgradeUrl", args.upgradeUrl?.takeIf { it.matches(Regex("^http://127\\.0\\.0\\.1:[0-9]+/.*")) })
                 .putExtra("title", args.title)
                 .putExtra("artist", args.artist)
