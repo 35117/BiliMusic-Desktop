@@ -89,7 +89,9 @@ export default tseslint.config(
       // disable, so immutability now fails.
       'react-hooks/immutability': 'error',
       'react-hooks/incompatible-library': 'warn',
-      'react-hooks/preserve-manual-memoization': 'warn',
+      // Manual memoization now declares the state setters the compiler infers,
+      // so it can be enforced.
+      'react-hooks/preserve-manual-memoization': 'error',
       // Clock reads now live in effects, timers, or event handlers; one
       // map-built handler keeps an explicit disable.
       'react-hooks/purity': 'error',

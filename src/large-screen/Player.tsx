@@ -225,7 +225,7 @@ export function LargePlayer({
   const videoRefresh = useMemo(createVideoRefreshScope, [epoch, playbackSession, trackId, bvid, cid, revision, video])
   useLayoutEffect(() => videoRefresh.activate(), [videoRefresh])
   const [readyFrame, setReadyFrame] = useState<{scope: typeof videoRefresh; url: string}>()
-  const ready = useCallback((url: string) => setReadyFrame({scope: videoRefresh, url}), [videoRefresh])
+  const ready = useCallback((url: string) => setReadyFrame({scope: videoRefresh, url}), [videoRefresh, setReadyFrame])
   const source = useQuery({
     queryKey: accountKeyAt(epoch, 'large-video', trackId, revision),
     queryFn: () => getDiagnosticVideoSource(bvid, cid),
@@ -242,7 +242,7 @@ export function LargePlayer({
           sourceClient.setQueryData(accountKeyAt(epoch, 'large-video', trackId, revision), fresh)
         }
       ),
-    [videoRefresh, video, epoch, playbackSession, bvid, cid, source.data?.diagnostic, sourceClient, trackId, revision]
+    [videoRefresh, video, epoch, playbackSession, bvid, cid, source.data?.diagnostic, sourceClient, trackId, revision, setReadyFrame]
   )
   const videoReady = video && readyFrame?.scope === videoRefresh && readyFrame.url === source.data?.videoUrl
   const danmaku = useLargeDanmaku(current?.source.cid || 0, videoReady)

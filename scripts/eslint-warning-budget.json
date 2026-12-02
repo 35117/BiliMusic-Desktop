@@ -1,7 +1,6 @@
 {
   "promise/always-return": 82,
   "react-hooks/exhaustive-deps": 52,
-  "react-hooks/preserve-manual-memoization": 2,
   "react-hooks/refs": 98,
   "react-hooks/set-state-in-effect": 62,
   "react-refresh/only-export-components": 30,
