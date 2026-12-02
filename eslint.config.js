@@ -87,7 +87,9 @@ export default tseslint.config(
       'react-hooks/immutability': 'warn',
       'react-hooks/incompatible-library': 'warn',
       'react-hooks/preserve-manual-memoization': 'warn',
-      'react-hooks/purity': 'warn',
+      // Clock reads now live in effects, timers, or event handlers; one
+      // map-built handler keeps an explicit disable.
+      'react-hooks/purity': 'error',
       'react-hooks/refs': 'warn',
       'react-hooks/set-state-in-effect': 'warn',
       'react-hooks/static-components': 'warn',

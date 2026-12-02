@@ -3,7 +3,6 @@
   "react-hooks/exhaustive-deps": 52,
   "react-hooks/immutability": 12,
   "react-hooks/preserve-manual-memoization": 3,
-  "react-hooks/purity": 7,
   "react-hooks/refs": 98,
   "react-hooks/set-state-in-effect": 62,
   "react-refresh/only-export-components": 30,

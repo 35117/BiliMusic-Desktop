@@ -693,7 +693,7 @@ export function App() {
     }
     if (gesture.axis === 'horizontal') gesture.group.style.setProperty('--dock-drag-x', `${Math.max(-96, Math.min(96, dx * 0.82))}px`)
   }
-  const settleDockSwipe = (event: ReactPointerEvent<HTMLElement>, commit: boolean) => {
+  const settleDockSwipe = (event: ReactPointerEvent<HTMLElement>, commit: boolean, expires: number) => {
     const gesture = dockGesture.current
     if (gesture?.id !== event.pointerId) return
     dockGesture.current = null
@@ -705,7 +705,7 @@ export function App() {
     suppressDockClick.current = Boolean(axis)
     const direction = commit && axis === 'horizontal' ? trackSwipeDirection(dx, elapsed) : 0
     setDockSwipePhase('idle')
-    if (direction && current) dockSwitch.current = {from: current.id, direction, expires: performance.now() + 1200}
+    if (direction && current) dockSwitch.current = {from: current.id, direction, expires}
     if (direction < 0) void next()
     else if (direction > 0) void previous()
   }
@@ -847,9 +847,9 @@ export function App() {
           ? {
               onPointerDown: startDockSwipe,
               onPointerMove: moveDockSwipe,
-              onPointerUp: (event: ReactPointerEvent<HTMLElement>) => settleDockSwipe(event, true),
-              onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => settleDockSwipe(event, false),
-              onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>) => settleDockSwipe(event, false)
+              onPointerUp: (event: ReactPointerEvent<HTMLElement>) => settleDockSwipe(event, true, performance.now() + 1200),
+              onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => settleDockSwipe(event, false, 0),
+              onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>) => settleDockSwipe(event, false, 0)
             }
           : {})}
       >
