@@ -51,3 +51,72 @@
 @media (prefers-reduced-motion: reduce) {
   .desktop-window-control { transition: none; }
 }
+
+/*
+ * Windows frameless windows keep the native resize border only at the top edge
+ * while the undecorated shadow is enabled. These transparent strips restore
+ * edge and corner resizing without changing the window's appearance.
+ */
+.window-resize-handles {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+}
+.window-resize-handle { position: absolute; pointer-events: auto; }
+.window-resize-handle-north {
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 5px;
+  cursor: ns-resize;
+}
+.window-resize-handle-south {
+  bottom: 0;
+  left: 12px;
+  right: 12px;
+  height: 5px;
+  cursor: ns-resize;
+}
+.window-resize-handle-west {
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 5px;
+  cursor: ew-resize;
+}
+.window-resize-handle-east {
+  right: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 5px;
+  cursor: ew-resize;
+}
+.window-resize-handle-north-west {
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+}
+.window-resize-handle-north-east {
+  top: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+.window-resize-handle-south-west {
+  bottom: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+.window-resize-handle-south-east {
+  bottom: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+}

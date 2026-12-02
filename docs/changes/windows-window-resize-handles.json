@@ -1,0 +1,7 @@
+{
+  "kind": "fixed",
+  "platforms": ["windows"],
+  "summary": "修复 Windows 无边框窗口下边缘和四角无法拖动缩放的问题。",
+  "detail": "保留无边框窗口的阴影外观，为窗口四边和四角添加透明 resize 手柄，通过原生 resize-drag 命令补齐 WRY 在有阴影时仅开放顶部缩放的限制。",
+  "pr": 68
+}

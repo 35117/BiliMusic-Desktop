@@ -89,6 +89,7 @@ import {SidebarResizeHandle} from '../shared/SidebarResizeHandle'
 import {QueueResizeHandle} from '../shared/QueueResizeHandle'
 import {MiniPlayer} from '../features/player/MiniPlayer'
 import {DesktopTitleBar} from '../shared/DesktopTitleBar'
+import {WindowResizeHandles} from '../shared/WindowResizeHandles'
 import {desktopChrome} from '../services/desktopWindow'
 import {getMiniPlayerMode, miniPlayerSupported, setMiniPlayerMode} from '../services/immersiveWindow'
 import {PictureInPicture2} from 'lucide-react'
@@ -916,6 +917,7 @@ export function App() {
       }}
     >
       {desktopChrome && !miniMode && <DesktopTitleBar />}
+      {desktopChrome && !miniMode && <WindowResizeHandles />}
       <ExtensionTools />
       <PluginPermissionDialog />
       <div hidden={miniMode} className={`app-shell ${queueOpen ? 'queue-visible' : ''} ${desktopLyrics ? 'desktop-lyrics-present' : immersivePresent && !compactPlayer ? 'lyrics-immersive frame-browser' : ''}`}>

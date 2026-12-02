@@ -1,6 +1,6 @@
 import {isTauri} from '@tauri-apps/api/core'
 import {getCurrentWindow, type Window} from '@tauri-apps/api/window'
-import {desktopPlatform, type DesktopPlatform} from '../domain/windowChrome'
+import {desktopPlatform, type DesktopPlatform, type WindowResizeDirection} from '../domain/windowChrome'
 import {isMobile} from './platform'
 
 /**
@@ -25,6 +25,16 @@ export function toggleMaximizeMainWindow(): Promise<void> {
 
 export function closeMainWindow(): Promise<void> {
   return mainWindow()?.close() ?? Promise.resolve()
+}
+
+/**
+ * Starts a native resize drag from one of the window's edges or corners.
+ * Windows keeps Tauri's undecorated shadow enabled for its visual styling, and
+ * WRY only reserves a resize hit region at the top edge in that mode. The
+ * transparent handles invoke this directly so all eight directions work.
+ */
+export function startResizeMainWindow(direction: WindowResizeDirection): Promise<void> {
+  return mainWindow()?.startResizeDragging(direction) ?? Promise.resolve()
 }
 
 /**
