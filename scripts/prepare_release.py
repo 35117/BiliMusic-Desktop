@@ -9,7 +9,7 @@ import urllib.request
 from pathlib import Path
 from release_changelog import GITHUB, ROOT, generate_changelog
 from release_packages import (ANDROID_LARGE_IDS, ANDROID_LARGE_UNIVERSAL_LABEL, checksum_list, digest, require,
-                              package_id, package_ids, license_name, validate_release_scope)
+                              package_id, package_ids, license_name, stable_version, validate_release_scope)
 
 
 def prepare(build_dir, template, notes_path, output, revision, previous, previous_updater=None, patch_changes=(), *,
@@ -19,6 +19,7 @@ def prepare(build_dir, template, notes_path, output, revision, previous, previou
     require(not output.exists() or not any(output.iterdir()), 'Output must be empty; resume with publish_release.py instead')
     build = json.loads((build_dir / 'build-info.json').read_text())
     version, source = build['version'], build['source']
+    require(stable_version(version) >= stable_version(previous['version']), 'Refusing a version downgrade')
     build.pop('replaceAndroidBuild', None)
     build.pop('generatedChangelog', None)
     if replace_android_build:
@@ -36,7 +37,7 @@ def prepare(build_dir, template, notes_path, output, revision, previous, previou
         targets = {key: (package.get('build', 0), package['source'])
                    for package in build['platforms'] for key in package_ids(package)}
         notes = generate_changelog(candidate, previous, version, revision, targets,
-                                   repo=changelog_repo, fallback_base=changelog_base)
+                                   repo=changelog_repo, fallback_base=changelog_base, published_at=build.get('packagedAt'))
         build['generatedChangelog'] = True
     else:
         notes = Path(notes_path).read_text()
@@ -44,8 +45,6 @@ def prepare(build_dir, template, notes_path, output, revision, previous, previou
         if 'updateNotes' in previous:
             candidate['updateNotes'] = copy.deepcopy(previous['updateNotes'])
     require(candidate['version'] == version, 'Update the release manifest/history template to the build version first')
-    require(re.fullmatch(r'\d+\.\d+\.\d+', version), 'Only stable release versions are supported')
-    require(tuple(map(int, version.split('.'))) >= tuple(map(int, previous['version'].split('.'))), 'Refusing a version downgrade')
     history_entry = next((entry for entry in candidate['history'] if entry['version'] == version), None)
     require(history_entry is not None, 'Release history entry missing')
     if patch_changes:

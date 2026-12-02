@@ -1,11 +1,12 @@
 import json
+import zipfile
 import os
 import sys
 import tempfile
 import unittest
 import uuid
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -35,12 +36,135 @@ class ReleasePatchTests(unittest.TestCase):
         self.assertEqual(release_patch.package_id_set(car), {'android-large', 'android-large-armv7'})
         self.assertEqual(release_patch.package_id_set(release_patch.target_ids('android-all')),
                          {'android', 'android-large', 'android-large-armv7'})
-        self.assertEqual(len(desktop), 5)
+        self.assertEqual(len(desktop), 6)
+        self.assertIn({'id': 'mac', 'arch': 'arm64', 'rust': 'aarch64-apple-darwin', 'os': 'macos-15', 'bundle': 'dmg'}, desktop)
+        self.assertEqual(release_patch.target_ids('ios'), ('ios',))
+        self.assertEqual(release_patch.matrices(('ios', 'ohos')), ([], []))
+        self.assertEqual(len(release_patch.target_ids('cloud-all')), 9)
+        self.assertEqual(set(release_patch.target_ids('all')), set(release_patch.TARGETS))
+        self.assertEqual(len(release_patch.package_id_set(release_patch.target_ids('all'))), 13)
         self.assertEqual(release_patch.package_id_set(release_patch.target_ids('linux')), {
             'linux-x64-appimage', 'linux-x64-deb', 'linux-arm64-appimage', 'linux-arm64-deb'})
         for bad in ('', 'android,android', 'android,', 'other'):
             with self.assertRaises(ValueError):
                 release_patch.target_ids(bad)
+
+    def test_new_version_requires_every_target_and_first_build(self):
+        all_targets = release_patch.target_ids('all')
+        for build in ('auto', '1'):
+            self.assertEqual(release_patch.build_number(build, self.manifest, all_targets, '0.5.1'), (1, 0))
+        for version in ('0.4.99', '0.05.1', '0.5.1-rc.1'):
+            with self.assertRaises(ValueError):
+                release_patch.build_number('auto', self.manifest, all_targets, version)
+        with self.assertRaisesRegex(ValueError, 'all 10 targets'):
+            release_patch.build_number('auto', self.manifest, release_patch.target_ids('cloud-all'), '0.5.1')
+        with self.assertRaisesRegex(ValueError, 'auto or 1'):
+            release_patch.build_number('2', self.manifest, all_targets, '0.5.1')
+
+    def test_cloud_plan_binds_ohos_to_checkout_and_selects_apple_jobs(self):
+        source = 'a' * 40
+        with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true', 'GITHUB_SHA': source}), \
+                patch('release_patch.source_commit', return_value=source), \
+                patch('release_patch.read_json', return_value={'version': '0.5.1'}), \
+                patch('release_patch.public_manifest', return_value=self.manifest) as manifest, \
+                tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'output'
+            with patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}):
+                args = ['--targets', 'all', '--plan-only']
+                for staged in ('', 'b' * 40, '../head', 'HEAD'):
+                    with self.subTest(staged=staged), self.assertRaises(ValueError):
+                        release_patch.main(release_patch.parse_args([*args, '--prebuilt-ohos', staged]))
+                manifest.assert_not_called()
+                release_patch.main(release_patch.parse_args([*args, '--prebuilt-ohos', 'head']))
+                values = dict(line.split('=', 1) for line in output.read_text().splitlines())
+                self.assertEqual(values['prebuilt_ohos'], source)
+                self.assertEqual((values['ios'], values['macos_verify'], values['build'], values['current']),
+                                 ('true', 'true', '1', '0'))
+                self.assertEqual((values['target_count'], values['entries']), ('10', '13'))
+                jobs = json.loads(values['android']) + json.loads(values['desktop'])
+                self.assertNotIn('ohos', {job['id'] for job in jobs})
+
+    def test_staging_path_and_files_are_validated_without_ssh(self):
+        source = 'a' * 40
+        version = '0.5.1'
+        self.assertEqual(str(release_patch.staged_ohos_path(version, source)),
+                         f'/opt/bilimusic-release-staging/{version}/{source}/patch-ohos')
+        for invalid_version, invalid_source in [('../0.5.1', source), ('0.5.1/../foo', source), (version, '../' + source), (version, 'head')]:
+            with self.assertRaises(ValueError):
+                release_patch.staged_ohos_path(invalid_version, invalid_source)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fragment = root / 'patch-ohos'
+            fragment.mkdir()
+            name = next(name for name in release_patch.staged_ohos_files(version) if name.endswith('.hap'))
+            package_file = fragment / name
+            with zipfile.ZipFile(package_file, 'w') as archive:
+                archive.writestr('module.json', json.dumps({'app': {'bundleName': 'app.bilimusic.harmony', 'versionName': version, 'versionCode': 50100}}))
+                archive.writestr('libs/arm64-v8a/libbilimusic_lib.so', b'\x7fELF' + bytes(14) + bytes([183, 0]))
+                archive.writestr('ets/modules.abc', bytes(1200))
+            package = {'platform': 'HarmonyOS NEXT', 'architecture': 'arm64', 'file': name, 'version': version,
+                       'source': source, 'build': 1, 'bytes': package_file.stat().st_size, 'sha256': release_patch.digest(package_file)}
+            build = fragment / 'build-info.json'
+            notice = fragment / 'THIRD_PARTY_LICENSES-ohos.json'
+            publish_release.save_json(build, {'target': 'ohos', 'version': version, 'source': source, 'platforms': [package]})
+            publish_release.save_json(notice, {'version': version, 'sourceCommit': source})
+            release_patch.validate_staged_ohos(fragment, version, source)
+            sftp = MagicMock()
+            ssh = MagicMock()
+            ssh.__enter__.return_value.open_sftp.return_value.__enter__.return_value = sftp
+            sftp.lstat.return_value = Mock(st_mode=0o40700)
+            with patch('release_patch.deployment', return_value=('host', 'user', None)), \
+                    patch('release_patch.publish_release.connect_release_ssh', return_value=ssh) as connect:
+                args = release_patch.parse_args(['--upload-staged-target', 'ohos', '--staged-dir', str(fragment)])
+                release_patch.transfer_staged_ohos(args, version, source)
+                self.assertEqual(sftp.put.call_count, 3)
+                temporary, destination = sftp.rename.call_args.args
+                self.assertEqual(Path(temporary).parent, Path(destination).parent)
+                self.assertEqual(destination, str(release_patch.staged_ohos_path(version, source)))
+                sftp.listdir_attr.return_value = [
+                    Mock(filename=file.name, st_mode=0o100600, st_size=file.stat().st_size)
+                    for file in fragment.iterdir()
+                ]
+                sftp.get.side_effect = lambda remote, local: Path(local).write_bytes((fragment / Path(remote).name).read_bytes())
+                fetched = root / 'download' / 'patch-ohos'
+                fetch = release_patch.parse_args(['--fetch-staged-target', 'ohos', '--staged-dir', str(fetched)])
+                release_patch.transfer_staged_ohos(fetch, version, source)
+                self.assertEqual(sftp.get.call_count, 3)
+                self.assertEqual((fetched / name).read_bytes(), package_file.read_bytes())
+                with self.assertRaisesRegex(ValueError, 'already exists'):
+                    release_patch.transfer_staged_ohos(fetch, version, source)
+                release_patch.cleanup_staged_ohos('host', 'user', version, source)
+                self.assertEqual({call.args[0] for call in sftp.remove.call_args_list},
+                                 {str(Path(destination) / path.name) for path in fragment.iterdir()})
+                sftp.rmdir.assert_called_once_with(destination)
+                connect.reset_mock()
+                publish_release.save_json(notice, {'version': version, 'sourceCommit': 'b' * 40})
+                with self.assertRaisesRegex(ValueError, 'notices mismatch'):
+                    release_patch.transfer_staged_ohos(args, version, source)
+                connect.assert_not_called()
+            notice.unlink()
+            notice.symlink_to(build)
+            with self.assertRaisesRegex(ValueError, 'Invalid staged HarmonyOS file'):
+                release_patch.validate_staged_ohos(fragment, version, source)
+
+    def test_fetch_and_cleanup_reject_remote_symlinks(self):
+        source = 'a' * 40
+        with tempfile.TemporaryDirectory() as directory:
+            local = Path(directory) / 'patch-ohos'
+            sftp = MagicMock()
+            ssh = MagicMock()
+            ssh.__enter__.return_value.open_sftp.return_value.__enter__.return_value = sftp
+            sftp.lstat.return_value = Mock(st_mode=0o120777)
+            with patch('release_patch.deployment', return_value=('host', 'user', None)), \
+                    patch('release_patch.publish_release.connect_release_ssh', return_value=ssh):
+                args = release_patch.parse_args(['--fetch-staged-target', 'ohos', '--staged-dir', str(local)])
+                with self.assertRaisesRegex(ValueError, 'Unsafe release staging directory'):
+                    release_patch.transfer_staged_ohos(args, '0.5.1', source)
+                with self.assertRaisesRegex(ValueError, 'Unsafe release staging directory'):
+                    release_patch.cleanup_staged_ohos('host', 'user', '0.5.1', source)
+            self.assertFalse(local.exists())
+            sftp.get.assert_not_called()
+            sftp.remove.assert_not_called()
 
     def test_auto_uses_only_selected_platforms_and_enforces_build_range(self):
         targets = release_patch.target_ids('car')
@@ -82,6 +206,32 @@ class ReleasePatchTests(unittest.TestCase):
         self.assertFalse(parsed.prune_gitee_stale)
         self.assertIsNone(parsed.ssh_host)
         feedback.assert_called_once_with('host.example.test', 'deploy', {'reply': 'preview'}, True)
+
+    def test_staged_artifact_is_only_cleaned_after_a_successful_publication(self):
+        staged = {'version': '0.5.1', 'source': 'a' * 40}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict(os.environ, {'GITHUB_ACTIONS': 'false'}), \
+                patch('release_patch.deployment', return_value=('host', 'user', '/opt/site')), \
+                patch('release_patch.cleanup_staged_ohos') as cleanup, \
+                patch('release_patch.publish_release.local_main') as publish, \
+                patch('release_patch.publication_summary', return_value='complete'), \
+                patch('release_patch.summarize'):
+            bundle = Path(directory)
+            publish_release.save_json(bundle / 'staged-ohos.json', staged)
+            publish.return_value = {'releaseAttachmentBytes': 10, 'additionalBytes': 10, 'projectedBytes': 20}
+            release_patch.publish_patch(release_patch.parse_args(['--dry-run']), bundle)
+            cleanup.assert_not_called()
+
+            args = release_patch.parse_args([])
+            publish.side_effect = RuntimeError('publication failed')
+            with self.assertRaisesRegex(RuntimeError, 'publication failed'):
+                release_patch.publish_patch(args, bundle)
+            cleanup.assert_not_called()
+
+            publish.side_effect = None
+            publish.return_value = {'complete': staged}
+            release_patch.publish_patch(args, bundle)
+            cleanup.assert_called_once_with('host', 'user', staged['version'], staged['source'])
 
     def test_feedback_preview_uses_selected_version_and_notes(self):
         with tempfile.TemporaryDirectory() as temporary:

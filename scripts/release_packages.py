@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
-from release_changelog import validate_note_history
+from release_changelog import PLATFORMS, validate_note_history
 
 ANDROID_CERTIFICATE = 'fda2fb923f07c11e93f36f1bba1d1fc6036d67b382b1a64e5f22da51ec756bc2'
 ANDROID_LARGE_IDS = ('android-large', 'android-large-armv7')
@@ -99,6 +99,21 @@ def apk_manifest(raw):
                 result[name] = strings[value] if value != 0xffffffff else strings[data] if raw[position + 15] == 3 else data
         offset += size
     return result
+
+
+def stable_version(version):
+    require(isinstance(version, str) and re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', version),
+            'Only stable release versions are supported')
+    return tuple(map(int, version.split('.')))
+
+
+def validate_ios_acl(path, package):
+    report = json.loads(path.read_text())
+    require(all(report.get(key) == package[key] for key in ('source', 'version', 'build', 'sha256')),
+            'iOS bridge ACL report does not match the IPA')
+    commands = report.get('commands', [])
+    require(isinstance(commands, list) and {'play', 'control', 'snapshot', 'queue', 'register_listener', 'remove_listener'} <= set(commands)
+            and 'secret' not in commands and report.get('mainCapability') is True, 'Invalid iOS bridge ACL report')
 
 
 def package_id(package):
@@ -206,6 +221,8 @@ def verify_native(path, platform, version, certificate, architecture='arm64', bu
             if build:
                 require(info['CFBundleVersion'] == apple_build(version, build), 'Unexpected iOS build number')
             require('iPhoneOS' in info['CFBundleSupportedPlatforms'] and 'audio' in info['UIBackgroundModes'], 'Expected real-device app with background audio')
+            require(not any(n == prefix + 'embedded.mobileprovision' or n.startswith(prefix + '_CodeSignature/')
+                            for n in archive.namelist()), 'IPA must be prepared for self-signing')
             require(not any(n.endswith('/libapp.a') for n in archive.namelist()), 'Unlinked Rust archive included in IPA')
             raw = archive.read(prefix + info['CFBundleExecutable'])
             require(struct.unpack_from('<II', raw) == (0xfeedfacf, 0x100000c), 'Expected ARM64 Mach-O')
@@ -307,6 +324,12 @@ def validate_release_scope(build, manifest, previous):
                 and packages[0].get('architecture', 'arm64') == 'arm64'
                 and packages[0]['file'].endswith('.apk'),
                 'Same-build replacement only supports the Android phone/tablet APK')
+    if build.get('generatedChangelog') and version != previous['version']:
+        require({p['id'] for p in manifest['platforms']} == set(ids) == PLATFORMS.keys()
+                and any(package_ids(p) == ANDROID_LARGE_IDS for p in packages),
+                'A new version requires all 13 release entries with a universal car APK')
+        require(all(type(p.get('build')) is int and p['build'] == 1 and p['source'] == build['source'] for p in packages),
+                'New release packages must all use build 1 and the planned source')
     prior_notes = previous.get('updateNotes', [])
     note_targets = {} if replace_android else {
         key: p.get('build', 0) for p in packages for key in package_ids(p)
@@ -396,6 +419,11 @@ def validate_bundle(bundle, native_verifier=verify_native):
             filename = f'{Path(name).stem}-{revision}.json'
             require((bundle / filename).read_bytes() == (bundle / name).read_bytes(), 'Patch license notice differs from original')
             metadata.append(filename)
+    if (bundle / 'ios-bridge-acl.json').exists():
+        ios = next((p for p in packages if package_id(p) == 'ios'), None)
+        require(ios is not None, 'Unexpected iOS bridge ACL report')
+        validate_ios_acl(bundle / 'ios-bridge-acl.json', ios)
+        metadata.append('ios-bridge-acl.json')
     for name in metadata:
         path = bundle / name
         assets.append({'name': name, 'size': path.stat().st_size, 'sha256': digest(path), 'binary': False})

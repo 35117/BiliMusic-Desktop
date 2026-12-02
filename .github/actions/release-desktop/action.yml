@@ -116,7 +116,7 @@ runs:
           if [ "$attempt" = 2 ]; then exit 1; fi
           sleep 5
         done
-    - name: Verify Intel macOS DMG and application signature
+    - name: Verify macOS DMG and application signature
       if: runner.os == 'macOS'
       shell: bash
       run: |
@@ -129,7 +129,8 @@ runs:
         app="$mount_dir/BiliMusic.app"
         binary="$app/Contents/MacOS/bilimusic-desktop"
         file "$binary"
-        test "$(lipo -archs "$binary")" = x86_64
+        if [ '${{ inputs.arch }}' = arm64 ]; then expected=arm64; else expected=x86_64; fi
+        test "$(lipo -archs "$binary")" = "$expected"
         codesign --verify --deep --strict --verbose=2 "$app"
         test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$(node -p "require('./package.json').version")"
     - name: Verify Windows ARM64 application and GUI subsystem

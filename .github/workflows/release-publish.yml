@@ -1,4 +1,4 @@
-name: Publish BiliMusic patch
+name: Publish BiliMusic release
 run-name: BiliMusic ${{ inputs.targets }} · ${{ inputs.build_number }} · ${{ inputs.dry_run && 'dry run' || 'publish' }}
 
 on:
@@ -7,12 +7,16 @@ on:
       targets:
         description: Installer targets
         type: choice
-        options: [car, android-phone, android-all, windows, linux, mac-intel, cloud-all]
+        options: [car, android-phone, android-all, windows, linux, mac, mac-intel, ios, cloud-all, all]
         default: car
       build_number:
         description: Platform build number (auto or 1–50)
         type: string
         default: auto
+      prebuilt_ohos:
+        description: Staged HarmonyOS source (40-character commit SHA or head, required for all)
+        type: string
+        default: ''
       feedback_id:
         description: Optional feedback UUID
         type: string
@@ -43,6 +47,8 @@ jobs:
     outputs:
       android: ${{ steps.plan.outputs.android }}
       desktop: ${{ steps.plan.outputs.desktop }}
+      ios: ${{ steps.plan.outputs.ios }}
+      prebuilt_ohos: ${{ steps.plan.outputs.prebuilt_ohos }}
       build: ${{ steps.plan.outputs.build }}
       baseline: ${{ steps.plan.outputs.baseline }}
       macos_verify: ${{ steps.plan.outputs.macos_verify }}
@@ -59,12 +65,13 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/release_changelog.py --check
-      - name: Plan patch version and build matrix
+      - name: Plan release version and build matrix
         id: plan
         env:
           RELEASE_TARGETS: ${{ inputs.targets }}
           REQUESTED_BUILD: ${{ inputs.build_number }}
-        run: python scripts/release_patch.py --targets "$RELEASE_TARGETS" --build "$REQUESTED_BUILD" --plan-only
+          PREBUILT_OHOS: ${{ inputs.prebuilt_ohos }}
+        run: python scripts/release_patch.py --targets "$RELEASE_TARGETS" --build "$REQUESTED_BUILD" --prebuilt-ohos "$PREBUILT_OHOS" --plan-only
 
   build-android:
     needs: plan
@@ -178,14 +185,62 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  build-ios:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' && needs.plan.outputs.ios == 'true'
+    environment: release-production
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      BILIMUSIC_BUILD_NUMBER: ${{ needs.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ios-device
+          cache-on-failure: true
+      - run: xcodebuild -version
+      - run: brew install xcodegen libimobiledevice
+      - run: npm ci
+      - run: npm run ios:init
+      - name: Build unsigned real-device IPA
+        run: python scripts/release_patch.py --build-target ios --build "$BILIMUSIC_BUILD_NUMBER" --output patch
+      - run: node scripts/verify-frontend-build.mjs dist standard safari13 ios
+      - run: node scripts/ios-verify-acl.mjs
+      - name: Collect verified IPA, bridge ACL and dependency notices
+        run: |
+          node scripts/release-notices.mjs aarch64-apple-ios "$RUNNER_TEMP/release-notices.json"
+          python scripts/release_patch.py --package-target ios --build "$BILIMUSIC_BUILD_NUMBER" --output patch --notice "$RUNNER_TEMP/release-notices.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-ios
+          path: patch/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   publish:
-    needs: [plan, build-android, build-desktop]
+    needs: [plan, build-android, build-desktop, build-ios]
     if: >-
       always() && !cancelled() && github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' &&
       needs.plan.result == 'success' &&
       (needs.build-android.result == 'success' || needs.build-android.result == 'skipped') &&
-      (needs.build-desktop.result == 'success' || needs.build-desktop.result == 'skipped')
+      (needs.build-desktop.result == 'success' || needs.build-desktop.result == 'skipped') &&
+      (needs.build-ios.result == 'success' || needs.build-ios.result == 'skipped')
     environment: release-production
     runs-on: ${{ needs.plan.outputs.macos_verify == 'true' && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 45
@@ -222,6 +277,7 @@ jobs:
           RELEASE_TARGETS: ${{ inputs.targets }}
           RELEASE_BUILD: ${{ needs.plan.outputs.build }}
           RELEASE_BASELINE: ${{ needs.plan.outputs.baseline }}
+          PREBUILT_OHOS: ${{ needs.plan.outputs.prebuilt_ohos }}
           RELEASE_FEEDBACK: ${{ inputs.feedback_id }}
           RELEASE_DRY_RUN: ${{ inputs.dry_run }}
           GH_TOKEN: ${{ !inputs.dry_run && github.token || '' }}
@@ -239,6 +295,10 @@ jobs:
             fi
           done
           args=(--targets "$RELEASE_TARGETS" --build "$RELEASE_BUILD" --baseline-digest "$RELEASE_BASELINE" --prebuilt-dir artifacts/prebuilt --output artifacts/publish)
+          if [ -n "$PREBUILT_OHOS" ]; then
+            python scripts/release_patch.py --fetch-staged-target ohos --prebuilt-ohos "$PREBUILT_OHOS" --staged-dir artifacts/prebuilt/patch-ohos
+            args+=(--prebuilt-ohos "$PREBUILT_OHOS")
+          fi
           if [ "$RELEASE_DRY_RUN" = 'true' ]; then
             args+=(--dry-run)
           elif [ "$RELEASE_DRY_RUN" != 'false' ]; then

@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "云端发布支持 macOS ARM64、iOS 和新版本全端发布。",
+  "detail": "全端发布通过 SSH 取回同一源码的鸿蒙预构建包，验证全部下载条目和桌面签名更新后再激活。"
+}

@@ -1,4 +1,8 @@
+import base64
 import copy
+import io
+import plistlib
+import tarfile
 import hashlib
 import json
 import os
@@ -11,11 +15,14 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from prepare_release import prepare
-from publish_release import release_description
+from publish_release import ApiError, Publisher, release_description, release_downloads, stage_website_apks
 from release_changelog import (GIT_REPOSITORY_VARIABLES, MAX_NOTE_GROUPS, app_note_groups,
                                bound_notes, collect_changes, generate_changelog, git as read_git,
                                git_environment, parse_fragment, validate_note_history)
-from release_packages import validate_bundle
+from release_packages import apple_build, digest, validate_bundle, validate_release_scope
+from release_build import TARGETS, package_target, target_package_ids
+from release_patch import collect_artifacts
+from updater_artifacts import KEY, TARGETS as UPDATER_TARGETS
 
 
 def note_change(text, platforms, kind='fixed', **metadata):
@@ -183,6 +190,130 @@ class ReleaseChangelogTests(unittest.TestCase):
         package_file.write_text(json.dumps(plan['manifest']))
         with self.assertRaisesRegex(ValueError, 'unpublished build or platform'):
             validate_bundle(bundle, Mock())
+
+    def test_new_full_release_builds_fresh_manifests_and_preserves_published_assets(self):
+        self.fragment('theme-colors', note_change('统一社区主题配色。', ['all']))
+        source = self.commit('theme colors')
+        version, old_version = '0.5.1', '0.5.0'
+        patched = self.repo / 'fragments'
+        targets = tuple(TARGETS)
+        ids = [key for target in targets for key in target_package_ids(target)]
+        previous = dict(version=old_version, releaseNotes='https://example.test/v0.5.0',
+                        history=[dict(version=old_version, changes=['旧版。'])],
+                        updateNotes=[note_group(old_version, {'android': 4}, 'old-fix')], platforms=[
+            dict(id=key, build=4, file=f'BiliMusic_{old_version}_{key}.apk', sourceCommit=self.base,
+                 status='available', channels=[{'id': 'github'}, {'id': 'gitee'}]) for key in ids
+        ])
+        public_key = base64.b64decode(base64.b64decode(KEY.read_text().strip()).decode().splitlines()[1])
+        signature_record = base64.b64encode(public_key[:10] + bytes(64)).decode()
+        signature = base64.b64encode(f'untrusted comment: test fixture\n{signature_record}\n'.encode()).decode()
+        native_inputs = self.repo / 'native-inputs'
+        native_inputs.mkdir()
+        ios_commands = ['play', 'control', 'snapshot', 'queue', 'register_listener', 'remove_listener']
+        for target, (platform, arch, _, installers) in TARGETS.items():
+            fragment = patched / ('patch-' + target)
+            fragment.mkdir(parents=True)
+            packages = []
+            for key, suffix in installers.items():
+                name = f'BiliMusic_{version}_{suffix}'
+                path = fragment / name
+                path.write_bytes(name.encode())
+                package = dict(platform=platform, architecture=arch, file=name, source=source, version=version,
+                               build=1, bytes=path.stat().st_size, sha256=digest(path))
+                notice = fragment / f'THIRD_PARTY_LICENSES-{key}.json'
+                notice.write_text(json.dumps(dict(version=version, sourceCommit=source)))
+                if target == 'ios':
+                    path = path.rename(native_inputs / name)
+                    notice = notice.rename(native_inputs / notice.name)
+                    fragment.rmdir()
+
+                    def write_ios_acl(*args):
+                        Path(args[-1]).write_text(json.dumps({**{k: package[k] for k in ('version', 'build', 'source', 'sha256')},
+                                                             'mainCapability': True, 'commands': ios_commands}))
+
+                    with patch('release_build.native_output', return_value=path), \
+                            patch('release_build.verify_native') as native_check, \
+                            patch('release_build.run', side_effect=write_ios_acl) as acl_check:
+                        package_target(target, version, 1, source, fragment, notice)
+                    native_check.assert_called_once()
+                    acl_check.assert_called_once()
+                if platform == 'macOS':
+                    ota = path.with_suffix('.app.tar.gz')
+                    with tarfile.open(ota, 'w:gz') as tar:
+                        metadata = plistlib.dumps({'CFBundleIdentifier': 'app.resonance.desktop',
+                                                   'CFBundleShortVersionString': version,
+                                                   'CFBundleVersion': apple_build(version, 1)})
+                        info = tarfile.TarInfo('BiliMusic.app/Contents/Info.plist')
+                        info.size = len(metadata)
+                        tar.addfile(info, io.BytesIO(metadata))
+                    Path(str(ota) + '.sig').write_text(signature)
+                if platform == 'Windows':
+                    Path(str(path) + '.sig').write_text(signature)
+                packages.append(package)
+            if target != 'ios':
+                (fragment / 'build-info.json').write_text(json.dumps(dict(target=target, version=version, source=source, platforms=packages)))
+
+        aggregate = self.repo / 'packages'
+        with patch('release_patch.checked_android_signature') as certificate_check, \
+                patch('release_patch.subprocess.check_output', return_value='2026-12-03T00:00:00+00:00\n'):
+            collect_artifacts(patched, aggregate, targets, version, 1, source)
+        self.assertEqual(certificate_check.call_count, 2)
+        old_updater = dict(version=old_version, platforms={'darwin-aarch64': {'url': 'stale'}})
+        bundle = prepare(aggregate, previous, None, self.repo / 'candidate', 'build1-all', previous,
+                         old_updater, changelog_repo=self.repo)
+        verify = Mock()
+        plan = validate_bundle(bundle, verify)
+        self.assertEqual(verify.call_count, 12)
+        self.assertEqual(plan['tag'], 'v0.5.1')
+        self.assertNotIn('previousUpdater', plan)
+        self.assertEqual(plan['manifest']['releaseNotes'], 'https://github.com/licpp/BiliMusic-Desktop/releases/tag/v0.5.1')
+        self.assertEqual(plan['manifest']['history'][0]['version'], version)
+        self.assertEqual(plan['manifest']['history'][0]['changes'], ['统一社区主题配色。'])
+        self.assertEqual(plan['manifest']['updateNotes'][0]['builds'], dict.fromkeys(ids, 1))
+        self.assertEqual(plan['manifest']['updateNotes'][1:], previous['updateNotes'])
+        self.assertEqual(set(plan['updater']['platforms']), set(UPDATER_TARGETS.values()))
+        self.assertTrue(all('/v0.5.1/' in entry['url'] and entry['build'] == 1 for entry in plan['updater']['platforms'].values()))
+        self.assertIn('ios-bridge-acl.json', {asset['name'] for asset in plan['assets']})
+        self.assertEqual({p['build'] for p in plan['manifest']['platforms']}, {1})
+        build = json.loads((bundle / 'build-info.json').read_text())
+        build['platforms'] = [package for package in build['platforms'] if package['platform'] != 'HarmonyOS NEXT']
+        with self.assertRaisesRegex(ValueError, 'all 13 release entries'):
+            validate_release_scope(build, plan['manifest'], previous)
+        acl = bundle / 'ios-bridge-acl.json'
+        acl.write_text(json.dumps(dict(json.loads(acl.read_text()), sha256='0' * 64)))
+        with self.assertRaisesRegex(ValueError, 'ACL report does not match'):
+            validate_bundle(bundle, Mock())
+
+        plan.update(repos={'github': 'licpp/BiliMusic-Desktop', 'gitee': 'yoaker/BiliMusic-Desktop'})
+        downloads = release_downloads(plan)
+        self.assertEqual(len(downloads), 28)
+        self.assertTrue(all(d['changed'] for d in downloads.values()))
+        publisher = Publisher(plan, {}, self.repo / 'publish')
+        for channel in ('github', 'gitee'):
+            publisher.api = Mock(side_effect=[ApiError(channel, 'GET', '/releases/tags/v0.5.1', 404),
+                                              {'sha': source}, ApiError(channel, 'GET', '/commits/v0.5.1', 404),
+                                              {'id': 1, 'tag_name': 'v0.5.1', 'prerelease': True}, {'sha': source}])
+            publisher.release(channel)
+            self.assertEqual(publisher.api.call_args_list[3].args[3]['target_commitish'], source)
+        publisher.report.update(publicManifests={}, websiteDownloads=[], updaterPublic={}, downloads=downloads)
+        publisher.release = Mock(return_value={'id': 1})
+        live_files = [{'name': asset['name']} for asset in plan['assets']]
+        stale = {'name': 'BiliMusic_0.5.1_old.apk'}
+        publisher.list_assets = Mock(return_value=[*live_files, stale])
+        publisher.delete_asset = Mock()
+        publisher.prune(prune_gitee_stale=True)
+        publisher.delete_asset.assert_called_once_with('gitee', {'id': 1}, stale)
+
+        site = self.repo / 'site'
+        site.mkdir()
+        # Only the Android releases have direct website APK downloads.
+        assets = bundle / 'assets'
+        assets.mkdir()
+        apk_names = {p['file'] for p in plan['manifest']['platforms'] if p['file'].endswith('.apk')}
+        for name in apk_names:
+            (assets / name).write_bytes((bundle / name).read_bytes())
+        stage_website_apks(site, bundle, plan['manifest'])
+        self.assertEqual({p.name for p in (site / 'apk-downloads').iterdir()}, apk_names)
 
     def test_release_note_validation_only_evicts_the_bounded_oldest_suffix(self):
         version = '0.4.6'

@@ -50,7 +50,7 @@ npm run build:updater
 
 ## 云端一键发布（GitHub Actions）
 
-在 [Publish BiliMusic patch](https://github.com/licpp/BiliMusic-Desktop/actions/workflows/release-publish.yml) 点击 **Run workflow**，选择 **main**。`targets` 支持 `car`、`android-phone`、`android-all`、`windows`、`linux`、`mac-intel` 和 `cloud-all`。`build_number` 默认为 `auto`，取所选平台线上最大构建号加一。也可提供大于当前构建号、且不超过 50 的整数。
+在 [Publish BiliMusic release](https://github.com/licpp/BiliMusic-Desktop/actions/workflows/release-publish.yml) 点击 **Run workflow**，选择 **main**。`targets` 支持 `car`、`android-phone`、`android-all`、`windows`、`linux`、`mac`（ARM64）、`mac-intel`、`ios`、`cloud-all` 和 `all`。同版本补丁的 `auto` 取所选条目线上最大构建号加一，也可指定高于这些条目且不超过 50 的整数。`cloud-all` 包含可在云端构建的 9 个目标。iOS 在 Apple Silicon runner 上打包为自签用 IPA，校验真机架构、Bundle ID、版本、构建号及编译后的桥接权限。
 
 `car` 构建一个 `BiliMusic_<version>_<rev>_Android_LargeScreen_universal.apk`，包含 ARM64 和 ARMv7，包名为 `app.bilimusic.large`。`android-all` 同时构建手机／平板 APK 和车机通用 APK。车机的 `android-large` 与 `android-large-armv7` 更新条目共享附件、构建号、SHA-256 和字节数，官网显示一个「车机 / TV · ARM64 / ARMv7」入口。构建号必须高于两个车机条目现有的构建号，签名沿用生产证书，旧通用包和分架构包都可覆盖更新。
 
@@ -66,6 +66,26 @@ gh workflow run release-publish.yml --ref main -f targets=car -f build_number=au
 正式运行上传安装包并校验公开下载，更新官网及两处镜像 `main` 的下载与更新清单。三处复核通过后，清理当前 Gitee Release 中已经失去下载清单和 updater 引用的旧安装包。GitHub 保留安装包历史。填入可追踪的 `feedback_id` 时，发布核验通过后从服务器本机读取数据库配置，追加中文回复并标记已解决。dry run 只检查连接和反馈可回复状态，并显示回复预览。
 
 发布工作流仅允许手动从 `main` 运行，签名和部署凭据放在限定为 `main` 的 `release-production` 环境。Android 使用 `BILIMUSIC_ANDROID_RELEASE_KEY_DER`（Base64 编码 PKCS#8 DER）与 `BILIMUSIC_ANDROID_RELEASE_CERT_PEM`，macOS／Windows 使用 `TAURI_SIGNING_PRIVATE_KEY`（仅密钥有密码时配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）。发布使用 `GITEE_TOKEN` 和 `RELEASE_SSH_PRIVATE_KEY`、`RELEASE_SSH_HOST`、`RELEASE_SSH_USER`、`RELEASE_SSH_KNOWN_HOSTS`、`RELEASE_SITE_ROOT`。镜像 `main` 由发布任务的内置 GitHub token 写入，需要 `contents: write` 和允许此写入的分支规则。
+
+### 全端发布新基础版本
+
+项目版本高于线上版本时，第一次发布必须选 `all`，覆盖 10 个构建目标和 13 个下载条目，并使用 `build_number=auto` 或 `1`。车机两条架构记录共用同一个 APK。候选自动生成新版发布历史、应用内更新说明和 4 个桌面签名更新条目。正式发布按新版 tag 创建 GitHub 和 Gitee Release。发布前确认 Gitee 已同步同一个源码提交，并为全量资产预留 Gitee 附件容量。
+
+鸿蒙包先在配有鸿蒙工具链的机器上构建并暂存。以下命令在即将用于工作流的干净源码提交上执行，构建号与工作流计划一致。
+
+```bash
+uv run scripts/release_patch.py --build-target ohos --build 1 --output artifacts/patch-ohos
+uv run scripts/release_patch.py --package-target ohos --build 1 --output artifacts/patch-ohos
+uv run scripts/release_patch.py --upload-staged-target ohos --staged-dir artifacts/patch-ohos
+```
+
+上传复用发布 SSH 配置。发布 SSH 用户需能写入 `/opt/bilimusic-release-staging`。如果该用户无法在 `/opt` 创建目录，由服务器管理员预建暂存根目录并交给发布用户，权限设为 `0700`。上传完成后，产物位于 `/opt/bilimusic-release-staging/<version>/<sha>/patch-ohos/`。发布端按提交和版本取包，核对构建号、SHA-256、依赖清单和 HAP 本身，再合并云端产物。
+
+在 GitHub Actions 选择 `all` 时，`prebuilt_ohos` 填暂存包的完整 40 位提交 SHA，或填 `head` 解析为此次工作流的源码 SHA。已暂存的目录可供 dry run 和正式发布共用。正式发布完成后清理对应暂存目录。
+
+```bash
+gh workflow run release-publish.yml --ref main -f targets=all -f build_number=auto -f prebuilt_ohos=head -f dry_run=true
+```
 
 ## 本地极速一键补丁发布
 

@@ -209,13 +209,13 @@ def render_groups(selected, published):
     return lines
 
 
-def generate_changelog(candidate, previous, version, revision, targets, *, repo=ROOT, fallback_base=None):
+def generate_changelog(candidate, previous, version, revision, targets, *, repo=ROOT, fallback_base=None, published_at=None):
     selected = collect_changes(targets, previous, repo, fallback_base)
     history = copy.deepcopy(previous['history'])
     candidate['history'] = history
     current = next((entry for entry in history if entry['version'] == version), None)
     if current is None:
-        current = {'version': version, 'publishedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        current = {'version': version, 'publishedAt': published_at or datetime.datetime.now(datetime.timezone.utc).isoformat(),
                    'kind': 'release', 'changes': []}
         history.insert(0, current)
     previous_changes = current.get('changes', [])

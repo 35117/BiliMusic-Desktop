@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 
 from release_changelog import ROOT
-from release_packages import ANDROID_CERTIFICATE, ANDROID_LARGE_IDS, android_abis, digest, require, verify_native
+from release_packages import ANDROID_CERTIFICATE, ANDROID_LARGE_IDS, android_abis, digest, require, validate_ios_acl, verify_native
 from publish_release import save_json
 
 # The keys match the download manifest. A Linux build produces both package formats.
@@ -31,7 +31,7 @@ TARGETS = {
     'ohos': ('HarmonyOS NEXT', 'arm64', 'aarch64-unknown-linux-ohos', {'ohos': 'HarmonyOS_NEXT_arm64-unsigned.hap'}),
 }
 ANDROID = tuple(key for key in TARGETS if key.startswith('android'))
-DESKTOP = ('windows', 'windows-arm64', 'linux-x64', 'linux-arm64', 'mac-intel')
+DESKTOP = ('windows', 'windows-arm64', 'linux-x64', 'linux-arm64', 'mac', 'mac-intel')
 
 
 def target_package_ids(target):
@@ -185,6 +185,10 @@ def package_target(target, version, build, source, output, notice=None):
         fragments.append(dict(platform=platform, architecture=architecture, version=version, source=source,
                               build=build, file=name, bytes=destination.stat().st_size, sha256=digest(destination)))
         print(f'Verified {key} {version}.{build}' + (f' · Android certificate {ANDROID_CERTIFICATE}' if target in ANDROID else ''), flush=True)
+    if target == 'ios':
+        acl = output / 'ios-bridge-acl.json'
+        run('node', 'scripts/ios-verify-acl.mjs', str(acl))
+        validate_ios_acl(acl, fragments[0])
     if notice == output / 'licenses.json':
         notice.unlink()
     save_json(output / 'build-info.json', {'version': version, 'source': source, 'target': target, 'platforms': fragments,
