@@ -81,8 +81,8 @@ export default tseslint.config(
       'security/detect-eval-with-expression': 'error',
       ...sonarjs.configs.recommended.rules,
       // The React Compiler rules assume the code is compiled with React
-      // Compiler; this project is not, and several of the flagged patterns are
-      // deliberate (keep-alive refs, external stores driving state). Keep them
+      // Compiler; this project is not. Rules that can be kept clean today are
+      // errors; the remaining patterns (keep-alive refs, external stores) stay
       // visible as warnings until that migration is planned.
       'react-hooks/immutability': 'warn',
       'react-hooks/incompatible-library': 'warn',
@@ -91,7 +91,7 @@ export default tseslint.config(
       'react-hooks/refs': 'warn',
       'react-hooks/set-state-in-effect': 'warn',
       'react-hooks/static-components': 'warn',
-      'react-hooks/use-memo': 'warn',
+      'react-hooks/use-memo': 'error',
       // Dialogs intentionally focus their first field when they open. Those
       // sites carry explicit disables, and the chapter list takes a renamed
       // `focusCurrent` prop, so new autofocus usage fails.

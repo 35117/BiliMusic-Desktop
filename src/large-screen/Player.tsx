@@ -219,6 +219,9 @@ export function LargePlayer({
   const trackId = current?.id,
     bvid = current?.source.bvid || '',
     cid = current?.source.cid || 0
+  // The dependency list is the scope's invalidation key, not a capture set;
+  // an inline callback would make exhaustive-deps report all seven as unused.
+  // eslint-disable-next-line react-hooks/use-memo -- createVideoRefreshScope is a factory keyed by these values.
   const videoRefresh = useMemo(createVideoRefreshScope, [epoch, playbackSession, trackId, bvid, cid, revision, video])
   useLayoutEffect(() => videoRefresh.activate(), [videoRefresh])
   const [readyFrame, setReadyFrame] = useState<{scope: typeof videoRefresh; url: string}>()
