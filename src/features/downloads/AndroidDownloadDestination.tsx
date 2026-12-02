@@ -4,7 +4,7 @@ import {FolderOpen, LoaderCircle, RotateCcw} from 'lucide-react'
 import {androidDownloadDestination, androidDownloadDestinationKey} from '../../services/androidDownloads'
 import {commandErrorMessage} from '../../services/desktopApi'
 
-export function AndroidDownloadDestinationField({disabled = false, onOpenDownloads}: {readonly disabled?: boolean; readonly onOpenDownloads?: () => void}) {
+export function AndroidDownloadDestinationField({disabled = false}: {readonly disabled?: boolean}) {
   const client = useQueryClient()
   const destination = useQuery({queryKey: androidDownloadDestinationKey, queryFn: () => androidDownloadDestination(), retry: false})
   const [busy, setBusy] = useState(false),
@@ -40,12 +40,6 @@ export function AndroidDownloadDestinationField({disabled = false, onOpenDownloa
           <button type="button" className="collection-flat-button" disabled={disabled || busy} onClick={() => void change('reset')}>
             <RotateCcw size={16} />
             使用默认
-          </button>
-        )}
-        {onOpenDownloads && (
-          <button type="button" className="collection-flat-button" onClick={onOpenDownloads}>
-            <FolderOpen size={16} />
-            查看下载
           </button>
         )}
       </div>

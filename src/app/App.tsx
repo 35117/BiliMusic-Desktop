@@ -8,7 +8,7 @@ import {useMobilePlayerSurface} from '../features/player/useMobilePlayerSurface'
 import {animatePage, usePageMotion} from '../shared/pageMotion'
 import {ListSkeleton} from '../shared/ListSkeleton'
 import {afterListMotion} from '../shared/navigationListMotion'
-import {useListDataDuringNavigation, useListReveal} from '../shared/useListMotion'
+import {ListActivity, useListDataDuringNavigation, useListReveal} from '../shared/useListMotion'
 import {useListRows} from '../shared/useListRows'
 import {captureStagePreview, mountStagePreview} from './stageBackPreview'
 import {focusSearch} from '../shared/focusSearch'
@@ -108,7 +108,7 @@ function RetainedStagePage({active, className = '', swipe, children}: {readonly 
   }, [active])
   return (
     <div className={`stage-scroll ${className}`} hidden={!active} data-main-swipe={(active && swipe) || undefined}>
-      {(active || visited.current) && children}
+      {(active || visited.current) && <ListActivity.Provider value={active}>{children}</ListActivity.Provider>}
     </div>
   )
 }
@@ -356,9 +356,9 @@ export function App() {
   const extensionsActive = basePageVisible && extensionsSelected
   const detailActive = !embeddedActive && (Boolean(selectedCollection) || libraryDetail)
   const pageAccount = accountEpoch()
-  const recentHomeTracks = useListDataDuringNavigation(homeTracks.data, 'home-recent')
-  const loadingRecentHome = homeTracks.isLoading || Boolean(homeTracks.data && !recentHomeTracks)
   const recentHomeActive = homeActive && !compact
+  const recentHomeTracks = useListDataDuringNavigation(homeTracks.data, 'home-recent', true, recentHomeActive)
+  const loadingRecentHome = homeTracks.isLoading || Boolean(homeTracks.data && !recentHomeTracks)
   const recentHomeTable = useRef<HTMLDivElement>(null)
   const recentHomeRows = useListRows(recentHomeTracks || [], 'home-recent', {active: recentHomeActive})
   useListReveal(recentHomeTable, loadingRecentHome, Boolean(recentHomeTracks?.length), recentHomeActive)
@@ -1140,50 +1140,56 @@ export function App() {
 
             {embeddedActive && embeddedView && <EmbeddedExtensionPage key={embeddedView.view} view={embeddedView} sidePanel={!isMobile && queuePresent ? queuePanel : undefined} blocked={miniMode || lyricsPresent || (isMobile && queuePresent)} />}
             <div className="stage-scroll" ref={searchScroll} hidden={!searchActive}>
-              {!hasExploreSlots ? !submittedQuery && <SimpleSearchLanding onSearch={runSearch} /> : <ExploreLanding active={exploreLandingActive} history={searchHistory} onClearHistory={clearHistory} clearingHistory={clearingHistory} onSearch={runSearch} />}
-              {submittedQuery && <SearchView key={submittedQuery} query={submittedQuery} active={searchActive} onCollectionOpen={openCollection} />}
+              <ListActivity.Provider value={searchActive}>
+                {!hasExploreSlots ? !submittedQuery && <SimpleSearchLanding onSearch={runSearch} /> : <ExploreLanding active={exploreLandingActive} history={searchHistory} onClearHistory={clearHistory} clearingHistory={clearingHistory} onSearch={runSearch} />}
+                {submittedQuery && <SearchView key={submittedQuery} query={submittedQuery} active={searchActive} onCollectionOpen={openCollection} />}
+              </ListActivity.Provider>
             </div>
             <div className="stage-scroll" ref={contentScroll} hidden={!detailActive}>
               {[...new Map([...collectionHistory.current.map(entry => entry.item), selectedCollection].filter((item): item is Collection => Boolean(item)).map(item => [item.bvid, item])).values()].map(item => (
                 <div key={item.bvid} className="collection-route" hidden={item.bvid !== selectedCollection?.bvid}>
-                  <CollectionDetail
-                    item={item}
-                    onBack={closeCollection}
-                    hideBack
-                    active={item.bvid === selectedCollection?.bvid}
-                    resumeRequest={item.bvid === selectedCollection?.bvid ? collectionResume : undefined}
-                    searchQuery={item.bvid === selectedCollection?.bvid ? collectionSearch : collectionHistory.current.find(entry => entry.item?.bvid === item.bvid)?.search}
-                    onOpenCollection={(item, resume) => openCollection(item, 'collection', resume)}
-                  />
+                  <ListActivity.Provider value={detailActive && item.bvid === selectedCollection?.bvid}>
+                    <CollectionDetail
+                      item={item}
+                      onBack={closeCollection}
+                      hideBack
+                      active={item.bvid === selectedCollection?.bvid}
+                      resumeRequest={item.bvid === selectedCollection?.bvid ? collectionResume : undefined}
+                      searchQuery={item.bvid === selectedCollection?.bvid ? collectionSearch : collectionHistory.current.find(entry => entry.item?.bvid === item.bvid)?.search}
+                      onOpenCollection={(item, resume) => openCollection(item, 'collection', resume)}
+                    />
+                  </ListActivity.Provider>
                 </div>
               ))}
               <div hidden={Boolean(selectedCollection)}>
-                {activeCreatorFolder !== undefined ? (
-                  <CreatorsView key={activeCreatorFolder} followed folderId={activeCreatorFolder} onOpen={openCollection} onOpenFolder={openCreatorFolder} onFolderRemoved={closeLibraryPage} />
-                ) : activeFolder !== undefined ? (
-                  <CollectionsView key={activeFolder} folderId={activeFolder} onOpenFolder={openFolder} onOpenLinked={openPlaylist} onLinkedRemoved={playlistRemoved} onSelect={openCollection} onFolderRemoved={folderRemoved} />
-                ) : activePlaylist?.biliFolderId ? (
-                  <LinkedFolderView key={activePlaylist.id} playlist={{...activePlaylist, biliFolderId: activePlaylist.biliFolderId}} onUnlink={closeLibraryPage} />
-                ) : activePlaylist ? (
-                  <LibraryView
-                    key={activePlaylist.id}
-                    playlist={activePlaylist}
-                    active={!selectedCollection && detailActive}
-                    lyricsPresent={lyricsOpen || lyricsPresent}
-                    onPreviewLyrics={() => {
-                      setDuplicatePreview(true)
-                      setLyricsOpen(true)
-                    }}
-                    onPlaylistDeleted={closeLibraryPage}
-                    onRematchImported={playlist => {
-                      const job = usePlaylistImport.getState().job
-                      setRematchPlaylist(job?.playlistId === playlist.id && job.state !== 'done' ? undefined : playlist)
-                      setImportOpen(true)
-                    }}
-                  />
-                ) : (
-                  libraryDetail && <ListSkeleton label="正在读取歌单" />
-                )}
+                <ListActivity.Provider value={detailActive && !selectedCollection}>
+                  {activeCreatorFolder !== undefined ? (
+                    <CreatorsView key={activeCreatorFolder} followed folderId={activeCreatorFolder} onOpen={openCollection} onOpenFolder={openCreatorFolder} onFolderRemoved={closeLibraryPage} />
+                  ) : activeFolder !== undefined ? (
+                    <CollectionsView key={activeFolder} folderId={activeFolder} onOpenFolder={openFolder} onOpenLinked={openPlaylist} onLinkedRemoved={playlistRemoved} onSelect={openCollection} onFolderRemoved={folderRemoved} />
+                  ) : activePlaylist?.biliFolderId ? (
+                    <LinkedFolderView key={activePlaylist.id} playlist={{...activePlaylist, biliFolderId: activePlaylist.biliFolderId}} onUnlink={closeLibraryPage} />
+                  ) : activePlaylist ? (
+                    <LibraryView
+                      key={activePlaylist.id}
+                      playlist={activePlaylist}
+                      active={!selectedCollection && detailActive}
+                      lyricsPresent={lyricsOpen || lyricsPresent}
+                      onPreviewLyrics={() => {
+                        setDuplicatePreview(true)
+                        setLyricsOpen(true)
+                      }}
+                      onPlaylistDeleted={closeLibraryPage}
+                      onRematchImported={playlist => {
+                        const job = usePlaylistImport.getState().job
+                        setRematchPlaylist(job?.playlistId === playlist.id && job.state !== 'done' ? undefined : playlist)
+                        setImportOpen(true)
+                      }}
+                    />
+                  ) : (
+                    libraryDetail && <ListSkeleton label="正在读取歌单" />
+                  )}
+                </ListActivity.Provider>
               </div>
             </div>
             <RetainedStagePage key={`home:${pageAccount}`} active={homeActive} swipe>
@@ -1351,19 +1357,10 @@ export function App() {
               <CreatorsView followed onOpen={openCollection} onOpenFolder={openCreatorFolder} />
             </RetainedStagePage>
             <div className="stage-scroll" ref={settingsScroll} hidden={!settingsActive}>
-              {settingsRetained && (
-                <MyView
-                  loginRequested={feedbackLoginRequested}
-                  onOpenDownloads={() => {
-                    setLibraryTab('downloads')
-                    setActiveNav('音乐库')
-                  }}
-                  onOpenExtensions={openExtensions}
-                />
-              )}
+              {settingsRetained && <MyView loginRequested={feedbackLoginRequested} onOpenExtensions={openExtensions} />}
             </div>
             {extensionsSelected && (
-              <div className="stage-scroll" ref={pluginScroll} hidden={!extensionsActive}>
+              <div className={pluginId ? 'stage-scroll plugin-detail-stage' : 'stage-scroll'} ref={pluginScroll} hidden={!extensionsActive}>
                 <ExtensionsSettings pluginId={pluginId} onOpenPlugin={openPlugin} />
               </div>
             )}

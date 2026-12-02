@@ -26,27 +26,25 @@ import {commandErrorMessage, inDesktopShell} from '../../services/desktopApi'
 import {chooseDownloadDirectory, getDownloadDirectory} from '../../services/settings'
 import {syncStatus} from '../../services/sync'
 
-export function SettingsView({embedded = false, onOpenDownloads, onOpenExtensions}: {readonly embedded?: boolean; readonly onOpenDownloads?: () => void; readonly onOpenExtensions: () => void}) {
+export function SettingsView({embedded = false, onOpenExtensions}: {readonly embedded?: boolean; readonly onOpenExtensions: () => void}) {
   const runtimeAttention = useSyncAttention(state => state.library || state.statistics)
   const reveal = useSyncAttention(state => state.reveal)
   const themePreference = useThemeStore(state => state.preference),
     setTheme = useThemeStore(state => state.setTheme),
     followsSystem = systemThemeSupported()
+  const desktopDownloadDirectory = !isMobile && inDesktopShell
   const [downloadDirectory, setDownloadDirectory] = useState('')
   const [loading, setLoading] = useState(true),
     [error, setError] = useState('')
   const sync = useQuery({queryKey: accountQueryKey('sync-status'), queryFn: syncStatus, enabled: inDesktopShell, retry: false})
   const attention = runtimeAttention || (sync.data?.trackRepair || sync.data?.localError || sync.data?.importError || sync.data?.visibilityError || sync.data?.chaptersError || sync.data?.favoriteOrderError || sync.error ? '同步待处理' : '')
   useEffect(() => {
-    if (!inDesktopShell || isAndroid) {
-      setLoading(false)
-      return
-    }
+    if (!desktopDownloadDirectory) return
     void getDownloadDirectory()
       .then(setDownloadDirectory)
       .catch(cause => setError(commandErrorMessage(cause)))
       .finally(() => setLoading(false))
-  }, [])
+  }, [desktopDownloadDirectory])
   const chooseDirectory = async () => {
     setError('')
     try {
@@ -127,23 +125,25 @@ export function SettingsView({embedded = false, onOpenDownloads, onOpenExtension
             <PlaybackCacheSettings embedded />
           </SettingsDisclosure>
           {isAndroid ? (
-            <SettingsDisclosure icon={<Download />} title="已下载音乐" description="查看下载，选择保存文件夹">
-              <AndroidDownloadDestinationField onOpenDownloads={onOpenDownloads} />
+            <SettingsDisclosure icon={<Download />} title="下载目录" description="管理下载音乐的保存文件夹">
+              <AndroidDownloadDestinationField />
             </SettingsDisclosure>
           ) : (
-            <div className="settings-card">
-              <div className="settings-icon">
-                <Download />
+            desktopDownloadDirectory && (
+              <div className="settings-card">
+                <div className="settings-icon">
+                  <Download />
+                </div>
+                <div>
+                  <strong>下载目录</strong>
+                  <small>{loading ? '正在读取…' : downloadDirectory || '下载时选择保存位置'}</small>
+                </div>
+                <button type="button" onClick={() => void chooseDirectory()} disabled={loading}>
+                  {loading ? <LoaderCircle className="spin" /> : <FolderOpen />}
+                  更改
+                </button>
               </div>
-              <div>
-                <strong>{isMobile ? '已下载音乐' : '下载目录'}</strong>
-                <small>{!inDesktopShell ? '在客户端中管理本地文件' : isMobile ? '保存在这台设备中' : loading ? '正在读取…' : downloadDirectory || '下载时选择保存位置'}</small>
-              </div>
-              <button onClick={isMobile ? onOpenDownloads : () => void chooseDirectory()} disabled={loading || !inDesktopShell}>
-                {loading ? <LoaderCircle className="spin" /> : <FolderOpen />}
-                {isMobile ? '查看' : '更改'}
-              </button>
-            </div>
+            )
           )}
           {error && (
             <p className="settings-error" role="alert">

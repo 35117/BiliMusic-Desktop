@@ -85,18 +85,12 @@
 .diagnostics-settings-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
+  justify-content: flex-start;
 }
-.diagnostics-settings-feedback {
-  grid-column: 2 / -1;
-  text-align: end;
-}
+.diagnostics-settings-actions button { min-height:36px;margin:0 6px 6px 0;font-size:12px; }
+.diagnostics-settings-feedback { display:block;margin-top:4px; }
 @media (max-width: 430px) {
   .diagnostics-filters button { padding-inline: 7px; }
   .diagnostics-environment { font-size: .8rem; }
-  .settings-card .diagnostics-settings-actions {
-    grid-column: 2 / -1;
-    justify-content: flex-start;
-  }
+  .diagnostics-settings-actions button { min-height:44px; }
 }

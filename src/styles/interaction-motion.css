@@ -264,7 +264,8 @@
 .swipe-pages:not([data-navigation-drag]) .swipe-pane[inert] { visibility:hidden; }
 .swipe-pages .swipe-pane[data-distant] { visibility:hidden; }
 .swipe-pane-body { position:relative; }
-.swipe-pane-placeholder { padding-top:10px; }
+.swipe-pane-placeholder { padding-top:10px;visibility:hidden; }
+.swipe-pages[data-navigation-drag] .swipe-pane-placeholder { visibility:visible; }
 .music-library .swipe-pane-placeholder { padding-top:50px; }
 .music-library .swipe-pane-placeholder::before {
   content:'';
@@ -275,21 +276,6 @@
   height:36px;
   border-radius:18px;
   background:color-mix(in srgb,var(--ink) 8%,var(--base));
-}
-.swipe-pane-body[data-pane-ready] > .swipe-pane-placeholder {
-  position:absolute;
-  inset:0 0 auto;
-  z-index:1;
-  background:var(--base);
-  visibility:hidden;
-  pointer-events:none;
-}
-@media (prefers-reduced-motion:no-preference) {
-  .swipe-pane-body[data-pane-ready] > .swipe-pane-placeholder { animation:swipe-placeholder-out 240ms ease-out; }
-  @keyframes swipe-placeholder-out {
-    from { opacity:1;visibility:visible; }
-    to { opacity:0;visibility:hidden; }
-  }
 }
 .swipe-pages-fill { display:flex;flex-direction:column;height:100%; }
 .swipe-pages-fill > .segmented-tabs { flex:none; }

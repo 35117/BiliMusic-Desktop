@@ -202,7 +202,7 @@ function StatisticsPeriod({loading, ready, active, children}: {readonly loading:
   return <div ref={content}>{children}</div>
 }
 
-export function ListeningStatistics({onClose}: {onClose: () => void}) {
+function StatisticsBody() {
   const [period, setPeriod] = useState<ListeningPeriod>('week'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
@@ -460,7 +460,7 @@ export function ListeningStatistics({onClose}: {onClose: () => void}) {
       </>
     )
   }
-  const body = (
+  return (
     <div className="listening-statistics">
       <SwipeTabPages
         tabs={tabs}
@@ -479,6 +479,10 @@ export function ListeningStatistics({onClose}: {onClose: () => void}) {
       />
     </div>
   )
+}
+
+export function ListeningStatistics({onClose}: {onClose: () => void}) {
+  const body = <StatisticsBody />
   return isMobile ? (
     <MobilePage className="listening-statistics-page" title="听歌统计" onBack={onClose} scrollContent={false}>
       {body}

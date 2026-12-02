@@ -1,3 +1,6 @@
+import {SettingsDisclosure} from '../features/settings/SettingsDisclosure'
+import {AndroidDownloadDestinationField} from '../features/downloads/AndroidDownloadDestination'
+import {isAndroid} from '../services/platform'
 import {ExtensionSettingsEntry} from '../features/settings/ExtensionsSettings'
 import {LoudnessSettings} from '../features/settings/LoudnessSettings'
 import {SystemTitleLyricsSettings} from '../features/settings/SystemTitleLyricsSettings'
@@ -5,7 +8,7 @@ import {accountQueryKey, accountQueryFilter, resetAccountQueries} from '../servi
 import {useEffect, useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {QRCodeSVG} from 'qrcode.react'
-import {Cloud, HardDrive, LogOut, Moon, QrCode, Sun, UserRound} from 'lucide-react'
+import {Cloud, Download, HardDrive, LogOut, Moon, QrCode, Sun, UserRound} from 'lucide-react'
 import {commandErrorMessage, generateLoginQr, getAccountProfile, inDesktopShell, logoutBilibili, pollLoginQr} from '../services/desktopApi'
 import type {QrLogin} from '../domain/account'
 import {resetPlayerForAccount} from '../features/player/playerStore'
@@ -32,11 +35,16 @@ export function LargeSettings({onOpenExtensions, loginRequested}: {readonly onOp
   return (
     <>
       <LargeAccount openRequest={Number(loginRequested)} />
-      <ExtensionSettingsEntry onOpen={onOpenExtensions} />
       <div className="large-settings-common">
+        <ExtensionSettingsEntry onOpen={onOpenExtensions} />
         <UpdateSettings large />
         <DiagnosticsSettings large />
         <FeedbackSettings />
+        {isAndroid && (
+          <SettingsDisclosure icon={<Download />} title="下载目录" description="管理下载音乐的保存文件夹">
+            <AndroidDownloadDestinationField />
+          </SettingsDisclosure>
+        )}
       </div>
       <details className="large-disclosure" open={attention ? true : undefined}>
         <summary>

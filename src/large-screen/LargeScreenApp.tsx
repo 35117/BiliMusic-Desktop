@@ -290,7 +290,7 @@ export function LargeScreenApp() {
           </div>
           <small className="large-version">{currentDisplayVersion}</small>
         </nav>
-        <main ref={main} className="large-main" hidden={Boolean(embeddedView)} aria-label="内容区">
+        <main ref={main} className={pluginId ? 'large-main plugin-detail-stage' : 'large-main'} hidden={Boolean(embeddedView)} aria-label="内容区">
           {route.kind !== 'player' && route.kind !== 'search' && !extensionsDetail && (
             <div className="large-topbar">
               <button className="large-icon" aria-label="返回上一页" disabled={route.kind === 'home' && !history.current.length} onClick={() => back()}>

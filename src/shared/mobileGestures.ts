@@ -141,7 +141,7 @@ export function installMobileGestures() {
       if (event.touches.length !== 1) return
       suppressUntil = 0
       const target = event.target
-      if (!(target instanceof Element) || isNativeTextInteraction(target) || target.closest(`${directControls},[inert]`)) return
+      if (!(target instanceof Element) || isNativeTextInteraction(target) || target.closest(`${directControls},[inert],.dialog-scroll-layer`)) return
       const touch = event.touches[0]
       const fromEdge = isIOS && touch.clientX < 24
       const edgeSurface = fromEdge ? target.closest<HTMLElement>('[data-edge-back]') : null

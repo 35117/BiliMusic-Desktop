@@ -1,3 +1,4 @@
+import {DialogScrollRegion} from '../../shared/DialogScrollRegion'
 import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {ask} from '@tauri-apps/plugin-dialog'
@@ -31,11 +32,14 @@ const marketMessages = {
 
 export function ExtensionSettingsEntry({onOpen}: {readonly onOpen: () => void}) {
   return (
-    <button type="button" className="extension-settings-entry" data-focus="settings-extensions" onClick={onOpen}>
-      <span className="extension-entry-icon">
+    <button type="button" className="settings-card settings-navigation extension-settings-entry" data-focus="settings-extensions" onClick={onOpen}>
+      <span className="settings-icon">
         <Puzzle aria-hidden="true" />
       </span>
-      <strong>插件</strong>
+      <span>
+        <strong>插件</strong>
+        <small>发现与管理插件</small>
+      </span>
       <ChevronRight size={18} aria-hidden="true" />
     </button>
   )
@@ -91,7 +95,7 @@ export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?
     const published = snapshot?.catalog?.plugins.find(entry => entry.id === pluginId)
     const entry = published ?? installed?.entry
     return (
-      <section className="extension-settings" aria-label="插件详情">
+      <section className="extension-settings extension-settings-detail" aria-label="插件详情">
         {entry ? <PluginDetailPage key={pluginId} entry={entry} installed={installed} snapshot={snapshot} stats={stats} busy={busy} error={error} /> : <PluginEmpty>此插件已不在当前目录</PluginEmpty>}
       </section>
     )
@@ -109,7 +113,7 @@ export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?
           </button>
         </div>
         <button type="button" className="plugin-refresh" data-focus="plugin-refresh" aria-label="刷新插件目录" title="刷新插件目录" disabled={Boolean(busy)} onClick={() => void refresh()}>
-          <RefreshCw size={17} aria-hidden="true" />
+          <RefreshCw size={17} className={busy === 'initial' || busy === 'refresh' ? 'spin' : undefined} aria-hidden="true" />
         </button>
       </div>
       {tab === 'installed' && hasExtensionHost && <PluginSafeMode />}
@@ -336,7 +340,7 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error}: Read
 
   return (
     <article className="plugin-detail">
-      <div className="plugin-detail-intro">
+      <header className="plugin-detail-intro">
         <PluginIcon entry={entry} />
         <div className="plugin-detail-identity">
           <h2 id="plugin-detail-title" tabIndex={-1}>
@@ -345,57 +349,61 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error}: Read
           <p className="plugin-author">{pluginAuthor(entry, snapshot)}</p>
           {stats?.available && <PluginCommunityLine id={entry.id} stats={stats} />}
         </div>
-      </div>
-      <p className="plugin-detail-description">{entry.description}</p>
-      {reviewPermissions && (ready || busy === entry.id) && <p className="plugin-permission-note">{needsConsent.map(pluginPermissionLabel).join('、')}</p>}
-      {installed?.executable && <ExtensionCommands plugin={entry.id} placement="plugin.tools" />}
-      {installed?.executable && permissions.length > 0 && (
-        <section className="plugin-section">
-          <h3>管理权限</h3>
-          <ul className="plugin-permission-list">
-            {permissions.map(permission => {
-              const granted = installed.grants?.some(item => item.name === permission.name) ?? false
-              const supported = supportsPluginPermission(snapshot, permission.name, installedRelease)
-              return (
-                <li key={permission.name}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={granted}
-                      disabled={Boolean(busy) || (!granted && !supported)}
-                      onChange={() => {
-                        if (granted) void revokePermission(entry.id, permission.name)
-                        else void grantPermission(entry.id, permission)
-                      }}
-                    />
-                    {pluginPermissionLabel(permission)}
-                  </label>
-                  {!supported ? <small>{(permission.name === 'views.open' && webViewDetail) || '当前设备暂不支持'}</small> : permission.required !== false && <small>运行所需</small>}
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      )}
-      {installed?.previousVersion && (
-        <button type="button" className="plugin-secondary" disabled={Boolean(busy) || checkingRollback} onClick={() => void confirmRollback()}>
-          恢复到 {installed.previousVersion}
-        </button>
-      )}
-      {installed?.executable && hasExtensionHost && <PluginRuntimeDetails plugin={entry.id} version={installed.package.version} />}
-      {!plannedVersion && (developmentError || error) && (
-        <p className="plugin-message plugin-error" role="alert">
-          {developmentError || error}
-        </p>
-      )}
-      {!ready && snapshot && marketMessages[snapshot.status] && (
-        <p className="plugin-message" role="status">
-          {marketMessages[snapshot.status]}
-        </p>
-      )}
+      </header>
+      <DialogScrollRegion label="插件介绍">
+        <p className="plugin-detail-description">{entry.description}</p>
+        {reviewPermissions && (ready || busy === entry.id) && <p className="plugin-permission-note">{needsConsent.map(pluginPermissionLabel).join('、')}</p>}
+        {installed?.executable && <ExtensionCommands plugin={entry.id} placement="plugin.tools" />}
+        {installed?.executable && permissions.length > 0 && (
+          <section className="plugin-section">
+            <h3>管理权限</h3>
+            <ul className="plugin-permission-list">
+              {permissions.map(permission => {
+                const granted = installed.grants?.some(item => item.name === permission.name) ?? false
+                const supported = supportsPluginPermission(snapshot, permission.name, installedRelease)
+                return (
+                  <li key={permission.name}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={granted}
+                        disabled={Boolean(busy) || (!granted && !supported)}
+                        onChange={() => {
+                          if (granted) void revokePermission(entry.id, permission.name)
+                          else void grantPermission(entry.id, permission)
+                        }}
+                      />
+                      {pluginPermissionLabel(permission)}
+                    </label>
+                    {!supported ? <small>{(permission.name === 'views.open' && webViewDetail) || '当前设备暂不支持'}</small> : permission.required !== false && <small>运行所需</small>}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
+        {installed?.previousVersion && (
+          <button type="button" className="plugin-secondary" disabled={Boolean(busy) || checkingRollback} onClick={() => void confirmRollback()}>
+            恢复到 {installed.previousVersion}
+          </button>
+        )}
+        {installed?.executable && hasExtensionHost && <PluginRuntimeDetails plugin={entry.id} version={installed.package.version} />}
+        {!plannedVersion && (developmentError || error) && (
+          <p className="plugin-message plugin-error" role="alert">
+            {developmentError || error}
+          </p>
+        )}
+        {!ready && snapshot && marketMessages[snapshot.status] && (
+          <p className="plugin-message" role="status">
+            {marketMessages[snapshot.status]}
+          </p>
+        )}
+        {installed?.trusted && installed.compatible && !installed.revoked && <PluginRatingSelector name={entry.name} score={stats?.myRatings[entry.id] ?? 0} disabled={Boolean(busy)} pending={busy === `rate:${entry.id}`} onRate={score => void rate(entry.id, score)} />}
+        <PluginDetails entry={entry} release={release} platform={snapshot?.platform} />
+      </DialogScrollRegion>
       {plannedVersion && <PluginInstallPlan target={entry.id} version={plannedVersion} onClose={() => setPlannedVersion(undefined)} />}
-      <div className="plugin-detail-actions" ref={actions}>
-        {target && ready && !plannedVersion && (
+      <footer className="plugin-detail-actions" ref={actions}>
+        {target && ready && (
           <button
             className="plugin-primary"
             type="button"
@@ -419,12 +427,12 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error}: Read
         )}
         {installed && (
           <>
-            <button type="button" data-focus={`plugin-enable-${entry.id}`} disabled={Boolean(busy) || (!installed.enabled && (installed.revoked || !installed.compatible || !installed.trusted))} onClick={() => void setEnabled(entry.id, !installed.enabled)}>
+            <button type="button" className="plugin-secondary" data-focus={`plugin-enable-${entry.id}`} disabled={Boolean(busy) || (!installed.enabled && (installed.revoked || !installed.compatible || !installed.trusted))} onClick={() => void setEnabled(entry.id, !installed.enabled)}>
               {installed.enabled ? '停用' : '启用'}
             </button>
             <button
               type="button"
-              className="plugin-danger"
+              className="plugin-secondary plugin-danger"
               data-focus={`plugin-remove-${entry.id}`}
               disabled={Boolean(busy)}
               onClick={event => {
@@ -450,7 +458,7 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error}: Read
               </label>
             )}
             {confirmRemove && (
-              <button type="button" disabled={Boolean(busy)} onClick={() => setConfirmRemove(false)}>
+              <button type="button" className="plugin-secondary" disabled={Boolean(busy)} onClick={() => setConfirmRemove(false)}>
                 取消
               </button>
             )}
@@ -461,9 +469,7 @@ function PluginDetailPage({entry, installed, snapshot, stats, busy, error}: Read
             {status}
           </span>
         )}
-      </div>
-      {installed?.trusted && installed.compatible && !installed.revoked && <PluginRatingSelector name={entry.name} score={stats?.myRatings[entry.id] ?? 0} disabled={Boolean(busy)} pending={busy === `rate:${entry.id}`} onRate={score => void rate(entry.id, score)} />}
-      <PluginDetails entry={entry} release={release} platform={snapshot?.platform} />
+      </footer>
     </article>
   )
 }
@@ -478,10 +484,12 @@ function PluginRuntimeDetails({plugin, version}: Readonly<{plugin: string; versi
   const [error, setError] = useState<string>()
   const [revision, setRevision] = useState(0)
   const [saving, setSaving] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
 
   useEffect(() => {
     if (!details) return
     let current = true
+    setRefreshing(true)
     const update = async () => {
       try {
         const [runtime, timeline] = await Promise.all([invoke<PluginRuntimeStatus>('extension_runtime_status', {pluginId: plugin}), diagnosticsRecent(undefined, 'plugin')])
@@ -491,6 +499,8 @@ function PluginRuntimeDetails({plugin, version}: Readonly<{plugin: string; versi
         setError(undefined)
       } catch {
         if (current) setError('暂时无法读取插件诊断。')
+      } finally {
+        if (current) setRefreshing(false)
       }
     }
     void update()
@@ -512,27 +522,31 @@ function PluginRuntimeDetails({plugin, version}: Readonly<{plugin: string; versi
   }
 
   return (
-    <details className="plugin-section" onToggle={event => setDetails(event.currentTarget.open)}>
-      <summary>运行诊断</summary>
+    <div className="plugin-runtime">
       {details && (
-        <>
-          {status && (
-            <p className="plugin-message" role="status">
-              {status.safeMode ? '安全模式' : status.coolingDown ? '多次异常退出，已暂停自动启动' : status.running ? '正在运行' : '等待使用时启动'}
-            </p>
-          )}
-          {status?.coolingDown && !status.safeMode && (
-            <button type="button" className="plugin-secondary" disabled={saving} onClick={() => void retry()}>
-              允许下次启动
-            </button>
-          )}
-          <button type="button" className="plugin-secondary" onClick={() => setRevision(value => value + 1)}>
-            刷新诊断
-          </button>
-          <DiagnosticTimeline records={records} error={error} detailed />
-        </>
+        <button type="button" className="plugin-refresh" aria-label="刷新诊断" title="刷新诊断" disabled={refreshing || saving} onClick={() => setRevision(value => value + 1)}>
+          <RefreshCw className={refreshing ? 'spin' : undefined} aria-hidden="true" />
+        </button>
       )}
-    </details>
+      <details className="plugin-section" onToggle={event => setDetails(event.currentTarget.open)}>
+        <summary>运行诊断</summary>
+        {details && (
+          <>
+            {status && (
+              <p className="plugin-message" role="status">
+                {status.safeMode ? '安全模式' : status.coolingDown ? '多次异常退出，已暂停自动启动' : status.running ? '正在运行' : '等待使用时启动'}
+              </p>
+            )}
+            {status?.coolingDown && !status.safeMode && (
+              <button type="button" className="plugin-secondary" disabled={saving} onClick={() => void retry()}>
+                允许下次启动
+              </button>
+            )}
+            <DiagnosticTimeline records={records} error={error} detailed />
+          </>
+        )}
+      </details>
+    </div>
   )
 }
 

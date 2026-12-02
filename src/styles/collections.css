@@ -357,3 +357,28 @@
 .linked-match-actions { display:flex;align-items:center;flex-wrap:wrap; }
 .linked-match-actions>button+button { margin-left:4px; }
 [data-layout="large"] .linked-match-status .batch-match-progress { font-size:.9rem; }
+
+/* A finite grid track lets a long dialog shrink inside the visible viewport. */
+.dialog-backdrop.dialog-scroll-layer,.extension-dialog-backdrop.dialog-scroll-layer {
+  top:var(--visible-top,0px);right:0;bottom:0;left:0;
+  height:var(--visible-height,100vh);
+  align-items:center;justify-items:center;grid-template-rows:minmax(0,1fr);
+  padding:12px;
+  padding:calc(12px + var(--safe-area-top,var(--native-safe-top,0px))) calc(12px + var(--safe-area-right,var(--native-safe-right,0px))) calc(12px + var(--safe-area-bottom,var(--native-safe-bottom,0px))) calc(12px + var(--safe-area-left,var(--native-safe-left,0px)));
+}
+:root .dialog-scroll-layer > .dialog-scroll-panel {
+  display:flex;flex-direction:column;
+  width:100%;max-width:520px;max-height:100%;min-height:0;
+  overflow:hidden;padding:18px;border-radius:18px;
+}
+.dialog-scroll-panel > header,.dialog-scroll-panel > .dialog-scroll-footer { flex:none; }
+.dialog-scroll-body {
+  flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;touch-action:pan-y;touch-action:pan-y pinch-zoom;
+}
+.dialog-scroll-body:focus-visible { outline:2px solid var(--cyan);outline-offset:-2px; }
+.dialog-scroll-panel > .dialog-scroll-footer {
+  display:flex;flex-wrap:wrap;justify-content:flex-end;
+  margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);
+}
+.dialog-scroll-footer > button { min-height:44px;margin-left:8px; }

@@ -1,3 +1,4 @@
+import {DialogScrollRegion} from './DialogScrollRegion'
 import {isTopOverlay, lockAppForPortal} from './overlayStack'
 import {useOverlayDismiss} from './useOverlayDismiss'
 import {useVerticalDismiss} from './useVerticalDismiss'
@@ -6,7 +7,25 @@ import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react'
 import {useCompactLayout} from './useCompactLayout'
 import {X} from 'lucide-react'
 
-export function CollectionDialog({title, onClose, children, className = '', mobileSheet = false, stacked = false, canClose}: {mobileSheet?: boolean; stacked?: boolean; title: string; className?: string; canClose?: () => boolean; onClose: () => void; children: ReactNode}) {
+export function CollectionDialog({
+  title,
+  onClose,
+  children,
+  className = '',
+  mobileSheet = false,
+  stacked = false,
+  canClose,
+  scrollLayout
+}: {
+  mobileSheet?: boolean
+  stacked?: boolean
+  scrollLayout?: {label: string; footer: ReactNode}
+  title: string
+  className?: string
+  canClose?: () => boolean
+  onClose: () => void
+  children: ReactNode
+}) {
   const compact = useCompactLayout()
   const sheet = mobileSheet && compact
   const layer = useRef<HTMLDivElement>(null)
@@ -71,13 +90,13 @@ export function CollectionDialog({title, onClose, children, className = '', mobi
     <div
       ref={layer}
       data-closing={closing || undefined}
-      className={`dialog-backdrop collection-dialog-layer${sheet ? ' collection-dialog-sheet-layer' : ''}${stacked ? ' collection-dialog-stacked-layer' : ''}`}
+      className={`dialog-backdrop collection-dialog-layer${sheet ? ' collection-dialog-sheet-layer' : ''}${stacked ? ' collection-dialog-stacked-layer' : ''}${scrollLayout ? ' dialog-scroll-layer' : ''}`}
       role="presentation"
       onMouseDown={e => {
         if (e.target === e.currentTarget) requestClose()
       }}
     >
-      <section ref={panel} data-closing={closing || undefined} className={'collection-dialog ' + className + (sheet ? ' collection-dialog-mobile-sheet' : '')} role="dialog" aria-modal="true" aria-label={title}>
+      <section ref={panel} data-closing={closing || undefined} className={'collection-dialog ' + className + (sheet ? ' collection-dialog-mobile-sheet' : '') + (scrollLayout ? ' dialog-scroll-panel' : '')} role="dialog" aria-modal="true" aria-label={title}>
         {sheet && (
           <button type="button" className="collection-sheet-handle" aria-label={`收起${title}`} {...drag}>
             <span />
@@ -91,7 +110,16 @@ export function CollectionDialog({title, onClose, children, className = '', mobi
             </button>
           )}
         </header>
-        {children}
+        {scrollLayout ? (
+          <>
+            <DialogScrollRegion label={scrollLayout.label} initialFocus>
+              {children}
+            </DialogScrollRegion>
+            <footer className="dialog-scroll-footer">{scrollLayout.footer}</footer>
+          </>
+        ) : (
+          children
+        )}
       </section>
     </div>,
     document.body

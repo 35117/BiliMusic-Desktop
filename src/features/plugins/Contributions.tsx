@@ -1,3 +1,4 @@
+import {DialogScrollRegion} from '../../shared/DialogScrollRegion'
 import {Fragment, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
 import {ChevronRight, Puzzle, X} from 'lucide-react'
 import {executeExtension, extensionSlotVisibility, hasExtensionHost, slotArtwork, slotKey, useDesktopExtensions, type SlotModel} from './host'
@@ -311,15 +312,17 @@ export function ExtensionTools() {
     <>
       {prompt?.kind === 'netease-login' ? <NeteaseLoginDialog key={prompt.token} onAuthorized={prompt.finish} onClose={() => prompt.finish(null)} /> : prompt && <ExtensionPrompt key={prompt.token} prompt={prompt} />}
       {paletteOpen && (
-        <div ref={paletteLayer} className="extension-dialog-backdrop">
-          <section className="extension-dialog" role="dialog" aria-modal="true" aria-label="插件命令">
-            <div className="extension-palette-heading">
+        <div ref={paletteLayer} className="extension-dialog-backdrop dialog-scroll-layer">
+          <section className="extension-dialog dialog-scroll-panel" role="dialog" aria-modal="true" aria-label="插件命令">
+            <header className="extension-palette-heading">
               <h2>插件命令</h2>
               <button type="button" aria-label="关闭插件命令" onClick={() => setPalette(false)}>
                 <X size={16} />
               </button>
-            </div>
-            <ExtensionCommands placement="commandPalette" onInvoke={() => setPalette(false)} />
+            </header>
+            <DialogScrollRegion label="插件命令列表">
+              <ExtensionCommands placement="commandPalette" onInvoke={() => setPalette(false)} />
+            </DialogScrollRegion>
           </section>
         </div>
       )}
@@ -376,9 +379,9 @@ function ExtensionPrompt({prompt}: Readonly<{prompt: NonNullable<ReturnType<type
   const rawOptions: unknown[] = Array.isArray(prompt.options?.items) ? prompt.options.items : []
   const options = rawOptions.filter((item): item is {label: string; value: unknown} => typeof item === 'object' && item !== null && 'label' in item && typeof item.label === 'string' && 'value' in item)
   return (
-    <div ref={layer} className="extension-dialog-backdrop">
+    <div ref={layer} className="extension-dialog-backdrop dialog-scroll-layer">
       <form
-        className="extension-dialog"
+        className="extension-dialog dialog-scroll-panel"
         role="dialog"
         aria-modal="true"
         aria-label={prompt.title}
@@ -388,33 +391,37 @@ function ExtensionPrompt({prompt}: Readonly<{prompt: NonNullable<ReturnType<type
           else prompt.finish(prompt.kind === 'input' || prompt.kind === 'secret' ? value : true)
         }}
       >
-        <p className="extension-dialog-author">{prompt.plugin}</p>
-        <h2>{prompt.title}</h2>
-        {prompt.detail && <p>{prompt.detail}</p>}
-        {pickingFiles && (
-          <input
-            ref={fileInput}
-            hidden
-            type="file"
-            accept={typeof prompt.options?.accept === 'string' ? prompt.options.accept : undefined}
-            multiple={prompt.options?.multiple === true}
-            onChange={event => {
-              const selected = Array.from(event.currentTarget.files ?? [])
-              if (selected.length) prompt.finish(selected)
-            }}
-          />
-        )}
-        {(prompt.kind === 'input' || prompt.kind === 'secret') && <input type={prompt.kind === 'secret' ? 'password' : 'text'} aria-label={prompt.title} value={value} required maxLength={2048} onChange={event => setValue(event.target.value)} />}
-        {prompt.kind === 'select' && (
-          <div className="extension-dialog-options">
-            {options.map((item, index) => (
-              <button type="button" key={index} onClick={() => prompt.finish(item.value)}>
-                {item.label}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="extension-dialog-actions">
+        <header>
+          <p className="extension-dialog-author">{prompt.plugin}</p>
+          <h2>{prompt.title}</h2>
+        </header>
+        <DialogScrollRegion label="插件请求内容">
+          {prompt.detail && <p>{prompt.detail}</p>}
+          {pickingFiles && (
+            <input
+              ref={fileInput}
+              hidden
+              type="file"
+              accept={typeof prompt.options?.accept === 'string' ? prompt.options.accept : undefined}
+              multiple={prompt.options?.multiple === true}
+              onChange={event => {
+                const selected = Array.from(event.currentTarget.files ?? [])
+                if (selected.length) prompt.finish(selected)
+              }}
+            />
+          )}
+          {(prompt.kind === 'input' || prompt.kind === 'secret') && <input type={prompt.kind === 'secret' ? 'password' : 'text'} aria-label={prompt.title} value={value} required maxLength={2048} onChange={event => setValue(event.target.value)} />}
+          {prompt.kind === 'select' && (
+            <div className="extension-dialog-options">
+              {options.map((item, index) => (
+                <button type="button" key={index} onClick={() => prompt.finish(item.value)}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </DialogScrollRegion>
+        <div className="dialog-scroll-footer">
           <button type="button" onClick={() => prompt.finish(null)}>
             取消
           </button>

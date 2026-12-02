@@ -1,3 +1,4 @@
+import {SettingsDisclosure} from './SettingsDisclosure'
 import {useEffect, useState} from 'react'
 import {Activity, Copy, Download, RefreshCw, Trash2} from 'lucide-react'
 import {isTauri} from '@tauri-apps/api/core'
@@ -221,31 +222,26 @@ export function DiagnosticsSettings({large = false}: {readonly large?: boolean})
     }
   }
   return (
-    <section className="settings-card" aria-label="诊断记录">
-      <div className="settings-icon">
-        <Activity />
-      </div>
-      <div>
-        <strong>诊断记录</strong>
-        <small>播放、下载、同步与启动</small>
-      </div>
-      <div className="diagnostics-settings-actions">
-        <button type="button" onClick={() => setOpen(true)}>
-          查看记录
-        </button>
-        <button type="button" disabled={!environment} onClick={() => void copyPlayback()}>
-          复制播放诊断
-        </button>
-        <button type="button" disabled={!environment} onClick={() => void copyEnvironment()}>
-          复制设备环境
-        </button>
-      </div>
-      {copied && (
-        <small className="diagnostics-settings-feedback" role="status">
-          {copied}
-        </small>
-      )}
+    <>
+      <SettingsDisclosure icon={<Activity />} title="诊断记录" description="播放、下载、同步与启动">
+        <div className="diagnostics-settings-actions">
+          <button type="button" onClick={() => setOpen(true)}>
+            查看记录
+          </button>
+          <button type="button" disabled={!environment} onClick={() => void copyPlayback()}>
+            复制播放诊断
+          </button>
+          <button type="button" disabled={!environment} onClick={() => void copyEnvironment()}>
+            复制设备环境
+          </button>
+        </div>
+        {copied && (
+          <small className="diagnostics-settings-feedback" role="status">
+            {copied}
+          </small>
+        )}
+      </SettingsDisclosure>
       {open && <DiagnosticsViewer large={large} onClose={() => setOpen(false)} />}
-    </section>
+    </>
   )
 }

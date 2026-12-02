@@ -1,3 +1,4 @@
+import {CollectionDialog} from '../../shared/CollectionDialog'
 import {useEffect, useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {accountEpoch} from '../../services/accountScope'
@@ -61,8 +62,31 @@ export function PluginInstallPlan({target, version, onClose}: Readonly<{target: 
   }
 
   return (
-    <section className="plugin-section plugin-install-plan">
-      <h3>确认安装计划</h3>
+    <CollectionDialog
+      title="确认安装计划"
+      className="plugin-install-plan"
+      onClose={onClose}
+      canClose={() => !busy}
+      scrollLayout={{
+        label: '插件依赖和权限',
+        footer: (
+          <>
+            <button type="button" className="collection-flat-button" disabled={Boolean(busy)} onClick={onClose}>
+              取消
+            </button>
+            {actionError || error ? (
+              <button type="button" className="collection-flat-button" disabled={Boolean(busy)} onClick={refresh}>
+                重新检查
+              </button>
+            ) : (
+              <button type="button" className="collection-primary" disabled={!plan || Boolean(busy)} onClick={() => void apply()}>
+                {busy ? '准备安装中…' : '确认安装'}
+              </button>
+            )}
+          </>
+        )
+      }}
+    >
       {!plan && !error && <p role="status">正在检查插件依赖…</p>}
       {(error || actionError) && (
         <p className="plugin-error" role="alert">
@@ -100,7 +124,7 @@ export function PluginInstallPlan({target, version, onClose}: Readonly<{target: 
                           </label>
                           {permission.required !== false && <small>运行所需</small>}
                           {describePluginPermissionScope(permission.scope).map(({label, value}, index) => (
-                            <small key={`${label}:${index}`}>
+                            <small className="plugin-plan-scope" key={`${label}:${index}`}>
                               {label} · {value}
                             </small>
                           ))}
@@ -127,20 +151,6 @@ export function PluginInstallPlan({target, version, onClose}: Readonly<{target: 
           ))}
         </>
       )}
-      <div className="plugin-config-actions">
-        <button type="button" className="plugin-secondary" disabled={Boolean(busy)} onClick={onClose}>
-          取消
-        </button>
-        {actionError || error ? (
-          <button type="button" className="plugin-secondary" disabled={Boolean(busy)} onClick={refresh}>
-            重新检查
-          </button>
-        ) : (
-          <button type="button" className="plugin-primary" disabled={!plan || Boolean(busy)} onClick={() => void apply()}>
-            {busy ? '准备安装中…' : '确认安装'}
-          </button>
-        )}
-      </div>
-    </section>
+    </CollectionDialog>
   )
 }

@@ -13,58 +13,6 @@
   line-height: 1.5;
 }
 :root[data-theme="light"] .extension-settings { --plugin-star: #9b651e; }
-.extension-settings-entry {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-column-gap: 11px;
-  align-items: center;
-  text-align: left;
-  cursor: pointer;
-}
-.extension-settings-entry,
-[data-layout="large"] .extension-settings-entry {
-  display: grid;
-  width: 100%;
-  min-height: 62px;
-  padding: 12px 15px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  background: var(--panel);
-  font: inherit;
-  color: var(--ink);
-}
-.extension-settings-entry:hover,
-[data-layout="large"] .extension-settings-entry:hover {
-  background: var(--panel-raised);
-}
-.extension-settings-entry:focus {
-  outline: 2px solid var(--cyan);
-  outline-offset: 2px;
-}
-.extension-entry-icon {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--panel-raised);
-  color: var(--cyan);
-}
-.extension-entry-icon > svg,
-.extension-settings-entry > svg {
-  width: 18px;
-  height: 18px;
-}
-.extension-settings-entry > svg {
-  color: var(--muted);
-}
-[data-layout="large"] .extension-settings-entry {
-  grid-column-gap: 14px;
-  margin-bottom: 18px;
-  min-height: calc(64px * var(--large-scale));
-  padding: 12px 18px;
-  border-radius: 16px;
-}
-
 .plugin-toolbar,
 .plugin-tabs,
 .plugin-categories,
@@ -90,8 +38,7 @@
 .extension-settings .plugin-tabs button,
 .extension-settings .plugin-categories button,
 .extension-settings .plugin-refresh,
-.extension-settings .plugin-search button,
-.extension-settings .plugin-detail-actions button {
+.extension-settings .plugin-search button {
   min-height: var(--plugin-target);
   padding: 0 12px;
   border: 1px solid transparent;
@@ -172,7 +119,7 @@
 .extension-settings .plugin-categories button:hover,
 .extension-settings .plugin-refresh:hover,
 .extension-settings .plugin-search button:hover,
-.extension-settings .plugin-detail-actions button:not(.plugin-primary):hover,
+.extension-settings .plugin-secondary:not(:disabled):hover,
 .extension-settings .plugin-stars button:hover {
   background: var(--panel-raised);
   color: var(--ink);
@@ -287,8 +234,13 @@
 .plugin-entry-main .plugin-status { grid-column: 3; }
 .plugin-status[data-active="true"] { color: var(--cyan); }
 
-.plugin-detail { max-width: 720px; margin: 4px 0 0; overflow-wrap: break-word; }
-.plugin-detail-intro { display: flex; align-items: flex-start; }
+.extension-settings-detail { display:flex;flex-direction:column;flex:1 1 auto;min-height:0; }
+.plugin-detail { display:flex;flex-direction:column;min-height:0;max-width:720px;overflow-wrap:break-word; }
+.plugin-detail > .dialog-scroll-body { padding:0 6px 1px; }
+.plugin-detail-stage:not([hidden]) { display:flex;flex-direction:column;overflow:hidden; }
+.plugin-detail-stage > header { flex:none; }
+.stage-scroll.plugin-detail-stage { padding-bottom:12px; }
+.plugin-detail-intro { display:flex;align-items:flex-start;flex:none;padding-bottom:12px;border-bottom:1px solid var(--line); }
 .plugin-detail-intro .plugin-icon { width: 62px; height: 62px; margin-right: 15px; border-radius: 17px; }
 .extension-settings .plugin-detail-intro .plugin-icon > svg { width: 29px; height: 29px; }
 .plugin-detail-identity { min-width: 0; }
@@ -304,8 +256,11 @@
   color: var(--muted);
   font-size: var(--plugin-meta);
 }
-.plugin-detail-actions { flex-wrap: wrap; margin: 12px -8px 16px 0; }
+.plugin-detail-actions { flex:none;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line); }
 .plugin-detail-actions:empty { display: none; }
+.plugin-secondary,.extension-settings .plugin-secondary {
+  min-height:var(--plugin-target,44px);padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;
+}
 .extension-settings .plugin-detail-actions button {
   margin: 0 8px 6px 0;
   border-color: var(--line);
@@ -546,3 +501,11 @@
   color: var(--muted);
   font-size: var(--plugin-meta);
 }
+
+.plugin-runtime { position:relative; }
+.plugin-runtime > .plugin-refresh { position:absolute;top:4px;right:0;z-index:1; }
+.plugin-runtime summary { display:list-item;min-height:30px;padding-right:calc(var(--plugin-target) + 8px);cursor:pointer;font-weight:650; }
+.plugin-install-plan .dialog-scroll-body { padding:0 6px; }
+.plugin-install-plan .plugin-permission-list > li { display:block;margin-top:10px; }
+.plugin-install-plan .plugin-permission-list label { display:inline-flex;margin-right:6px; }
+.plugin-install-plan .plugin-plan-scope { display:block;padding-left:24px;overflow-wrap:anywhere; }
