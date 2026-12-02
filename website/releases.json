@@ -119,23 +119,23 @@
           "id": "gitee",
           "name": "Gitee",
           "recommended": true,
-          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build1_Android_arm64.apk"
+          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build3-android-all_Android_arm64.apk"
         },
         {
           "id": "github",
           "name": "GitHub",
-          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build1_Android_arm64.apk"
+          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build3-android-all_Android_arm64.apk"
         }
       ],
-      "file": "BiliMusic_0.5.0_build1_Android_arm64.apk",
-      "size": 23101534,
-      "sha256": "a44bfe8fd827d9c26dbc4d14673d301ca05dd7f215ec1334d9b1759de3407ea1",
+      "file": "BiliMusic_0.5.0_build3-android-all_Android_arm64.apk",
+      "size": 23629917,
+      "sha256": "b55b5e54cac564b20e03e2f037c212831436c3ea221f9f955a5347709027a41a",
       "architecture": "ARM64 · 64 位",
       "requirements": "Android 8+ · 下载 APK 后安装",
       "packageFormat": "apk",
       "version": "0.5.0",
-      "build": 1,
-      "sourceCommit": "932c9f3711115accc3dc203a4dd7e1b4f0be7d59"
+      "build": 3,
+      "sourceCommit": "597aae3b453125e77f5747fff3a5eef145e2d2e4"
     },
     {
       "id": "android-large",
@@ -144,24 +144,24 @@
       "architecture": "ARM64",
       "requirements": "Android 8+ · 支持触控与遥控器",
       "version": "0.5.0",
-      "file": "BiliMusic_0.5.0_build2_Android_LargeScreen_arm64.apk",
-      "size": 23060630,
-      "sha256": "4b8c2d72c11ada7eb5539b2902f59521f80fd845b7843c9901961d8c8920afef",
+      "file": "BiliMusic_0.5.0_build3-android-all_Android_LargeScreen_arm64.apk",
+      "size": 23572629,
+      "sha256": "1ccaf7d338b4399b12decc4ad595416f7d4a9cc12722322fe6f975eefe5fa876",
       "channels": [
         {
           "id": "gitee",
           "name": "Gitee",
           "recommended": true,
-          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build2_Android_LargeScreen_arm64.apk"
+          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build3-android-all_Android_LargeScreen_arm64.apk"
         },
         {
           "id": "github",
           "name": "GitHub",
-          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build2_Android_LargeScreen_arm64.apk"
+          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build3-android-all_Android_LargeScreen_arm64.apk"
         }
       ],
-      "build": 2,
-      "sourceCommit": "865462fff73f53e8210174df4030f111e5a085c2"
+      "build": 3,
+      "sourceCommit": "597aae3b453125e77f5747fff3a5eef145e2d2e4"
     },
     {
       "id": "android-large-armv7",
@@ -170,24 +170,24 @@
       "architecture": "ARMv7",
       "requirements": "Android 8+ · 支持触控与遥控器",
       "version": "0.5.0",
-      "file": "BiliMusic_0.5.0_build2_Android_LargeScreen_armv7.apk",
-      "size": 16847000,
-      "sha256": "cc4fc4823668b3d1aed2360830320f6e17762d46904a321ea695173e4e21738a",
+      "file": "BiliMusic_0.5.0_build3-android-all_Android_LargeScreen_armv7.apk",
+      "size": 17399959,
+      "sha256": "950a35a1546c49f196b819d8ee111b22ba311139be5b9c4faab28d53abae47c7",
       "channels": [
         {
           "id": "gitee",
           "name": "Gitee",
           "recommended": true,
-          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build2_Android_LargeScreen_armv7.apk"
+          "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build3-android-all_Android_LargeScreen_armv7.apk"
         },
         {
           "id": "github",
           "name": "GitHub",
-          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build2_Android_LargeScreen_armv7.apk"
+          "url": "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/BiliMusic_0.5.0_build3-android-all_Android_LargeScreen_armv7.apk"
         }
       ],
-      "build": 2,
-      "sourceCommit": "865462fff73f53e8210174df4030f111e5a085c2"
+      "build": 3,
+      "sourceCommit": "597aae3b453125e77f5747fff3a5eef145e2d2e4"
     },
     {
       "id": "ios",
@@ -361,6 +361,8 @@
       "publishedAt": "2026-12-01T08:18:42.405522+00:00",
       "kind": "release",
       "changes": [
+        "Android 手机、平板和车机切换到 Media3 ExoPlayer，改善 B 站分片音频和 Hi-Res FLAC 的播放兼容性。",
+        "修复长歌单整理时拖动歌曲并滚动页面严重掉帧的问题，拖到边缘可持续滚动，松手按指示线完成排序。",
         "修复 Android 手机、车机和电视在跟随系统外观时可能以错误主题启动的问题。",
         "修复车机和电视安装需要授权的插件时，点击确认安装后未显示权限弹窗的问题。",
         "桌面插件授权改用可滚动的应用内窗口，清楚显示权限范围。",
@@ -758,6 +760,43 @@
     }
   ],
   "updateNotes": [
+    {
+      "version": "0.5.0",
+      "builds": {
+        "android": 3
+      },
+      "changes": [
+        {
+          "id": "android-exoplayer",
+          "text": "Android 手机、平板和车机切换到 Media3 ExoPlayer，改善 B 站分片音频和 Hi-Res FLAC 的播放兼容性。"
+        },
+        {
+          "id": "android-system-theme-startup",
+          "text": "修复 Android 手机、车机和电视在跟随系统外观时可能以错误主题启动的问题。"
+        },
+        {
+          "id": "large-playlist-drag-performance",
+          "text": "修复长歌单整理时拖动歌曲并滚动页面严重掉帧的问题，拖到边缘可持续滚动，松手按指示线完成排序。"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "builds": {
+        "android-large": 3,
+        "android-large-armv7": 3
+      },
+      "changes": [
+        {
+          "id": "android-exoplayer",
+          "text": "Android 手机、平板和车机切换到 Media3 ExoPlayer，改善 B 站分片音频和 Hi-Res FLAC 的播放兼容性。"
+        },
+        {
+          "id": "large-playlist-drag-performance",
+          "text": "修复长歌单整理时拖动歌曲并滚动页面严重掉帧的问题，拖到边缘可持续滚动，松手按指示线完成排序。"
+        }
+      ]
+    },
     {
       "version": "0.5.0",
       "builds": {
