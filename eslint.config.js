@@ -180,6 +180,9 @@ export default tseslint.config(
     plugins: {promise, security, sonarjs},
     rules: {
       'promise/always-return': 'warn',
+      // Nested chains hid conditional follow-up requests; those call sites now
+      // use async/await, so new nesting fails.
+      'promise/no-nesting': 'error',
       // Test fixtures build regexes from fixed local lists; each of those
       // sites carries an explicit disable, so a new dynamic pattern in
       // product code fails instead of joining a warning budget.

@@ -1372,11 +1372,14 @@ function reportNativeObservationFailure(epoch: number) {
 if (isMobile) {
   const epoch = accountEpoch()
   void ensureNativeReady().then(
-    () => {
-      if (epoch !== accountEpoch()) return
-      return applyLoudnessSetting().catch(() => {
+    async () => {
+      if (epoch !== accountEpoch()) return undefined
+      try {
+        await applyLoudnessSetting()
+      } catch {
         if (epoch === accountEpoch()) startDiagnosticTrace('playback', {engine: audioDiagnosticEngine()}).emit('control', 'failed', {code: 'native_loudness_unavailable'})
-      })
+      }
+      return undefined
     },
     () => reportNativeObservationFailure(epoch)
   )

@@ -30,7 +30,14 @@ export function FloatingLyricsUnlockWindow() {
       })
       .catch(() => undefined)
       .then(() => {
-        if (alive) void invoke('floating_lyrics_unlock_ready').catch(() => undefined)
+        if (!alive) return
+        void (async () => {
+          try {
+            await invoke('floating_lyrics_unlock_ready')
+          } catch {
+            // The unlock handshake is best-effort.
+          }
+        })()
       })
     return () => {
       alive = false

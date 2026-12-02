@@ -1,6 +1,5 @@
 {
   "promise/always-return": 82,
-  "promise/no-nesting": 6,
   "react-hooks/exhaustive-deps": 52,
   "react-hooks/immutability": 12,
   "react-hooks/preserve-manual-memoization": 3,
