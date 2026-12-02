@@ -82,10 +82,9 @@ function titlesBeforeNumberedTimes(line: string, marks: readonly TimeMark[]) {
   const titles = [first[2]]
   for (let index = 1; index < marks.length; index++) {
     const between = line.slice(marks[index - 1].end, marks[index].start)
-    const nextPrefix = new RegExp(`^[\\s,，、;；]*0*${startNumber + index}[.．、)]\\s*(.+)$`, 'u')
-    const match = nextPrefix.exec(between)
-    if (!match) return undefined
-    titles.push(match[1])
+    const next = /^[\s,，、;；]*(\d+)[.．、)]\s*(\S.*)$/u.exec(between)
+    if (!next || Number(next[1]) !== startNumber + index) return undefined
+    titles.push(next[2])
   }
   return titles
 }

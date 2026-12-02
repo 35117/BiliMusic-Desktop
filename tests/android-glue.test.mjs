@@ -39,6 +39,7 @@ test('Android preparation rejects a stale template and accepts fresh Tauri 2.12 
 test('every wry glue class is kept whole, not as an allowlist of methods', () => {
   const rules = jniKeepRules('app.bilimusic.mobile')
   for (const name of WRY_GLUE_CLASSES) {
+    // eslint-disable-next-line security/detect-non-literal-regexp -- the JNI class name comes from the local WRY_GLUE_CLASSES list
     assert.match(rules, new RegExp(`^-keep class app\\.bilimusic\\.mobile\\.${name} \\{ \\*; \\}$`, 'm'))
   }
   // wry's own proguard file lists methods, so a wry upgrade that adds a JNI method

@@ -38,6 +38,7 @@ test('display links are HTTPS URLs with no embedded credentials', () => {
 test('the shared updater progress fill uses the theme accent and both shells load its stylesheet', async () => {
   const [styles, client, car, update] = await Promise.all(['src/styles/theme.css', 'src/main.tsx', 'src/large-screen/main.tsx', 'src/features/settings/UpdateSettings.tsx'].map(file => readFile(file, 'utf8')))
   assert.match(styles, /\.update-transfer progress \{[^}]*accent-color:var\(--cyan\)/)
+  // eslint-disable-next-line security/detect-non-literal-regexp -- the pseudo-element comes from the fixed list just above
   for (const pseudo of ['webkit-progress-value', 'moz-progress-bar']) assert.match(styles, new RegExp(`\\.update-transfer progress::-${pseudo} \\{[^}]*background:var\\(--cyan\\)`))
   for (const shell of [client, car]) assert.match(shell, /styles\/theme\.css/)
   assert.match(update, /<progress[^>]+value=\{percent\}/)

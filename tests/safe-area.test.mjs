@@ -130,7 +130,9 @@ test('the composed variables keep the platform inset, add the tweak and never go
     // Old engines (the car edition's Chromium 66) get the unfloored sum; the
     // odd-screen card is absent there, so the tweak is zero and it cannot go
     // negative.
+    // eslint-disable-next-line security/detect-non-literal-regexp -- the side comes from the fixed CSS property list above
     assert.match(css, new RegExp(`--safe-area-${side}:\\s*${sum}`), `styles/safe-area.css must compose ${side}`)
+    // eslint-disable-next-line security/detect-non-literal-regexp -- the side comes from the fixed CSS property list above
     assert.match(css, new RegExp(`@supports \\(width: max\\(0px, 1px\\)\\) \\{[\\s\\S]*--safe-area-${side}:\\s*max\\(0px,\\s*${sum}\\)`), `styles/safe-area.css must floor ${side} where max() exists`)
   }
 })

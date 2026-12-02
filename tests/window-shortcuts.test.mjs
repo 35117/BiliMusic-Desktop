@@ -30,6 +30,7 @@ const app = await build({
           nativeTextEditing: 'export const suppressBrowserContextMenu=()=>{}',
           overlayStack: 'export const dispatchBack=()=>false'
         }
+        // eslint-disable-next-line security/detect-non-literal-regexp -- the mock module name comes from the local mocks map
         for (const [name, contents] of Object.entries(mocks)) builder.onLoad({filter: new RegExp(name + '$'), namespace: 'mock'}, () => ({contents}))
         builder.onResolve({filter: /player\/playerStore$/}, () => ({path: 'playerStore', namespace: 'mock'}))
         builder.onResolve({filter: /services\/globalShortcuts$/}, () => ({path: 'globalShortcuts', namespace: 'mock'}))

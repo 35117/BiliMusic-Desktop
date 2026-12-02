@@ -175,9 +175,13 @@ export default tseslint.config(
     // value is unused; `@typescript-eslint/no-floating-promises` already
     // covers the actual risk of dropping a promise.
     files: ['**/*.{js,mjs,cjs,ts,tsx}'],
-    plugins: {promise, sonarjs},
+    plugins: {promise, security, sonarjs},
     rules: {
       'promise/always-return': 'warn',
+      // Test fixtures build regexes from fixed local lists; each of those
+      // sites carries an explicit disable, so a new dynamic pattern in
+      // product code fails instead of joining a warning budget.
+      'security/detect-non-literal-regexp': 'error',
       'sonarjs/cognitive-complexity': 'warn',
       'sonarjs/no-nested-conditional': 'warn',
       // The codebase marks intentionally unused parameters and destructured

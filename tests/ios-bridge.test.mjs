@@ -23,6 +23,7 @@ test('iOS SDK listener, queue and playback calls satisfy ACL and discard stale n
     const command = full.split('|')[1]
     assert.ok(commands.has(command), `${command} missing from native command manifest`)
     assert.ok(permissions.has(`allow-${command.replaceAll('_', '-')}`), `${command} not permitted`)
+    // eslint-disable-next-line security/detect-non-literal-regexp -- the command name comes from the native command manifest fixture
     assert.ok(new RegExp(`@objc public func ${command}\\(`).test(swift), `${command} has no exported Swift selector`)
     calls.push(command)
     if (command === 'queue') queuePayloads.push(payload)

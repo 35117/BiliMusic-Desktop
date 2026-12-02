@@ -99,6 +99,7 @@ function nodes(html) {
   }
   return all
 }
+// eslint-disable-next-line security/detect-non-literal-regexp -- the class name comes from the fixture markup
 const hasClass = (node, name) => new RegExp(`class="[^"]*\\b${name}\\b`).test(node.attrs)
 const mobileRender = await renderer(true)
 test('the lyrics cover renders a placeholder and requests cold artwork immediately', () => {

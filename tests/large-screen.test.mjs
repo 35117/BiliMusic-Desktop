@@ -296,6 +296,7 @@ test('the standard car player bounds the shared row when timed lyrics resize', a
   const css = await readFile('src/large-screen/large-screen.css', 'utf8')
   // Chromium 74 grew an implicit auto row on each lyric viewport measurement.
   for (const selector of ['large-player-body', 'large-lyrics']) {
+    // eslint-disable-next-line security/detect-non-literal-regexp -- the selector comes from the fixed list just above
     const declarations = css.match(new RegExp(`^\\.${selector}\\s*\\{([^{}]*)\\}`, 'm'))?.[1] ?? ''
     assert.match(declarations, /(?:^|;)\s*grid-template-rows:\s*minmax\(0(?:px)?,\s*1fr\)\s*(?:;|$)/, `.${selector} requires a bounded grid row`)
   }

@@ -10,7 +10,6 @@
   "react-hooks/set-state-in-effect": 62,
   "react-hooks/use-memo": 1,
   "react-refresh/only-export-components": 30,
-  "security/detect-non-literal-regexp": 12,
   "security/detect-unsafe-regex": 52,
   "sonarjs/cognitive-complexity": 161,
   "sonarjs/no-nested-conditional": 477

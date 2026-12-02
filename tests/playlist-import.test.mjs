@@ -82,6 +82,7 @@ test('分享文字自动识别五个平台，拒绝伪造后缀域名', async ()
 test('搜索词保留共用版本标记，Inst/Orch 的简化只影响召回不影响版本校验', () => {
   for (const edition of ['Live', 'Cover', 'Remix', 'Remastered', 'Acoustic', 'Sped Up', 'Slowed']) {
     const song = {sourceId: 'version', title: `红豆 (${edition})`, artists: ['王菲'], durationSeconds: 240}
+    // eslint-disable-next-line security/detect-non-literal-regexp -- the edition label comes from the fixed list just above
     assert.match(importKeyword(song), new RegExp(edition, 'i'))
   }
 })
