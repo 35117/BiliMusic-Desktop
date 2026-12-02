@@ -1,1 +1,15 @@
-{"identifier":"android-player","description":"Native playback for the Android main window","platforms":["android"],"windows":["main"],"permissions":["android-player:default"]}
+{
+  "identifier": "android-player",
+  "description": "Native playback for the Android main window",
+  "platforms": [
+    "android"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "android-player:default",
+    "android-player:allow-export-local-backup-to-directory",
+    "android-player:allow-pick-local-backup-from-directory"
+  ]
+}

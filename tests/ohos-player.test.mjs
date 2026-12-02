@@ -41,6 +41,8 @@ const output = await build({
       export const asset = globalThis.ohosTest.asset;
       export const preferences = {getPreferencesSync:()=>({getSync:()=>false,putSync(){},flush:async()=>{}})};
       export const fileIo = { readTextSync: () => globalThis.ohosTest.scope };
+      export const fileUri = {};
+      export const picker = {};
       export const util = globalThis.ohosTest.util;
       export const window = { AvoidAreaType: { TYPE_SYSTEM: 0, TYPE_CUTOUT: 1, TYPE_NAVIGATION_INDICATOR: 4 } };
     `
@@ -323,6 +325,26 @@ function setup() {
     }
   }
 }
+
+test('Harmony backup commands report unavailable folder selection through the native bridge', async () => {
+  const h = setup()
+  const original = globalThis.canIUse
+  globalThis.canIUse = capability => {
+    assert.equal(capability, 'SystemCapability.FileManagement.UserFileService.FolderSelection')
+    return false
+  }
+  try {
+    for (const name of ['exportLocalBackupToDirectory', 'pickLocalBackupFromDirectory']) {
+      const reply = await h.command(name)
+      assert.equal(reply.ok, false)
+      assert.match(reply.value.message, /不支持选择文件夹/)
+    }
+  } finally {
+    await h.plugin.destroy()
+    if (original === undefined) delete globalThis.canIUse
+    else globalThis.canIUse = original
+  }
+})
 
 test('Harmony player prepares real native transport, preserves position/rate, and stops its background task on pause', async () => {
   const h = setup()

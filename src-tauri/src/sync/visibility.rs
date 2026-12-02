@@ -88,6 +88,17 @@ fn read_reg(c: &Connection, s: &str, t: &str) -> Result<Register, String> {
         .map(|r| r.unwrap_or_default())
 }
 pub fn save(db: &Database, expected: &str, changes: &[Rule]) -> Result<(), String> {
+    validate_backup(changes)?;
+    let c = db.0.lock().map_err(|_| "数据库正忙")?;
+    if account_session(&c).map_err(err)? != expected {
+        return Err("账号已切换，请重新操作".into());
+    }
+    let tx = c.unchecked_transaction().map_err(err)?;
+    save_rules(&tx, &db.1, changes)?;
+    tx.commit().map_err(err)
+}
+
+pub(super) fn validate_backup(changes: &[Rule]) -> Result<(), String> {
     if changes.len() > 10000
         || changes.iter().any(|r| !valid(&r.scope, &r.target))
         || changes
@@ -99,18 +110,41 @@ pub fn save(db: &Database, expected: &str, changes: &[Rule]) -> Result<(), Strin
     {
         return Err("隐藏规则无效".into());
     }
-    let c = db.0.lock().map_err(|_| "数据库正忙")?;
-    if account_session(&c).map_err(err)? != expected {
-        return Err("账号已切换，请重新操作".into());
+    Ok(())
+}
+
+pub(super) fn restore_backup(
+    c: &Connection,
+    root: &std::path::Path,
+    incoming: Vec<Rule>,
+    overwrite: bool,
+) -> Result<(), String> {
+    let mut rules: BTreeMap<_, _> = incoming
+        .into_iter()
+        .map(|r| ((r.scope.clone(), r.target.clone()), r))
+        .collect();
+    for mut current in self::rules(c)? {
+        let key = (current.scope.clone(), current.target.clone());
+        if overwrite {
+            if current.hidden {
+                current.hidden = false;
+                rules.entry(key).or_insert(current);
+            }
+        } else {
+            rules.remove(&key);
+        }
     }
-    let tx = c.unchecked_transaction().map_err(err)?;
-    let mut instance = get(&c, "instance")?.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-    let installation = super::engine::installation(&db.1)?;
-    let mut seq = get(&c, "sequence")?
+    save_rules(c, root, &rules.into_values().collect::<Vec<_>>())
+}
+
+fn save_rules(c: &Connection, root: &std::path::Path, changes: &[Rule]) -> Result<(), String> {
+    let mut instance = get(c, "instance")?.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let installation = super::engine::installation(root)?;
+    let mut seq = get(c, "sequence")?
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(0);
     let path = |i: &str| {
-        db.1.join("visibility-writer")
+        root.join("visibility-writer")
             .join(format!("{installation}-{i}"))
     };
     let mut lease = Lease::open(&path(&instance), &instance)?;
@@ -121,7 +155,7 @@ pub fn save(db: &Database, expected: &str, changes: &[Rule]) -> Result<(), Strin
     }
     let effective = changes
         .iter()
-        .filter_map(|r| match read_reg(&c, &r.scope, &r.target) {
+        .filter_map(|r| match read_reg(c, &r.scope, &r.target) {
             Ok(reg)
                 if !reg.values.is_empty()
                     && reg
@@ -155,15 +189,15 @@ pub fn save(db: &Database, expected: &str, changes: &[Rule]) -> Result<(), Strin
         };
         c.execute("INSERT INTO content_visibility VALUES(?1,?2,?3) ON CONFLICT(scope,target) DO UPDATE SET register=excluded.register",params![rule.scope,rule.target,serde_json::to_string(&r).map_err(err)?]).map_err(err)?;
     }
-    let revision = get(&c, "revision")?
+    let revision = get(c, "revision")?
         .and_then(|n| n.parse::<u64>().ok())
         .unwrap_or(0)
         .checked_add(1)
         .ok_or("隐藏规则版本耗尽")?;
-    put(&c, "revision", &revision.to_string())?;
-    put(&c, "instance", &instance)?;
-    put(&c, "sequence", &next.to_string())?;
-    tx.commit().map_err(err)
+    put(c, "revision", &revision.to_string())?;
+    put(c, "instance", &instance)?;
+    put(c, "sequence", &next.to_string())?;
+    Ok(())
 }
 pub fn allowed(c: &Connection, bvid: &str, cid: i64, season: Option<&str>) -> Result<bool, String> {
     if season.is_some_and(|s| s.starts_with("season:"))

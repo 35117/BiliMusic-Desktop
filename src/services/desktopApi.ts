@@ -438,3 +438,94 @@ export function fromStoredTrack(track: StoredTrack): Track {
 }
 
 export {commandErrorMessage} from './userErrors'
+
+export type LocalBackupCounts = {
+  playlists: number
+  tracks: number
+  favorites: number
+  collections: number
+  chapters: number
+  lyrics: number
+  listeningRecords: number
+}
+export type LocalBackupPreview = {
+  exportedAt: string
+  appVersion: string
+  accountScope: 'guest' | 'account'
+  counts: LocalBackupCounts
+  warnings: string[]
+  backupSha256: string
+}
+export type LocalBackupMode = 'merge' | 'overwrite'
+type LocalBackupPayload = {manifestJson: string; backupJson: string}
+type LocalBackupBundle = LocalBackupPayload & {folderName: string; counts: LocalBackupCounts}
+type LocalBackupSource = {directory: string} | LocalBackupPayload
+export type LocalBackupSelection = {preview: LocalBackupPreview; source: LocalBackupSource; expectedEpoch: string; epoch: number}
+
+function assertLocalBackupAccount(epoch: number) {
+  if (epoch !== accountEpoch()) throw new Error('账号已切换，请重新选择文件夹')
+}
+
+async function localBackupPlatform() {
+  const {isAndroid, isIOS, isOHOS} = await import('./platform')
+  return isAndroid ? 'android-player' : isIOS ? 'ios-player' : isOHOS ? 'ohos-player' : undefined
+}
+
+async function pickBackupDirectory(title: string) {
+  const {open} = await import('@tauri-apps/plugin-dialog')
+  return open({directory: true, title})
+}
+
+export async function exportLocalBackup(): Promise<string | null> {
+  const epoch = accountEpoch()
+  const expectedEpoch = await invoke<string>('account_session')
+  const platform = await localBackupPlatform()
+  assertLocalBackupAccount(epoch)
+  if (platform) {
+    const {folderName, manifestJson, backupJson} = await invoke<LocalBackupBundle>('local_data_build_bundle', {expectedEpoch})
+    assertLocalBackupAccount(epoch)
+    const result = await invoke<{folderName?: string}>(`plugin:${platform}|export_local_backup_to_directory`, {folderName, manifestJson, backupJson})
+    assertLocalBackupAccount(epoch)
+    return result.folderName ?? null
+  }
+  const directory = await pickBackupDirectory('选择导出目标文件夹')
+  assertLocalBackupAccount(epoch)
+  if (!directory) return null
+  const path = await invoke<string>('local_data_export_to_directory', {directory, expectedEpoch})
+  assertLocalBackupAccount(epoch)
+  return path
+}
+
+export async function selectLocalBackup(): Promise<LocalBackupSelection | null> {
+  const epoch = accountEpoch()
+  const expectedEpoch = await invoke<string>('account_session')
+  const platform = await localBackupPlatform()
+  assertLocalBackupAccount(epoch)
+  let source: LocalBackupSource
+  if (platform) {
+    const result = await invoke<LocalBackupPayload | {cancelled: true}>(`plugin:${platform}|pick_local_backup_from_directory`)
+    if ('cancelled' in result) return null
+    source = result
+  } else {
+    const directory = await pickBackupDirectory('选择 BiliMusic 备份文件夹')
+    if (!directory) return null
+    source = {directory}
+  }
+  assertLocalBackupAccount(epoch)
+  const preview = await invoke<LocalBackupPreview>('directory' in source ? 'local_data_preview_import_directory' : 'local_data_preview_import_payload', source)
+  assertLocalBackupAccount(epoch)
+  return {preview, source, expectedEpoch, epoch}
+}
+
+export async function importLocalBackup(selection: LocalBackupSelection, mode: LocalBackupMode) {
+  const {source, expectedEpoch, epoch, preview} = selection
+  assertLocalBackupAccount(epoch)
+  const result = await invoke<{safetySnapshotPath: string}>('directory' in source ? 'local_data_import_directory' : 'local_data_import_payload', {
+    ...source,
+    mode,
+    expectedEpoch,
+    expectedSha256: preview.backupSha256
+  })
+  assertLocalBackupAccount(epoch)
+  return result
+}

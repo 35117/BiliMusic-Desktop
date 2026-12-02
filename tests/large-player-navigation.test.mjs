@@ -121,6 +121,22 @@ test('fullscreen or modal scopes do not escape into the background player header
     assert.equal(h.press(h.progress, 'ArrowUp'), 'modal-close')
   })
 })
+test('directional focus and Enter can select a radio option in a car dialog', () => {
+  fixture(h => {
+    const merge = h.el('merge', h.info, 100, 100)
+    const overwrite = h.el('overwrite', h.info, 100, 170)
+    let selected = 'merge'
+    overwrite.matches = selector => selector === 'input[type="radio"]:enabled'
+    overwrite.click = () => {
+      selected = 'overwrite'
+    }
+    h.setScopes([{closest: () => null, getClientRects: () => [{}], querySelectorAll: () => [merge, overwrite]}])
+    assert.equal(h.press(merge, 'ArrowDown'), 'overwrite')
+    assert.equal(selected, 'merge')
+    assert.equal(h.press(overwrite, 'Enter'), 'overwrite')
+    assert.equal(selected, 'overwrite')
+  })
+})
 test('video progress up visits fullscreen before the header, while cover mode has no extra stop', () => {
   fixture(h => {
     const fullscreen = h.el('video-fullscreen', h.info, 470, 350)

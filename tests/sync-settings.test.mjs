@@ -36,7 +36,7 @@ const output = await build({
             invoke: `export const invoke = (...args) => globalThis.syncSettingsTest.invoke(...args);`,
             sync: `export const defaultSyncConfig={enabled:false,provider:'webdav',uid:'42',url:'https://dav.jianguoyun.com/dav/',history:false,initialized:false,deviceId:''}; export const syncNow=(...args)=>globalThis.syncSettingsTest.syncNow(...args); export const syncStatus=async()=>({});`,
             'library-sync': `export const refreshSyncedLibrary=async()=>{};`,
-            api: `export const inDesktopShell=true; export const commandErrorMessage=e=>e.message;`,
+            api: `export const inDesktopShell=true; export const commandErrorMessage=e=>e.message; export const exportLocalBackup=async()=>null;`,
             player: `export const resetPlayerForAccount=async()=>{throw new Error('Connecting sync must not reset the account or player')};`
           }[path]
         }))

@@ -139,7 +139,11 @@ def overlay():
     write_text(APP / 'tauri.conf.json', json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     capability = json.loads((ROOT / 'src-tauri/capabilities/default.json').read_text())
     capability['permissions'] = [p for p in capability['permissions'] if not p.startswith('dialog:')]
-    capability['permissions'].append('ohos-player:default')
+    capability['permissions'].extend([
+        'ohos-player:default',
+        'ohos-player:allow-export-local-backup-to-directory',
+        'ohos-player:allow-pick-local-backup-from-directory',
+    ])
     (APP / 'capabilities').mkdir(exist_ok=True)
     write_text(APP / 'capabilities/default.json', json.dumps(capability, indent=2) + '\n')
 
@@ -173,6 +177,7 @@ def prepare_hap():
     shutil.copy2(ROOT / 'native/ohos-player/ohos/ResumePolicy.ets', ets / 'ResumePolicy.ets')
     shutil.copy2(ROOT / 'native/ohos-player/ohos/OutputGain.ets', ets / 'OutputGain.ets')
     shutil.copy2(ROOT / 'native/ohos-player/ohos/Artwork.ets', ets / 'Artwork.ets')
+    shutil.copy2(ROOT / 'native/ohos-player/ohos/LocalBackup.ets', ets / 'LocalBackup.ets')
     shutil.copy2(ROOT / 'native/ohos-player/ohos/WebDAV.ets', ets / 'WebDAV.ets')
     shutil.copy2(ROOT / 'native/ohos-player/ohos/NeteaseLogin.ets', ets / 'NeteaseLogin.ets')
     native_types = entry / 'src/main/cpp/types/libbilimusic_lib'

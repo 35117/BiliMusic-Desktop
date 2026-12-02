@@ -165,6 +165,86 @@ pub fn save(
     Ok(result)
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct BackupChapter {
+    bvid: String,
+    cid: i64,
+    pub(super) chapters: Vec<SavedChapter>,
+}
+
+pub(super) fn backup(c: &Connection) -> Result<Vec<BackupChapter>, String> {
+    let mut q = c
+        .prepare("SELECT bvid,cid,register_json FROM saved_chapters ORDER BY bvid,cid")
+        .map_err(err)?;
+    let rows = q
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(err)?;
+    let mut entries = Vec::new();
+    for row in rows {
+        let (bvid, cid, raw) = row.map_err(err)?;
+        let register = serde_json::from_str(&raw).map_err(err)?;
+        if let Some(chapters) = snapshot(String::new(), &register)?.chapters {
+            entries.push(BackupChapter {
+                bvid,
+                cid,
+                chapters,
+            });
+        }
+    }
+    Ok(entries)
+}
+
+pub(super) fn validate_backup(entries: &[BackupChapter]) -> Result<(), String> {
+    let mut keys = BTreeSet::new();
+    for entry in entries {
+        if !valid_key(&entry.bvid, entry.cid) || !keys.insert((&entry.bvid, entry.cid)) {
+            return Err("备份的章节对应的视频无效".into());
+        }
+        validate_list(&entry.chapters)?;
+    }
+    Ok(())
+}
+
+pub(super) fn restore_backup(
+    c: &Connection,
+    root: &std::path::Path,
+    entries: Vec<BackupChapter>,
+    overwrite: bool,
+) -> Result<(), String> {
+    let mut values: BTreeMap<_, _> = entries
+        .into_iter()
+        .map(|entry| {
+            (
+                (entry.bvid, entry.cid),
+                Cell::Value(serde_json::json!(entry.chapters)),
+            )
+        })
+        .collect();
+    if overwrite {
+        for entry in backup(c)? {
+            values
+                .entry((entry.bvid, entry.cid))
+                .or_insert(Cell::Missing);
+        }
+    }
+    for ((bvid, cid), cell) in values {
+        let mut current = read_register(c, &bvid, cid)?;
+        if selected(&current) == Some(&cell) || (!overwrite && !current.values.is_empty()) {
+            continue;
+        }
+        register_extension::edit_register(c, root, &EXTENSION, &mut current, cell)?;
+        write_register(c, &bvid, cid, &current)?;
+    }
+    Ok(())
+}
+
 fn packet_keys(key: &str) -> Result<(&str, i64), String> {
     let (bvid, cid) = key.split_once(':').ok_or("章节同步键无效")?;
     let number = cid.parse::<i64>().map_err(err)?;

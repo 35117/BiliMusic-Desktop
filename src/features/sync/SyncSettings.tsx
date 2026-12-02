@@ -1,3 +1,4 @@
+import {exportLocalBackup} from '../../services/desktopApi'
 import {accountQueryKey} from '../../services/queryKeys'
 import {syncErrorMessage} from '../../services/userErrors'
 import {useSyncAttention, clearSyncAttention, reportSyncError} from '../../services/syncAttention'
@@ -180,8 +181,8 @@ export function SyncSettings({embedded = false}: {embedded?: boolean} = {}) {
   if (statisticsIssue) issues.push({area: '听歌统计', issue: statisticsIssue})
   const exportBackup = () =>
     action(async session => {
-      const path = await invoke<string>('sync_export')
-      if (session === accountEpoch()) setMessage(`备份已保存到 ${path}`)
+      const path = await exportLocalBackup()
+      if (path && session === accountEpoch()) setMessage(`备份已保存到 ${path}`)
     })
   const retry = (statisticsOnly: boolean) => {
     if (statisticsOnly) return action(session => syncStatistics(session))
@@ -431,7 +432,7 @@ export function SyncSettings({embedded = false}: {embedded?: boolean} = {}) {
                   <div className="sync-setting-row">
                     <div>
                       <strong>本机资料</strong>
-                      <small>导入保留原资料；备份导出到本机。</small>
+                      <small>导入保留原资料，备份可导出到所选文件夹。</small>
                     </div>
                     <div className="sync-actions">
                       <button
@@ -447,16 +448,8 @@ export function SyncSettings({embedded = false}: {embedded?: boolean} = {}) {
                       >
                         导入原有资料
                       </button>
-                      <button
-                        disabled={busy}
-                        onClick={() =>
-                          void action(async () => {
-                            const path = await invoke<string>('sync_export')
-                            setMessage(`备份已保存：${path}`)
-                          })
-                        }
-                      >
-                        导出备份
+                      <button disabled={busy} onClick={() => void exportBackup()}>
+                        选择文件夹导出
                       </button>
                     </div>
                   </div>

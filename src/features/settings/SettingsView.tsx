@@ -1,3 +1,4 @@
+import {LocalDataSettings} from './LocalDataSettings'
 import {ExtensionSettingsEntry} from './ExtensionsSettings'
 import {LoudnessSettings} from './LoudnessSettings'
 import {SystemTitleLyricsSettings} from './SystemTitleLyricsSettings'
@@ -113,6 +114,7 @@ export function SettingsView({embedded = false, onOpenExtensions}: {readonly emb
       <section className="settings-group" aria-labelledby="settings-library">
         <h3 id="settings-library">音乐资料</h3>
         <div className="settings-group-body">
+          <LocalDataSettings />
           <SettingsDisclosure
             icon={attention ? <TriangleAlert className="sync-warning-icon" /> : <Cloud />}
             title={<span className="sync-entry-title">云同步{attention && <span className="sync-warning-label">待处理</span>}</span>}

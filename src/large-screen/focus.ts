@@ -77,7 +77,7 @@ export function installDirectionalFocus(options: {onEdit?: () => void} = {}) {
     }
   }
   const regionSelector = '.large-nav,.large-dock,.large-player-header,.large-player-info,.large-lyrics,.large-player-footer,.large-resume,.large-home-shortcuts'
-  const editable = (target: HTMLElement) => target.matches('input:not([type="range"]):not([type="checkbox"]),textarea,[contenteditable="true"]')
+  const editable = (target: HTMLElement) => target.matches('input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),textarea,[contenteditable="true"]')
   const pointer = (event: PointerEvent) => {
     const target = event.target as HTMLElement
     if (editable(target)) target.dataset.largeEditing = 'true'
@@ -95,6 +95,12 @@ export function installDirectionalFocus(options: {onEdit?: () => void} = {}) {
   }
   const keydown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement
+    if (event.defaultPrevented) return
+    if (event.key === 'Enter' && target.matches('input[type="radio"]:enabled')) {
+      event.preventDefault()
+      target.click()
+      return
+    }
     if (editable(target)) {
       if (event.key === 'Enter' && !target.dataset.largeEditing) {
         event.preventDefault()
@@ -113,7 +119,7 @@ export function installDirectionalFocus(options: {onEdit?: () => void} = {}) {
       if (event.key !== 'Tab' && document.documentElement.dataset.keyboardOpen) return
       if (target.dataset.largeEditing && ['ArrowLeft', 'ArrowRight'].includes(event.key)) return
     }
-    if (event.defaultPrevented || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'].includes(event.key)) return
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'].includes(event.key)) return
     if (target.matches('input[type="range"]') && !target.closest('.large-progress') && ['ArrowLeft', 'ArrowRight'].includes(event.key)) return
     if (event.key !== 'Tab' && target.matches('select')) return
     const scopes = [...document.querySelectorAll<HTMLElement>('[aria-modal="true"],[data-overflow-panel]')].filter(focusVisible)

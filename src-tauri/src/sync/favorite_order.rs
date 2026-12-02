@@ -44,7 +44,7 @@ fn selected(register: &Register) -> Option<&Cell> {
     register.values.last().map(|candidate| &candidate.cell)
 }
 
-fn validate(value: &Value) -> Result<(), String> {
+pub(super) fn validate(value: &Value) -> Result<(), String> {
     let Some(ids) = value.as_array().filter(|ids| ids.len() <= MAX_TRACKS) else {
         return Err("我喜欢的排序记录无效".into());
     };

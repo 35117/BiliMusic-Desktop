@@ -141,6 +141,63 @@ pub fn validate(key: &str, reg: &Register) -> Result<(), String> {
     }
     Ok(())
 }
+pub(crate) fn validate_backup_entry(key: &str, entry: &Value) -> Result<(), String> {
+    if entry.deleted {
+        return Err("备份的导入条目无效".into());
+    }
+    let dot = Dot {
+        actor: uuid::Uuid::nil().to_string(),
+        seq: 1,
+    };
+    let mut register = Register::default();
+    register.seen.insert(&dot);
+    register.values.push(Candidate {
+        dot,
+        cell: Cell::Value(serde_json::to_value(entry).map_err(err)?),
+    });
+    validate(key, &register)
+}
+
+pub(crate) fn restore_backup(
+    c: &Connection,
+    mut incoming: BTreeMap<String, Value>,
+    overwrite: bool,
+) -> Result<(), String> {
+    let mut changed = false;
+    for (key, register) in registers(c, false)? {
+        let old = selected(&register);
+        let new = incoming.remove(&key);
+        if overwrite && (old.is_some() || new.is_some()) {
+            let playlist = new
+                .as_ref()
+                .or(old.as_ref())
+                .expect("matched entry")
+                .playlist_id
+                .clone();
+            let cell = new
+                .map(|entry| serde_json::to_value(entry).map(Cell::Value).map_err(err))
+                .transpose()?
+                .unwrap_or(Cell::Missing);
+            assign(c, &key, &playlist, &register, cell)?;
+            changed = true;
+        }
+    }
+    for (key, entry) in incoming {
+        assign(
+            c,
+            &key,
+            &entry.playlist_id,
+            &Register::default(),
+            Cell::Value(serde_json::to_value(&entry).map_err(err)?),
+        )?;
+        changed = true;
+    }
+    if changed {
+        project(c)?;
+    }
+    Ok(())
+}
+
 pub fn read(c: &Connection, key: &str) -> Result<Register, String> {
     let raw: Option<String> = c
         .query_row(

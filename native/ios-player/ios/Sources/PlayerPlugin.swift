@@ -952,6 +952,38 @@ class PlayerPlugin: Plugin {
         }
     }
 
+    private var localBackupPicker: LocalBackupPicker?
+
+    @objc public func exportLocalBackupToDirectory(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(LocalBackupArgs.self)
+        openLocalBackupPicker(invoke, export: args)
+    }
+
+    @objc public func pickLocalBackupFromDirectory(_ invoke: Invoke) {
+        openLocalBackupPicker(invoke, export: nil)
+    }
+
+    private func openLocalBackupPicker(_ invoke: Invoke, export: LocalBackupArgs?) {
+        onMain { [self] in
+            guard localBackupPicker == nil, var presenter = webview?.window?.rootViewController else {
+                invoke.reject("无法打开系统文件夹选择器")
+                return
+            }
+            while let presented = presenter.presentedViewController {
+                presenter = presented
+            }
+            guard presenter.viewIfLoaded?.window != nil, !presenter.isBeingDismissed else {
+                invoke.reject("无法打开系统文件夹选择器，请重试")
+                return
+            }
+            let picker = LocalBackupPicker(invoke: invoke, export: export) { [weak self] in
+                self?.localBackupPicker = nil
+            }
+            localBackupPicker = picker
+            picker.present(from: presenter)
+        }
+    }
+
     @objc public func export_download(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(ExportArgs.self)
         onMain { [self] in

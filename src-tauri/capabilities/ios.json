@@ -8,6 +8,8 @@
     "main"
   ],
   "permissions": [
-    "ios-player:default"
+    "ios-player:default",
+    "ios-player:allow-export-local-backup-to-directory",
+    "ios-player:allow-pick-local-backup-from-directory"
   ]
 }

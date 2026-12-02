@@ -1,3 +1,4 @@
+import {LocalDataSettings} from '../features/settings/LocalDataSettings'
 import {SettingsDisclosure} from '../features/settings/SettingsDisclosure'
 import {AndroidDownloadDestinationField} from '../features/downloads/AndroidDownloadDestination'
 import {isAndroid} from '../services/platform'
@@ -40,6 +41,7 @@ export function LargeSettings({onOpenExtensions, loginRequested}: {readonly onOp
         <UpdateSettings large />
         <DiagnosticsSettings large />
         <FeedbackSettings />
+        <LocalDataSettings large />
         {isAndroid && (
           <SettingsDisclosure icon={<Download />} title="下载目录" description="管理下载音乐的保存文件夹">
             <AndroidDownloadDestinationField />

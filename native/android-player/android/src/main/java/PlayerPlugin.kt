@@ -11,6 +11,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.documentfile.provider.DocumentFile
 import androidx.webkit.WebViewCompat
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -177,6 +178,71 @@ class PlayerPlugin(
             Configuration.UI_MODE_NIGHT_NO -> "light"
             else -> null
         }
+
+    private val localBackupStorage by lazy { LocalBackupStorage(activity.contentResolver) }
+
+    @Command
+    fun exportLocalBackupToDirectory(invoke: Invoke) = openLocalBackupPicker(invoke, true, "localBackupExportChosen")
+
+    @Command
+    fun pickLocalBackupFromDirectory(invoke: Invoke) = openLocalBackupPicker(invoke, false, "localBackupImportChosen")
+
+    private fun openLocalBackupPicker(
+        invoke: Invoke,
+        export: Boolean,
+        callback: String,
+    ) {
+        activity.runOnUiThread {
+            try {
+                localBackupStorage.launchPicker(export) { startActivityForResult(invoke, it, callback) }
+            } catch (error: IllegalStateException) {
+                invoke.reject(error.message ?: "无法打开系统文件夹选择器")
+            } catch (_: Exception) {
+                invoke.reject("无法打开系统文件夹选择器")
+            }
+        }
+    }
+
+    @ActivityCallback
+    fun localBackupExportChosen(
+        invoke: Invoke,
+        result: ActivityResult,
+    ) = withLocalBackupDirectory(invoke, result) { directory ->
+        val folder = localBackupStorage.export(directory, invoke.parseArgs(LocalBackupArgs::class.java))
+        JSObject().put("folderName", folder)
+    }
+
+    @ActivityCallback
+    fun localBackupImportChosen(
+        invoke: Invoke,
+        result: ActivityResult,
+    ) = withLocalBackupDirectory(invoke, result) { directory ->
+        val (manifest, backup) = localBackupStorage.read(directory)
+        JSObject().put("manifestJson", manifest).put("backupJson", backup)
+    }
+
+    private fun withLocalBackupDirectory(
+        invoke: Invoke,
+        result: ActivityResult,
+        operation: (DocumentFile) -> JSObject,
+    ) {
+        val uri = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null) {
+            invoke.resolve(JSObject().put("cancelled", true))
+            return
+        }
+        downloadWorker.execute {
+            try {
+                val directory = DocumentFile.fromTreeUri(activity, uri)
+                check(directory != null && directory.isDirectory) { "无法访问选中的文件夹" }
+                invoke.resolve(operation(directory))
+            } catch (error: IllegalStateException) {
+                invoke.reject(error.message ?: "无法使用选中的文件夹")
+            } catch (_: Exception) {
+                invoke.reject("无法读写备份，请检查文件夹权限和文件格式")
+            }
+        }
+    }
 
     // These storage commands are called by Rust only; they have no WebView ACL grant.
     @Command
