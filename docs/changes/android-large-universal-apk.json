@@ -1,0 +1,6 @@
+{
+  "kind": "changed",
+  "platforms": ["android-large", "android-large-armv7"],
+  "summary": "车机和 TV 恢复使用同一个 ARM64 / ARMv7 安装包。",
+  "detail": "官网提供一个下载入口。已有的车机通用包和 ARM64、ARMv7 分架构包都可通过应用内更新覆盖安装。"
+}

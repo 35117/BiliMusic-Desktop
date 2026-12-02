@@ -16,7 +16,11 @@ async function texts(directory) {
   }
   return files
 }
-const metadata = JSON.parse(execFileSync('cargo', ['metadata', '--locked', '--manifest-path', manifest, '--filter-platform', target, '--format-version', '1'], {maxBuffer: 32 * 1024 * 1024}))
+const cargoPackages = new Map()
+for (const rustTarget of target.split(',')) {
+  const metadata = JSON.parse(execFileSync('cargo', ['metadata', '--locked', '--manifest-path', manifest, '--filter-platform', rustTarget, '--format-version', '1'], {maxBuffer: 32 * 1024 * 1024}))
+  for (const item of metadata.packages) cargoPackages.set(item.id, item)
+}
 const packages = []
 packages.push({
   name: 'navidrome-lyrics-plugin QRC decoder',
@@ -26,7 +30,7 @@ packages.push({
   repository: 'https://github.com/J0R6IT0/navidrome-lyrics-plugin',
   licenseFiles: [{name: 'qrc-codec-MIT.txt', content: await readFile('licenses/qrc-codec-MIT.txt', 'utf8')}]
 })
-for (const item of metadata.packages) packages.push({name: item.name, version: item.version, ecosystem: 'cargo', license: item.license || 'NOASSERTION', repository: item.repository, licenseFiles: await texts(dirname(item.manifest_path))})
+for (const item of cargoPackages.values()) packages.push({name: item.name, version: item.version, ecosystem: 'cargo', license: item.license || 'NOASSERTION', repository: item.repository, licenseFiles: await texts(dirname(item.manifest_path))})
 const lock = JSON.parse(await readFile('package-lock.json', 'utf8'))
 for (const [path, item] of Object.entries(lock.packages)) {
   if (!path) continue

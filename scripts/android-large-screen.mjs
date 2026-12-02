@@ -1,7 +1,7 @@
 // Build a disposable source snapshot. Never rewrite the phone's generated app.
 import {cp, mkdir, readFile, readdir, rm, symlink} from 'node:fs/promises'
 import {spawnSync} from 'node:child_process'
-import {basename, join} from 'node:path'
+import {basename, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {androidLargeScreenTarget} from './android-target.mjs'
 import {verifyFrontendBuild} from './verify-frontend-build.mjs'
@@ -9,7 +9,7 @@ import {verifyFrontendBuild} from './verify-frontend-build.mjs'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const selected = androidLargeScreenTarget(process.argv.slice(2))
 const workspace = join(root, 'artifacts/build/large-screen/source', selected.label)
-const cache = join(root, 'artifacts/build/large-screen/cargo')
+const cache = process.env.CARGO_TARGET_DIR ? resolve(root, process.env.CARGO_TARGET_DIR) : join(root, 'artifacts/build/large-screen/cargo')
 const env = {...process.env, CARGO_TARGET_DIR: cache}
 const excluded = new Set(['.git', '.env', 'node_modules', 'target', 'gen', 'build', '.gradle', '.build', '.swiftpm', '.tauri', '.android-icons', '.ios-icons', '.DS_Store'])
 function run(command, args) {

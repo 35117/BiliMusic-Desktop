@@ -102,6 +102,7 @@ jobs:
           sdkmanager 'platforms;android-36' 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;27.2.12479018'
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
+        name: Install Rust targets for every APK ABI
         with:
           targets: ${{ matrix.rust }}
       - uses: Swatinem/rust-cache@v2
@@ -115,7 +116,7 @@ jobs:
       - run: npm ci
       - name: Build Android installer
         run: python scripts/release_patch.py --build-target "$RELEASE_TARGET" --build "$BILIMUSIC_BUILD_NUMBER" --output patch
-      - name: Generate dependency notices
+      - name: Generate dependency notices for every APK ABI
         env:
           RUST_TARGET: ${{ matrix.rust }}
         run: node scripts/release-notices.mjs "$RUST_TARGET" "$RUNNER_TEMP/release-notices.json"

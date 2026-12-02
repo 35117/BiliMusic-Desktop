@@ -112,7 +112,7 @@ test('home and market serve the new plugin sections with versioned assets', asyn
 
     for (const [page, asset, content] of [
       [home, 'style.css?v=plugin-ecosystem-1', /\.plugin-capabilities/],
-      [home, 'app.js?v=plugin-ecosystem-1', /copy-command\.js\?v=1/],
+      [home, 'app.js?v=universal-car-1', /copy-command\.js\?v=1/],
       [market, 'style.css?v=plugin-ecosystem-1', /\.command-copy/],
       [market, 'plugins.css?v=6', /\.plugin-ownership-badge/],
       [market, 'plugins.js?v=9', /plugin-community-note/]

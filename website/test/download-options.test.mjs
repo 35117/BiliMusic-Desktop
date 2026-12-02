@@ -69,10 +69,14 @@ test('32-bit large-screen APK stays in Android with a distinct architecture labe
 })
 
 test('a universal car APK renders one variant while older separate downloads keep both', () => {
-  const universal = {...item('android-large', 'ARM64 / ARMv7', 'car.apk'), sha256: 'car-digest'}
+  const file = 'BiliMusic_0.5.0_build4-car_Android_LargeScreen_universal.apk'
+  const channels = ['github', 'gitee'].map(id => ({id, url: `https://${id}.example.invalid/${file}`}))
+  const universal = {...item('android-large', 'ARM64 / ARMv7', file), channels, version: '0.5.0', build: 4, size: 42_000_000, sha256: 'a'.repeat(64)}
   const legacy = {...universal, id: 'android-large-armv7'}
   assert.deepEqual(groupDownloads([items[4], legacy, universal])[0].items, [items[4], universal])
-  assert.equal(downloadVariant(universal), '车机 / TV · 32 / 64 位')
-  const other = {...legacy, file: 'old-armv7.apk', sha256: 'old-digest'}
-  assert.deepEqual(groupDownloads([universal, other])[0].items, [universal, other])
+  assert.equal(downloadVariant(universal), '车机 / TV · ARM64 / ARMv7')
+  for (const different of [{file: 'old-armv7.apk'}, {sha256: 'b'.repeat(64)}, {size: universal.size + 1}, {build: 3}, {channels: channels.slice(0, 1)}]) {
+    const other = {...legacy, ...different}
+    assert.deepEqual(groupDownloads([universal, other])[0].items, [universal, other])
+  }
 })

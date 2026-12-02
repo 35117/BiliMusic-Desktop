@@ -11,12 +11,15 @@ export function groupDownloads(items) {
   const groups = new Map()
   const universal = items.find(item => item.id === 'android-large' && item.architecture === 'ARM64 / ARMv7' && item.status === 'available')
   for (const item of items) {
-    if (universal && item.id === 'android-large-armv7' && item.file === universal.file && item.sha256 === universal.sha256 && item.channels.every(channel => universal.channels.some(other => other.id === channel.id && other.url === channel.url))) continue
+    if (universal && item.id === 'android-large-armv7' && sameInstaller(item, universal)) continue
     const id = downloadFamily(item)
     if (!groups.has(id)) groups.set(id, {id, name: names[id] || item.name, items: []})
     groups.get(id).items.push(item)
   }
   return [...groups.values()]
+}
+function sameInstaller(item, universal) {
+  return ['status', 'version', 'architecture', 'file', 'build', 'size', 'sha256'].every(key => item[key] === universal[key]) && item.channels.length === universal.channels.length && item.channels.every(channel => universal.channels.some(other => other.id === channel.id && other.url === channel.url))
 }
 export function downloadVariant(item) {
   const family = downloadFamily(item)
@@ -29,7 +32,7 @@ export function downloadVariant(item) {
   return family === 'linux' ? `${arch} · ${/\.deb$/i.test(file) ? 'DEB' : 'AppImage'}` : arch
 }
 export function largeScreenBitness(item) {
-  if (item.architecture === 'ARM64 / ARMv7') return '32 / 64 位'
+  if (item.architecture === 'ARM64 / ARMv7') return item.architecture
   return item.id === 'android-large-armv7' ? '32 位' : '64 位'
 }
 export function detectedDownloadFamily(userAgent, touchPoints = 0) {

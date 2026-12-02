@@ -52,6 +52,10 @@ npm run build:updater
 
 在 [Publish BiliMusic patch](https://github.com/licpp/BiliMusic-Desktop/actions/workflows/release-publish.yml) 点击 **Run workflow**，选择 **main**。`targets` 支持 `car`、`android-phone`、`android-all`、`windows`、`linux`、`mac-intel` 和 `cloud-all`。`build_number` 默认为 `auto`，取所选平台线上最大构建号加一。也可提供大于当前构建号、且不超过 50 的整数。
 
+`car` 构建一个 `BiliMusic_<version>_<rev>_Android_LargeScreen_universal.apk`，包含 ARM64 和 ARMv7，包名为 `app.bilimusic.large`。`android-all` 同时构建手机／平板 APK 和车机通用 APK。车机的 `android-large` 与 `android-large-armv7` 更新条目共享附件、构建号、SHA-256 和字节数，官网显示一个「车机 / TV · ARM64 / ARMv7」入口。构建号必须高于两个车机条目现有的构建号，签名沿用生产证书，旧通用包和分架构包都可覆盖更新。
+
+发布校验要求车机通用 APK 小于 60 MiB，单架构 APK 小于 40 MiB。两个 ABI 分别核验 ELF 架构、符号剥离和插件恢复公钥，包体仍受 Gitee 单文件 100 MB 上限约束。
+
 首次运行保留默认勾选的 **dry_run**。云端并行构建并核验正式签名安装包，生成候选清单与更新日志，连通发布服务器并检查 Gitee 附件容量。查看运行页的 **Summary** 和候选清单 Artifact。正式发布时重新运行同一工作流并取消勾选 **dry_run**，确认实际候选构建号和目标。
 
 ```bash
@@ -65,7 +69,7 @@ gh workflow run release-publish.yml --ref main -f targets=car -f build_number=au
 
 ## 本地极速一键补丁发布
 
-从与当前基础版本一致的干净 Git 提交运行。准备对应平台的工具链与生产插件恢复公钥。本地构建支持显式目标，例如 `mac`（macOS ARM64）、`ios`、`ohos`、`android-large-armv7`。Linux 的 `linux-x64` 和 `linux-arm64` 各自同时构建 AppImage 和 DEB。可用逗号组合目标，也可使用上面的预设。iOS 和鸿蒙仍沿用各自的不签名设备安装包交付方式。
+从与当前基础版本一致的干净 Git 提交运行。准备对应平台的工具链与生产插件恢复公钥。本地构建支持显式目标，例如 `mac`（macOS ARM64）、`ios`、`ohos`、`android-large`。车机发布目标需要 `aarch64-linux-android` 和 `armv7-linux-androideabi` 两个 Rust target。Linux 的 `linux-x64` 和 `linux-arm64` 各自同时构建 AppImage 和 DEB。可用逗号组合目标，也可使用上面的预设。iOS 和鸿蒙仍沿用各自的不签名设备安装包交付方式。
 
 ```bash
 npm run release:patch -- --targets mac,ios,ohos --build auto --dry-run

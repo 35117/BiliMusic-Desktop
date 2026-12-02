@@ -13,6 +13,9 @@ from pathlib import Path
 from release_changelog import validate_note_history
 
 ANDROID_CERTIFICATE = 'fda2fb923f07c11e93f36f1bba1d1fc6036d67b382b1a64e5f22da51ec756bc2'
+ANDROID_LARGE_IDS = ('android-large', 'android-large-armv7')
+ANDROID_LARGE_UNIVERSAL_LABEL = 'ARM64 / ARMv7'
+ANDROID_ELF = {'arm64-v8a': (2, 183), 'armeabi-v7a': (1, 40)}
 
 
 def require(value, message):
@@ -115,7 +118,7 @@ def package_id(package):
 def package_ids(package):
     primary = package_id(package)
     if primary == 'android-large' and package.get('architecture') == 'universal':
-        return (primary, 'android-large-armv7')
+        return ANDROID_LARGE_IDS
     return (primary,)
 
 
@@ -153,11 +156,17 @@ def verify_android_bridge(dex):
         require(('Lapp/bilimusic/player/' + name + ';').encode() in dex, 'Android bridge removed: ' + name)
 
 
+def android_abis(architecture):
+    return {'arm64': ('arm64-v8a',), 'armv7': ('armeabi-v7a',), 'universal': tuple(ANDROID_ELF)}[architecture]
+
+
+def verify_android_size(size, architecture):
+    limit = 60 if architecture == 'universal' else 40
+    require(0 < size < limit * 1024 * 1024, f'Android installer must be smaller than {limit} MiB')
+
+
 def verify_android_libraries(archive, architecture):
-    arm64 = ('arm64-v8a', 2, 183)
-    armv7 = ('armeabi-v7a', 1, 40)
-    architectures = {'arm64': (arm64,), 'armv7': (armv7,), 'universal': (arm64, armv7)}
-    expected = {abi: (elf_class, machine) for abi, elf_class, machine in architectures[architecture]}
+    expected = {abi: ANDROID_ELF[abi] for abi in android_abis(architecture)}
     libraries = [x for x in archive.infolist() if x.filename.endswith('.so')]
     require(all(f'lib/{abi}/libbilimusic_lib.so' in archive.namelist() for abi in expected), 'Android application library missing')
     for library in libraries:
@@ -208,6 +217,7 @@ def verify_native(path, platform, version, certificate, architecture='arm64', bu
                 offset += size
             require(device, 'IPA is not an iOS device binary')
     elif platform in ('Android', 'Android Large Screen'):
+        verify_android_size(path.stat().st_size, architecture)
         require(certificate == ANDROID_CERTIFICATE and apk_certificate(path) == certificate, 'Android signing certificate changed')
         with zipfile.ZipFile(path) as archive:
             require(archive.testzip() is None, 'Corrupt APK')
@@ -364,7 +374,7 @@ def validate_bundle(bundle, native_verifier=verify_native):
             if build.get('generatedChangelog'):
                 require(entry.get('sourceCommit') == package['source'], 'Changelog source does not match package')
         if len(entries) == 2:
-            require(all(p.get('architecture') == 'ARM64 / ARMv7' for p in entries) and
+            require(all(p.get('architecture') == ANDROID_LARGE_UNIVERSAL_LABEL for p in entries) and
                     {c['id']: c['url'] for c in entries[0]['channels']} == {c['id']: c['url'] for c in entries[1]['channels']}, 'Universal APK entries must share both download channels')
         args = (path, package['platform'], version, certificate, package.get('architecture', 'arm64'))
         native_verifier(*args, number) if number else native_verifier(*args)

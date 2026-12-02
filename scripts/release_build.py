@@ -11,14 +11,14 @@ import zipfile
 from pathlib import Path
 
 from release_changelog import ROOT
-from release_packages import ANDROID_CERTIFICATE, digest, require, verify_native
+from release_packages import ANDROID_CERTIFICATE, ANDROID_LARGE_IDS, android_abis, digest, require, verify_native
 from publish_release import save_json
 
 # The keys match the download manifest. A Linux build produces both package formats.
 TARGETS = {
     'android': ('Android', 'arm64', 'aarch64-linux-android', {'android': 'Android_arm64.apk'}),
-    'android-large': ('Android Large Screen', 'arm64', 'aarch64-linux-android', {'android-large': 'Android_LargeScreen_arm64.apk'}),
-    'android-large-armv7': ('Android Large Screen', 'armv7', 'armv7-linux-androideabi', {'android-large-armv7': 'Android_LargeScreen_armv7.apk'}),
+    'android-large': ('Android Large Screen', 'universal', 'aarch64-linux-android,armv7-linux-androideabi',
+                      {'android-large': 'Android_LargeScreen_universal.apk'}),
     'mac': ('macOS', 'arm64', 'aarch64-apple-darwin', {'mac': 'macOS_arm64.dmg'}),
     'mac-intel': ('macOS', 'x64', 'x86_64-apple-darwin', {'mac-intel': 'macOS_x64.dmg'}),
     'windows': ('Windows', 'x64', 'x86_64-pc-windows-msvc', {'windows': 'Windows_x64_setup.exe'}),
@@ -32,6 +32,10 @@ TARGETS = {
 }
 ANDROID = tuple(key for key in TARGETS if key.startswith('android'))
 DESKTOP = ('windows', 'windows-arm64', 'linux-x64', 'linux-arm64', 'mac-intel')
+
+
+def target_package_ids(target):
+    return ANDROID_LARGE_IDS if target == 'android-large' else tuple(TARGETS[target][3])
 
 
 def run(*args, env=None):
@@ -110,12 +114,12 @@ def sign_android(source, destination):
 
 def build_target(target, version, build):
     env = dict(os.environ, BILIMUSIC_BUILD_NUMBER=str(build), BILIMUSIC_REQUIRE_PLUGIN_V4='1')
-    platform, arch, rust, _ = TARGETS[target]
+    platform, _, rust, _ = TARGETS[target]
     cargo = Path(env.get('CARGO_TARGET_DIR', ROOT / 'src-tauri/target'))
     if target == 'android':
         run('npm', 'run', 'android:local', '--', 'build', env=env)
-    elif target in ANDROID:
-        run('npm', 'run', 'android:large-screen', '--', '--target', 'aarch64' if arch == 'arm64' else 'armv7', env=env)
+    elif target == 'android-large':
+        run('npm', 'run', 'android:large-screen', '--', '--ci', env=env)
     elif target == 'ios':
         run('npm', 'run', 'ios:build', env=env)
     elif target == 'ohos':
@@ -162,12 +166,11 @@ def package_target(target, version, build, source, output, notice=None):
                 dex = b''.join(archive.read(file) for file in archive.namelist() if file.endswith('.dex'))
                 for method in ('setWebView', 'getCookies', 'clearAllBrowsingData', 'loadUrlMainThread', 'loadHTMLMainThread', 'evalScript'):
                     require(method.encode() + b'\0' in dex, 'Missing Android JNI method: ' + method)
-                require(destination.stat().st_size < 40 * 1024 * 1024, 'Android installer exceeds 40 MiB')
                 recovery = os.getenv('BILIMUSIC_PLUGIN_DESKTOP_RECOVERY_PUBLIC_KEY')
-                if os.getenv('GITHUB_ACTIONS') == 'true':
-                    require(recovery and len(base64.b64decode(recovery, validate=True)) == 32, 'Missing production plugin recovery key')
-                    abi = 'armeabi-v7a' if architecture == 'armv7' else 'arm64-v8a'
-                    require(recovery.encode() in archive.read(f'lib/{abi}/libbilimusic_lib.so'), 'Production plugin recovery key missing from APK')
+                require(recovery and len(base64.b64decode(recovery, validate=True)) == 32, 'Missing production plugin recovery key')
+                for abi in android_abis(architecture):
+                    require(recovery.encode() in archive.read(f'lib/{abi}/libbilimusic_lib.so'),
+                            'Production plugin recovery key missing from APK: ' + abi)
         else:
             shutil.copy2(original, destination)
         verify_native(destination, platform, version, ANDROID_CERTIFICATE, architecture, build)

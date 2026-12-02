@@ -140,7 +140,7 @@ fn valid_request(session: &Session, id: &str) -> Result<(), String> {
         Ok(())
     }
 }
-fn verify_download(data: &[u8], package: &DownloadPackage) -> Result<(), String> {
+pub(super) fn verify_download(data: &[u8], package: &DownloadPackage) -> Result<(), String> {
     let digest = ring::digest::digest(&ring::digest::SHA256, data);
     let actual = digest
         .as_ref()

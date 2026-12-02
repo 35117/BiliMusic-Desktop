@@ -14,7 +14,7 @@ from unittest.mock import Mock, MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from publish_release import ApiError, GiteeUploadRejected, Publisher, deploy_site, stage_website_apks, public_download, publication_lock, release_content_type, fingerprint, cached_downloads_valid
-from release_packages import validate_bundle, verify_android_bridge, verify_android_libraries
+from release_packages import validate_bundle, verify_android_bridge, verify_android_libraries, verify_android_size
 from prepare_release import prepare
 
 
@@ -22,7 +22,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
     def test_universal_car_patch_keeps_both_existing_update_ids_on_one_asset(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            version, source = '0.4.2', 'a' * 40
+            version, source = '0.5.0', 'a' * 40
             name = f'BiliMusic_{version}_Android_LargeScreen_universal.apk'
             data = b'universal car build'
             (root / name).write_bytes(data)
@@ -33,7 +33,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
                 version=version, source=source, validation={}, platforms=[package],
             )))
             for name in ['THIRD_PARTY_NOTICES.md', 'qrc-codec-MIT.txt', 'notes.md']:
-                (root / name).write_text('# BiliMusic 0.4.2')
+                (root / name).write_text('# BiliMusic 0.5.0')
             (root / 'THIRD_PARTY_LICENSES-Android-Large-Screen.json').write_text(json.dumps(
                 dict(version=version, sourceCommit=source),
             ))
@@ -43,7 +43,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
                 for key in ('android', 'android-large-armv7', 'android-large')
             ])
             ota = dict(version=version, platforms={})
-            output = prepare(root, {}, root / 'notes.md', root / 'staged', 'car-build-4', previous, ota, ['Universal APK'])
+            output = prepare(root, {}, root / 'notes.md', root / 'staged', 'build4-car', previous, ota, ['Universal APK'])
             verifier = Mock()
             plan = validate_bundle(output, verifier)
             phone, legacy, main = plan['manifest']['platforms']
@@ -51,6 +51,10 @@ class ReleaseWorkflowTests(unittest.TestCase):
             self.assertEqual(legacy | {'id': 'android-large'}, main)
             self.assertEqual(main['build'], 4)
             self.assertEqual(main['architecture'], 'ARM64 / ARMv7')
+            self.assertEqual(main['file'], 'BiliMusic_0.5.0_build4-car_Android_LargeScreen_universal.apk')
+            self.assertEqual((main['size'], main['sha256']), (len(data), package['sha256']))
+            for channel in main['channels']:
+                self.assertTrue(channel['url'].endswith('/' + main['file']))
             self.assertEqual(plan['manifest']['history'][0]['changes'], ['Universal APK', 'Earlier update'])
             self.assertEqual([a['name'] for a in plan['assets'] if a['binary']], [main['file']])
             self.assertEqual((output / 'SHA256SUMS.txt').read_text().count(main['file']), 1)
@@ -72,6 +76,13 @@ class ReleaseWorkflowTests(unittest.TestCase):
                         verify_android_libraries(archive, 'universal')
                 else:
                     verify_android_libraries(archive, 'universal')
+
+    def test_size_limit_is_higher_only_for_the_universal_apk(self):
+        mib = 1024 * 1024
+        for arch, limit in [('arm64', 40), ('armv7', 40), ('universal', 60)]:
+            verify_android_size(limit * mib - 1, arch)
+            with self.assertRaisesRegex(ValueError, f'{limit} MiB'):
+                verify_android_size(limit * mib, arch)
 
     def test_android_release_keeps_tauri_plugin_manager_for_jni(self):
         player_bridge = b'\0'.join(

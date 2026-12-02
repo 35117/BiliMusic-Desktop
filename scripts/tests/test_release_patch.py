@@ -21,12 +21,20 @@ class ReleasePatchTests(unittest.TestCase):
             {'id': 'android', 'build': 4}, {'id': 'mac', 'build': 50}]}
 
     def test_presets_and_explicit_target_ids(self):
-        self.assertEqual(release_patch.target_ids('car'), ('android-large', 'android-large-armv7'))
+        car = ('android-large',)
+        self.assertEqual(release_patch.target_ids('car'), car)
         self.assertEqual(release_patch.target_ids('android-phone'), ('android',))
-        self.assertEqual(release_patch.target_ids('android-all'), ('android', 'android-large', 'android-large-armv7'))
+        self.assertEqual(release_patch.target_ids('android-all'), ('android', *car))
         self.assertEqual(release_patch.target_ids('mac-arm64, ios, ohos'), ('mac', 'ios', 'ohos'))
         android, desktop = release_patch.matrices(release_patch.target_ids('cloud-all'))
-        self.assertEqual([item['rust'] for item in android], ['aarch64-linux-android', 'aarch64-linux-android', 'armv7-linux-androideabi'])
+        self.assertEqual(android, [
+            {'id': 'android', 'rust': 'aarch64-linux-android'},
+            {'id': 'android-large', 'rust': 'aarch64-linux-android,armv7-linux-androideabi'},
+        ])
+        self.assertEqual(release_patch.matrices(car), (android[1:], []))
+        self.assertEqual(release_patch.package_id_set(car), {'android-large', 'android-large-armv7'})
+        self.assertEqual(release_patch.package_id_set(release_patch.target_ids('android-all')),
+                         {'android', 'android-large', 'android-large-armv7'})
         self.assertEqual(len(desktop), 5)
         self.assertEqual(release_patch.package_id_set(release_patch.target_ids('linux')), {
             'linux-x64-appimage', 'linux-x64-deb', 'linux-arm64-appimage', 'linux-arm64-deb'})
@@ -44,6 +52,21 @@ class ReleasePatchTests(unittest.TestCase):
                 resolve(bad)
         with self.assertRaisesRegex(ValueError, 'within 1–50'):
             release_patch.build_number('auto', self.manifest, ['mac'], self.version)
+
+    def test_car_patch_build_exceeds_both_installed_editions(self):
+        for arm64, armv7 in [(1, 3), (3, 1), (3, 3)]:
+            self.manifest['platforms'][0]['build'] = arm64
+            self.manifest['platforms'][1]['build'] = armv7
+            self.assertEqual(release_patch.build_number('auto', self.manifest, ('android-large',), self.version), (4, 3))
+
+    def test_prebuilt_split_car_artifacts_are_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            packages = [{'platform': 'Android Large Screen', 'architecture': arch, 'file': f'{arch}.apk'}
+                        for arch in ('arm64', 'armv7')]
+            publish_release.save_json(root / 'build-info.json', {'platforms': packages})
+            with self.assertRaisesRegex(ValueError, 'one universal APK'):
+                release_patch.collect_artifacts(root, root / 'packages', ('android-large',), self.version, 4, 'a' * 40)
 
     def test_dry_run_uses_preflight_and_never_writes_feedback(self):
         args = release_patch.parse_args(['--dry-run', '--feedback', str(uuid.uuid4())])

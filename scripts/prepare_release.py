@@ -8,7 +8,8 @@ import shutil
 import urllib.request
 from pathlib import Path
 from release_changelog import GITHUB, ROOT, generate_changelog
-from release_packages import checksum_list, digest, require, package_id, package_ids, license_name, validate_release_scope
+from release_packages import (ANDROID_LARGE_IDS, ANDROID_LARGE_UNIVERSAL_LABEL, checksum_list, digest, require,
+                              package_id, package_ids, license_name, validate_release_scope)
 
 
 def prepare(build_dir, template, notes_path, output, revision, previous, previous_updater=None, patch_changes=(), *,
@@ -57,18 +58,20 @@ def prepare(build_dir, template, notes_path, output, revision, previous, previou
         require(path.stat().st_size == package['bytes'] and digest(path) == package['sha256'], 'Build output changed: ' + path.name)
         prefix = 'BiliMusic_' + version + '_'
         require(path.name.startswith(prefix), 'Expected versioned build filename')
+        ids = package_ids(package)
+        if ids == ANDROID_LARGE_IDS:
+            require(path.name == prefix + 'Android_LargeScreen_universal.apk', 'Unexpected universal car APK filename')
         name = prefix + revision + '_' + path.name[len(prefix):]
         shutil.copy2(path, output / name)
         package['file'] = name
-        ids = package_ids(package)
         for key in ids:
             platform = next(p for p in candidate['platforms'] if p['id'] == key)
             platform.update(version=version, file=name, size=package['bytes'], sha256=package['sha256'], status='available')
             platform['sourceCommit'] = package['source']
             if 'build' in package:
                 platform['build'] = package['build']
-            if len(ids) == 2:
-                platform.update(name='车机 / TV', architecture='ARM64 / ARMv7', sourceCommit=package['source'])
+            if ids == ANDROID_LARGE_IDS:
+                platform.update(name='车机 / TV', architecture=ANDROID_LARGE_UNIVERSAL_LABEL)
                 platform.pop('note', None)
             elif key in ('android-large', 'android-large-armv7'):
                 platform.update(name='车机 / TV', architecture='ARM64' if key == 'android-large' else 'ARMv7')

@@ -20,12 +20,12 @@ from pathlib import Path
 
 import publish_release
 from prepare_release import prepare
-from release_build import ANDROID, DESKTOP, TARGETS, build_target, checked_android_signature, local_plugin_roots, package_target
+from release_build import ANDROID, DESKTOP, TARGETS, build_target, checked_android_signature, local_plugin_roots, package_target, target_package_ids
 from release_changelog import ROOT
-from release_packages import ANDROID_CERTIFICATE, digest, license_name, package_ids, require
+from release_packages import ANDROID_CERTIFICATE, ANDROID_LARGE_IDS, digest, license_name, package_ids, require
 
 PRESETS = {
-    'car': ANDROID[1:],
+    'car': ('android-large',),
     'android-phone': ANDROID[:1],
     'android-all': ANDROID,
     'windows': ('windows', 'windows-arm64'),
@@ -47,7 +47,7 @@ def target_ids(value):
 
 
 def package_id_set(targets):
-    return {key for target in targets for key in TARGETS[target][3]}
+    return {key for target in targets for key in target_package_ids(target)}
 
 
 def matrices(targets):
@@ -135,13 +135,16 @@ def collect_artifacts(directory, destination, targets, version, build, source):
             fragment = directory / ('patch-' + target)
             metadata = read_json(fragment / 'build-info.json')
             require(metadata.get('target') == target
-                    and {key for p in metadata['platforms'] for key in package_ids(p)} == set(TARGETS[target][3]),
+                    and {key for p in metadata['platforms'] for key in package_ids(p)} == set(target_package_ids(target)),
                     'Artifact does not match planned target: ' + target)
             locations.append((fragment, metadata))
         require({p.name for p in directory.glob('patch-*')} == {'patch-' + t for t in targets}, 'Unexpected build artifact')
     combined = [package for _, metadata in locations for package in metadata['platforms']]
     keys = [key for package in combined for key in package_ids(package)]
     require(set(keys) == package_id_set(targets) and len(keys) == len(set(keys)), 'Build artifacts must match the requested target set')
+    if 'android-large' in targets:
+        require(any(package_ids(package) == ANDROID_LARGE_IDS for package in combined),
+                'The large-screen release requires one universal APK for both update IDs')
     destination.mkdir(exist_ok=False)
     for fragment, metadata in locations:
         require((metadata['version'], metadata['source']) == (version, source), 'Artifact source or version differs from the release plan')

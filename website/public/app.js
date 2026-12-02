@@ -1,5 +1,5 @@
 import './copy-command.js?v=1'
-import {detectedDownloadFamily, downloadFamily, downloadVariant, groupDownloads, largeScreenBitness, preferredDownloadFamily} from './download-options.js?v=0.4.2-car-debian'
+import {detectedDownloadFamily, downloadFamily, downloadVariant, groupDownloads, largeScreenBitness, preferredDownloadFamily} from './download-options.js?v=universal-car-1'
 const $ = selector => document.querySelector(selector)
 let policyPromise
 let platform

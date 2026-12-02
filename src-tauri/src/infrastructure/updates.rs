@@ -99,12 +99,22 @@ pub fn current_build() -> u32 {
 
 #[cfg(any(all(desktop, not(target_env = "ohos")), target_os = "android", test))]
 pub fn compare_release(version: &str, build: u32, current: &semver::Version) -> Option<Ordering> {
+    compare_release_for_build(version, build, current, current_build())
+}
+
+#[cfg(any(all(desktop, not(target_env = "ohos")), target_os = "android", test))]
+fn compare_release_for_build(
+    version: &str,
+    build: u32,
+    current: &semver::Version,
+    current_build: u32,
+) -> Option<Ordering> {
     Some(
         version
             .parse::<semver::Version>()
             .ok()?
             .cmp_precedence(current)
-            .then_with(|| build.cmp(&current_build())),
+            .then_with(|| build.cmp(&current_build)),
     )
 }
 
@@ -524,6 +534,83 @@ mod tests {
                 .unwrap()
                 .1
                 .is_none()
+        );
+    }
+
+    fn verify_universal_car_update(manifest: &[u8], apk: &[u8]) {
+        use super::super::update_install::verify_download;
+
+        let current = "0.5.0".parse().unwrap();
+        let mut selections = Vec::new();
+        for (arch, id) in [("aarch64", "android-large"), ("arm", "android-large-armv7")] {
+            let (release, package) =
+                parse_selection(manifest, platform_id("android", arch, true)).unwrap();
+            let package = package.expect("car updater must accept the installer metadata");
+            assert!(release.available);
+            assert_eq!(release.platform.as_deref(), Some(id));
+            assert_eq!((release.version.as_str(), release.build), ("0.5.0", 4));
+            assert_eq!(release.size, Some(apk.len() as u64));
+            assert!(package.file.ends_with("_Android_LargeScreen_universal.apk"));
+            assert_eq!(
+                android_version_code(&package.version, package.build),
+                Some(50003)
+            );
+            for installed_build in [1, 2, 3] {
+                assert_eq!(
+                    compare_release_for_build(
+                        &release.version,
+                        release.build,
+                        &current,
+                        installed_build
+                    ),
+                    Some(Ordering::Greater)
+                );
+            }
+            assert_eq!(
+                compare_release_for_build(&release.version, release.build, &current, 4),
+                Some(Ordering::Equal)
+            );
+            assert!(verify_download(apk, &package).is_ok());
+            assert!(verify_download(&apk[..apk.len() - 1], &package).is_err());
+            selections.push((package.file, package.size, package.sha256));
+        }
+        assert_eq!(selections[0], selections[1]);
+    }
+
+    #[test]
+    fn universal_car_build_4_updates_old_universal_and_both_split_clients() {
+        let file = "BiliMusic_0.5.0_build4-car_Android_LargeScreen_universal.apk";
+        let apk = b"abc";
+        let mut platforms = vec![];
+        for id in ["android-large", "android-large-armv7"] {
+            platforms.push(serde_json::json!({
+                "id": id,
+                "status": "available",
+                "build": 4,
+                "file": file,
+                "size": apk.len(),
+                "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                "channels": [
+                    {"id": "github", "url": format!("https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/{file}")},
+                    {"id": "gitee", "url": format!("https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/{file}")}
+                ]
+            }));
+        }
+        let manifest = serde_json::to_vec(&serde_json::json!({
+            "version": "0.5.0",
+            "platforms": platforms
+        }))
+        .unwrap();
+        verify_universal_car_update(&manifest, apk);
+    }
+
+    #[test]
+    #[ignore = "requires BILIMUSIC_QA_CAR_MANIFEST and BILIMUSIC_QA_CAR_APK from a local build"]
+    fn local_universal_car_candidate_passes_update_and_download_checks() {
+        let read = |key| std::fs::read(std::env::var_os(key).expect(key)).expect(key);
+        verify_universal_car_update(
+            &read("BILIMUSIC_QA_CAR_MANIFEST"),
+            &read("BILIMUSIC_QA_CAR_APK"),
         );
     }
 
