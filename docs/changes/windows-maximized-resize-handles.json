@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["windows"],
+  "summary": "最大化时隐藏窗口缩放手柄，恢复右上角关闭按钮的点击区域。",
+  "pr": 68
+}

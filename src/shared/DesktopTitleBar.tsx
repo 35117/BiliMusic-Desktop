@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react'
+import {WindowResizeHandles} from './WindowResizeHandles'
 import {Copy, Minus, Square, X} from 'lucide-react'
 import {windowControlLabel, windowControlOrder, type WindowControl} from '../domain/windowChrome'
 import {closeMainWindow, desktopChromePlatform, minimizeMainWindow, toggleMaximizeMainWindow, watchWindowExpanded} from '../services/desktopWindow'
@@ -15,9 +16,7 @@ function controlIcon(action: WindowControl, expanded: boolean) {
   return expanded ? <Copy size={13} /> : <Square size={12} />
 }
 
-function DesktopWindowControls() {
-  const [expanded, setExpanded] = useState(false)
-  useEffect(() => watchWindowExpanded(setExpanded), [])
+function DesktopWindowControls({expanded}: Readonly<{expanded: boolean}>) {
   return (
     <div className="desktop-window-controls" role="group" aria-label="窗口控制">
       {windowControlOrder.map(action => {
@@ -35,10 +34,18 @@ function DesktopWindowControls() {
 }
 
 export function DesktopTitleBar() {
+  const [isMaximized, setIsMaximized] = useState(false)
+  useEffect(() => {
+    if (desktopChromePlatform !== 'macos') return watchWindowExpanded(setIsMaximized)
+  }, [])
+
   return (
-    <header className="desktop-titlebar" data-desktop-titlebar="" data-platform={desktopChromePlatform}>
-      <div className="desktop-titlebar-drag" data-tauri-drag-region aria-hidden="true" />
-      {desktopChromePlatform !== 'macos' && <DesktopWindowControls />}
-    </header>
+    <>
+      <WindowResizeHandles isMaximized={isMaximized} />
+      <header className="desktop-titlebar" data-desktop-titlebar="" data-platform={desktopChromePlatform}>
+        <div className="desktop-titlebar-drag" data-tauri-drag-region aria-hidden="true" />
+        {desktopChromePlatform !== 'macos' && <DesktopWindowControls expanded={isMaximized} />}
+      </header>
+    </>
   )
 }

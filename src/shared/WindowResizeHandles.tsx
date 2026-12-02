@@ -21,10 +21,10 @@ const HANDLES: readonly Handle[] = [
   {key: 'south-east', direction: 'SouthEast', className: 'south-east'}
 ]
 
-export function WindowResizeHandles() {
+export function WindowResizeHandles({isMaximized}: Readonly<{isMaximized: boolean}>) {
   // macOS uses a native title bar and Linux keeps working native borders;
   // only the frameless Windows window needs these handles.
-  if (desktopChromePlatform !== 'windows') return null
+  if (desktopChromePlatform !== 'windows' || isMaximized) return null
   return (
     <div className="window-resize-handles" aria-hidden="true">
       {HANDLES.map(handle => (

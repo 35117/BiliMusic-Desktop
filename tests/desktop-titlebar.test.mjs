@@ -162,11 +162,12 @@ test('the resize overlay renders all eight edge and corner handles on Windows on
     const {restore} = setup({userAgent})
     try {
       const {WindowResizeHandles} = load(resizeHandles)
-      const markup = renderToStaticMarkup(createElement(WindowResizeHandles))
+      const markup = renderToStaticMarkup(createElement(WindowResizeHandles, {isMaximized: false}))
       if (!expected) {
         assert.equal(markup, '', userAgent)
         continue
       }
+      assert.equal(renderToStaticMarkup(createElement(WindowResizeHandles, {isMaximized: true})), '')
       for (const direction of ['north', 'south', 'west', 'east', 'north-west', 'north-east', 'south-west', 'south-east']) {
         assert.ok(markup.includes(`window-resize-handle-${direction}`), direction)
       }
@@ -237,7 +238,6 @@ test('the compact window controls leave the browsing toolbar in the content stag
   assert.doesNotMatch(titlebar, /SearchField|AccountControl|brand|<img/)
   const shell = await readFile('src/app/App.tsx', 'utf8')
   assert.match(shell, /<DesktopTitleBar \/>/)
-  assert.match(shell, /<WindowResizeHandles \/>/)
   assert.match(shell, /className="stage-route-frame"[\s\S]*?<form className=\{`topbar[\s\S]*?<SearchField[\s\S]*?<AccountControl/)
 })
 
@@ -245,6 +245,12 @@ test('the resize handles stay transparent and cover all eight directions', async
   const css = await readFile('src/styles/desktop-titlebar.css', 'utf8')
   assert.match(css, /\.window-resize-handles \{[^}]*pointer-events:\s*none/)
   assert.match(css, /\.window-resize-handle \{[^}]*pointer-events:\s*auto/)
+  assert.match(css, /\.window-resize-handle-north \{[^}]*height:\s*4px/)
+  for (const side of ['east', 'west']) {
+    const corner = css.split(`.window-resize-handle-north-${side} {`)[1]?.split('}')[0]
+    assert.match(corner, /width:\s*8px/)
+    assert.match(corner, /height:\s*8px/)
+  }
   for (const direction of ['north', 'south', 'west', 'east', 'north-west', 'north-east', 'south-west', 'south-east']) {
     assert.ok(css.includes(`.window-resize-handle-${direction} {`), direction)
   }

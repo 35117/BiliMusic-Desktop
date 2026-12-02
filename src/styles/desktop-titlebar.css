@@ -66,9 +66,9 @@
 .window-resize-handle { position: absolute; pointer-events: auto; }
 .window-resize-handle-north {
   top: 0;
-  left: 12px;
-  right: 12px;
-  height: 5px;
+  left: 8px;
+  right: 8px;
+  height: 4px;
   cursor: ns-resize;
 }
 .window-resize-handle-south {
@@ -80,14 +80,14 @@
 }
 .window-resize-handle-west {
   left: 0;
-  top: 12px;
+  top: 8px;
   bottom: 12px;
   width: 5px;
   cursor: ew-resize;
 }
 .window-resize-handle-east {
   right: 0;
-  top: 12px;
+  top: 8px;
   bottom: 12px;
   width: 5px;
   cursor: ew-resize;
@@ -95,15 +95,15 @@
 .window-resize-handle-north-west {
   top: 0;
   left: 0;
-  width: 12px;
-  height: 12px;
+  width: 8px;
+  height: 8px;
   cursor: nwse-resize;
 }
 .window-resize-handle-north-east {
   top: 0;
   right: 0;
-  width: 12px;
-  height: 12px;
+  width: 8px;
+  height: 8px;
   cursor: nesw-resize;
 }
 .window-resize-handle-south-west {
