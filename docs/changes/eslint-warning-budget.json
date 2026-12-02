@@ -1,0 +1,7 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "ESLint 改为按规则锁定 warning 预算，新增告警直接失败。",
+  "detail": "总量预算允许不同规则之间互相抵消；现在每个规则单独对比基线，无用的 disable 注释也按错误处理。清理告警后用 lint:update-budget 下调基线。",
+  "pr": 73
+}
