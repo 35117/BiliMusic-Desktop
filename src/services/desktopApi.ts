@@ -42,11 +42,11 @@ async function scopedInvoke<T>(command: string, args: Record<string, unknown>): 
   const scoped = scopedCommands.has(command) || requestScopedCommands.has(command)
   const expectedAccountSession = scoped ? await invoke<string>('account_session') : undefined
   if (epoch !== accountEpoch()) throw new Error('ACCOUNT_SESSION_EXPIRED')
-  const payload = expectedAccountSession
-    ? requestScopedCommands.has(command)
-      ? {...args, request: {...(args.request as Record<string, unknown>), expectedAccountSession}}
-      : {...args, expectedAccountSession}
-    : args
+  const payload: Record<string, unknown> = {...args}
+  if (expectedAccountSession) {
+    if (requestScopedCommands.has(command)) payload.request = {...(args.request as Record<string, unknown>), expectedAccountSession}
+    else payload.expectedAccountSession = expectedAccountSession
+  }
   const value = await invoke<T>(command, payload)
   if (epoch !== accountEpoch()) throw new Error('ACCOUNT_SESSION_EXPIRED')
   return value
