@@ -387,11 +387,15 @@ export function installExtensionHost() {
         .then(result => {
           if (!controller.signal.aborted) return invoke('extension_complete', {request: payload.request, result})
         })
-        .catch((error: unknown) => {
+        .catch(async (error: unknown) => {
           if (controller.signal.aborted) return
           const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : 'internal'
           const message = error instanceof PluginCallError ? error.message : code === 'rate_limited' ? '服务暂时限制了请求' : '插件操作失败'
-          return invoke('extension_complete', {request: payload.request, error: {code, message}}).catch(() => undefined)
+          try {
+            await invoke('extension_complete', {request: payload.request, error: {code, message}})
+          } catch {
+            // The plugin instance may already be gone.
+          }
         })
         .finally(() => inFlight.delete(payload.request))
     }),

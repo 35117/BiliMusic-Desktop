@@ -1,0 +1,7 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "清理 7 条小批量 ESLint 告警并全部提升为错误。",
+  "detail": "清理 jsx-a11y/no-autofocus、promise/no-nesting、react-hooks/use-memo、react-hooks/preserve-manual-memoization、react-hooks/purity、react-hooks/immutability 和 security/detect-non-literal-regexp 共 49 条告警；逐规则修复并下调 warning 预算，必要的误报处使用带原因的精确禁用。",
+  "pr": 74
+}

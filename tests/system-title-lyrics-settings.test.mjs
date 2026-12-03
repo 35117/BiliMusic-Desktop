@@ -57,6 +57,7 @@ const output = await build({
           [/services\/sync$/, 'sync'],
           [/services\/floatingLyrics$/, 'floating'],
           [/\/(ExtensionsSettings|PluginSettings)$/, 'components'],
+          // eslint-disable-next-line security/detect-non-literal-regexp -- the pattern is built from a fixed component list
           [new RegExp('/(' + stubComponents.map(n => (n === 'AndroidDownloadDestinationField' ? 'AndroidDownloadDestination' : n)).join('|') + ')$'), 'components']
         ]
         for (const [filter, path] of patterns) b.onResolve({filter}, () => ({path, namespace: 'mock'}))

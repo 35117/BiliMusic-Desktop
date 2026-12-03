@@ -49,18 +49,21 @@ export function LinkedMatchButton({folderId, tracks}: {readonly folderId: number
 export function LinkedMatchStatus({folderId, large = false, refreshPause}: {readonly folderId: number; readonly large?: boolean; readonly refreshPause?: BiliPause}) {
   const {status, offline, epoch, resume} = useLinkedMatchControls(folderId)
   const [openerError, setOpenerError] = useState('')
-  const [, tick] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     setOpenerError('')
     void loadLinkedMatch(folderId)
   }, [folderId, epoch])
   const job = status?.job
-  const wait = job?.state === 'paused' && job.retryAt ? Math.max(0, job.retryAt - Date.now()) : 0
+  const retryAt = job?.state === 'paused' ? job.retryAt : undefined
+  const wait = Math.max(0, (retryAt ?? 0) - now)
   useEffect(() => {
-    if (!wait) return
-    const timer = window.setTimeout(() => tick(value => value + 1), Math.min(wait, 2_147_483_647))
+    if (!retryAt) return
+    const remaining = Math.max(0, retryAt - Date.now())
+    if (!remaining) return
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(remaining, 2_147_483_647))
     return () => window.clearTimeout(timer)
-  }, [wait])
+  }, [retryAt])
 
   if (!status || (!job && !status.working && !status.error)) return null
   const working = status.working && job?.state !== 'paused'

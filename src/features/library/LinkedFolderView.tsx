@@ -182,6 +182,7 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
               if (!busy && bvid.trim()) void run(() => change(bvid.trim(), true))
             }}
           >
+            {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the add-video form focuses its input when it opens */}
             <input autoFocus value={bvid} onChange={event => setBvid(event.target.value)} aria-label="视频 BV 号" placeholder="输入视频 BV 号" maxLength={32} />
             <button type="submit" className="collection-flat-button" disabled={busy || !bvid.trim()}>
               添加到 B 站收藏夹

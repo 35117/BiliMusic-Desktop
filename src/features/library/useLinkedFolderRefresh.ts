@@ -15,14 +15,16 @@ export function useLinkedFolderRefresh(folderId: number | undefined, localPendin
   const refreshing = Boolean(data?.refreshing)
   const error = data?.error
   const pause = biliRequestPause(error)
-  const wait = Math.max(0, (pause?.retryAt ?? 0) - Date.now())
+  const retryAt = pause?.retryAt
   // Re-render once the button can be enabled. Do not send a request from the timer.
-  const [, renderDeadline] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
+  const wait = Math.max(0, (retryAt ?? 0) - now)
   useEffect(() => {
-    if (!wait) return
-    const timer = window.setTimeout(() => renderDeadline(value => value + 1), Math.min(wait, 2_147_483_647))
+    const remaining = Math.max(0, (retryAt ?? 0) - Date.now())
+    if (!remaining) return
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(remaining, 2_147_483_647))
     return () => window.clearTimeout(timer)
-  }, [wait])
+  }, [retryAt])
 
   const canRetry = !offline && !refreshing && !wait
   const refresh = useCallback(async () => {

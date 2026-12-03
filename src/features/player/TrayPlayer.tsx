@@ -47,10 +47,14 @@ export function TrayPlayer() {
     void subscription
       .catch(() => undefined)
       .then(() => {
-        if (active)
-          return invoke<Snapshot>('tray_player_snapshot')
-            .then(receive)
-            .catch(() => undefined)
+        if (!active) return
+        void (async () => {
+          try {
+            receive(await invoke<Snapshot>('tray_player_snapshot'))
+          } catch {
+            // The tray snapshot is best-effort.
+          }
+        })()
       })
     return () => {
       active = false

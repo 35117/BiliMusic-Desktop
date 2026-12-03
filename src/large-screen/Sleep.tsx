@@ -11,7 +11,7 @@ export function LargeSleep({open, onClose}: {readonly open: boolean; readonly on
     [minutes, setMinutes] = useState(30),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [now, setNow] = useState(Date.now())
+    [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!open || !sleep.deadline) {
       return

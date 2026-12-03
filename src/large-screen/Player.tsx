@@ -220,10 +220,13 @@ export function LargePlayer({
   const trackId = current?.id,
     bvid = current?.source.bvid || '',
     cid = current?.source.cid || 0
+  // The dependency list is the scope's invalidation key, not a capture set;
+  // an inline callback would make exhaustive-deps report all seven as unused.
+  // eslint-disable-next-line react-hooks/use-memo -- createVideoRefreshScope is a factory keyed by these values.
   const videoRefresh = useMemo(createVideoRefreshScope, [epoch, playbackSession, trackId, bvid, cid, revision, video])
   useLayoutEffect(() => videoRefresh.activate(), [videoRefresh])
   const [readyFrame, setReadyFrame] = useState<{scope: typeof videoRefresh; url: string}>()
-  const ready = useCallback((url: string) => setReadyFrame({scope: videoRefresh, url}), [videoRefresh])
+  const ready = useCallback((url: string) => setReadyFrame({scope: videoRefresh, url}), [videoRefresh, setReadyFrame])
   const source = useQuery({
     queryKey: accountKeyAt(epoch, 'large-video', trackId, revision),
     queryFn: () => getDiagnosticVideoSource(bvid, cid),
@@ -240,7 +243,7 @@ export function LargePlayer({
           sourceClient.setQueryData(accountKeyAt(epoch, 'large-video', trackId, revision), fresh)
         }
       ),
-    [videoRefresh, video, epoch, playbackSession, bvid, cid, source.data?.diagnostic, sourceClient, trackId, revision]
+    [videoRefresh, video, epoch, playbackSession, bvid, cid, source.data?.diagnostic, sourceClient, trackId, revision, setReadyFrame]
   )
   const videoReady = video && readyFrame?.scope === videoRefresh && readyFrame.url === source.data?.videoUrl
   const danmaku = useLargeDanmaku(current?.source.cid || 0, videoReady)
@@ -488,7 +491,7 @@ export function LargePlayer({
           <ChapterRows
             items={chapters.items}
             duration={chapters.duration}
-            autoFocus
+            focusCurrent
             onSeek={seconds => {
               chapters.seek(seconds)
               chapters.close()
@@ -543,7 +546,7 @@ function LargeChapterDirectory({model}: {readonly model: PlaybackChapters}) {
           <X />
         </button>
       </header>
-      <ChapterRows items={model.items} duration={model.duration} autoFocus onSeek={model.seek} />
+      <ChapterRows items={model.items} duration={model.duration} focusCurrent onSeek={model.seek} />
     </section>
   )
 }

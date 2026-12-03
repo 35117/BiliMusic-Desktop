@@ -219,16 +219,16 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const [foregroundRevision, setForegroundRevision] = useState(0)
   const instantCenter = useRef(false)
   const seekCenter = useRef(false)
+  const browseActivityRef = useRef(0)
   useEffect(() => {
     const resume = () => {
       instantCenter.current = true
-      if (Date.now() - browseActivity.current > 6000) setBrowsingLyrics(false)
+      if (Date.now() - browseActivityRef.current > 6000) setBrowsingLyrics(false)
       setForegroundRevision(value => value + 1)
     }
     window.addEventListener('bilimusic-playback-reconciled', resume)
     return () => window.removeEventListener('bilimusic-playback-reconciled', resume)
   }, [])
-  const browseActivity = useRef(0)
   const springRef = useRef<ReturnType<typeof createLyricSpringController> | null>(null)
   if (!springRef.current) springRef.current = createLyricSpringController()
   const prevActiveRef = useRef(-1)
@@ -244,9 +244,29 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     },
     []
   )
+  const updateBrowseLine = () => {
+    if (!scrollRef.current) return
+    browseActivityRef.current = Date.now()
+    const scroll = scrollRef.current,
+      anchor = scroll.getBoundingClientRect().top + scroll.clientHeight * anchorRatioRef.current
+    let closest = -1,
+      distance = Infinity
+    lineRefs.current.forEach((line, index) => {
+      if (!line) {
+        return
+      }
+      const rect = line.getBoundingClientRect(),
+        delta = Math.abs(rect.top + rect.height / 2 - anchor)
+      if (delta < distance) {
+        distance = delta
+        closest = index
+      }
+    })
+    setBrowseIndex(closest)
+  }
   const browseLyrics = () => {
     springRef.current?.releaseForUserScroll()
-    browseActivity.current = Date.now()
+    browseActivityRef.current = Date.now()
     setBrowsingLyrics(true)
     updateBrowseLine()
   }
@@ -573,30 +593,11 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   useEffect(() => {
     if (!browsingLyrics) return
     const timer = window.setInterval(() => {
-      if (Date.now() - browseActivity.current > 6000) setBrowsingLyrics(false)
+      if (Date.now() - browseActivityRef.current > 6000) setBrowsingLyrics(false)
     }, 500)
     return () => window.clearInterval(timer)
   }, [browsingLyrics])
-  const updateBrowseLine = () => {
-    if (!scrollRef.current) return
-    browseActivity.current = Date.now()
-    const scroll = scrollRef.current,
-      anchor = scroll.getBoundingClientRect().top + scroll.clientHeight * anchorRatioRef.current
-    let closest = -1,
-      distance = Infinity
-    lineRefs.current.forEach((line, index) => {
-      if (!line) {
-        return
-      }
-      const rect = line.getBoundingClientRect(),
-        delta = Math.abs(rect.top + rect.height / 2 - anchor)
-      if (delta < distance) {
-        distance = delta
-        closest = index
-      }
-    })
-    setBrowseIndex(closest)
-  }
+
   useEffect(() => {
     const scroll = scrollRef.current
     if (!scroll) return
@@ -660,6 +661,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     setStored(next)
     setBiasSaveError(false)
     setError('')
+    // eslint-disable-next-line react-hooks/purity -- adjustBias only runs from lyric-line click/keydown handlers built in a map; the compiler loses that event context.
     setBiasActivity(Date.now())
     biasWriter.set(lyrics, next.biasMs, () => mounted.current && epoch === accountEpoch() && playback === usePlayerStore.getState().current && storedRef.current === next)
   }

@@ -60,6 +60,7 @@ function QueueListRows({open, sorting, memory}: {readonly open: boolean; readonl
   }, [])
   useLocateCurrentRow(root, open && restore.current === undefined, rowId, true)
   const setGroupOpen = (key: string, value: boolean) => {
+    // eslint-disable-next-line react-hooks/immutability -- memory is shared state owned by QueueListLifetime's ref; mutating it preserves group expansion after the list unmounts.
     memory.expanded = {...memory.expanded, [key]: value}
     setExpanded(memory.expanded)
   }
@@ -70,6 +71,7 @@ function QueueListRows({open, sorting, memory}: {readonly open: boolean; readonl
       ref={root}
       {...drag.events}
       onScroll={event => {
+        // eslint-disable-next-line react-hooks/immutability -- memory is shared state owned by QueueListLifetime's ref; the scroll offset survives list unmounts.
         memory.scroll = event.currentTarget.scrollTop
       }}
     >

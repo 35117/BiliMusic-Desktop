@@ -81,19 +81,28 @@ export default tseslint.config(
       'security/detect-eval-with-expression': 'error',
       ...sonarjs.configs.recommended.rules,
       // The React Compiler rules assume the code is compiled with React
-      // Compiler; this project is not, and several of the flagged patterns are
-      // deliberate (keep-alive refs, external stores driving state). Keep them
+      // Compiler; this project is not. Rules that can be kept clean today are
+      // errors; the remaining patterns (keep-alive refs, external stores) stay
       // visible as warnings until that migration is planned.
-      'react-hooks/immutability': 'warn',
+      // Setters are declared before the callbacks that use them, shared refs
+      // end in Ref, and the queue's cross-mount memory keeps an explicit
+      // disable, so immutability now fails.
+      'react-hooks/immutability': 'error',
       'react-hooks/incompatible-library': 'warn',
-      'react-hooks/preserve-manual-memoization': 'warn',
-      'react-hooks/purity': 'warn',
+      // Manual memoization now declares the state setters the compiler infers,
+      // so it can be enforced.
+      'react-hooks/preserve-manual-memoization': 'error',
+      // Clock reads now live in effects, timers, or event handlers; one
+      // map-built handler keeps an explicit disable.
+      'react-hooks/purity': 'error',
       'react-hooks/refs': 'warn',
       'react-hooks/set-state-in-effect': 'warn',
       'react-hooks/static-components': 'warn',
-      'react-hooks/use-memo': 'warn',
-      // Dialogs intentionally focus their first field when they open.
-      'jsx-a11y/no-autofocus': 'warn',
+      'react-hooks/use-memo': 'error',
+      // Dialogs intentionally focus their first field when they open. Those
+      // sites carry explicit disables, and the chapter list takes a renamed
+      // `focusCurrent` prop, so new autofocus usage fails.
+      'jsx-a11y/no-autofocus': 'error',
       // Structural maintainability rules are reported, not enforced: rewriting
       // these call sites has to preserve behavior and is tracked separately.
       'sonarjs/cognitive-complexity': 'warn',
@@ -175,9 +184,16 @@ export default tseslint.config(
     // value is unused; `@typescript-eslint/no-floating-promises` already
     // covers the actual risk of dropping a promise.
     files: ['**/*.{js,mjs,cjs,ts,tsx}'],
-    plugins: {promise, sonarjs},
+    plugins: {promise, security, sonarjs},
     rules: {
       'promise/always-return': 'warn',
+      // Nested chains hid conditional follow-up requests; those call sites now
+      // use async/await, so new nesting fails.
+      'promise/no-nesting': 'error',
+      // Test fixtures build regexes from fixed local lists; each of those
+      // sites carries an explicit disable, so a new dynamic pattern in
+      // product code fails instead of joining a warning budget.
+      'security/detect-non-literal-regexp': 'error',
       'sonarjs/cognitive-complexity': 'warn',
       'sonarjs/no-nested-conditional': 'warn',
       // The codebase marks intentionally unused parameters and destructured

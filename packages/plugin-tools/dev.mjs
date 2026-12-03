@@ -92,8 +92,15 @@ export async function startDevelopment(directory, {port = 0, catalogPath = defau
     const output = join(sandbox, `revision-${next}`)
     const previous = committed
     await buildDesktopV4({
-      source, output, privateKey: keyPath, recoveryPublicKey: recoveryPublicPath, trust,
-      revision: next, expiresAt, previous, firstRelease: !previous
+      source,
+      output,
+      privateKey: keyPath,
+      recoveryPublicKey: recoveryPublicPath,
+      trust,
+      revision: next,
+      expiresAt,
+      previous,
+      firstRelease: !previous
     })
     releases.unshift(release)
     committed = output
@@ -117,7 +124,9 @@ export async function startDevelopment(directory, {port = 0, catalogPath = defau
     const methodAllowed = incoming.method === 'GET' || incoming.method === 'HEAD'
     if (relative && methodAllowed && committed) {
       const current = committed
-      contents = await readFile(join(current, relative)).catch(() => current === committed ? undefined : readFile(join(committed, relative)).catch(() => undefined))
+      const readFrom = base => readFile(join(base, relative)).catch(() => undefined)
+      contents = await readFrom(current)
+      if (!contents && current !== committed) contents = await readFrom(committed)
     }
     if (!contents) {
       outgoing.writeHead(404).end()
@@ -143,8 +152,12 @@ export async function startDevelopment(directory, {port = 0, catalogPath = defau
     await writeFile(recoveryPublicPath, recovery.publicKey.export({type: 'spki', format: 'pem'}))
     await writeFile(recoveryPrivatePath, recovery.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600})
     await createDesktopTrust({
-      output: trust, recoveryPrivateKey: recoveryPrivatePath, publicKey: publicPath,
-      epoch: 1, notBefore: now - 1, expiresAt
+      output: trust,
+      recoveryPrivateKey: recoveryPrivatePath,
+      publicKey: publicPath,
+      epoch: 1,
+      notBefore: now - 1,
+      expiresAt
     })
     await rm(recoveryPrivatePath)
     await refresh()
@@ -166,7 +179,11 @@ export async function startDevelopment(directory, {port = 0, catalogPath = defau
   }
   const url = `http://127.0.0.1:${server.address().port}${prefix}`
   return {
-    id, url, refresh, stop, publicKey: rawKey,
+    id,
+    url,
+    refresh,
+    stop,
+    publicKey: rawKey,
     env: {
       BILIMUSIC_PLUGIN_DESKTOP_RECOVERY_PUBLIC_KEY: rawKey,
       BILIMUSIC_PLUGIN_DEV_SESSION: session,

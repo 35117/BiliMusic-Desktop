@@ -39,16 +39,16 @@ export function animatePage(element: HTMLElement, motion: PageMotion, touch: boo
   return animation
 }
 
-export function usePageMotion(target: RefObject<HTMLElement | null>, route: string, depth: number, touch: boolean, intent?: RefObject<PageMotion | undefined>, enabled = true) {
+export function usePageMotion(target: RefObject<HTMLElement | null>, route: string, depth: number, touch: boolean, intentRef?: RefObject<PageMotion | undefined>, enabled = true) {
   const previous = useRef({route, depth})
   useLayoutEffect(() => {
     const old = previous.current
     previous.current = {route, depth}
-    const requested = intent?.current
-    if (intent) intent.current = undefined
+    const requested = intentRef?.current
+    if (intentRef) intentRef.current = undefined
     if (!enabled || old.route === route || !target.current || target.current.closest('[data-swipe-settling]')) return
     const kind = requested ?? (depth < old.depth ? 'back' : depth > old.depth ? 'forward' : 'switch')
     const animation = animatePage(target.current, kind, touch)
     return () => animation?.cancel()
-  }, [target, route, depth, touch, intent, enabled])
+  }, [target, route, depth, touch, intentRef, enabled])
 }

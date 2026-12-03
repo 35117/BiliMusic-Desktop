@@ -67,6 +67,7 @@ function render({keys = bindings(), spaceIntercept = true, desktop = true} = {})
   return html
 }
 
+// eslint-disable-next-line security/detect-non-literal-regexp -- the expected aria-checked value is a local literal
 const switchPattern = checked => new RegExp(`<button(?=[^>]*aria-checked="${checked}")(?=[^>]*aria-labelledby="space-intercept-label")[^>]*>`)
 
 test('the Space interception switch appears with a plain Space binding and reflects its opt-out', () => {
