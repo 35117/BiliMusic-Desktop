@@ -55,12 +55,12 @@ const response = {data: {list: {vlist: [{bvid: 'next'}]}, page: {count: 60}}}
 test('creator playback continues paging with the selected creator and search keyword', async () => {
   let args
   const f = setup(async (command, input) => {
-    assert.equal(command, 'bili_creator_catalog')
+    assert.equal(command, 'bili_creator_catalog_v2')
     args = input
     return response
   })
   await f.listener(f.state)
-  assert.deepEqual(args, {action: 'videos', mid: 42, page: 2, keyword: '钢琴', order: 'click'})
+  assert.deepEqual(args, {request: {action: 'videos', mid: 42, page: 2, keyword: '钢琴', order: 'click'}})
   assert.deepEqual(f.commits, [{expected: {source: f.state.queueSource, page: 1, epoch: 0}, tracks: [{id: 'next', source: {bvid: 'next'}}], total: 60}])
 })
 test('a newly selected search queue starts its own request after the old request completes', async () => {
@@ -80,7 +80,7 @@ test('a newly selected search queue starts its own request after the old request
   await pending
   assert.equal(f.commits[0].expected.source, originalSource)
   assert.deepEqual(
-    requests.map(({input}) => [input.keyword, input.order]),
+    requests.map(({input}) => [input.request.keyword, input.request.order]),
     [
       ['钢琴', 'click'],
       ['爵士', 'pubdate']

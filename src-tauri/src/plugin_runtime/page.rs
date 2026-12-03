@@ -740,8 +740,8 @@ fn create_webview(
     #[cfg(target_env = "ohos")]
     let webview = ohos::Surface::open(document)?;
     #[cfg(not(any(target_os = "android", target_env = "ohos")))]
-    let (webview, _frame) = create_wry_view(
-        &ViewPlacement {
+    let (webview, _frame) = create_wry_view(WryViewRequest {
+        placement: &ViewPlacement {
             window,
             label,
             embedded,
@@ -752,9 +752,9 @@ fn create_webview(
         token,
         origins,
         assets,
-        session.clone(),
+        session: session.clone(),
         callback,
-    )?;
+    })?;
     let page = RenderedPage {
         view: webview,
         #[cfg(target_os = "ios")]
@@ -801,10 +801,9 @@ type WryFrame = Option<macos::Frame>;
 type WryFrame = ();
 
 #[cfg(not(any(target_os = "android", target_env = "ohos")))]
-#[allow(clippy::too_many_arguments)]
-fn create_wry_view(
-    placement: &ViewPlacement<'_>,
-    entry: &str,
+struct WryViewRequest<'a> {
+    placement: &'a ViewPlacement<'a>,
+    entry: &'a str,
     url: url::Url,
     initialization: String,
     token: String,
@@ -812,7 +811,21 @@ fn create_wry_view(
     assets: PageAssets,
     session: Arc<PageSession>,
     callback: PageCallback,
-) -> Result<(WebView, WryFrame), PluginFailure> {
+}
+
+#[cfg(not(any(target_os = "android", target_env = "ohos")))]
+fn create_wry_view(request: WryViewRequest<'_>) -> Result<(WebView, WryFrame), PluginFailure> {
+    let WryViewRequest {
+        placement,
+        entry,
+        url,
+        initialization,
+        token,
+        origins,
+        assets,
+        session,
+        callback,
+    } = request;
     let ViewPlacement {
         window,
         label,

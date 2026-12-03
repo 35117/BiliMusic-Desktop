@@ -365,18 +365,35 @@ pub async fn listening_hydrate_tags(
         .map_err(CommandError::database)
 }
 
+/// Arguments for [`bili_creator_catalog_v2`].
+///
+/// Tauri deserializes command arguments one by one, so a parameter object is
+/// the only way to keep this command readable without an arity suppression.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatorCatalogRequest {
+    pub action: String,
+    pub keyword: Option<String>,
+    pub mid: Option<i64>,
+    pub page: Option<u32>,
+    pub order: Option<String>,
+    pub expected_account_session: Option<String>,
+}
+
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub async fn bili_creator_catalog(
+pub async fn bili_creator_catalog_v2(
     provider: State<'_, BilibiliProvider>,
     database: State<'_, Database>,
-    action: String,
-    keyword: Option<String>,
-    mid: Option<i64>,
-    page: Option<u32>,
-    order: Option<String>,
-    expected_account_session: Option<String>,
+    request: CreatorCatalogRequest,
 ) -> Result<Value, CommandError> {
+    let CreatorCatalogRequest {
+        action,
+        keyword,
+        mid,
+        page,
+        order,
+        expected_account_session,
+    } = request;
     if action == "following" {
         let session = expected_account_session
             .as_deref()
@@ -399,6 +416,41 @@ pub async fn bili_creator_catalog(
         )
         .await
         .map_err(CommandError::bilibili)
+}
+
+/// Deprecated flat-argument form of [`bili_creator_catalog_v2`], kept for
+/// plugin and older frontend builds. New callers must use the `_v2` command.
+#[tauri::command]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "deprecated flat IPC shim; use bili_creator_catalog_v2"
+)]
+pub async fn bili_creator_catalog(
+    provider: State<'_, BilibiliProvider>,
+    database: State<'_, Database>,
+    action: String,
+    keyword: Option<String>,
+    mid: Option<i64>,
+    page: Option<u32>,
+    order: Option<String>,
+    expected_account_session: Option<String>,
+) -> Result<Value, CommandError> {
+    eprintln!(
+        "[deprecated] bili_creator_catalog is deprecated; use bili_creator_catalog_v2 with a request object"
+    );
+    bili_creator_catalog_v2(
+        provider,
+        database,
+        CreatorCatalogRequest {
+            action,
+            keyword,
+            mid,
+            page,
+            order,
+            expected_account_session,
+        },
+    )
+    .await
 }
 
 #[cfg(test)]

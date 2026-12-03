@@ -23,7 +23,7 @@ use crate::infrastructure::repositories::playlists::{
 };
 use crate::infrastructure::repositories::search_history::SearchHistoryRepository;
 use crate::interface::error::CommandError;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
 #[derive(Serialize)]
@@ -621,18 +621,30 @@ pub async fn bili_warm_playback(
     Ok(())
 }
 
+/// Arguments for [`bili_video_source_v2`].
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BiliVideoSourceRequest {
+    pub bvid: String,
+    pub cid: i64,
+    pub refresh: Option<bool>,
+    pub compatible: Option<bool>,
+}
+
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub async fn bili_video_source(
+pub async fn bili_video_source_v2(
     app: tauri::AppHandle,
     database: State<'_, Database>,
     provider: State<'_, BilibiliProvider>,
     media_proxy: State<'_, MediaProxy>,
-    bvid: String,
-    cid: i64,
-    refresh: Option<bool>,
-    compatible: Option<bool>,
+    request: BiliVideoSourceRequest,
 ) -> Result<VideoSource, CommandError> {
+    let BiliVideoSourceRequest {
+        bvid,
+        cid,
+        refresh,
+        compatible,
+    } = request;
     if !valid_bvid(&bvid) || cid <= 0 {
         return Err(CommandError::validation("无效的视频源标识"));
     }
@@ -671,6 +683,41 @@ pub async fn bili_video_source(
         .await;
     source.video_url = media_proxy.platform_video_url(url, &source.codecs).await;
     Ok(source)
+}
+
+/// Deprecated flat-argument form of [`bili_video_source_v2`], kept for plugin
+/// and older frontend builds. New callers must use the `_v2` command.
+#[tauri::command]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "deprecated flat IPC shim; use bili_video_source_v2"
+)]
+pub async fn bili_video_source(
+    app: tauri::AppHandle,
+    database: State<'_, Database>,
+    provider: State<'_, BilibiliProvider>,
+    media_proxy: State<'_, MediaProxy>,
+    bvid: String,
+    cid: i64,
+    refresh: Option<bool>,
+    compatible: Option<bool>,
+) -> Result<VideoSource, CommandError> {
+    eprintln!(
+        "[deprecated] bili_video_source is deprecated; use bili_video_source_v2 with a request object"
+    );
+    bili_video_source_v2(
+        app,
+        database,
+        provider,
+        media_proxy,
+        BiliVideoSourceRequest {
+            bvid,
+            cid,
+            refresh,
+            compatible,
+        },
+    )
+    .await
 }
 
 #[tauri::command]

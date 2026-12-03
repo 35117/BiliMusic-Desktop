@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "为参数过多的 IPC 命令提供请求对象形式，并保留带弃用提示的旧接口。",
+  "detail": "bili_creator_catalog、bili_video_source、download_track、batch_match_commit、recommendation_match_fail 和 sync_connect 新增对应的 _v2 命令，参数合并为 request 对象；旧命令继续注册并输出弃用提示。官方前台调用、Rust 内部辅助函数及测试已迁移到新形式。"
+}

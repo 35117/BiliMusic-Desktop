@@ -38,14 +38,16 @@ export async function matchBatchTrack(track: Track, check: () => void, allowNewT
   if (!lyric) return {outcome: result.warning ? 'failed' : 'unmatched'}
   const metadata = await metadataForLyric(lyric)
   check()
-  const saved = await invoke<boolean>('batch_match_commit', {
-    trackId: track.id,
-    expectedSession: before.session,
-    expectedLyricToken: before.lyricToken,
-    metadata,
-    lyrics: {provider: lyric.provider, providerLyricId: String(lyric.id), rawText: lyric.syncedLyrics || lyric.plainLyrics || '', parsedJson: JSON.stringify(candidateLines(lyric))},
-    ...(allowNewTracks && before.trackExists === false && {newTrack: toTrackInput(track)}),
-    ...(job && {job: {folderId: job.folderId, runId: job.runId, bvid: job.bvid}})
+  const saved = await invoke<boolean>('batch_match_commit_v2', {
+    request: {
+      trackId: track.id,
+      expectedSession: before.session,
+      expectedLyricToken: before.lyricToken,
+      metadata,
+      lyrics: {provider: lyric.provider, providerLyricId: String(lyric.id), rawText: lyric.syncedLyrics || lyric.plainLyrics || '', parsedJson: JSON.stringify(candidateLines(lyric))},
+      ...(allowNewTracks && before.trackExists === false && {newTrack: toTrackInput(track)}),
+      ...(job && {job: {folderId: job.folderId, runId: job.runId, bvid: job.bvid}})
+    }
   })
   check()
   if (!saved) return {outcome: 'conflict'}

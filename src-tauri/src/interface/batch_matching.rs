@@ -307,18 +307,33 @@ pub fn batch_match_snapshot(
     let c = database.0.lock().map_err(CommandError::database)?;
     snapshot(&c, &track_id, allow_missing.unwrap_or(false))
 }
+/// Arguments for [`batch_match_commit_v2`].
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchMatchCommitRequest {
+    pub track_id: String,
+    pub expected_session: String,
+    pub expected_lyric_token: Option<String>,
+    pub metadata: MetadataPatch,
+    pub lyrics: SaveLyricsInput,
+    pub new_track: Option<TrackInput>,
+    pub job: Option<super::linked_batch_matching::MatchLease>,
+}
+
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub fn batch_match_commit(
+pub fn batch_match_commit_v2(
     database: State<'_, Database>,
-    track_id: String,
-    expected_session: String,
-    expected_lyric_token: Option<String>,
-    metadata: MetadataPatch,
-    lyrics: SaveLyricsInput,
-    new_track: Option<TrackInput>,
-    job: Option<super::linked_batch_matching::MatchLease>,
+    request: BatchMatchCommitRequest,
 ) -> Result<bool, CommandError> {
+    let BatchMatchCommitRequest {
+        track_id,
+        expected_session,
+        expected_lyric_token,
+        metadata,
+        lyrics,
+        new_track,
+        job,
+    } = request;
     let c = database.0.lock().map_err(CommandError::database)?;
     if let Some(job) = job {
         return super::linked_batch_matching::commit(
@@ -339,6 +354,40 @@ pub fn batch_match_commit(
         &metadata,
         &lyrics,
         new_track.as_ref(),
+    )
+}
+
+/// Deprecated flat-argument form of [`batch_match_commit_v2`], kept for plugin
+/// and older frontend builds. New callers must use the `_v2` command.
+#[tauri::command]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "deprecated flat IPC shim; use batch_match_commit_v2"
+)]
+pub fn batch_match_commit(
+    database: State<'_, Database>,
+    track_id: String,
+    expected_session: String,
+    expected_lyric_token: Option<String>,
+    metadata: MetadataPatch,
+    lyrics: SaveLyricsInput,
+    new_track: Option<TrackInput>,
+    job: Option<super::linked_batch_matching::MatchLease>,
+) -> Result<bool, CommandError> {
+    eprintln!(
+        "[deprecated] batch_match_commit is deprecated; use batch_match_commit_v2 with a request object"
+    );
+    batch_match_commit_v2(
+        database,
+        BatchMatchCommitRequest {
+            track_id,
+            expected_session,
+            expected_lyric_token,
+            metadata,
+            lyrics,
+            new_track,
+            job,
+        },
     )
 }
 

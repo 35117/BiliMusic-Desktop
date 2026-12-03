@@ -103,15 +103,17 @@ export async function bindRecommendationSong(sourceId: string, day: string, song
 export async function failRecommendationMatch(sourceId: string, day: string, songId: string, matchState: 'missing' | 'failed', errorCode: string | undefined, retryAt: number | undefined, expectedEntryRevision: number, expectedToken: string): Promise<RecommendationSong> {
   if (!isTauri()) throw unavailable()
   return songOf(
-    await invoke<RawSong>('recommendation_match_fail', {
-      sourceId,
-      day,
-      songId,
-      matchState,
-      errorCode,
-      retryAt,
-      expectedEntryRevision,
-      expectedToken
+    await invoke<RawSong>('recommendation_match_fail_v2', {
+      request: {
+        sourceId,
+        day,
+        songId,
+        matchState,
+        errorCode,
+        retryAt,
+        expectedEntryRevision,
+        expectedToken
+      }
     })
   )
 }

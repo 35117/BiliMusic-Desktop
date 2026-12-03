@@ -35,11 +35,19 @@ const scopedCommands = new Set(
     ' '
   )
 )
+/** Commands that carry the session token inside their `request` object. */
+const requestScopedCommands = new Set(['download_track_v2'])
 async function scopedInvoke<T>(command: string, args: Record<string, unknown>): Promise<T> {
   const epoch = accountEpoch()
-  const expectedAccountSession = scopedCommands.has(command) ? await invoke<string>('account_session') : undefined
+  const scoped = scopedCommands.has(command) || requestScopedCommands.has(command)
+  const expectedAccountSession = scoped ? await invoke<string>('account_session') : undefined
   if (epoch !== accountEpoch()) throw new Error('ACCOUNT_SESSION_EXPIRED')
-  const value = await invoke<T>(command, {...args, ...(expectedAccountSession ? {expectedAccountSession} : {})})
+  const payload: Record<string, unknown> = {...args}
+  if (expectedAccountSession) {
+    if (requestScopedCommands.has(command)) payload.request = {...(args.request as Record<string, unknown>), expectedAccountSession}
+    else payload.expectedAccountSession = expectedAccountSession
+  }
+  const value = await invoke<T>(command, payload)
   if (epoch !== accountEpoch()) throw new Error('ACCOUNT_SESSION_EXPIRED')
   return value
 }
@@ -51,7 +59,7 @@ async function write<T>(command: string, args: Record<string, unknown>): Promise
 }
 
 export function getCreatorCatalog<T>(action: string, mid: number | undefined, page: number, keyword: string, order?: CreatorVideoOrder): Promise<T> {
-  return invoke<T>('bili_creator_catalog', {action, mid, page, keyword, order: action === 'videos' ? (order ?? 'pubdate') : undefined})
+  return invoke<T>('bili_creator_catalog_v2', {request: {action, mid, page, keyword, order: action === 'videos' ? (order ?? 'pubdate') : undefined}})
 }
 
 export function getVideoDescription(bvid: string): Promise<BiliVideoDescription> {
@@ -113,7 +121,7 @@ export async function prepareRecommendationTracks(tracks: Track[]): Promise<Trac
     return {...original, ...fromStoredTrack(result.track), partCount: result.track.sourceTitleContext?.partCount ?? original.partCount}
   })
 }
-export const getVideoSource = (bvid: string, cid: number, refresh = false, compatible = false) => invoke<VideoSource>('bili_video_source', {bvid, cid, refresh, compatible})
+export const getVideoSource = (bvid: string, cid: number, refresh = false, compatible = false) => invoke<VideoSource>('bili_video_source_v2', {request: {bvid, cid, refresh, compatible}})
 export const getDanmaku = (cid: number) => invoke<DanmakuItem[]>('bili_danmaku', {cid})
 
 export async function recordPlayedTrack(track: Track): Promise<Track> {
@@ -359,15 +367,17 @@ export async function downloadTrack(track: Track, targetDirectory: string, skipE
   activeDownloads++
   window.dispatchEvent(new Event(DOWNLOAD_ACTIVITY_EVENT))
   try {
-    const saved = await scopedInvoke<boolean>('download_track', {
-      trackId: track.id,
-      bvid: track.source.bvid,
-      cid: track.source.cid,
-      title: track.title,
-      targetDirectory,
-      skipExisting,
-      audioId,
-      exportFormat
+    const saved = await scopedInvoke<boolean>('download_track_v2', {
+      request: {
+        trackId: track.id,
+        bvid: track.source.bvid,
+        cid: track.source.cid,
+        title: track.title,
+        targetDirectory,
+        skipExisting,
+        audioId,
+        exportFormat
+      }
     })
     if (saved) window.dispatchEvent(new Event('bilimusic-offline-files-changed'))
     return saved

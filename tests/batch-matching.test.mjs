@@ -63,10 +63,10 @@ test('batch deduplicates tracks and commits metadata and lyrics together with ca
   assert.equal(r.matched, 1)
   assert.equal(r.total, 1)
   assert.equal(writes.length, 1)
-  assert.equal(writes[0].metadata.coverUrl, 'correct')
-  assert.equal(writes[0].lyrics.providerLyricId, '1')
-  assert.equal(writes[0].expectedSession, 'session-1')
-  assert.equal(writes[0].expectedLyricToken, 'token')
+  assert.equal(writes[0].request.metadata.coverUrl, 'correct')
+  assert.equal(writes[0].request.lyrics.providerLyricId, '1')
+  assert.equal(writes[0].request.expectedSession, 'session-1')
+  assert.equal(writes[0].request.expectedLyricToken, 'token')
 })
 test('protected/manual items are skipped before any search', async () => {
   reset()
@@ -81,7 +81,7 @@ test('protected/manual items are skipped before any search', async () => {
 test('manual selection winning during search is not overwritten or counted as matched', async () => {
   reset()
   const f = api.invoke
-  api.invoke = (c, a) => (c === 'batch_match_commit' ? false : f(c, a))
+  api.invoke = (c, a) => (c === 'batch_match_commit_v2' ? false : f(c, a))
   const r = await matchTracksAutomatically([track], new AbortController().signal, () => {})
   assert.equal(r.matched, 0)
   assert.equal(r.skipped, 1)
@@ -118,8 +118,8 @@ test('missing optional catalog artwork does not discard an otherwise complete ma
   assert.equal(r.failed, 0)
   assert.equal(r.matched, 2)
   assert.equal(writes.length, 2)
-  assert.equal(writes[0].metadata.album, '唱游')
-  assert.equal(writes[0].metadata.coverUrl, undefined)
+  assert.equal(writes[0].request.metadata.album, '唱游')
+  assert.equal(writes[0].request.metadata.coverUrl, undefined)
 })
 
 test('provider cover wins; other albums and same-name editions do not supply artwork', () => {
@@ -158,6 +158,6 @@ test('linked matching supplies new source data only for an unseen part with a ma
   const result = await matchTracksAutomatically([track, existing, unmatched], new AbortController().signal, () => {}, undefined, true)
   assert.equal(result.matched, 2)
   assert.equal(result.unmatched, 1)
-  assert.deepEqual(writes[0].newTrack, {id: track.id, bvid: track.source.bvid, cid: 1})
-  assert.ok(!('newTrack' in writes[1]))
+  assert.deepEqual(writes[0].request.newTrack, {id: track.id, bvid: track.source.bvid, cid: 1})
+  assert.ok(!('newTrack' in writes[1].request))
 })

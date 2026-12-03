@@ -43,9 +43,9 @@ test('creator sort buttons expose the selected order and catalog requests only s
   await getCreatorCatalog('videos', 42, 1, '钢琴', 'click')
   await getCreatorCatalog('seasons', 42, 1, '', 'click')
   assert.deepEqual(observed, [
-    ['bili_creator_catalog', {action: 'videos', mid: 42, page: 1, keyword: '钢琴', order: 'pubdate'}],
-    ['bili_creator_catalog', {action: 'videos', mid: 42, page: 1, keyword: '钢琴', order: 'click'}],
-    ['bili_creator_catalog', {action: 'seasons', mid: 42, page: 1, keyword: '', order: undefined}]
+    ['bili_creator_catalog_v2', {request: {action: 'videos', mid: 42, page: 1, keyword: '钢琴', order: 'pubdate'}}],
+    ['bili_creator_catalog_v2', {request: {action: 'videos', mid: 42, page: 1, keyword: '钢琴', order: 'click'}}],
+    ['bili_creator_catalog_v2', {request: {action: 'seasons', mid: 42, page: 1, keyword: '', order: undefined}}]
   ])
 })
 

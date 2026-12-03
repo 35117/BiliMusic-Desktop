@@ -78,6 +78,17 @@ pub fn wall() -> u64 {
         .min(u64::MAX as u128) as u64
 }
 
+/// Outcome of one attempted sync slot, consumed by [`Scheduler::finish`].
+pub struct FinishRequest {
+    pub domain: Domain,
+    pub now: u64,
+    pub changed: bool,
+    pub failed: bool,
+    pub blocked: bool,
+    pub retry_after_ms: u64,
+    pub random: u64,
+}
+
 impl Scheduler {
     /// Batch imports checkpoint locally immediately, and upload at most every
     /// three minutes until completion. Explicit/manual sync is unaffected.
@@ -193,17 +204,16 @@ impl Scheduler {
         // A dropped IPC/future must not cause every heartbeat to retry immediately.
         s.next_poll = now.saturating_add(MIN_GAP);
     }
-    #[allow(clippy::too_many_arguments)]
-    pub fn finish(
-        &mut self,
-        d: Domain,
-        now: u64,
-        changed: bool,
-        failed: bool,
-        blocked: bool,
-        retry_after_ms: u64,
-        random: u64,
-    ) {
+    pub fn finish(&mut self, request: FinishRequest) {
+        let FinishRequest {
+            domain: d,
+            now,
+            changed,
+            failed,
+            blocked,
+            retry_after_ms,
+            random,
+        } = request;
         let i = index(d);
         let s = &mut self.slots[i];
         self.limited_until = self.limited_until.max(now.saturating_add(retry_after_ms));
@@ -251,7 +261,15 @@ mod tests {
     fn continuous_edits_have_a_deadline_and_inflight_edits_survive() {
         let mut s = Scheduler::default();
         s.start(Domain::Library, 0);
-        s.finish(Domain::Library, 0, false, false, false, 0, 0);
+        s.finish(FinishRequest {
+            domain: Domain::Library,
+            now: 0,
+            changed: false,
+            failed: false,
+            blocked: false,
+            retry_after_ms: 0,
+            random: 0,
+        });
         for t in 61..91 {
             s.hint(Hint::Data, t * SECOND);
             assert!(!s.due(Domain::Library, t * SECOND));
@@ -259,7 +277,15 @@ mod tests {
         assert!(s.due(Domain::Library, 91 * SECOND));
         s.start(Domain::Library, 91 * SECOND);
         s.hint(Hint::Data, 92 * SECOND);
-        s.finish(Domain::Library, 93 * SECOND, false, false, false, 0, 0);
+        s.finish(FinishRequest {
+            domain: Domain::Library,
+            now: 93 * SECOND,
+            changed: false,
+            failed: false,
+            blocked: false,
+            retry_after_ms: 0,
+            random: 0,
+        });
         assert!(!s.due(Domain::Library, 150 * SECOND));
         assert!(s.due(Domain::Library, 151 * SECOND));
     }
@@ -267,7 +293,15 @@ mod tests {
     fn hints_cannot_bypass_backoff_or_cross_domain_server_limit() {
         let mut s = Scheduler::default();
         s.start(Domain::Statistics, 0);
-        s.finish(Domain::Statistics, 0, false, true, false, 120 * SECOND, 4);
+        s.finish(FinishRequest {
+            domain: Domain::Statistics,
+            now: 0,
+            changed: false,
+            failed: true,
+            blocked: false,
+            retry_after_ms: 120 * SECOND,
+            random: 4,
+        });
         for hint in [
             Hint::Statistics,
             Hint::Online,
@@ -304,7 +338,15 @@ mod tests {
     fn successful_statistics_do_not_upload_again_on_every_foreground_event() {
         let mut s = Scheduler::default();
         s.start(Domain::Statistics, 0);
-        s.finish(Domain::Statistics, 0, false, false, false, 0, 0);
+        s.finish(FinishRequest {
+            domain: Domain::Statistics,
+            now: 0,
+            changed: false,
+            failed: false,
+            blocked: false,
+            retry_after_ms: 0,
+            random: 0,
+        });
         for t in [30, 60, 90, 300, 600] {
             s.hint(Hint::Foreground, t * SECOND);
             s.hint(Hint::Online, t * SECOND);
@@ -319,7 +361,15 @@ mod tests {
     fn repeated_lifecycle_hints_do_not_collapse_idle_polling_to_one_minute() {
         let mut s = Scheduler::default();
         s.start(Domain::Library, 0);
-        s.finish(Domain::Library, 0, false, false, false, 0, 0);
+        s.finish(FinishRequest {
+            domain: Domain::Library,
+            now: 0,
+            changed: false,
+            failed: false,
+            blocked: false,
+            retry_after_ms: 0,
+            random: 0,
+        });
         for t in 1..180 {
             s.hint(Hint::Foreground, t * SECOND);
             s.hint(Hint::Online, t * SECOND);
@@ -327,7 +377,15 @@ mod tests {
         }
         assert!(s.due(Domain::Library, 180 * SECOND));
         s.start(Domain::Library, 180 * SECOND);
-        s.finish(Domain::Library, 180 * SECOND, false, false, false, 0, 0);
+        s.finish(FinishRequest {
+            domain: Domain::Library,
+            now: 180 * SECOND,
+            changed: false,
+            failed: false,
+            blocked: false,
+            retry_after_ms: 0,
+            random: 0,
+        });
         assert!(!s.due(Domain::Library, 899 * SECOND));
         assert!(s.due(Domain::Library, 900 * SECOND));
     }

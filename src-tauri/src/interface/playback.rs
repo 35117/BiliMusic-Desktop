@@ -215,16 +215,16 @@ pub async fn track_playback_url(
     refresh: Option<bool>,
     prefer_online: Option<bool>,
 ) -> Result<String, CommandError> {
-    playback_plan(
-        &database,
-        &provider,
-        &media_proxy,
+    playback_plan(PlaybackPlanRequest {
+        database: &database,
+        provider: &provider,
+        media_proxy: &media_proxy,
         track_id,
         refresh,
         prefer_online,
-        PlaybackStartup::Selected,
-        false,
-    )
+        startup: PlaybackStartup::Selected,
+        offline_only: false,
+    })
     .await
     .map(|plan| plan.url)
 }
@@ -241,20 +241,20 @@ pub async fn track_playback_plan(
 ) -> Result<PlaybackPlan, CommandError> {
     let offline_only = offline_only.unwrap_or(false);
     let prefer_online = prefer_online.filter(|_| !offline_only);
-    playback_plan(
-        &database,
-        &provider,
-        &media_proxy,
+    playback_plan(PlaybackPlanRequest {
+        database: &database,
+        provider: &provider,
+        media_proxy: &media_proxy,
         track_id,
         refresh,
         prefer_online,
-        if prefer_online == Some(true) {
+        startup: if prefer_online == Some(true) {
             PlaybackStartup::Selected
         } else {
             PlaybackStartup::Progressive
         },
         offline_only,
-    )
+    })
     .await
 }
 
@@ -269,30 +269,41 @@ pub(crate) async fn compatible_playback_plan(
     media_proxy: State<'_, MediaProxy>,
     track_id: String,
 ) -> Result<PlaybackPlan, CommandError> {
-    playback_plan(
-        &database,
-        &provider,
-        &media_proxy,
+    playback_plan(PlaybackPlanRequest {
+        database: &database,
+        provider: &provider,
+        media_proxy: &media_proxy,
         track_id,
-        Some(true),
-        Some(true),
-        PlaybackStartup::Compatible,
-        false,
-    )
+        refresh: Some(true),
+        prefer_online: Some(true),
+        startup: PlaybackStartup::Compatible,
+        offline_only: false,
+    })
     .await
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn playback_plan(
-    database: &Database,
-    provider: &BilibiliProvider,
-    media_proxy: &MediaProxy,
+struct PlaybackPlanRequest<'a> {
+    database: &'a Database,
+    provider: &'a BilibiliProvider,
+    media_proxy: &'a MediaProxy,
     track_id: String,
     refresh: Option<bool>,
     prefer_online: Option<bool>,
     startup: PlaybackStartup,
     offline_only: bool,
-) -> Result<PlaybackPlan, CommandError> {
+}
+
+async fn playback_plan(request: PlaybackPlanRequest<'_>) -> Result<PlaybackPlan, CommandError> {
+    let PlaybackPlanRequest {
+        database,
+        provider,
+        media_proxy,
+        track_id,
+        refresh,
+        prefer_online,
+        startup,
+        offline_only,
+    } = request;
     use crate::infrastructure::diagnostics::Source;
     media_proxy.ensure_running().await.map_err(|_| {
         CommandError::new(
@@ -524,16 +535,16 @@ mod progressive_mp4_tests {
             PlaybackStartup::Progressive,
             PlaybackStartup::Compatible,
         ] {
-            let plan = playback_plan(
-                &db,
-                &provider,
-                &proxy,
-                id.into(),
-                None,
-                None,
+            let plan = playback_plan(PlaybackPlanRequest {
+                database: &db,
+                provider: &provider,
+                media_proxy: &proxy,
+                track_id: id.into(),
+                refresh: None,
+                prefer_online: None,
                 startup,
-                false,
-            )
+                offline_only: false,
+            })
             .await
             .unwrap();
             assert!(matches!(plan.source, Source::Online));
@@ -554,16 +565,16 @@ mod progressive_mp4_tests {
             DownloadRepository::create(&c, "download", id, path.to_str().unwrap()).unwrap();
             DownloadRepository::complete(&c, "download", sample.len() as i64).unwrap();
         }
-        let plan = playback_plan(
-            &db,
-            &provider,
-            &proxy,
-            id.into(),
-            None,
-            None,
-            PlaybackStartup::Progressive,
-            true,
-        )
+        let plan = playback_plan(PlaybackPlanRequest {
+            database: &db,
+            provider: &provider,
+            media_proxy: &proxy,
+            track_id: id.into(),
+            refresh: None,
+            prefer_online: None,
+            startup: PlaybackStartup::Progressive,
+            offline_only: true,
+        })
         .await
         .unwrap();
         assert!(matches!(plan.source, Source::LocalDownload));
