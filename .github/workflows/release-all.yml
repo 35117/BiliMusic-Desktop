@@ -31,7 +31,7 @@ jobs:
       targets: ${{ steps.targets.outputs.result }}
     steps:
       - id: targets
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           INSTALLER_TARGET: ${{ inputs.target }}
         with:
@@ -46,11 +46,11 @@ jobs:
             const include = choice === 'all' ? targets : targets.filter(entry => entry.id === choice || choice === 'windows' && entry.id.startsWith('windows-'))
             if (!include.length) throw Error('Unknown installer target')
             return { include }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.RELEASE_SOURCE }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -58,7 +58,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: node scripts/verify-frontend-build.mjs dist standard safari13 shared
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: release-shared-frontend
           path: dist/
@@ -74,7 +74,7 @@ jobs:
       matrix: ${{ fromJSON(needs.frontend.outputs.targets) }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.RELEASE_SOURCE }}
           persist-credentials: false
@@ -94,7 +94,7 @@ jobs:
           shared_frontend: 'true'
           updater_key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           updater_password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.artifact }}
           retention-days: 14

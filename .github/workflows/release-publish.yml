@@ -59,10 +59,10 @@ jobs:
         run: |
           echo 'Dispatch this release workflow from main in the BiliMusic release repository.'
           exit 1
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python scripts/release_changelog.py --check
@@ -88,21 +88,21 @@ jobs:
       BILIMUSIC_BUILD_NUMBER: ${{ needs.plan.outputs.build }}
       RELEASE_TARGET: ${{ matrix.id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
       - name: Install Android SDK and NDK
@@ -120,7 +120,7 @@ jobs:
             src-tauri -> ../artifacts/build/large-screen/cargo
           key: release-${{ matrix.id }}
           cache-on-failure: true
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - run: npm ci
       - name: Build Android installer
         run: python scripts/release_patch.py --build-target "$RELEASE_TARGET" --build "$BILIMUSIC_BUILD_NUMBER" --output patch
@@ -138,7 +138,7 @@ jobs:
             exit 1
           fi
           python scripts/release_patch.py --package-target "$RELEASE_TARGET" --build "$BILIMUSIC_BUILD_NUMBER" --output patch --notice "$RUNNER_TEMP/release-notices.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: patch-${{ matrix.id }}
           path: patch/
@@ -160,10 +160,10 @@ jobs:
       BILIMUSIC_BUILD_NUMBER: ${{ needs.plan.outputs.build }}
       RELEASE_TARGET: ${{ matrix.id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - uses: ./.github/actions/release-desktop
@@ -178,7 +178,7 @@ jobs:
       - name: Verify and collect desktop installers
         shell: bash
         run: python scripts/release_patch.py --package-target "$RELEASE_TARGET" --build "$BILIMUSIC_BUILD_NUMBER" --output patch --notice "THIRD_PARTY_LICENSES-patch-$RELEASE_TARGET.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: patch-${{ matrix.id }}
           path: patch/
@@ -195,13 +195,13 @@ jobs:
     env:
       BILIMUSIC_BUILD_NUMBER: ${{ needs.plan.outputs.build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -225,7 +225,7 @@ jobs:
         run: |
           node scripts/release-notices.mjs aarch64-apple-ios "$RUNNER_TEMP/release-notices.json"
           python scripts/release_patch.py --package-target ios --build "$BILIMUSIC_BUILD_NUMBER" --output patch --notice "$RUNNER_TEMP/release-notices.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: patch-ios
           path: patch/
@@ -242,17 +242,17 @@ jobs:
     env:
       BILIMUSIC_BUILD_NUMBER: ${{ needs.plan.outputs.build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -319,7 +319,7 @@ jobs:
         run: |
           node scripts/release-notices.mjs aarch64-unknown-linux-ohos "$RUNNER_TEMP/release-notices.json" artifacts/ohos/workspace/src-tauri/Cargo.toml
           python scripts/release_patch.py --package-target ohos --build "$BILIMUSIC_BUILD_NUMBER" --output patch --notice "$RUNNER_TEMP/release-notices.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: patch-ohos
           path: patch/
@@ -343,27 +343,27 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: python -m pip install 'paramiko>=3.5,<5'
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         if: needs.plan.outputs.android != '[]'
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         if: needs.plan.outputs.android != '[]'
         with:
           packages: 'build-tools;36.0.0'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: patch-*
           path: artifacts/prebuilt
@@ -418,7 +418,7 @@ jobs:
           python scripts/release_patch.py "${args[@]}"
       - name: Retain candidate metadata and publication report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-publication-report
           path: |

@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "升级 GitHub Actions 的 Node.js 24 运行时与 CodeQL v4。",
+  "detail": "摘取 PR #69 的操作版本升级，官网校验使用 Node.js 24 和现有 npm 流程。"
+}

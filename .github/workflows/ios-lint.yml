@@ -13,7 +13,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # The macOS images do not ship SwiftLint/SwiftFormat on PATH, so the
       # workflow installs whatever is missing from the pre-installed Homebrew.
       - name: Install SwiftLint and SwiftFormat
