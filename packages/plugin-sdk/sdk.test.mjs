@@ -1,4 +1,4 @@
-import {deepStrictEqual, equal, rejects, throws} from 'node:assert/strict'
+import {deepStrictEqual, doesNotThrow, equal, rejects, throws} from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import test from 'node:test'
 import {FILE_CHUNK_BYTES, METHODS, PERMISSIONS, validateArgs, validateManifest} from './contract.mjs'
@@ -170,6 +170,23 @@ test('supports binary payloads and a narrow page-only bridge', async () => {
   await view.releaseArtwork('/__bilimusic-artwork/token.png')
   await view.request('load', [binary])
   deepStrictEqual(calls, [['context', []], ['artwork', ['ref']], ['artworkInfo', ['ref', 'preview']], ['artworkRelease', ['/__bilimusic-artwork/token.png']], ['request', ['load', [{$bytes: 'ARH/QA=='}]]]])
+})
+
+test('rejects unsupported SDK payload shapes at the documented limits', () => {
+  throws(() => encodeSdkValue({constructor: 1}), {code: 'invalid_argument'})
+  throws(() => encodeSdkValue(JSON.parse('{"__proto__": 1}')), {code: 'invalid_argument'})
+  throws(() => encodeSdkValue({prototype: 1}), {code: 'invalid_argument'})
+  throws(() => encodeSdkValue(new Date()), {code: 'invalid_argument'})
+  throws(() => encodeSdkValue({method() {}}), {code: 'invalid_argument'})
+  throws(() => encodeSdkValue(new Array(10_001).fill(0)), {code: 'limit_exceeded'})
+  deepStrictEqual(encodeSdkValue({keep: 1, drop: undefined}), {keep: 1})
+  const bare = Object.create(null)
+  bare.value = 1
+  deepStrictEqual(encodeSdkValue(bare), {value: 1})
+  let nested = null
+  for (let i = 0; i < 32; i++) nested = [nested]
+  doesNotThrow(() => encodeSdkValue(nested))
+  throws(() => encodeSdkValue([nested]), {code: 'invalid_argument'})
 })
 
 test('scrolling cancels in-flight artwork but reuses the decoded image when a row returns', async () => {
