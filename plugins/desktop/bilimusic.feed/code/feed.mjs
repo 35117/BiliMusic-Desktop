@@ -6,16 +6,16 @@ function coverUrl(raw) {
   if (/^https?:\/\//i.test(path)) path = path.slice(path.indexOf('//') + 2)
   else if (path.startsWith('//')) path = path.slice(2)
   else return ''
-  const host = /^i[0-2]\.hdslb\.com/i.exec(path)
+  const host = /^(i[0-2]\.hdslb\.com)\//i.exec(path)
   if (!host) return ''
-  const tail = path.slice(host[0].length)
+  const tail = path.slice(host[1].length)
   if (!/^\/bfs\//i.test(tail)) return ''
   const name = tail.slice(5)
   const separator = name.lastIndexOf('.')
   if (separator <= 0) return ''
   const extension = name.slice(separator + 1).toLowerCase()
   if (!/^[a-z0-9/_-]+$/i.test(name.slice(0, separator)) || !['jpg', 'jpeg', 'png', 'webp'].includes(extension)) return ''
-  return 'https://' + host[0].toLowerCase() + tail + '@320w_180h_1c.jpg'
+  return 'https://' + host[1].toLowerCase() + tail + '@320w_180h_1c.jpg'
 }
 
 function positiveNumber(value) {
