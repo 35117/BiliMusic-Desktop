@@ -95,7 +95,15 @@ test('revisions are recorded once and only newer ones produce a notification', a
   assert.equal(app.recordFeedbackUpdateRevisions(new Map([['one', currentRevision]])), 0)
   await app.notifyFeedbackUpdateProgress(0)
   assert.equal(calls.sent.length, 1)
-  assert.equal(app.recordFeedbackUpdateRevisions(new Map([['one', nextRevision], ['two', previousRevision]])), 2)
+  assert.equal(
+    app.recordFeedbackUpdateRevisions(
+      new Map([
+        ['one', nextRevision],
+        ['two', previousRevision]
+      ])
+    ),
+    2
+  )
   await app.notifyFeedbackUpdateProgress(2)
   assert.equal(calls.sent.length, 2)
   assert.equal(app.recordFeedbackUpdateRevisions(new Map([['one', currentRevision]])), 0)

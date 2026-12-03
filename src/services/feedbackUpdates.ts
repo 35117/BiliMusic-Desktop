@@ -71,8 +71,7 @@ export function startFeedbackUpdateChecks() {
 
   // Keep polling while hidden only when notifications can surface the result;
   // otherwise background checks would cost network traffic for a badge no one sees.
-  const shouldCheck = () =>
-    active && !switching && !running && (!document.hidden || feedbackNotificationsEnabled()) && navigator.onLine !== false && Date.now() - lastAttempt >= foregroundInterval
+  const shouldCheck = () => active && !switching && !running && (!document.hidden || feedbackNotificationsEnabled()) && navigator.onLine !== false && Date.now() - lastAttempt >= foregroundInterval
 
   const check = async () => {
     if (!shouldCheck()) return
