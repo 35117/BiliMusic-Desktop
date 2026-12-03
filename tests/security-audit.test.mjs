@@ -66,3 +66,15 @@ test('public IPv4 audit rejects bare addresses and SSH hosts without echoing the
   assert.deepEqual(publicIpv4Issues('test.md', '127.0.0.1 0.0.0.0 10.1.2.3 172.16.2.3 192.168.1.2 192.0.2.10 198.51.100.5 203.0.113.7'), [])
   assert.deepEqual(publicIpv4Issues('test.md', 'Chrome/123.0.1.0, ArkWeb 7.0.0.105, version="6.0.0.0", v2.1.4.5, 1.2.3.4.5'), [])
 })
+
+test('public IPv4 audit accepts compact validated SVG geometry and still scans malformed theme resources', () => {
+  const address = [8, 8, 4, 4].join('.')
+  const path = 'plugins/desktop/example.icons/themes/example.json'
+  const document = {format: 'vector-v1', icons: {play: [{d: `M${address} 9Z`, fill: '#777'}]}}
+  assert.equal(publicIpv4Issues('geometry.json', JSON.stringify(document)).length, 1)
+  assert.deepEqual(publicIpv4Issues(path, JSON.stringify(document)), [])
+
+  document.icons.play[0].fill = `url(https://${address}/paint)`
+  assert.equal(publicIpv4Issues(path, JSON.stringify(document)).length, 1)
+  assert.equal(publicIpv4Issues('plugins/desktop/example.icons/manifest.json', JSON.stringify({host: address})).length, 1)
+})

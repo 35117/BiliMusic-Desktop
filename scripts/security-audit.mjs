@@ -14,6 +14,7 @@ import {isIPv4} from 'node:net'
 import {existsSync, readFileSync, readdirSync} from 'node:fs'
 import {join, relative, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {validateIconThemeDocument} from '../packages/plugin-sdk/theme.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
@@ -204,7 +205,19 @@ function localOrExample(address) {
   )
 }
 
+function isVectorThemeResource(file, text) {
+  if (!/^plugins\/desktop\/[^/]+\/(?:themes|icons)\/.+\.json$/u.test(file)) return false
+  try {
+    validateIconThemeDocument(JSON.parse(text), Buffer.byteLength(text))
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function publicIpv4Issues(file, text) {
+  // Adjacent fractional SVG coordinates can form a dotted quad. Valid vector theme files contain no network fields.
+  if (isVectorThemeResource(file, text)) return []
   const findings = []
   for (const [index, line] of text.split('\n').entries()) {
     for (const match of line.matchAll(dottedQuad)) {
