@@ -264,7 +264,8 @@ jobs:
           echo "OHOS_HOME=$RUNNER_TEMP/bilimusic-deveco/sdk/default/openharmony" >> "$GITHUB_ENV"
           python -c 'import sys; sys.path.insert(0, "scripts"); from release_ohos_toolchain import toolchain_pin; print("sha256=" + toolchain_pin()["sha256"])' >> "$GITHUB_OUTPUT"
       # Cache entries are readable from fork PRs. Only the encrypted archive is cached.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: deveco-cache
         with:
           path: ${{ runner.temp }}/bilimusic-deveco.tar.gz.enc
           key: deveco-cli-cache-v1-macos-arm64-${{ steps.toolchain.outputs.sha256 }}
@@ -276,18 +277,29 @@ jobs:
           RELEASE_SSH_USER: ${{ secrets.RELEASE_SSH_USER }}
           RELEASE_SSH_KNOWN_HOSTS: ${{ secrets.RELEASE_SSH_KNOWN_HOSTS }}
         run: python scripts/release_patch.py --install-ohos-toolchain "$RUNNER_TEMP/bilimusic-deveco.tar.gz.enc" "$DEVECO_HOME"
+      - uses: actions/cache/save@v4
+        if: steps.deveco-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/bilimusic-deveco.tar.gz.enc
+          key: ${{ steps.deveco-cache.outputs.cache-primary-key }}
       - run: rustup target add aarch64-unknown-linux-ohos
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: rust-sources
         with:
           path: artifacts/ohos/sources
           key: ohos-sources-v1-${{ hashFiles('platforms/ohos/toolchain-pins.json', 'scripts/ohos.py') }}
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: rust-tools
         with:
           path: artifacts/ohos/tools
           key: ohos-rust-tools-v1-macos-arm64-${{ hashFiles('platforms/ohos/toolchain-pins.json', 'scripts/ohos.py') }}
       - run: npm ci
       - run: python scripts/ohos.py prepare
+      - uses: actions/cache/save@v4
+        if: steps.rust-sources.outputs.cache-hit != 'true'
+        with:
+          path: artifacts/ohos/sources
+          key: ${{ steps.rust-sources.outputs.cache-primary-key }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: artifacts/ohos/workspace/src-tauri -> ../../target
@@ -295,6 +307,11 @@ jobs:
           cache-on-failure: true
       - if: steps.rust-tools.outputs.cache-hit != 'true'
         run: python scripts/ohos.py tools
+      - uses: actions/cache/save@v4
+        if: steps.rust-tools.outputs.cache-hit != 'true'
+        with:
+          path: artifacts/ohos/tools
+          key: ${{ steps.rust-tools.outputs.cache-primary-key }}
       - run: python scripts/ohos.py init
       - name: Build and verify HarmonyOS HAP
         run: python scripts/release_patch.py --build-target ohos --build "$BILIMUSIC_BUILD_NUMBER" --output patch

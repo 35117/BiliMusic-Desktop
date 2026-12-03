@@ -225,7 +225,13 @@ def sdk_env(target):
                DEVECO_SDK_HOME=env.get('DEVECO_SDK_HOME') or str(sdk.parent.parent),
                JAVA_HOME=env.get('JAVA_HOME') or str(studio / 'jbr/Contents/Home'),
                VITE_BILIMUSIC_PLATFORM='ohos', CARGO_TARGET_DIR=str(BASE / 'target'))
-    env['PATH'] = os.pathsep.join(str(x) for x in [BASE / 'tools/bin', studio / 'tools/node/bin', studio / 'tools/ohpm/bin', studio / 'tools/hvigor/bin', sdk / 'toolchains']) + os.pathsep + env['PATH']
+    node_bin = studio / 'tools/node/bin'
+    tool_paths = [BASE / 'tools/bin', studio / 'tools/ohpm/bin', studio / 'tools/hvigor/bin', sdk / 'toolchains']
+    # Hvigor bootstraps pnpm with the npm next to the active Node executable.
+    # A CLI kit may carry DevEco's Node binary without its npm installation.
+    if (node_bin / 'node').is_file() and (node_bin / 'npm').is_file():
+        tool_paths.insert(1, node_bin)
+    env['PATH'] = os.pathsep.join(map(str, tool_paths)) + os.pathsep + env['PATH']
     arch = {'aarch64': 'aarch64', 'x86_64': 'x86_64'}[target]
     triple = f'{arch}-unknown-linux-ohos'
     wrappers = BASE / 'compilers'
