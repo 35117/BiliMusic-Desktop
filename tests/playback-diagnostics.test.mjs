@@ -154,17 +154,17 @@ test('the playback report keeps the original track even when another track is di
 
 test('Android and HarmonyOS versions keep the legacy bounded dotted shape without regex backtracking', () => {
   const system = (platform, ua) => describeDiagnosticEnvironment(platform, ua).system
-  assert.equal(system('Android', 'Android 13.0.0.1'), 'Android 13.0.0.1（UA）')
-  assert.equal(system('Android', 'Android 13.0.0.1.2'), 'Android 13.0.0.1（UA）')
+  assert.equal(system('Android', 'Android 10.0.0.1'), 'Android 10.0.0.1（UA）')
+  assert.equal(system('Android', 'Android 10.0.0.1.2'), 'Android 10.0.0.1（UA）')
   assert.equal(system('Android', 'Android 13..2'), 'Android 13（UA）')
   assert.equal(system('Android', 'Android 13.0.'), 'Android 13.0（UA）')
-  assert.equal(system('Android', 'Android 13.0.0.1x'), 'Android 13.0.0（UA）')
+  assert.equal(system('Android', 'Android 10.0.0.1x'), 'Android 10.0.0（UA）')
   assert.equal(system('Android', 'Android 13x'), 'Android')
   assert.equal(system('Android', 'XAndroid 13'), 'Android')
   assert.equal(system('Android', 'Android .5'), 'Android')
   assert.equal(system('HarmonyOS', 'OpenHarmony 4.1.0'), 'HarmonyOS 4.1.0（UA）')
   assert.equal(system('HarmonyOS', 'HarmonyOS 4.1.0.0.9'), 'HarmonyOS 4.1.0.0（UA）')
-  assert.equal(system('Android', 'Android ' + '1.'.repeat(50000) + '!'), 'Android 1.1.1.1（UA）')
+  assert.equal(system('Android', 'Android ' + '10.'.repeat(50000) + '!'), 'Android 10.10.10.10（UA）')
 })
 
 test('engine version accepts only 2-7 numeric parts with an optional channel suffix', () => {
