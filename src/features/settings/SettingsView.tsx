@@ -2,6 +2,7 @@ import {TextSizeSettings} from './TextSizeSettings'
 import {PluginThemeSetting} from './PluginThemeSetting'
 import {PluginIconThemeSetting} from './PluginIconThemeSetting'
 import {LocalDataSettings} from './LocalDataSettings'
+import {PluginSettingsEntry} from './PluginSettings'
 import {ExtensionSettingsEntry} from './ExtensionsSettings'
 import {LoudnessSettings} from './LoudnessSettings'
 import {SystemTitleLyricsSettings} from './SystemTitleLyricsSettings'
@@ -29,7 +30,7 @@ import {commandErrorMessage, inDesktopShell} from '../../services/desktopApi'
 import {chooseDownloadDirectory, getDownloadDirectory} from '../../services/settings'
 import {syncStatus} from '../../services/sync'
 
-export function SettingsView({embedded = false, onOpenExtensions}: {readonly embedded?: boolean; readonly onOpenExtensions: () => void}) {
+export function SettingsView({embedded = false, onOpenExtensions, onOpenPluginSettings}: {readonly embedded?: boolean; readonly onOpenExtensions: () => void; readonly onOpenPluginSettings: () => void}) {
   const runtimeAttention = useSyncAttention(state => state.library || state.statistics)
   const reveal = useSyncAttention(state => state.reveal)
   const themePreference = useThemeStore(state => state.preference),
@@ -102,6 +103,7 @@ export function SettingsView({embedded = false, onOpenExtensions}: {readonly emb
         <h3 id="settings-features">功能</h3>
         <div className="settings-group-body">
           <ExtensionSettingsEntry onOpen={onOpenExtensions} />
+          <PluginSettingsEntry onOpen={onOpenPluginSettings} />
         </div>
       </section>
       <section className="settings-group" aria-labelledby="settings-playback">

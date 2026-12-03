@@ -10,11 +10,13 @@
     "cli.mjs",
     "dev.mjs",
     "project.mjs",
+    "import-icons.mjs",
     "publish.mjs",
     "release-asset.mjs",
     "sdk-source.mjs",
     "templates",
-    ".packed/catalog.mjs"
+    ".packed/catalog.mjs",
+    ".packed/plugin-sdk"
   ],
   "scripts": {
     "prepack": "node pack-catalog.mjs",
@@ -22,7 +24,10 @@
   },
   "dependencies": {
     "@bilimusic/plugin-sdk": "1.0.0",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "@iconify/utils": "3.1.7",
+    "saxes": "6.0.0",
+    "svgpath": "2.6.0"
   },
   "license": "MIT",
   "repository": {

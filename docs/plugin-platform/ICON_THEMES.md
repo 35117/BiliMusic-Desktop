@@ -84,3 +84,16 @@
 | `unlock` | `user` | `user-minus` | `user-plus` |
 | `volume` | `wand-sparkles` | `waves` | `x` |
 | `zap` |  |  |  |
+
+## 一键导入开源图标
+
+在 BiliMusic 仓库执行以下命令。目录来源递归读取 SVG，优先用与语义槽位同名的文件，自动寻找同名 `-filled` 变体。图标重名时可在映射里使用相对于导入目录的路径。Iconify 来源可直接使用任意 `@iconify-json/*` 包内的 `icons.json`，映射值可写图标名或 `图标集:图标名`。
+
+```sh
+node packages/plugin-tools/cli.mjs import-icons --from svg-dir ./heroicons/24/outline --map ./svg-map.json --output ./themes/outline.json
+node packages/plugin-tools/cli.mjs import-icons --from iconify ./node_modules/@iconify-json/tabler/icons.json --map ./tabler-map.json --output ./themes/tabler.json
+```
+
+映射文件以 BiliMusic 语义槽位为键，值为来源图标名，或者按顺序给出默认和实心图标名。例如 Tabler 可使用 `{"heart":["heart","heart-filled"],"search":"search","settings":"settings"}`。两个状态须共用视框，实心状态须为填充图形。
+
+导入器把基础 SVG 几何转为路径并校验输出，随后显示槽位覆盖量。主题使用宿主颜色。复杂图形先在源库中选用单一绘制模式的版本，或把混合描边和填充转换成填充轮廓。SVG 的滤镜、蒙版、渐变和外部资源超出 `vector-v1` 的表达范围。请按所选图标集的许可证附上相应声明。

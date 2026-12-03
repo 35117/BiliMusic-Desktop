@@ -1,4 +1,4 @@
-import {useLayoutEffect, useRef, useState} from 'react'
+import {useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react'
 import {createPortal} from 'react-dom'
 import {GripHorizontal, GripVertical, RotateCcw} from '../../shared/icons'
 import {isTopOverlay, lockAppForPortal} from '../../shared/overlayStack'
@@ -6,7 +6,7 @@ import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {readSafeAreaInsets, SAFE_AREA_LIMIT, safeAreaDistance, safeAreaKeyDelta, safeAreaSides, safeAreaTweakForDistance, zeroSafeAreaTweak, type SafeAreaSide, type SafeAreaTweak} from '../../services/safeArea'
 import {usePluginStore} from '../../services/pluginRegistry'
 import {useDesktopExtensions} from './host'
-import {activeSafeAreaContribution, editSafeArea, restoreSafeArea, savedSafeAreaTweak} from './safeAreaRuntime'
+import {activeSafeAreaContribution, editSafeArea, restoreSafeArea, savedSafeAreaTweak, subscribeSafeAreaTweak} from './safeAreaRuntime'
 import './safe-area-controls.css'
 
 const sideLabels: Record<SafeAreaSide, string> = {top: '上', right: '右', bottom: '下', left: '左'}
@@ -31,7 +31,7 @@ export function SafeAreaControls({plugin}: Readonly<{plugin: string}>) {
 }
 
 function SafeAreaControl({plugin, title}: Readonly<{plugin: string; title: string}>) {
-  const [saved, setSaved] = useState(savedSafeAreaTweak)
+  const saved = useSyncExternalStore(subscribeSafeAreaTweak, savedSafeAreaTweak, savedSafeAreaTweak)
   const [open, setOpen] = useState(false)
   const insets = useSafeAreaInsets()
   const summary = safeAreaSides.map(side => `${sideLabels[side]} ${safeAreaDistance(insets[side], saved[side])}`).join(' · ')
@@ -44,18 +44,7 @@ function SafeAreaControl({plugin, title}: Readonly<{plugin: string; title: strin
           调整边缘距离
         </button>
       </section>
-      {open && (
-        <SafeAreaEditor
-          plugin={plugin}
-          title={title}
-          initial={saved}
-          onClose={() => setOpen(false)}
-          onSave={next => {
-            setSaved(next)
-            setOpen(false)
-          }}
-        />
-      )}
+      {open && <SafeAreaEditor plugin={plugin} title={title} initial={saved} onClose={() => setOpen(false)} onSave={() => setOpen(false)} />}
     </>
   )
 }

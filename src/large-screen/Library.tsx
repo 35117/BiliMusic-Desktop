@@ -76,6 +76,7 @@ export type LibraryTab = 'playlists' | 'collections' | 'creators'
 export type Route =
   | {kind: 'home' | 'library' | 'search' | 'offline' | 'settings'}
   | {kind: 'extensions'; pluginId?: string}
+  | {kind: 'plugin-settings'}
   | {kind: 'player'; previewFrom?: Playlist}
   | {kind: 'playlist'; playlist: Playlist}
   | {kind: 'folder'; id: string; title: string; scope: LibraryTab}

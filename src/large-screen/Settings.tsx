@@ -5,6 +5,7 @@ import {LocalDataSettings} from '../features/settings/LocalDataSettings'
 import {SettingsDisclosure} from '../features/settings/SettingsDisclosure'
 import {AndroidDownloadDestinationField} from '../features/downloads/AndroidDownloadDestination'
 import {isAndroid} from '../services/platform'
+import {PluginSettingsEntry} from '../features/settings/PluginSettings'
 import {ExtensionSettingsEntry} from '../features/settings/ExtensionsSettings'
 import {LoudnessSettings} from '../features/settings/LoudnessSettings'
 import {SystemTitleLyricsSettings} from '../features/settings/SystemTitleLyricsSettings'
@@ -28,7 +29,7 @@ import {useSyncAttention} from '../services/syncAttention'
 import {LargeDialog} from './LargeDialog'
 import {Failure} from './Library'
 
-export function LargeSettings({onOpenExtensions, loginRequested}: {readonly onOpenExtensions: () => void; readonly loginRequested: boolean}) {
+export function LargeSettings({onOpenExtensions, onOpenPluginSettings, loginRequested}: {readonly onOpenExtensions: () => void; readonly onOpenPluginSettings: () => void; readonly loginRequested: boolean}) {
   const themePreference = useThemeStore(s => s.preference),
     setTheme = useThemeStore(s => s.setTheme),
     followsSystem = systemThemeSupported()
@@ -41,6 +42,7 @@ export function LargeSettings({onOpenExtensions, loginRequested}: {readonly onOp
       <LargeAccount openRequest={Number(loginRequested)} />
       <div className="large-settings-common">
         <ExtensionSettingsEntry onOpen={onOpenExtensions} />
+        <PluginSettingsEntry onOpen={onOpenPluginSettings} />
         <UpdateSettings large />
         <DiagnosticsSettings large />
         <FeedbackSettings />

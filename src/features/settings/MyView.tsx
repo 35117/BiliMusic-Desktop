@@ -3,7 +3,7 @@ import {ChartNoAxesColumn, ChevronRight} from '../../shared/icons'
 import {ListeningStatistics} from './ListeningStatistics'
 import {AccountControl} from '../account/AccountControl'
 import {SettingsView} from './SettingsView'
-export function MyView({onOpenExtensions, loginRequested}: {readonly onOpenExtensions: () => void; readonly loginRequested: boolean}) {
+export function MyView({onOpenExtensions, onOpenPluginSettings, loginRequested}: {readonly onOpenExtensions: () => void; readonly onOpenPluginSettings: () => void; readonly loginRequested: boolean}) {
   const [statisticsOpen, setStatisticsOpen] = useState(false)
   return (
     <section className="my-view">
@@ -19,7 +19,7 @@ export function MyView({onOpenExtensions, loginRequested}: {readonly onOpenExten
         <ChevronRight size={18} />
       </button>
       {statisticsOpen && <ListeningStatistics onClose={() => setStatisticsOpen(false)} />}
-      <SettingsView embedded onOpenExtensions={onOpenExtensions} />
+      <SettingsView embedded onOpenExtensions={onOpenExtensions} onOpenPluginSettings={onOpenPluginSettings} />
     </section>
   )
 }

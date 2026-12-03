@@ -6,7 +6,7 @@ import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage} from '../../services/userErrors'
 import {notifyPluginSettingsChanged, useDesktopExtensions} from '../plugins/host'
 
-export function PluginConfiguration({plugin}: Readonly<{plugin: string}>) {
+export function PluginConfiguration({plugin, showHeading = true}: Readonly<{plugin: string; showHeading?: boolean}>) {
   const manifest = useDesktopExtensions(state => state.extensions.find(item => item.manifest.id === plugin)?.manifest)
   const [account, setAccount] = useState<number | null>(accountEpoch)
   useEffect(() => {
@@ -20,10 +20,10 @@ export function PluginConfiguration({plugin}: Readonly<{plugin: string}>) {
     }
   }, [])
   const fields = manifest?.contributes?.configuration?.fields
-  return account !== null && manifest && fields?.length ? <ConfigurationEditor key={JSON.stringify([plugin, manifest.version, account])} plugin={plugin} fields={fields} /> : null
+  return account !== null && manifest && fields?.length ? <ConfigurationEditor key={JSON.stringify([plugin, manifest.version, account])} plugin={plugin} fields={fields} showHeading={showHeading} /> : null
 }
 
-function ConfigurationEditor({plugin, fields}: Readonly<{plugin: string; fields: SettingField[]}>) {
+function ConfigurationEditor({plugin, fields, showHeading}: Readonly<{plugin: string; fields: SettingField[]; showHeading: boolean}>) {
   const id = useId()
   const [snapshot, setSnapshot] = useState<SettingsSnapshot>()
   const [draft, setDraft] = useState<Record<string, SettingValue>>({})
@@ -88,10 +88,11 @@ function ConfigurationEditor({plugin, fields}: Readonly<{plugin: string; fields:
 
   return (
     <section className="plugin-section plugin-config">
-      <h3 id={id}>插件设置</h3>
+      {showHeading && <h3 id={id}>插件设置</h3>}
       {snapshot && (
         <form
-          aria-labelledby={id}
+          aria-labelledby={showHeading ? id : undefined}
+          aria-label={showHeading ? undefined : '插件设置'}
           onSubmit={event => {
             event.preventDefault()
             void save()
@@ -139,7 +140,7 @@ function ConfigurationEditor({plugin, fields}: Readonly<{plugin: string; fields:
             )
           })}
           <div className="plugin-config-actions">
-            <button className="plugin-primary" type="submit" disabled={!dirty || saving || conflict}>
+            <button className="ui-btn ui-btn-primary plugin-primary" type="submit" disabled={!dirty || saving || conflict}>
               {saving ? '保存中' : '保存设置'}
             </button>
             {status && <span role="status">{status}</span>}
@@ -154,7 +155,7 @@ function ConfigurationEditor({plugin, fields}: Readonly<{plugin: string; fields:
       {error && (conflict || !snapshot) && (
         <button
           type="button"
-          className="plugin-secondary"
+          className="ui-btn ui-btn-secondary plugin-secondary"
           onClick={() => {
             setDraft({})
             setSnapshot(undefined)

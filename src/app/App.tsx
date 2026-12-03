@@ -35,6 +35,7 @@ import {QueueList} from '../features/player/QueueList'
 import {SleepTimer} from '../features/player/SleepTimer'
 import {PlaybackModeButton} from '../features/player/PlaybackModeButton'
 import {PlaylistsView} from '../features/library/PlaylistsView'
+import {PluginSettings} from '../features/settings/PluginSettings'
 import {MyView} from '../features/settings/MyView'
 import {FeedbackProvider} from '../features/settings/FeedbackSettings'
 import {hydrateVisibleTracks} from '../features/sync/librarySync'
@@ -353,7 +354,7 @@ export function App() {
     if (settingsActive && feedbackLoginRequested) requestFeedbackLogin(false)
   }, [settingsActive, feedbackLoginRequested])
   const pluginId = activeNav.startsWith('plugin:') ? activeNav.slice('plugin:'.length) : undefined
-  const extensionsSelected = activeNav === '插件' || Boolean(pluginId)
+  const extensionsSelected = activeNav === '插件' || activeNav === '插件设置' || Boolean(pluginId)
   const extensionsActive = basePageVisible && extensionsSelected
   const detailActive = !embeddedActive && (Boolean(selectedCollection) || libraryDetail)
   const pageAccount = accountEpoch()
@@ -593,10 +594,10 @@ export function App() {
     // iOS only shows the keyboard when focus happens within the original tap.
     focusSearch(() => openSearch(), searchInput)
   }
-  const openExtensions = () => {
+  const openExtensions = (page = '插件') => {
     pluginListReturn.current = undefined
     extensionsReturn.current = {preview: stagePreview(), scroll: settingsScroll.current?.scrollTop ?? 0}
-    setActiveNav('插件')
+    setActiveNav(page)
   }
   const openPlugin = (id: string, origin: HTMLButtonElement) => {
     pluginListReturn.current = {preview: stagePreview(), scroll: pluginScroll.current?.scrollTop ?? 0, focusId: origin.id}
@@ -1358,11 +1359,11 @@ export function App() {
               <CreatorsView followed onOpen={openCollection} onOpenFolder={openCreatorFolder} />
             </RetainedStagePage>
             <div className="stage-scroll" ref={settingsScroll} hidden={!settingsActive}>
-              {settingsRetained && <MyView loginRequested={feedbackLoginRequested} onOpenExtensions={openExtensions} />}
+              {settingsRetained && <MyView loginRequested={feedbackLoginRequested} onOpenExtensions={() => openExtensions()} onOpenPluginSettings={() => openExtensions('插件设置')} />}
             </div>
             {extensionsSelected && (
               <div className={pluginId ? 'stage-scroll plugin-detail-stage' : 'stage-scroll'} ref={pluginScroll} hidden={!extensionsActive}>
-                <ExtensionsSettings pluginId={pluginId} onOpenPlugin={openPlugin} />
+                {activeNav === '插件设置' ? <PluginSettings compact={isMobile} /> : <ExtensionsSettings pluginId={pluginId} onOpenPlugin={openPlugin} />}
               </div>
             )}
           </div>

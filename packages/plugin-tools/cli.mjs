@@ -15,13 +15,14 @@ const publishHelp = `publish [project] [--release-url https://…/plugin.bmplugi
   [--author-name name] [--repository https://…] [--support-url https://…]
   [--dry-run] [--registry-dir path/to/local/submission/repo]
 `
-const help = `bilimusic-plugin <init|validate|test|build|dev|publish> [project]
+const help = `bilimusic-plugin <init|validate|test|build|dev|publish|import-icons> [project]
 
 init [project] --id author.name [--platforms ${PLUGIN_PLATFORMS.join(',')}] [--min-app-version 0.4.8]
 validate [project]
 test [project]
 build [project] [--output filename.bmplugin]
 dev [project] [--port 0] [--catalog path/to/scripts/plugins/catalog.mjs]
+import-icons --from svg-dir|iconify <input> [--map mapping.json] --output theme.json
 ${publishHelp}`
 
 export function desktopDevelopmentCommands(env) {
@@ -67,7 +68,7 @@ export async function runCli(args, cwd = process.cwd()) {
     help: {type: 'boolean', short: 'h'}, id: {type: 'string'}, platforms: {type: 'string'},
     'min-app-version': {type: 'string'}, output: {type: 'string'}, port: {type: 'string'}, catalog: {type: 'string'},
     'release-url': {type: 'string'}, repo: {type: 'string'}, 'author-name': {type: 'string'}, repository: {type: 'string'},
-    'support-url': {type: 'string'}, 'dry-run': {type: 'boolean'}, 'registry-dir': {type: 'string'}
+    'support-url': {type: 'string'}, 'dry-run': {type: 'boolean'}, 'registry-dir': {type: 'string'}, from: {type: 'string'}, map: {type: 'string'}
   }})
   const [command, project = '.'] = positionals
   const directory = resolve(cwd, project)
@@ -77,6 +78,17 @@ export async function runCli(args, cwd = process.cwd()) {
   }
   if (positionals.length > 2) throw new Error('Use one project path')
   switch (command) {
+    case 'import-icons': {
+      if (positionals.length !== 2 || !values.output || !['svg-dir', 'iconify'].includes(values.from)) throw new Error(help)
+      const {importIcons} = await import('./import-icons.mjs')
+      const {theme} = await import('./sdk-source.mjs')
+      const document = await importIcons({from: values.from, input: directory, mapPath: values.map && resolve(cwd, values.map)})
+      const output = JSON.stringify(document) + '\n'
+      theme.validateIconThemeDocument(document, Buffer.byteLength(output))
+      await writeFile(resolve(cwd, values.output), output)
+      console.log(`已导入 ${Object.keys(document.icons).length} / ${theme.ICON_SLOTS.length} 个语义槽位`)
+      break
+    }
     case 'init': {
       if (!values.id) throw new Error('Supply an ID such as --id author.chapter-editor')
       const manifest = await initializeProject(directory, {id: values.id, platforms: values.platforms?.split(','), minAppVersion: values['min-app-version']})

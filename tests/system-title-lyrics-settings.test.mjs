@@ -5,7 +5,22 @@ import {createRequire} from 'node:module'
 import {readFile} from 'node:fs/promises'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
-const stubComponents = ['WindowCloseSettings', 'ShortcutSettings', 'FloatingLyricsSettings', 'UpdateSettings', 'PlaybackCacheSettings', 'ResumeSettings', 'LoudnessSettings', 'SyncSettings', 'AndroidDownloadDestinationField', 'SettingsDisclosure', 'ExtensionSettingsEntry', 'PluginThemeSetting', 'LocalDataSettings']
+const stubComponents = [
+  'WindowCloseSettings',
+  'ShortcutSettings',
+  'FloatingLyricsSettings',
+  'UpdateSettings',
+  'PlaybackCacheSettings',
+  'ResumeSettings',
+  'LoudnessSettings',
+  'SyncSettings',
+  'AndroidDownloadDestinationField',
+  'SettingsDisclosure',
+  'ExtensionSettingsEntry',
+  'PluginSettingsEntry',
+  'PluginThemeSetting',
+  'LocalDataSettings'
+]
 const mocks = {
   platform: `export const isIOS=globalThis.titleLyricsTestPlatform==='ios';export const isAndroid=globalThis.titleLyricsTestPlatform==='android';export const isOHOS=globalThis.titleLyricsTestPlatform==='ohos';export const isMobile=isIOS||isAndroid||isOHOS;export const isLargeScreen=false;export const supportsSafeAreaTweak=isAndroid||isOHOS;`,
   query: 'export const useQuery=()=>({});',
@@ -41,7 +56,7 @@ const output = await build({
           [/services\/settings$/, 'settings'],
           [/services\/sync$/, 'sync'],
           [/services\/floatingLyrics$/, 'floating'],
-          [/\/ExtensionsSettings$/, 'components'],
+          [/\/(ExtensionsSettings|PluginSettings)$/, 'components'],
           [new RegExp('/(' + stubComponents.map(n => (n === 'AndroidDownloadDestinationField' ? 'AndroidDownloadDestination' : n)).join('|') + ')$'), 'components']
         ]
         for (const [filter, path] of patterns) b.onResolve({filter}, () => ({path, namespace: 'mock'}))

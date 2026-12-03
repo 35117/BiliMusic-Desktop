@@ -35,6 +35,7 @@ import {HistoryDeleteDialog} from '../features/library/HistoryDeleteDialog'
 import {LargeTrackActions, type LinkedTrackActions} from './TrackActions'
 import {LargeOffline} from './Offline'
 import {currentDisplayVersion} from '../shared/version'
+import {PluginSettings} from '../features/settings/PluginSettings'
 import {ExtensionsSettings} from '../features/settings/ExtensionsSettings'
 import {ExtensionTools} from '../features/plugins/Contributions'
 import {EmbeddedExtensionPage} from '../features/plugins/EmbeddedExtensionPage'
@@ -67,7 +68,7 @@ export function LargeScreenApp() {
   }, [embeddedView])
   const pluginId = route.kind === 'extensions' ? route.pluginId : undefined
   const pageKey = pluginId ? `plugin:${pluginId}` : route.kind === 'creator' || route.kind === 'collection' ? `${route.kind}:${route.item.bvid}` : route.kind === 'folder' ? `folder:${route.id}` : route.kind === 'playlist' ? `playlist:${route.playlist.id}` : route.kind
-  const extensionsDetail = route.kind === 'extensions'
+  const extensionsDetail = route.kind === 'extensions' || route.kind === 'plugin-settings'
   const pageDepth = pluginId ? 2 : extensionsDetail || ['creator', 'collection', 'folder', 'playlist', 'player'].includes(route.kind) ? 1 : 0
   usePageMotion(main, pageKey, pageDepth, false, pageMotion, !embeddedView)
   const [queueOpen, setQueueOpen] = useState(false),
@@ -323,16 +324,16 @@ export function LargeScreenApp() {
           {route.kind === 'creator' && <LargeCreator route={route} navigate={navigate} replace={setRoute} />}
           {route.kind === 'search' && <LargeSearch kind={searchKind} setKind={setSearchKind} query={query} setQuery={setQuery} navigate={navigate} onBack={back} />}
           {route.kind === 'offline' && <LargeOffline />}
-          {route.kind === 'settings' && <LargeSettings loginRequested={feedbackLoginRequested} onOpenExtensions={() => navigate({kind: 'extensions'})} />}
+          {route.kind === 'settings' && <LargeSettings loginRequested={feedbackLoginRequested} onOpenExtensions={() => navigate({kind: 'extensions'})} onOpenPluginSettings={() => navigate({kind: 'plugin-settings'})} />}
           {extensionsDetail && (
             <>
               <header className="recommendation-topbar large-recommendation-topbar">
                 <button type="button" className="large-icon" aria-label={pluginId ? '返回插件列表' : '返回设置'} onClick={back}>
                   <ArrowLeft />
                 </button>
-                <h1>{pluginId ? '插件详情' : '插件'}</h1>
+                <h1>{route.kind === 'plugin-settings' ? '插件设置' : pluginId ? '插件详情' : '插件'}</h1>
               </header>
-              <ExtensionsSettings pluginId={pluginId} onOpenPlugin={id => navigate({kind: 'extensions', pluginId: id})} />
+              {route.kind === 'plugin-settings' ? <PluginSettings /> : <ExtensionsSettings pluginId={pluginId} onOpenPlugin={id => navigate({kind: 'extensions', pluginId: id})} />}
             </>
           )}
           {route.kind === 'player' && <LargePlayer duplicatePreview={Boolean(route.previewFrom)} onSleep={() => setSleep(true)} onBack={() => back()} onQueue={() => setQueueOpen(true)} onFavorite={favoriteCurrent} onMore={showMenu} navigate={navigate} />}

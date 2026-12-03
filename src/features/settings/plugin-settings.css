@@ -1,0 +1,68 @@
+.plugin-settings {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.plugin-settings-list,
+.plugin-settings-panel {
+  min-width: 0;
+}
+
+.plugin-settings-list {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.plugin-settings .plugin-settings-choice {
+  width: 100%;
+  min-height: 44px;
+  justify-content: space-between;
+  text-align: start;
+  overflow-wrap: anywhere;
+  font-size: var(--text-16);
+}
+
+.plugin-settings-choice svg {
+  flex: none;
+}
+
+.plugin-settings-choice[aria-pressed='true'],
+.plugin-settings-choice[aria-expanded='true'] {
+  background: var(--panel-raised);
+  color: var(--ink);
+}
+
+.plugin-settings-panel {
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--line);
+}
+
+.plugin-settings-panel h2 {
+  margin: 0;
+  font-size: var(--text-20);
+  overflow-wrap: anywhere;
+}
+
+.plugin-settings-compact {
+  display: block;
+}
+
+.plugin-settings-compact .plugin-settings-choice[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.plugin-settings-compact .plugin-config-row {
+  align-items: flex-start;
+}
+
+.plugin-settings-compact .plugin-config-row label {
+  flex-basis: 100%;
+}
+
+.plugin-settings-empty {
+  padding: 1rem;
+  color: var(--ink);
+}

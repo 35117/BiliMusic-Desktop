@@ -15,6 +15,19 @@ export function activeSafeAreaContribution(plugin: string, extensions: Installed
 }
 
 let saved: SafeAreaTweak | undefined
+const safeAreaListeners = new Set<() => void>()
+
+export function subscribeSafeAreaTweak(listener: () => void) {
+  safeAreaListeners.add(listener)
+  return () => {
+    safeAreaListeners.delete(listener)
+  }
+}
+
+function updateSavedSafeArea(tweak: SafeAreaTweak) {
+  saved = tweak
+  safeAreaListeners.forEach(listener => listener())
+}
 export function savedSafeAreaTweak() {
   saved ??= readSafeAreaTweak()
   return saved
@@ -22,7 +35,7 @@ export function savedSafeAreaTweak() {
 
 export function editSafeArea(plugin: string, tweak: SafeAreaTweak, commit = false) {
   if (!activeSafeAreaContribution(plugin, useDesktopExtensions.getState().extensions, usePluginStore.getState().snapshot)) return
-  if (commit) saved = writeSafeAreaTweak(tweak)
+  if (commit) updateSavedSafeArea(writeSafeAreaTweak(tweak))
   return applySafeAreaTweak(tweak)
 }
 
@@ -61,7 +74,7 @@ export function installSafeAreaPlugins() {
       changed = true
       if (!providers.size) {
         clearSafeAreaTweak()
-        saved = zeroSafeAreaTweak()
+        updateSavedSafeArea(zeroSafeAreaTweak())
       }
     }
     if (changed) {
