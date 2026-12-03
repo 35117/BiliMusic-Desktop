@@ -1,0 +1,7 @@
+{
+  "kind": "internal",
+  "platforms": ["android-large", "android-large-armv7"],
+  "summary": "在 CI 中检查车机版 CSS 兼容性，并用固定版本的 Chromium 66 验证页面启动。",
+  "detail": "从 PR #65 和 #71 移植兼容性检查，通过 npm 运行并以当前样式生成静态基线。",
+  "pr": 65
+}

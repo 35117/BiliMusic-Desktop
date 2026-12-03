@@ -46,7 +46,9 @@
     "android:large-screen": "node scripts/android-local.mjs large-screen",
     "build:updater": "node scripts/build-updater.mjs",
     "release:patch": "uv run scripts/release_patch.py",
-    "test:release": "node --test scripts/tests/test_release*.mjs"
+    "test:release": "node --test scripts/tests/test_release*.mjs",
+    "check:css-compat": "node scripts/css-compat.mjs",
+    "check:car-engine": "node scripts/car-css-e2e.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.89.0",
@@ -70,6 +72,7 @@
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^5.0.4",
     "acorn": "^8.19.0",
+    "doiuse": "^6.0.6",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.4",
     "eslint-plugin-jsx-a11y": "^6.10.2",
@@ -84,6 +87,7 @@
     "jscpd": "^5.4.3",
     "oxfmt": "^0.80.0",
     "parse5": "^7.3.0",
+    "postcss": "^8.5.34",
     "saxes": "6.0.0",
     "secretlint": "^13.1.0",
     "svgpath": "2.6.0",

@@ -1,0 +1,19 @@
+{
+  "revision": "539000",
+  "version": "66.0.3355.0",
+  "source": "https://commondatastorage.googleapis.com/chromium-browser-snapshots",
+  "targets": {
+    "win32": {
+      "archive": "chrome-win32.zip",
+      "executable": "chrome-win32/chrome.exe",
+      "sha256": "c74aa1509c5e6f73e96df2a7fbe2f95e6126a42e727a1e0977c526d666b4285e",
+      "url": "https://commondatastorage.googleapis.com/chromium-browser-snapshots/Win_x64/539000/chrome-win32.zip"
+    },
+    "linux": {
+      "archive": "chrome-linux.zip",
+      "executable": "chrome-linux/chrome",
+      "sha256": "ba2a9e703b392505951b8cc72dbcb2980d9a39de6ed80329101f767e476ba937",
+      "url": "https://commondatastorage.googleapis.com/chromium-browser-snapshots/Linux_x64/539000/chrome-linux.zip"
+    }
+  }
+}

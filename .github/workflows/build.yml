@@ -31,6 +31,7 @@ jobs:
           workspaces: src-tauri
       - run: npm ci
       - run: npm run lint
+      - run: npm run check:css-compat
       - run: npm run format:check
       - run: npm run security
       - run: npm run audit:deps
@@ -54,6 +55,29 @@ jobs:
         with:
           tool: cargo-deny
       - run: npm run check:rust:deps
+  car-engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+      - run: npm ci
+      - run: npm run build:large-screen
+      - uses: actions/cache@v5
+        with:
+          path: node_modules/.cache/chromium66
+          key: chromium66-${{ runner.os }}-${{ hashFiles('scripts/chromium66.json') }}
+      - run: npm run check:car-engine -- --download
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: car-engine-chromium66
+          path: artifacts/car-css-e2e/*.png
+          if-no-files-found: ignore
   desktop:
     needs: checks
     strategy:
