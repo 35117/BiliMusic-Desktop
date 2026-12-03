@@ -122,19 +122,20 @@ pub(crate) async fn resolve(app: &tauri::AppHandle, payload: &Value) -> Option<V
     }
     let offline_only = payload["offlineOnly"].as_bool() == Some(true);
     let mut restored = None;
-    if !offline_only && let Some(saved) = saved.as_ref().filter(|saved| saved.raw_text.is_empty()) {
-        if let Ok(provider_id) = saved.provider_lyric_id.parse::<i64>() {
-            let provider = app.state::<LrclibProvider>();
-            let selected = provider
-                .selected(&saved.provider, provider_id)
-                .await
-                .ok()
-                .flatten();
-            if let Some(raw) = selected.and_then(|item| item.synced_lyrics) {
-                let lines = parse_timed_lrc(&raw);
-                if !lines.is_empty() {
-                    restored = Some(timeline(lines, saved.bias_ms, false));
-                }
+    if !offline_only
+        && let Some(saved) = saved.as_ref().filter(|saved| saved.raw_text.is_empty())
+        && let Ok(provider_id) = saved.provider_lyric_id.parse::<i64>()
+    {
+        let provider = app.state::<LrclibProvider>();
+        let selected = provider
+            .selected(&saved.provider, provider_id)
+            .await
+            .ok()
+            .flatten();
+        if let Some(raw) = selected.and_then(|item| item.synced_lyrics) {
+            let lines = parse_timed_lrc(&raw);
+            if !lines.is_empty() {
+                restored = Some(timeline(lines, saved.bias_ms, false));
             }
         }
     }
