@@ -49,6 +49,9 @@ const replying = new Set()
 let signature = ''
 let copyRequest = 0
 let copyMarkdownTimer
+const statusShortcutDelay = 300
+let statusShortcutTimer = 0
+let statusShortcutButton = null
 
 function node(tag, className, text) {
   const result = document.createElement(tag)
@@ -80,6 +83,26 @@ function setFilterControls() {
   $('#admin-clear-filters').hidden = !['q', 'status', 'category', 'platform'].some(field => filters.elements[field].value) && filters.elements.sort.value === 'newest'
 }
 
+function currentFilters() {
+  const values = Object.fromEntries(new FormData(filters))
+  values.q = values.q.trim()
+  return values
+}
+
+function applyStatusFilter(status) {
+  filters.elements.status.value = status
+  setFilterControls()
+  const values = currentFilters()
+  if (['q', 'status', 'category', 'platform', 'sort'].every(field => values[field] === (appliedFilters[field] ?? ''))) return
+  filters.requestSubmit()
+}
+
+function clearStatusShortcut() {
+  clearTimeout(statusShortcutTimer)
+  statusShortcutTimer = 0
+  statusShortcutButton = null
+}
+
 async function request(path = '', method = 'GET', body) {
   const options = {method, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000)}
   if (body !== undefined) {
@@ -100,6 +123,7 @@ function showLogin() {
   sessionGeneration++
   listRequest++
   detailRequest++
+  clearStatusShortcut()
   selectedId = ''
   currentItem = null
   appliedFilters = {}
@@ -525,8 +549,8 @@ async function loadDetail(id, {reload = false} = {}) {
 
 filters.addEventListener('submit', event => {
   event.preventDefault()
-  appliedFilters = Object.fromEntries(new FormData(filters))
-  appliedFilters.q = appliedFilters.q.trim()
+  clearStatusShortcut()
+  appliedFilters = currentFilters()
   setFilterControls()
   loadFeedbackPage(1, true)
 })
@@ -535,9 +559,28 @@ filters.addEventListener('change', event => {
 })
 filters.elements.q.addEventListener('input', setFilterControls)
 for (const button of document.querySelectorAll('[data-filter-status]')) {
-  button.addEventListener('click', () => {
-    filters.elements.status.value = button.dataset.filterStatus
-    filters.requestSubmit()
+  button.addEventListener('click', event => {
+    const status = button.dataset.filterStatus
+    // Keyboard and assistive activation has no double-click gesture.
+    if (event.detail === 0) {
+      clearStatusShortcut()
+      applyStatusFilter(status)
+      return
+    }
+    if (statusShortcutButton === button) {
+      // A second click within the debounce window cancels the filter.
+      clearStatusShortcut()
+      applyStatusFilter('')
+      return
+    }
+    clearStatusShortcut()
+    statusShortcutButton = button
+    filters.elements.status.value = status
+    setFilterControls()
+    statusShortcutTimer = setTimeout(() => {
+      clearStatusShortcut()
+      applyStatusFilter(status)
+    }, statusShortcutDelay)
   })
 }
 $('#admin-clear-filters').addEventListener('click', () => {
