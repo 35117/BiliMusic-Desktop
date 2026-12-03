@@ -27,22 +27,26 @@ final class LocalBackupPicker: NSObject, UIDocumentPickerDelegate, UIAdaptivePre
         presenter.present(picker, animated: true)
     }
 
-    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    func documentPickerWasCancelled(_: UIDocumentPickerViewController) {
         complete(["cancelled": true])
     }
 
-    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    func presentationControllerDidDismiss(_: UIPresentationController) {
         complete(["cancelled": true])
     }
 
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else { complete(["cancelled": true])
             return
         }
         // Access and coordinate file-provider URLs off the main thread.
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             let accessed = url.startAccessingSecurityScopedResource()
-            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            defer {
+                if accessed {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
             do {
                 let result = try withDirectory(url)
                 DispatchQueue.main.async { self.complete(result) }
@@ -56,8 +60,11 @@ final class LocalBackupPicker: NSObject, UIDocumentPickerDelegate, UIAdaptivePre
     private func complete(_ result: JsonObject? = nil, error: String? = nil) {
         guard !completed else { return }
         completed = true
-        if let error { invoke.reject(error) }
-        else if let result { invoke.resolve(result) }
+        if let error {
+            invoke.reject(error)
+        } else if let result {
+            invoke.resolve(result)
+        }
         finished()
     }
 
@@ -68,11 +75,11 @@ final class LocalBackupPicker: NSObject, UIDocumentPickerDelegate, UIAdaptivePre
         let access: (URL) -> Void = { directory in
             result = Result {
                 if let export = self.export {
-                    return ["folderName": try self.write(export, in: directory)]
+                    return try ["folderName": self.write(export, in: directory)]
                 }
-                return [
-                    "manifestJson": try self.read("manifest.json", max: 64 * 1024, in: directory),
-                    "backupJson": try self.read("library-backup.json", max: 32 * 1024 * 1024, in: directory)
+                return try [
+                    "manifestJson": self.read("manifest.json", max: 64 * 1024, in: directory),
+                    "backupJson": self.read("library-backup.json", max: 32 * 1024 * 1024, in: directory)
                 ]
             }
         }
@@ -97,7 +104,9 @@ final class LocalBackupPicker: NSObject, UIDocumentPickerDelegate, UIAdaptivePre
         var bytes = Data()
         while let chunk = try file.read(upToCount: min(64 * 1024, max + 1 - bytes.count)), !chunk.isEmpty {
             bytes.append(chunk)
-            if bytes.count > max { throw BackupError(message: "\(name) 超过大小上限") }
+            if bytes.count > max {
+                throw BackupError(message: "\(name) 超过大小上限")
+            }
         }
         guard let text = String(data: bytes, encoding: .utf8) else { throw BackupError(message: "\(name) 需要 UTF-8 格式") }
         return text
@@ -112,13 +121,24 @@ final class LocalBackupPicker: NSObject, UIDocumentPickerDelegate, UIAdaptivePre
             let name = index == 0 ? args.folderName : "\(args.folderName)-\(index)"
             let folder = directory.appendingPathComponent(name, isDirectory: true)
             do {
-                try files.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-            } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileWriteFileExistsError {
+                try files.createDirectory(
+                    at: folder,
+                    withIntermediateDirectories: false,
+                    attributes: [.posixPermissions: 0o700]
+                )
+            } catch let error as NSError
+                where error.domain == NSCocoaErrorDomain && error.code == NSFileWriteFileExistsError {
                 continue
             }
             do {
-                try Data(args.backupJson.utf8).write(to: folder.appendingPathComponent("library-backup.json"), options: .atomic)
-                try Data(args.manifestJson.utf8).write(to: folder.appendingPathComponent("manifest.json"), options: .atomic)
+                try Data(args.backupJson.utf8).write(
+                    to: folder.appendingPathComponent("library-backup.json"),
+                    options: .atomic
+                )
+                try Data(args.manifestJson.utf8).write(
+                    to: folder.appendingPathComponent("manifest.json"),
+                    options: .atomic
+                )
                 return name
             } catch {
                 try? files.removeItem(at: folder)
