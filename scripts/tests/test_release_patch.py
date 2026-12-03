@@ -36,17 +36,17 @@ class ReleasePatchTests(unittest.TestCase):
         self.assertEqual(release_patch.package_id_set(car), {'android-large', 'android-large-armv7'})
         self.assertEqual(release_patch.package_id_set(release_patch.target_ids('android-all')),
                          {'android', 'android-large', 'android-large-armv7'})
-        self.assertEqual(len(desktop), 6)
+        self.assertEqual(len(desktop), 5)
         self.assertIn({'id': 'mac', 'arch': 'arm64', 'rust': 'aarch64-apple-darwin', 'os': 'macos-15', 'bundle': 'dmg'}, desktop)
         self.assertEqual(release_patch.target_ids('ios'), ('ios',))
         self.assertEqual(release_patch.matrices(('ios', 'ohos')), ([], []))
         self.assertEqual(release_patch.target_ids('ohos'), ('ohos',))
         self.assertEqual(release_patch.target_ids('cloud-all'), release_patch.target_ids('all'))
         self.assertEqual(set(release_patch.target_ids('all')), set(release_patch.TARGETS))
-        self.assertEqual(len(release_patch.package_id_set(release_patch.target_ids('all'))), 13)
+        self.assertEqual(len(release_patch.package_id_set(release_patch.target_ids('all'))), 11)
         self.assertEqual(release_patch.package_id_set(release_patch.target_ids('linux')), {
-            'linux-x64-appimage', 'linux-x64-deb', 'linux-arm64-appimage', 'linux-arm64-deb'})
-        for bad in ('', 'android,android', 'android,', 'other'):
+            'linux-x64-appimage', 'linux-x64-deb'})
+        for bad in ('', 'android,android', 'android,', 'other', 'linux-arm64'):
             with self.assertRaises(ValueError):
                 release_patch.target_ids(bad)
 
@@ -57,7 +57,7 @@ class ReleasePatchTests(unittest.TestCase):
         for version in ('0.4.99', '0.05.1', '0.5.1-rc.1'):
             with self.assertRaises(ValueError):
                 release_patch.build_number('auto', self.manifest, all_targets, version)
-        with self.assertRaisesRegex(ValueError, 'all 10 targets'):
+        with self.assertRaisesRegex(ValueError, 'all 9 targets'):
             release_patch.build_number('auto', self.manifest, release_patch.target_ids('ohos'), '0.5.1')
         with self.assertRaisesRegex(ValueError, 'auto or 1'):
             release_patch.build_number('2', self.manifest, all_targets, '0.5.1')
@@ -85,7 +85,7 @@ class ReleasePatchTests(unittest.TestCase):
                 self.assertEqual(values['ohos'], 'false')
                 self.assertEqual((values['ios'], values['macos_verify'], values['build'], values['current']),
                                  ('true', 'true', '1', '0'))
-                self.assertEqual((values['target_count'], values['entries']), ('10', '13'))
+                self.assertEqual((values['target_count'], values['entries']), ('9', '11'))
                 jobs = json.loads(values['android']) + json.loads(values['desktop'])
                 self.assertNotIn('ohos', {job['id'] for job in jobs})
                 current = {'version': '0.5.1', 'platforms': [{'id': 'ohos', 'build': 1}]}

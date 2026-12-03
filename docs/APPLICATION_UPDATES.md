@@ -50,7 +50,7 @@ npm run build:updater
 
 ## 云端一键发布（GitHub Actions）
 
-在 [Publish BiliMusic release](https://github.com/licpp/BiliMusic-Desktop/actions/workflows/release-publish.yml) 点击 **Run workflow**，选择 **main**。`targets` 支持 `car`、`android-phone`、`android-all`、`windows`、`linux`、`mac`（ARM64）、`mac-intel`、`ios`、`ohos`、`cloud-all` 和 `all`。`cloud-all` 和 `all` 均在云端构建全部 10 个目标，对应 13 个下载条目。同版本补丁的 `auto` 取所选条目线上最大构建号加一，也可指定高于这些条目且不超过 50 的整数。iOS 在 Apple Silicon runner 上打包为自签用 IPA，校验真机架构、Bundle ID、版本、构建号及编译后的桥接权限。
+在 [Publish BiliMusic release](https://github.com/licpp/BiliMusic-Desktop/actions/workflows/release-publish.yml) 点击 **Run workflow**，选择 **main**。`targets` 支持 `car`、`android-phone`、`android-all`、`windows`、`linux`、`mac`（ARM64）、`mac-intel`、`ios`、`ohos`、`cloud-all` 和 `all`。`cloud-all` 和 `all` 均在云端构建全部 9 个目标，对应 11 个下载条目。同版本补丁的 `auto` 取所选条目线上最大构建号加一，也可指定高于这些条目且不超过 50 的整数。iOS 在 Apple Silicon runner 上打包为自签用 IPA，校验真机架构、Bundle ID、版本、构建号及编译后的桥接权限。
 
 `car` 构建一个 `BiliMusic_<version>_<rev>_Android_LargeScreen_universal.apk`，包含 ARM64 和 ARMv7，包名为 `app.bilimusic.large`。`android-all` 同时构建手机／平板 APK 和车机通用 APK。车机的 `android-large` 与 `android-large-armv7` 更新条目共享附件、构建号、SHA-256 和字节数，官网显示一个「车机 / TV · ARM64 / ARMv7」入口。构建号必须高于两个车机条目现有的构建号，签名沿用生产证书，旧通用包和分架构包都可覆盖更新。
 
@@ -96,7 +96,7 @@ uv run scripts/release_patch.py --upload-staged-target ohos --staged-dir artifac
 
 ## 本地极速一键补丁发布
 
-从与当前基础版本一致的干净 Git 提交运行。准备对应平台的工具链与生产插件恢复公钥。本地构建支持显式目标，例如 `mac`（macOS ARM64）、`ios`、`ohos`、`android-large`。车机发布目标需要 `aarch64-linux-android` 和 `armv7-linux-androideabi` 两个 Rust target。Linux 的 `linux-x64` 和 `linux-arm64` 各自同时构建 AppImage 和 DEB。可用逗号组合目标，也可使用上面的预设。iOS 和鸿蒙仍沿用各自的不签名设备安装包交付方式。
+从与当前基础版本一致的干净 Git 提交运行。准备对应平台的工具链与生产插件恢复公钥。本地构建支持显式目标，例如 `mac`（macOS ARM64）、`ios`、`ohos`、`android-large`。车机发布目标需要 `aarch64-linux-android` 和 `armv7-linux-androideabi` 两个 Rust target。Linux 的 `linux-x64` 同时构建 AppImage 和 DEB。Linux ARM64 停止构建。当前 0.5.1 的同版本补丁保留线上已有的 ARM64 下载，新基础版本的候选清单会自动移除这两条记录。可用逗号组合目标，也可使用上面的预设。iOS 和鸿蒙仍沿用各自的不签名设备安装包交付方式。
 
 ```bash
 npm run release:patch -- --targets mac,ios,ohos --build auto --dry-run

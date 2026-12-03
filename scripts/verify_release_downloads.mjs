@@ -7,12 +7,18 @@ const [planPath, reportPath, planDigest] = process.argv.slice(2)
 if (!planPath || !reportPath || !/^[a-f0-9]{64}$/.test(planDigest || '')) throw new Error('Usage: node verify_release_downloads.mjs plan.json report.json plan-sha256')
 const plan = JSON.parse(await readFile(planPath, 'utf8'))
 const downloads = plan.manifest.platforms.flatMap(platform => platform.channels.map(channel => ({platform, channel})))
+// In a same-version patch, the untouched downloads still belong to the live manifest.
+const supportedIds = ['mac', 'mac-intel', 'windows', 'windows-arm64', 'android', 'ios', 'ohos', 'android-large', 'android-large-armv7', 'linux-x64-appimage', 'linux-x64-deb']
+const retiredIds = ['linux-arm64-appimage', 'linux-arm64-deb']
+if (plan.previous?.version === plan.manifest.version) {
+  supportedIds.push(...retiredIds.filter(id => plan.previous?.platforms?.some(platform => platform.id === id)))
+}
 const ids = plan.manifest.platforms.map(p => p.id)
 if (
   downloads.length !== ids.length * 2 ||
   new Set(ids).size !== ids.length ||
   !['mac', 'windows', 'android', 'ios'].every(id => ids.includes(id)) ||
-  ids.some(id => !['mac', 'mac-intel', 'windows', 'windows-arm64', 'android', 'ios', 'ohos', 'android-large', 'android-large-armv7', 'linux-x64-appimage', 'linux-x64-deb', 'linux-arm64-appimage', 'linux-arm64-deb'].includes(id)) ||
+  ids.some(id => !supportedIds.includes(id)) ||
   plan.manifest.platforms.some(p => p.channels.length !== 2 || new Set(p.channels.map(c => c.id)).size !== 2 || p.channels.some(c => !['github', 'gitee'].includes(c.id)))
 )
   throw new Error('Expected both public downloads for every distinct supported platform and architecture')

@@ -160,7 +160,7 @@ class ReleaseChangelogTests(unittest.TestCase):
         source = self.commit('car settings')
         work = self.repo / 'build-output'
         work.mkdir()
-        version = '0.4.6'
+        version = '0.5.1'
         name = f'BiliMusic_{version}_Android_LargeScreen_universal.apk'
         data = b'test universal car package'
         (work / name).write_bytes(data)
@@ -174,12 +174,13 @@ class ReleaseChangelogTests(unittest.TestCase):
         previous = dict(version=version, history=[dict(version=version, changes=['旧版。'])], updateNotes=[old_group], platforms=[
             dict(id=platform, build=3, version=version, file=f'{platform}.apk', channels=[{'id': 'gitee'}, {'id': 'github'}],
                  status='available', sha256='c' * 64, sourceCommit=self.base)
-            for platform in ('android', 'android-large', 'android-large-armv7')
+            for platform in ('android', 'android-large', 'android-large-armv7', 'linux-arm64-appimage', 'linux-arm64-deb')
         ])
         bundle = prepare(work, {}, None, self.repo / 'staged', 'car-build-4', previous,
                          dict(version=version, platforms={}), changelog_repo=self.repo)
         plan = validate_bundle(bundle, Mock())
         self.assertEqual(plan['manifest']['platforms'][0], previous['platforms'][0])
+        self.assertEqual(plan['manifest']['platforms'][-2:], previous['platforms'][-2:])
         self.assertEqual(plan['manifest']['history'][0]['changes'], ['修复车机设置排版。', '旧版。'])
         new_group = plan['manifest']['updateNotes'][0]
         self.assertEqual(new_group['builds'], {'android-large': 4, 'android-large-armv7': 4})
@@ -194,15 +195,15 @@ class ReleaseChangelogTests(unittest.TestCase):
     def test_new_full_release_builds_fresh_manifests_and_preserves_published_assets(self):
         self.fragment('theme-colors', note_change('统一社区主题配色。', ['all']))
         source = self.commit('theme colors')
-        version, old_version = '0.5.1', '0.5.0'
+        version, old_version = '0.5.2', '0.5.1'
         patched = self.repo / 'fragments'
         targets = tuple(TARGETS)
         ids = [key for target in targets for key in target_package_ids(target)]
-        previous = dict(version=old_version, releaseNotes='https://example.test/v0.5.0',
+        previous = dict(version=old_version, releaseNotes='https://example.test/v0.5.1',
                         history=[dict(version=old_version, changes=['旧版。'])],
                         updateNotes=[note_group(old_version, {'android': 4}, 'old-fix')], platforms=[
             dict(id=key, build=4, file=f'BiliMusic_{old_version}_{key}.apk', sourceCommit=self.base,
-                 status='available', channels=[{'id': 'github'}, {'id': 'gitee'}]) for key in ids
+                 status='available', channels=[{'id': 'github'}, {'id': 'gitee'}]) for key in [*ids, "linux-arm64-appimage", "linux-arm64-deb"]
         ])
         public_key = base64.b64decode(base64.b64decode(KEY.read_text().strip()).decode().splitlines()[1])
         signature_record = base64.b64encode(public_key[:10] + bytes(64)).decode()
@@ -263,21 +264,26 @@ class ReleaseChangelogTests(unittest.TestCase):
                          old_updater, changelog_repo=self.repo)
         verify = Mock()
         plan = validate_bundle(bundle, verify)
-        self.assertEqual(verify.call_count, 12)
-        self.assertEqual(plan['tag'], 'v0.5.1')
+        self.assertEqual(verify.call_count, 10)
+        self.assertEqual(plan['tag'], 'v0.5.2')
         self.assertNotIn('previousUpdater', plan)
-        self.assertEqual(plan['manifest']['releaseNotes'], 'https://github.com/licpp/BiliMusic-Desktop/releases/tag/v0.5.1')
+        self.assertEqual(len(targets), 9)
+        self.assertEqual({p['id'] for p in plan['manifest']['platforms']}, set(ids))
+        self.assertEqual(len(plan['manifest']['platforms']), 11)
+        self.assertEqual(len(plan['previous']['platforms']), 13)
+        self.assertEqual(len(previous['platforms']), 13)
+        self.assertEqual(plan['manifest']['releaseNotes'], 'https://github.com/licpp/BiliMusic-Desktop/releases/tag/v0.5.2')
         self.assertEqual(plan['manifest']['history'][0]['version'], version)
         self.assertEqual(plan['manifest']['history'][0]['changes'], ['统一社区主题配色。'])
         self.assertEqual(plan['manifest']['updateNotes'][0]['builds'], dict.fromkeys(ids, 1))
         self.assertEqual(plan['manifest']['updateNotes'][1:], previous['updateNotes'])
         self.assertEqual(set(plan['updater']['platforms']), set(UPDATER_TARGETS.values()))
-        self.assertTrue(all('/v0.5.1/' in entry['url'] and entry['build'] == 1 for entry in plan['updater']['platforms'].values()))
+        self.assertTrue(all('/v0.5.2/' in entry['url'] and entry['build'] == 1 for entry in plan['updater']['platforms'].values()))
         self.assertIn('ios-bridge-acl.json', {asset['name'] for asset in plan['assets']})
         self.assertEqual({p['build'] for p in plan['manifest']['platforms']}, {1})
         build = json.loads((bundle / 'build-info.json').read_text())
         build['platforms'] = [package for package in build['platforms'] if package['platform'] != 'HarmonyOS NEXT']
-        with self.assertRaisesRegex(ValueError, 'all 13 release entries'):
+        with self.assertRaisesRegex(ValueError, 'all 11 release entries'):
             validate_release_scope(build, plan['manifest'], previous)
         acl = bundle / 'ios-bridge-acl.json'
         acl.write_text(json.dumps(dict(json.loads(acl.read_text()), sha256='0' * 64)))
@@ -286,13 +292,13 @@ class ReleaseChangelogTests(unittest.TestCase):
 
         plan.update(repos={'github': 'licpp/BiliMusic-Desktop', 'gitee': 'yoaker/BiliMusic-Desktop'})
         downloads = release_downloads(plan)
-        self.assertEqual(len(downloads), 28)
+        self.assertEqual(len(downloads), 24)
         self.assertTrue(all(d['changed'] for d in downloads.values()))
         publisher = Publisher(plan, {}, self.repo / 'publish')
         for channel in ('github', 'gitee'):
-            publisher.api = Mock(side_effect=[ApiError(channel, 'GET', '/releases/tags/v0.5.1', 404),
-                                              {'sha': source}, ApiError(channel, 'GET', '/commits/v0.5.1', 404),
-                                              {'id': 1, 'tag_name': 'v0.5.1', 'prerelease': True}, {'sha': source}])
+            publisher.api = Mock(side_effect=[ApiError(channel, 'GET', '/releases/tags/v0.5.2', 404),
+                                              {'sha': source}, ApiError(channel, 'GET', '/commits/v0.5.2', 404),
+                                              {'id': 1, 'tag_name': 'v0.5.2', 'prerelease': True}, {'sha': source}])
             publisher.release(channel)
             self.assertEqual(publisher.api.call_args_list[3].args[3]['target_commitish'], source)
         publisher.report.update(publicManifests={}, websiteDownloads=[], updaterPublic={}, downloads=downloads)

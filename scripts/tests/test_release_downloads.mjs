@@ -248,3 +248,22 @@ test('historical HEAD never falls back to a GET and rejects a size mismatch', as
   await assert.rejects(probePublicAsset(platform, channel, null, mock(200), true), /Content-Length/)
   await assert.rejects(probePublicAsset(platform, channel, null, mock(405), true), /HTTP 200/)
 })
+
+test('new releases verify 11 platform entries while same-version patches still verify retained Linux ARM64', async t => {
+  const {plan, report, preload} = await fixture(t, false, true, true)
+  const {manifest} = JSON.parse(await readFile(plan, 'utf8'))
+  const car = manifest.platforms.find(platform => platform.id === 'android-large')
+  car.architecture = 'ARM64 / ARMv7'
+  const entry = id => ({...car, id, architecture: 'x64', file: id + '.bin', channels: car.channels.map(channel => ({...channel, url: 'https://example.test/' + channel.id + '/' + id}))})
+  manifest.platforms.push({...car, id: 'android-large-armv7'}, ...['mac-intel', 'windows-arm64', 'linux-x64-appimage', 'linux-x64-deb'].map(entry))
+  const retired = ['linux-arm64-appimage', 'linux-arm64-deb'].map(entry)
+  const previous = {version: '0.5.1', platforms: [...manifest.platforms, ...retired]}
+  const verify = async (version, platforms) => {
+    await writeFile(plan, JSON.stringify({manifest: {version, platforms}, previous}))
+    await run(process.execPath, ['--import', preload, resolve('scripts/verify_release_downloads.mjs'), plan, report, 'a'.repeat(64)])
+    return JSON.parse(await readFile(report, 'utf8')).results
+  }
+  assert.equal((await verify('0.5.2', manifest.platforms)).length, 20)
+  assert.equal((await verify('0.5.1', previous.platforms)).filter(result => result.platform.startsWith('linux-arm64')).length, 4)
+  await assert.rejects(verify('0.5.2', previous.platforms), /supported platform/)
+})

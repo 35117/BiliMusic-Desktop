@@ -31,7 +31,7 @@ PRESETS = {
     'android-phone': ANDROID[:1],
     'android-all': ANDROID,
     'windows': ('windows', 'windows-arm64'),
-    'linux': ('linux-x64', 'linux-arm64'),
+    'linux': ('linux-x64',),
     'mac': ('mac',),
     'mac-intel': ('mac-intel',),
     'ios': ('ios',),
@@ -42,7 +42,7 @@ PRESETS = {
 ALIASES = {'windows-x64': 'windows', 'mac-arm64': 'mac', 'harmony': 'ohos'}
 DESKTOP_RUNNERS = {'mac': ('macos-15', 'dmg'), 'mac-intel': ('macos-15-intel', 'dmg'),
                    'windows': ('windows-latest', 'nsis'), 'windows-arm64': ('windows-11-arm', 'nsis'),
-                   'linux-x64': ('ubuntu-22.04', 'appimage,deb'), 'linux-arm64': ('ubuntu-22.04-arm', 'appimage,deb')}
+                   'linux-x64': ('ubuntu-22.04', 'appimage,deb')}
 
 
 def target_ids(value):
@@ -73,7 +73,7 @@ def build_number(value, manifest, targets, version):
     current, planned = stable_version(manifest['version']), stable_version(version)
     require(planned >= current, 'Refusing a version downgrade')
     if planned > current:
-        require(selected == package_id_set(TARGETS), 'A new version requires all 10 targets and 13 release entries')
+        require(selected == package_id_set(TARGETS), 'A new version requires all 9 targets and 11 release entries')
         require(value in ('auto', '1'), 'A new version requires build auto or 1')
         return 1, 0
     entries = {p['id']: p for p in manifest['platforms'] if p.get('version', manifest['version']) == version}

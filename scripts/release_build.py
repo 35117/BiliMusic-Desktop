@@ -25,13 +25,11 @@ TARGETS = {
     'windows-arm64': ('Windows', 'arm64', 'aarch64-pc-windows-msvc', {'windows-arm64': 'Windows_arm64_setup.exe'}),
     'linux-x64': ('Linux', 'x64', 'x86_64-unknown-linux-gnu', {
         'linux-x64-appimage': 'Linux_x64.AppImage', 'linux-x64-deb': 'Linux_x64.deb'}),
-    'linux-arm64': ('Linux', 'arm64', 'aarch64-unknown-linux-gnu', {
-        'linux-arm64-appimage': 'Linux_arm64.AppImage', 'linux-arm64-deb': 'Linux_arm64.deb'}),
     'ios': ('iOS', 'arm64', 'aarch64-apple-ios', {'ios': 'iOS_arm64-unsigned.ipa'}),
     'ohos': ('HarmonyOS NEXT', 'arm64', 'aarch64-unknown-linux-ohos', {'ohos': 'HarmonyOS_NEXT_arm64-unsigned.hap'}),
 }
 ANDROID = tuple(key for key in TARGETS if key.startswith('android'))
-DESKTOP = ('windows', 'windows-arm64', 'linux-x64', 'linux-arm64', 'mac', 'mac-intel')
+DESKTOP = ('windows', 'windows-arm64', 'linux-x64', 'mac', 'mac-intel')
 
 
 def target_package_ids(target):

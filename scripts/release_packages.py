@@ -15,6 +15,8 @@ from release_changelog import PLATFORMS, validate_note_history
 ANDROID_CERTIFICATE = 'fda2fb923f07c11e93f36f1bba1d1fc6036d67b382b1a64e5f22da51ec756bc2'
 ANDROID_LARGE_IDS = ('android-large', 'android-large-armv7')
 ANDROID_LARGE_UNIVERSAL_LABEL = 'ARM64 / ARMv7'
+RETIRED_PLATFORM_IDS = frozenset({'linux-arm64-appimage', 'linux-arm64-deb'})
+ACTIVE_PLATFORM_IDS = PLATFORMS.keys() - RETIRED_PLATFORM_IDS
 ANDROID_ELF = {'arm64-v8a': (2, 183), 'armeabi-v7a': (1, 40)}
 
 
@@ -317,6 +319,10 @@ def validate_release_scope(build, manifest, previous):
     require(manifest['version'] == version, 'Build and manifest versions differ')
     ids = [key for p in packages for key in package_ids(p)]
     require(ids and len(ids) == len(set(ids)), 'Expected distinct built platforms, including every declared edition')
+    require(not RETIRED_PLATFORM_IDS.intersection(ids), 'Cannot build a retired release target')
+    if version != previous.get('version'):
+        require(not any(p['id'] in RETIRED_PLATFORM_IDS for p in manifest['platforms']),
+                'A new version cannot include retired release platforms')
     replace_android = build.get('replaceAndroidBuild', False)
     require(type(replace_android) is bool, 'Invalid Android replacement flag')
     if replace_android:
@@ -325,9 +331,9 @@ def validate_release_scope(build, manifest, previous):
                 and packages[0]['file'].endswith('.apk'),
                 'Same-build replacement only supports the Android phone/tablet APK')
     if build.get('generatedChangelog') and version != previous['version']:
-        require({p['id'] for p in manifest['platforms']} == set(ids) == PLATFORMS.keys()
+        require({p['id'] for p in manifest['platforms']} == set(ids) == ACTIVE_PLATFORM_IDS
                 and any(package_ids(p) == ANDROID_LARGE_IDS for p in packages),
-                'A new version requires all 13 release entries with a universal car APK')
+                'A new version requires all 11 release entries with a universal car APK')
         require(all(type(p.get('build')) is int and p['build'] == 1 and p['source'] == build['source'] for p in packages),
                 'New release packages must all use build 1 and the planned source')
     prior_notes = previous.get('updateNotes', [])

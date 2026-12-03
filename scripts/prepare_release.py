@@ -8,7 +8,7 @@ import shutil
 import urllib.request
 from pathlib import Path
 from release_changelog import GITHUB, ROOT, generate_changelog
-from release_packages import (ANDROID_LARGE_IDS, ANDROID_LARGE_UNIVERSAL_LABEL, checksum_list, digest, require,
+from release_packages import (ANDROID_LARGE_IDS, ANDROID_LARGE_UNIVERSAL_LABEL, RETIRED_PLATFORM_IDS, checksum_list, digest, require,
                               package_id, package_ids, license_name, stable_version, validate_release_scope)
 
 
@@ -29,6 +29,10 @@ def prepare(build_dir, template, notes_path, output, revision, previous, previou
         require(previous_updater is not None and previous_updater['version'] == version, 'A platform patch requires the current updater feed')
         build['partialRelease'] = True
     candidate = copy.deepcopy(previous if partial else template)
+    if not partial and version != previous['version']:
+        candidate['platforms'] = [p for p in candidate['platforms'] if p['id'] not in RETIRED_PLATFORM_IDS]
+    require(not any(RETIRED_PLATFORM_IDS.intersection(package_ids(p)) for p in build['platforms']),
+            'Cannot build a retired release target')
     if notes_path is None:
         require(not patch_changes, 'Use changelog fragments for generated release notes')
         candidate['version'] = version
