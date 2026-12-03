@@ -27,7 +27,7 @@ const output = await build({
         builder.onResolve({filter: /services\/globalShortcuts$/}, () => ({path: 'global', namespace: 'mock'}))
         builder.onResolve({filter: /services\/shortcuts$/}, () => ({path: 'store', namespace: 'mock'}))
         builder.onResolve({filter: /^\.\/SettingsDisclosure$/}, () => ({path: 'disclosure', namespace: 'mock'}))
-        builder.onResolve({filter: /^lucide-react$/}, () => ({path: 'icons', namespace: 'mock'}))
+        builder.onResolve({filter: /\/shared\/icons$/}, () => ({path: 'icons', namespace: 'mock'}))
       }
     }
   ]

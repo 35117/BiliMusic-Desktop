@@ -2,7 +2,7 @@ import {trackSubtitle, hasSeriesHeading, knownArtist, withoutSeriesPrefix} from 
 import {useQueryClient} from '@tanstack/react-query'
 import {hydrateSourceTitles} from './sourceTitles'
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
-import {ChevronDown, GripVertical, ListMusic, Play, ArrowDown, ArrowUp, Trash2} from 'lucide-react'
+import {ChevronDown, GripVertical, ListMusic, Play, ArrowDown, ArrowUp, Trash2} from '../../shared/icons'
 import type {Track} from '../../domain/track'
 import {isMobile} from '../../services/platform'
 import {ActionMenu} from '../../shared/ActionMenu'

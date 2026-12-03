@@ -2,6 +2,7 @@ use super::executable_package::{
     DesktopCatalog, DesktopEntry, DesktopRelease, ExecutableManifest, ExecutablePlugin, Grant,
     PermissionRequest, verify_executable,
 };
+use super::icon_themes::IconThemeSelection;
 use super::private_storage::{LegacyStorage, PrivateStorage};
 use super::schema::{self, Platform};
 use super::service::{ServiceDescriptor, ServiceRoute};
@@ -40,6 +41,12 @@ struct DesktopState {
     plugins: BTreeMap<String, InstalledExecutable>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     detached: BTreeMap<String, DetachedStorage>,
+    #[serde(
+        default,
+        rename = "selectedIconTheme",
+        skip_serializing_if = "Option::is_none"
+    )]
+    selected_icon_theme: Option<IconThemeSelection>,
 }
 
 impl DesktopState {
@@ -62,6 +69,32 @@ impl DesktopState {
     }
 }
 
+fn icon_theme_id(
+    manifest: &ExecutableManifest,
+    current: Option<&IconThemeSelection>,
+) -> Option<String> {
+    let choices = manifest.contributes.get("iconThemes")?.as_array()?;
+    let preferred = current.filter(|choice| choice.plugin == manifest.id);
+    let choice = preferred
+        .and_then(|choice| {
+            choices
+                .iter()
+                .find(|row| row.get("id").and_then(Value::as_str) == Some(choice.id.as_str()))
+        })
+        .or_else(|| choices.first())?;
+    Some(choice.get("id")?.as_str()?.to_owned())
+}
+
+fn clear_icon_theme(state: &mut DesktopState, id: &str) {
+    if state
+        .selected_icon_theme
+        .as_ref()
+        .is_some_and(|selection| selection.plugin == id)
+    {
+        state.selected_icon_theme = None;
+    }
+}
+
 struct CandidatePackage<'a> {
     release: &'a DesktopRelease,
     package: &'a ExecutablePlugin,
@@ -74,6 +107,7 @@ struct StagedCandidate {
     digest: String,
     repairing: bool,
     active_pure_theme: bool,
+    active_pure_icon_theme: Option<String>,
     discarded: Option<ExecutablePointer>,
     source: Option<String>,
     storage: Option<String>,
@@ -680,7 +714,10 @@ impl PluginRegistry {
             version: release.version.clone(),
             digest: release.sha256.clone(),
             repairing,
-            active_pure_theme: enabled && package.manifest.is_pure_theme(),
+            active_pure_theme: enabled && package.manifest.is_pure_theme("themes"),
+            active_pure_icon_theme: (enabled && package.manifest.is_pure_theme("iconThemes"))
+                .then(|| icon_theme_id(&package.manifest, state.selected_icon_theme.as_ref()))
+                .flatten(),
             discarded,
             source,
             storage,
@@ -694,13 +731,23 @@ impl PluginRegistry {
         catalog: &DesktopCatalog,
         staged: &[StagedCandidate],
     ) -> Result<(), PluginError> {
-        if let Some(theme) = staged.iter().rev().find(|row| row.active_pure_theme)
-            && let Err(error) = self.disable_other_themes(next, catalog, Some(&theme.id))
-        {
+        let result = (|| {
+            if let Some(theme) = staged.iter().rev().find(|row| row.active_pure_theme) {
+                self.disable_other_themes(next, catalog, "themes", Some(&theme.id))?;
+            }
+            if let Some((row, id)) = staged
+                .iter()
+                .rev()
+                .find_map(|row| row.active_pure_icon_theme.as_ref().map(|id| (row, id)))
+            {
+                self.activate_icon_theme(next, catalog, &row.id, id)?;
+            }
+            Ok(())
+        })();
+        if result.is_err() {
             self.discard_staged(original, staged);
-            return Err(error);
         }
-        Ok(())
+        result
     }
 
     fn discard_staged(&self, original: &DesktopState, staged: &[StagedCandidate]) {
@@ -879,8 +926,8 @@ impl PluginRegistry {
         };
         installed.previous = Some(std::mem::replace(&mut installed.active, target));
         installed.pinned = true;
-        if installed.enabled && old.manifest.is_pure_theme() {
-            self.disable_other_themes(state, catalog, Some(id))?;
+        if installed.enabled {
+            self.apply_pure_theme(state, catalog, &old.manifest)?;
         }
         Ok(old)
     }
@@ -973,6 +1020,7 @@ impl PluginRegistry {
         &self,
         state: &mut DesktopState,
         catalog: &DesktopCatalog,
+        kind: &str,
         selected: Option<&str>,
     ) -> Result<(), PluginError> {
         let mut disabled = Vec::new();
@@ -984,7 +1032,7 @@ impl PluginRegistry {
             // a current, compatible release and its full grant and dependency checks.
             let package = find_release(catalog, id, &row.active.version)
                 .and_then(|release| self.load_published_package(id, &row.active, release).ok());
-            if package.is_some_and(|package| package.manifest.is_pure_theme()) {
+            if package.is_some_and(|package| package.manifest.is_pure_theme(kind)) {
                 row.enabled = false;
                 disabled.push(id.clone());
             }
@@ -999,42 +1047,147 @@ impl PluginRegistry {
         let _guard = self.operations.lock().await;
         let mut state = self.read_desktop_state()?;
         if let Some(catalog) = self.cached_desktop_catalog() {
-            self.disable_other_themes(&mut state, &catalog, None)?;
+            self.disable_other_themes(&mut state, &catalog, "themes", None)?;
             self.save_desktop_state(&state)?;
         }
         Ok(self.snapshot_from(self.cached_catalog(), false))
     }
 
+    pub(super) fn icon_theme_selection(&self) -> Option<IconThemeSelection> {
+        self.read_desktop_state().ok()?.selected_icon_theme
+    }
+
+    #[cfg(any(desktop, test))]
+    pub async fn current_icon_theme(&self) -> Option<Value> {
+        let _guard = self.operations.lock().await;
+        let catalog = self.cached_desktop_catalog()?;
+        let state = self.read_desktop_state().ok()?;
+        let selection = state.selected_icon_theme.as_ref()?;
+        self.load_active(
+            &catalog,
+            &state,
+            &selection.plugin,
+            state.plugins.get(&selection.plugin)?,
+        )?
+        .icon_theme(&selection.id)
+    }
+
+    pub async fn preview_icon_theme(
+        &self,
+        id: &str,
+        version: &Version,
+        theme_id: &str,
+    ) -> Option<Value> {
+        let _guard = self.operations.lock().await;
+        let catalog = self.cached_desktop_catalog()?;
+        let state = self.read_desktop_state().ok()?;
+        let installed = state.plugins.get(id)?;
+        if &installed.active.version != version {
+            return None;
+        }
+        self.load_executable(&catalog, id, &installed.active)
+            .ok()?
+            .icon_theme(theme_id)
+    }
+
+    pub async fn select_icon_theme(
+        &self,
+        selection: Option<IconThemeSelection>,
+    ) -> Result<Snapshot, PluginError> {
+        let _guard = self.operations.lock().await;
+        let mut state = self.read_desktop_state()?;
+        if let Some(selection) = selection {
+            let catalog = self
+                .cached_desktop_catalog()
+                .ok_or(PluginError::Unavailable)?;
+            let package = self.enable_desktop_package(&mut state, &catalog, &selection.plugin)?;
+            package
+                .icon_theme(&selection.id)
+                .ok_or(PluginError::InvalidPackage)?;
+            // An icon-capable mixed or executable plugin can remain enabled while
+            // another icon theme is selected. Only pure icon plugins are exclusive.
+            self.activate_icon_theme(&mut state, &catalog, &selection.plugin, &selection.id)?;
+        } else {
+            if let Some(catalog) = self.cached_desktop_catalog() {
+                self.disable_other_themes(&mut state, &catalog, "iconThemes", None)?;
+            }
+            state.selected_icon_theme = None;
+        }
+        self.save_desktop_state(&state)?;
+        Ok(self.snapshot_from(self.cached_catalog(), false))
+    }
+
+    fn activate_icon_theme(
+        &self,
+        state: &mut DesktopState,
+        catalog: &DesktopCatalog,
+        plugin: &str,
+        id: &str,
+    ) -> Result<(), PluginError> {
+        self.disable_other_themes(state, catalog, "iconThemes", Some(plugin))?;
+        state.selected_icon_theme = Some(IconThemeSelection {
+            plugin: plugin.to_owned(),
+            id: id.to_owned(),
+        });
+        Ok(())
+    }
+
+    fn apply_pure_theme(
+        &self,
+        state: &mut DesktopState,
+        catalog: &DesktopCatalog,
+        manifest: &ExecutableManifest,
+    ) -> Result<(), PluginError> {
+        if manifest.is_pure_theme("themes") {
+            self.disable_other_themes(state, catalog, "themes", Some(&manifest.id))?;
+        }
+        if manifest.is_pure_theme("iconThemes")
+            && let Some(id) = icon_theme_id(manifest, state.selected_icon_theme.as_ref())
+        {
+            self.activate_icon_theme(state, catalog, &manifest.id, &id)?;
+        }
+        Ok(())
+    }
+
+    fn enable_desktop_package(
+        &self,
+        state: &mut DesktopState,
+        catalog: &DesktopCatalog,
+        id: &str,
+    ) -> Result<ExecutablePlugin, PluginError> {
+        let item = state.plugins.get(id).ok_or(PluginError::NotInstalled)?;
+        let release = self.trusted_release(catalog, id, &item.active.version)?;
+        if !self.required_dependencies_ready(catalog, state, id, release) {
+            return Err(PluginError::DependencyPlanRequired);
+        }
+        let package = self.load_executable(catalog, id, &item.active)?;
+        let grants = effective_grants(
+            &package.manifest.permissions,
+            self.platform,
+            &item.active.grants,
+            self.supports_executable_page(&package),
+        );
+        if !required_grants(&package.manifest.permissions, self.platform, &grants) {
+            return Err(PluginError::PermissionRequired);
+        }
+        state
+            .plugins
+            .get_mut(id)
+            .ok_or(PluginError::NotInstalled)?
+            .enabled = true;
+        Ok(package)
+    }
+
     pub(super) fn set_desktop_enabled(&self, id: &str, enabled: bool) -> Result<bool, PluginError> {
         let mut state = self.read_desktop_state()?;
-        let Some(item) = state.plugins.get(id) else {
+        if !state.plugins.contains_key(id) {
             return Ok(false);
-        };
+        }
         let catalog = self.cached_desktop_catalog();
         if enabled {
             let catalog = catalog.as_ref().ok_or(PluginError::Unavailable)?;
-            let release = self.trusted_release(catalog, id, &item.active.version)?;
-            if !self.required_dependencies_ready(catalog, &state, id, release) {
-                return Err(PluginError::DependencyPlanRequired);
-            }
-            let package = self.load_executable(catalog, id, &item.active)?;
-            let grants = effective_grants(
-                &package.manifest.permissions,
-                self.platform,
-                &item.active.grants,
-                self.supports_executable_page(&package),
-            );
-            if !required_grants(&package.manifest.permissions, self.platform, &grants) {
-                return Err(PluginError::PermissionRequired);
-            }
-            state
-                .plugins
-                .get_mut(id)
-                .ok_or(PluginError::NotInstalled)?
-                .enabled = true;
-            if package.manifest.is_pure_theme() {
-                self.disable_other_themes(&mut state, catalog, Some(id))?;
-            }
+            let package = self.enable_desktop_package(&mut state, catalog, id)?;
+            self.apply_pure_theme(&mut state, catalog, &package.manifest)?;
         } else {
             if let Some(catalog) = catalog.as_ref() {
                 self.protect_dependents(catalog, &state, id)?;
@@ -1044,6 +1197,7 @@ impl PluginRegistry {
                 .get_mut(id)
                 .ok_or(PluginError::NotInstalled)?
                 .enabled = false;
+            clear_icon_theme(&mut state, id);
         }
         self.save_desktop_state(&state)?;
         Ok(true)
@@ -1064,6 +1218,7 @@ impl PluginRegistry {
             state.detached.remove(id)
         };
         let installed = state.plugins.remove(id);
+        clear_icon_theme(&mut state, id);
         if retain_private
             && let Some(item) = &installed
             && let Some(digest) = &item.active.storage

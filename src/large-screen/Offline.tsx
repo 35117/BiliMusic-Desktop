@@ -1,7 +1,7 @@
 import {accountQueryKey} from '../services/queryKeys'
 import {useMemo, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
 import {useQuery} from '@tanstack/react-query'
-import {RotateCw, Trash2} from 'lucide-react'
+import {RotateCw, Trash2} from '../shared/icons'
 import {listDownloads, commandErrorMessage} from '../services/desktopApi'
 import {isAndroid} from '../services/platform'
 import {useDownloadBatch} from '../features/downloads/downloadBatch'

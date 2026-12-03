@@ -112,7 +112,7 @@ SDK v2 插件可用 `contributes.deviceLayout.safeArea: {"title": "编辑器标�
 
 作者在自有仓库发布 GitHub Release 并上传 `.bmplugin`。向收录仓提交 `plugin.json`、`authors/<id>.json` 等元数据，可随 PR 添加市场图片。PR 提供源码提交号、依赖锁和产物摘要。维护者通过 `plugins/organizations.json` 白名单管理受控的 `organization` 归属。官网按归属区分官方与社区插件，并展示维护者和反馈入口。[投稿指南](https://github.com/licpp/BiliMusic-Plugins/blob/main/SUBMITTING.md)
 
-收录仓 CI 执行静态安全扫描、包摘要与清单对齐检查，并输出权限差异报告。通过检查的 PR 会标记为 `new-plugin`、`permission-escalation` 或 `routine-update`。首次上架及扩权由维护者人工审阅，常规更新可快速审阅。
+收录仓 CI 执行静态安全扫描、包摘要与清单对齐检查，并输出权限差异报告。通过检查的 PR 会标记为 `new-plugin`、`permission-escalation` 或 `routine-update`。首次上架及扩权由维护者人工审阅，常规更新可快速审阅。符合 [图标主题](ICON_THEMES.md) 要求的纯声明包可获得 `L0` 自动技术审查结果。
 
 通过审核后，维护者用 `build-desktop-v4` 和 `verify-desktop-v4` 签发及校验候选目录，将包镜像到官网与 Gitee。作者构建与目录签名在独立环境执行。插件独立更新时递增插件版本与目录修订。紧急情况下，维护者可运行 `npm run plugins:revoke -- --id <插件ID> --version <版本>` 发布撤回记录并同步双源。[签发与双源发布](../PLUGINS.md#维护与发布)
 

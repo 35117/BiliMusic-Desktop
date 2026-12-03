@@ -9,7 +9,7 @@ import {buildPluginArchive, LIMITS, readPluginArchive} from './archive.mjs'
 export {sdkRoot}
 const {PLUGIN_VIEW_TARGETS, isPackagePath, validateManifest} = contract
 const entryExtensions = ['.ts', '.tsx', '.jsx', '.js', '.mjs']
-const packageDirectories = ['code', 'views', 'assets', 'themes']
+const packageDirectories = ['code', 'views', 'assets', 'themes', 'icons']
 const outputName = name => name.replace(/\.(?:ts|tsx|jsx|mjs)$/, '.js')
 const json = value => `${JSON.stringify(value, null, 2)}\n`
 

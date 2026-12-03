@@ -14,12 +14,12 @@ const {outputFiles} = await build({
     {
       name: 'boundary',
       setup(b) {
-        b.onResolve({filter: /^(react|lucide-react|@tauri-apps\/api\/core)$|services\/desktopApi$/}, a => ({path: a.path, namespace: 'mock'}))
+        b.onResolve({filter: /^(react|@tauri-apps\/api\/core)$|services\/desktopApi$|shared\/icons$/}, a => ({path: a.path, namespace: 'mock'}))
         b.onLoad({filter: /.*/, namespace: 'mock'}, ({path}) => ({
           contents:
             path === 'react'
               ? `export const useState=v=>globalThis.conflictTest.state(v);export const useEffect=(f,d)=>globalThis.conflictTest.effect(f,d);`
-              : path === 'lucide-react'
+              : path.endsWith('/icons')
                 ? `export const Check=()=>null`
                 : path.includes('desktopApi')
                   ? `export const commandErrorMessage=e=>e.message`

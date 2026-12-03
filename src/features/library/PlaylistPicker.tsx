@@ -1,6 +1,6 @@
 import {accountQueryKey, accountKeyAt} from '../../services/queryKeys'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {Check, Library, Link2, ListPlus, LoaderCircle} from 'lucide-react'
+import {Check, Library, Link2, ListPlus, LoaderCircle} from '../../shared/icons'
 import {useRef, useState, type ReactNode} from 'react'
 import type {Track} from '../../domain/track'
 import {accountEpoch} from '../../services/accountScope'

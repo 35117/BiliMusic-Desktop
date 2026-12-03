@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Check, Sparkles} from 'lucide-react'
+import {Check, Sparkles} from '../shared/icons'
 import type {Track} from '../domain/track'
 import {LargeDialog} from './LargeDialog'
 import {BatchMatchButton} from '../features/library/BatchMatchButton'

@@ -23,6 +23,7 @@ export type PluginManifest = Pick<SdkManifest, 'minWebView'> & {
     configuration?: PluginConfiguration
     deviceLayout?: NonNullable<NonNullable<SdkManifest['contributes']>['deviceLayout']>
     providers?: ProviderDeclaration[]
+    iconThemes?: {id: string; title: string; entry: string}[]
     themes?: {id: string; title: string; entry: string}[]
     activationEvents?: string[]
   }

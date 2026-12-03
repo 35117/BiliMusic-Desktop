@@ -1,0 +1,507 @@
+/* eslint-disable react-refresh/only-export-components -- The shared module exports the icon slot list and the components created from it. */
+import {forwardRef, type Ref} from 'react'
+import {
+  Activity as LucideActivity,
+  Album as LucideAlbum,
+  AlertCircle as LucideAlertCircle,
+  ArrowDown as LucideArrowDown,
+  ArrowDownToLine as LucideArrowDownToLine,
+  ArrowDownUp as LucideArrowDownUp,
+  ArrowLeft as LucideArrowLeft,
+  ArrowRight as LucideArrowRight,
+  ArrowUp as LucideArrowUp,
+  ArrowUpCircle as LucideArrowUpCircle,
+  ArrowUpDown as LucideArrowUpDown,
+  ArrowUpFromLine as LucideArrowUpFromLine,
+  ArrowUpRight as LucideArrowUpRight,
+  AudioLines as LucideAudioLines,
+  Bookmark as LucideBookmark,
+  BookmarkPlus as LucideBookmarkPlus,
+  CalendarDays as LucideCalendarDays,
+  Captions as LucideCaptions,
+  ChartNoAxesColumn as LucideChartNoAxesColumn,
+  ChartNoAxesColumnIncreasing as LucideChartNoAxesColumnIncreasing,
+  Check as LucideCheck,
+  CheckCircle2 as LucideCheckCircle2,
+  ChevronDown as LucideChevronDown,
+  ChevronLeft as LucideChevronLeft,
+  ChevronRight as LucideChevronRight,
+  ChevronUp as LucideChevronUp,
+  CircleAlert as LucideCircleAlert,
+  CircleCheck as LucideCircleCheck,
+  ClipboardPaste as LucideClipboardPaste,
+  Clock3 as LucideClock3,
+  Cloud as LucideCloud,
+  Columns2 as LucideColumns2,
+  Copy as LucideCopy,
+  Disc as LucideDisc,
+  Download as LucideDownload,
+  Expand as LucideExpand,
+  ExternalLink as LucideExternalLink,
+  Eye as LucideEye,
+  EyeOff as LucideEyeOff,
+  FileAudio as LucideFileAudio,
+  FileText as LucideFileText,
+  Flame as LucideFlame,
+  Folder as LucideFolder,
+  FolderHeart as LucideFolderHeart,
+  FolderInput as LucideFolderInput,
+  FolderOpen as LucideFolderOpen,
+  FolderOutput as LucideFolderOutput,
+  FolderPlus as LucideFolderPlus,
+  FolderSync as LucideFolderSync,
+  Gauge as LucideGauge,
+  Globe as LucideGlobe,
+  GripHorizontal as LucideGripHorizontal,
+  GripVertical as LucideGripVertical,
+  HardDrive as LucideHardDrive,
+  Headphones as LucideHeadphones,
+  Heart as LucideHeart,
+  History as LucideHistory,
+  Home as LucideHome,
+  Image as LucideImage,
+  ImagePlus as LucideImagePlus,
+  Info as LucideInfo,
+  Keyboard as LucideKeyboard,
+  Languages as LucideLanguages,
+  Layers as LucideLayers,
+  Library as LucideLibrary,
+  Link2 as LucideLink2,
+  ListChecks as LucideListChecks,
+  ListFilter as LucideListFilter,
+  ListMusic as LucideListMusic,
+  ListOrdered as LucideListOrdered,
+  ListPlus as LucideListPlus,
+  ListTree as LucideListTree,
+  ListVideo as LucideListVideo,
+  LoaderCircle as LucideLoaderCircle,
+  LockKeyhole as LucideLockKeyhole,
+  LockKeyholeOpen as LucideLockKeyholeOpen,
+  LogIn as LucideLogIn,
+  LogOut as LucideLogOut,
+  Maximize2 as LucideMaximize2,
+  Menu as LucideMenu,
+  MessageCircle as LucideMessageCircle,
+  MessageSquarePlus as LucideMessageSquarePlus,
+  MessageSquareText as LucideMessageSquareText,
+  Minimize2 as LucideMinimize2,
+  Minus as LucideMinus,
+  Monitor as LucideMonitor,
+  MonitorPlay as LucideMonitorPlay,
+  Moon as LucideMoon,
+  MoreHorizontal as LucideMoreHorizontal,
+  MoreVertical as LucideMoreVertical,
+  Move as LucideMove,
+  Music2 as LucideMusic2,
+  Palette as LucidePalette,
+  PanelBottomClose as LucidePanelBottomClose,
+  Pause as LucidePause,
+  Pencil as LucidePencil,
+  PictureInPicture2 as LucidePictureInPicture2,
+  Play as LucidePlay,
+  Plus as LucidePlus,
+  Power as LucidePower,
+  Puzzle as LucidePuzzle,
+  QrCode as LucideQrCode,
+  Radio as LucideRadio,
+  RefreshCw as LucideRefreshCw,
+  Repeat1 as LucideRepeat1,
+  Repeat2 as LucideRepeat2,
+  RotateCcw as LucideRotateCcw,
+  RotateCw as LucideRotateCw,
+  ScanSearch as LucideScanSearch,
+  Search as LucideSearch,
+  SearchX as LucideSearchX,
+  Send as LucideSend,
+  Settings as LucideSettings,
+  Settings2 as LucideSettings2,
+  Shapes as LucideShapes,
+  Share as LucideShare,
+  ShieldCheck as LucideShieldCheck,
+  Shuffle as LucideShuffle,
+  SkipBack as LucideSkipBack,
+  SkipForward as LucideSkipForward,
+  SlidersHorizontal as LucideSlidersHorizontal,
+  Smartphone as LucideSmartphone,
+  Smile as LucideSmile,
+  Sparkles as LucideSparkles,
+  Square as LucideSquare,
+  SquareCheck as LucideSquareCheck,
+  Star as LucideStar,
+  Sun as LucideSun,
+  Timer as LucideTimer,
+  Trash2 as LucideTrash2,
+  TriangleAlert as LucideTriangleAlert,
+  Tv as LucideTv,
+  TvMinimalPlay as LucideTvMinimalPlay,
+  Type as LucideType,
+  Unlink2 as LucideUnlink2,
+  UserRound as LucideUserRound,
+  UserRoundMinus as LucideUserRoundMinus,
+  UserRoundPlus as LucideUserRoundPlus,
+  Volume2 as LucideVolume2,
+  WandSparkles as LucideWandSparkles,
+  Waves as LucideWaves,
+  X as LucideX,
+  Zap as LucideZap,
+  type LucideIcon,
+  type LucideProps
+} from 'lucide-react'
+import type {IconThemeDocument} from '../../packages/plugin-sdk/theme.mjs'
+import {useExtensionIconTheme} from '../services/extensionIconTheme'
+
+export type {LucideIcon, LucideProps} from 'lucide-react'
+
+export const ICON_SLOTS = [
+  'activity',
+  'album',
+  'arrow-down',
+  'arrow-down-to-line',
+  'arrow-down-up',
+  'arrow-left',
+  'arrow-right',
+  'arrow-up',
+  'arrow-up-circle',
+  'arrow-up-down',
+  'arrow-up-from-line',
+  'arrow-up-right',
+  'audio-lines',
+  'bookmark',
+  'bookmark-plus',
+  'calendar-days',
+  'captions',
+  'chart-no-axes-column',
+  'chart-no-axes-column-increasing',
+  'check',
+  'chevron-down',
+  'chevron-left',
+  'chevron-right',
+  'chevron-up',
+  'circle-alert',
+  'circle-check',
+  'clipboard-paste',
+  'clock',
+  'cloud',
+  'columns2',
+  'copy',
+  'disc',
+  'download',
+  'expand',
+  'external-link',
+  'eye',
+  'eye-off',
+  'file-audio',
+  'file-text',
+  'filter',
+  'flame',
+  'folder',
+  'folder-heart',
+  'folder-input',
+  'folder-open',
+  'folder-output',
+  'folder-plus',
+  'folder-sync',
+  'gauge',
+  'globe',
+  'grip-horizontal',
+  'grip-vertical',
+  'hard-drive',
+  'headphones',
+  'heart',
+  'history',
+  'home',
+  'image',
+  'image-plus',
+  'info',
+  'keyboard',
+  'languages',
+  'layers',
+  'library',
+  'link2',
+  'list-checks',
+  'list-music',
+  'list-ordered',
+  'list-plus',
+  'list-tree',
+  'list-video',
+  'loader',
+  'lock',
+  'log-in',
+  'log-out',
+  'maximize',
+  'menu',
+  'message-circle',
+  'message-square-plus',
+  'message-square-text',
+  'minimize',
+  'minus',
+  'monitor',
+  'monitor-play',
+  'moon',
+  'more-horizontal',
+  'more-vertical',
+  'move',
+  'music',
+  'palette',
+  'panel-bottom-close',
+  'pause',
+  'pencil',
+  'picture-in-picture',
+  'play',
+  'plus',
+  'power',
+  'puzzle',
+  'qr-code',
+  'radio',
+  'refresh',
+  'repeat',
+  'repeat-1',
+  'rotate-ccw',
+  'rotate-cw',
+  'scan-search',
+  'search',
+  'search-x',
+  'send',
+  'settings',
+  'settings2',
+  'shapes',
+  'share',
+  'shield-check',
+  'shuffle',
+  'skip-back',
+  'skip-forward',
+  'sliders',
+  'smartphone',
+  'smile',
+  'sparkles',
+  'square',
+  'square-check',
+  'star',
+  'sun',
+  'timer',
+  'trash',
+  'triangle-alert',
+  'tv',
+  'tv-minimal-play',
+  'type',
+  'unlink2',
+  'unlock',
+  'user',
+  'user-minus',
+  'user-plus',
+  'volume',
+  'wand-sparkles',
+  'waves',
+  'x',
+  'zap'
+] as const
+
+export type IconSlot = (typeof ICON_SLOTS)[number]
+type AppIconProps = LucideProps & {
+  name: IconSlot
+  fallback: LucideIcon
+  active?: boolean
+  theme?: IconThemeDocument | null
+  ref?: Ref<SVGSVGElement>
+}
+
+export function AppIcon({name, fallback: Fallback, active, theme, ref, ...props}: AppIconProps) {
+  const current = useExtensionIconTheme(state => (theme === undefined ? state.document : theme))
+  const shape = current?.icons[name]
+  if (!shape) return <Fallback ref={ref} {...props} />
+
+  const {size = 24, color = 'currentColor', className, fill, strokeWidth, absoluteStrokeWidth, children, ...svg} = props
+  const filled = !Array.isArray(shape) && shape.filled
+  const useFilled = Boolean(filled && (active || (fill && fill !== 'none') || svg['aria-pressed'] === true || className?.split(/\s+/).includes('liked')))
+  const icon = Array.isArray(shape) ? {paths: shape} : shape
+  const paths = useFilled && filled ? filled : icon.paths
+  const options = {...current?.defaults, ...icon}
+  const viewBox = (options.viewBox ?? '0 0 24 24').replace(/\s+/g, ' ')
+  const isStroke = !useFilled && options.mode === 'stroke'
+  const scale =
+    Math.max(
+      ...viewBox
+        .trim()
+        .split(/[\s,]+/)
+        .slice(2)
+        .map(Number)
+    ) / 24
+  const sizeScale = absoluteStrokeWidth && Number(size) > 0 ? 24 / Number(size) : 1
+  const width = strokeWidth === undefined ? (options.strokeWidth ?? 2) : Number(strokeWidth) * scale
+  const a11y = children || Object.keys(svg).some(key => key.startsWith('aria-') || key === 'role' || key === 'title')
+  const originalClass = Fallback.displayName?.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+
+  return (
+    <svg
+      ref={ref}
+      width={size}
+      height={size}
+      aria-hidden={a11y ? undefined : true}
+      {...svg}
+      viewBox={viewBox}
+      fill={isStroke ? (fill ?? 'none') : fill && fill !== 'none' ? fill : color}
+      stroke={isStroke ? (svg.stroke ?? color) : 'none'}
+      strokeWidth={isStroke ? (Number.isFinite(width) ? width * sizeScale : strokeWidth) : undefined}
+      strokeLinecap={isStroke ? (svg.strokeLinecap ?? options.strokeLinecap ?? 'round') : undefined}
+      strokeLinejoin={isStroke ? (svg.strokeLinejoin ?? options.strokeLinejoin ?? 'round') : undefined}
+      className={['lucide', originalClass && `lucide-${originalClass}`, className].filter(Boolean).join(' ')}
+      data-icon-slot={name}
+      data-icon-filled={useFilled || undefined}
+    >
+      {paths.map((path, index) => (
+        <path key={index} {...(typeof path === 'string' ? {d: path.replace(/\s+/g, ' ')} : {...path, d: path.d.replace(/\s+/g, ' ')})} />
+      ))}
+      {children}
+    </svg>
+  )
+}
+
+function themed(slot: IconSlot, fallback: LucideIcon) {
+  const Icon = forwardRef<SVGSVGElement, LucideProps & {active?: boolean; theme?: IconThemeDocument | null}>((props, ref) => <AppIcon {...props} ref={ref} name={slot} fallback={fallback} />)
+  Icon.displayName = fallback.displayName
+  return Icon
+}
+
+export const Activity = themed('activity', LucideActivity)
+export const Album = themed('album', LucideAlbum)
+export const AlertCircle = themed('circle-alert', LucideAlertCircle)
+export const ArrowDown = themed('arrow-down', LucideArrowDown)
+export const ArrowDownToLine = themed('arrow-down-to-line', LucideArrowDownToLine)
+export const ArrowDownUp = themed('arrow-down-up', LucideArrowDownUp)
+export const ArrowLeft = themed('arrow-left', LucideArrowLeft)
+export const ArrowRight = themed('arrow-right', LucideArrowRight)
+export const ArrowUp = themed('arrow-up', LucideArrowUp)
+export const ArrowUpCircle = themed('arrow-up-circle', LucideArrowUpCircle)
+export const ArrowUpDown = themed('arrow-up-down', LucideArrowUpDown)
+export const ArrowUpFromLine = themed('arrow-up-from-line', LucideArrowUpFromLine)
+export const ArrowUpRight = themed('arrow-up-right', LucideArrowUpRight)
+export const AudioLines = themed('audio-lines', LucideAudioLines)
+export const Bookmark = themed('bookmark', LucideBookmark)
+export const BookmarkPlus = themed('bookmark-plus', LucideBookmarkPlus)
+export const CalendarDays = themed('calendar-days', LucideCalendarDays)
+export const Captions = themed('captions', LucideCaptions)
+export const ChartNoAxesColumn = themed('chart-no-axes-column', LucideChartNoAxesColumn)
+export const ChartNoAxesColumnIncreasing = themed('chart-no-axes-column-increasing', LucideChartNoAxesColumnIncreasing)
+export const Check = themed('check', LucideCheck)
+export const CheckCircle2 = themed('circle-check', LucideCheckCircle2)
+export const ChevronDown = themed('chevron-down', LucideChevronDown)
+export const ChevronLeft = themed('chevron-left', LucideChevronLeft)
+export const ChevronRight = themed('chevron-right', LucideChevronRight)
+export const ChevronUp = themed('chevron-up', LucideChevronUp)
+export const CircleAlert = themed('circle-alert', LucideCircleAlert)
+export const CircleCheck = themed('circle-check', LucideCircleCheck)
+export const ClipboardPaste = themed('clipboard-paste', LucideClipboardPaste)
+export const Clock3 = themed('clock', LucideClock3)
+export const Cloud = themed('cloud', LucideCloud)
+export const Columns2 = themed('columns2', LucideColumns2)
+export const Copy = themed('copy', LucideCopy)
+export const Disc = themed('disc', LucideDisc)
+export const Download = themed('download', LucideDownload)
+export const Expand = themed('expand', LucideExpand)
+export const ExternalLink = themed('external-link', LucideExternalLink)
+export const Eye = themed('eye', LucideEye)
+export const EyeOff = themed('eye-off', LucideEyeOff)
+export const FileAudio = themed('file-audio', LucideFileAudio)
+export const FileText = themed('file-text', LucideFileText)
+export const Flame = themed('flame', LucideFlame)
+export const Folder = themed('folder', LucideFolder)
+export const FolderHeart = themed('folder-heart', LucideFolderHeart)
+export const FolderInput = themed('folder-input', LucideFolderInput)
+export const FolderOpen = themed('folder-open', LucideFolderOpen)
+export const FolderOutput = themed('folder-output', LucideFolderOutput)
+export const FolderPlus = themed('folder-plus', LucideFolderPlus)
+export const FolderSync = themed('folder-sync', LucideFolderSync)
+export const Gauge = themed('gauge', LucideGauge)
+export const Globe = themed('globe', LucideGlobe)
+export const GripHorizontal = themed('grip-horizontal', LucideGripHorizontal)
+export const GripVertical = themed('grip-vertical', LucideGripVertical)
+export const HardDrive = themed('hard-drive', LucideHardDrive)
+export const Headphones = themed('headphones', LucideHeadphones)
+export const Heart = themed('heart', LucideHeart)
+export const History = themed('history', LucideHistory)
+export const Home = themed('home', LucideHome)
+export const Image = themed('image', LucideImage)
+export const ImagePlus = themed('image-plus', LucideImagePlus)
+export const Info = themed('info', LucideInfo)
+export const Keyboard = themed('keyboard', LucideKeyboard)
+export const Languages = themed('languages', LucideLanguages)
+export const Layers = themed('layers', LucideLayers)
+export const Library = themed('library', LucideLibrary)
+export const Link2 = themed('link2', LucideLink2)
+export const ListChecks = themed('list-checks', LucideListChecks)
+export const ListFilter = themed('filter', LucideListFilter)
+export const ListMusic = themed('list-music', LucideListMusic)
+export const ListOrdered = themed('list-ordered', LucideListOrdered)
+export const ListPlus = themed('list-plus', LucideListPlus)
+export const ListTree = themed('list-tree', LucideListTree)
+export const ListVideo = themed('list-video', LucideListVideo)
+export const LoaderCircle = themed('loader', LucideLoaderCircle)
+export const LockKeyhole = themed('lock', LucideLockKeyhole)
+export const LockKeyholeOpen = themed('unlock', LucideLockKeyholeOpen)
+export const LogIn = themed('log-in', LucideLogIn)
+export const LogOut = themed('log-out', LucideLogOut)
+export const Maximize2 = themed('maximize', LucideMaximize2)
+export const Menu = themed('menu', LucideMenu)
+export const MessageCircle = themed('message-circle', LucideMessageCircle)
+export const MessageSquarePlus = themed('message-square-plus', LucideMessageSquarePlus)
+export const MessageSquareText = themed('message-square-text', LucideMessageSquareText)
+export const Minimize2 = themed('minimize', LucideMinimize2)
+export const Minus = themed('minus', LucideMinus)
+export const Monitor = themed('monitor', LucideMonitor)
+export const MonitorPlay = themed('monitor-play', LucideMonitorPlay)
+export const Moon = themed('moon', LucideMoon)
+export const MoreHorizontal = themed('more-horizontal', LucideMoreHorizontal)
+export const MoreVertical = themed('more-vertical', LucideMoreVertical)
+export const Move = themed('move', LucideMove)
+export const Music2 = themed('music', LucideMusic2)
+export const Palette = themed('palette', LucidePalette)
+export const PanelBottomClose = themed('panel-bottom-close', LucidePanelBottomClose)
+export const Pause = themed('pause', LucidePause)
+export const Pencil = themed('pencil', LucidePencil)
+export const PictureInPicture2 = themed('picture-in-picture', LucidePictureInPicture2)
+export const Play = themed('play', LucidePlay)
+export const Plus = themed('plus', LucidePlus)
+export const Power = themed('power', LucidePower)
+export const Puzzle = themed('puzzle', LucidePuzzle)
+export const QrCode = themed('qr-code', LucideQrCode)
+export const Radio = themed('radio', LucideRadio)
+export const RefreshCw = themed('refresh', LucideRefreshCw)
+export const Repeat1 = themed('repeat-1', LucideRepeat1)
+export const Repeat2 = themed('repeat', LucideRepeat2)
+export const RotateCcw = themed('rotate-ccw', LucideRotateCcw)
+export const RotateCw = themed('rotate-cw', LucideRotateCw)
+export const ScanSearch = themed('scan-search', LucideScanSearch)
+export const Search = themed('search', LucideSearch)
+export const SearchX = themed('search-x', LucideSearchX)
+export const Send = themed('send', LucideSend)
+export const Settings = themed('settings', LucideSettings)
+export const Settings2 = themed('settings2', LucideSettings2)
+export const Shapes = themed('shapes', LucideShapes)
+export const Share = themed('share', LucideShare)
+export const ShieldCheck = themed('shield-check', LucideShieldCheck)
+export const Shuffle = themed('shuffle', LucideShuffle)
+export const SkipBack = themed('skip-back', LucideSkipBack)
+export const SkipForward = themed('skip-forward', LucideSkipForward)
+export const SlidersHorizontal = themed('sliders', LucideSlidersHorizontal)
+export const Smartphone = themed('smartphone', LucideSmartphone)
+export const Smile = themed('smile', LucideSmile)
+export const Sparkles = themed('sparkles', LucideSparkles)
+export const Square = themed('square', LucideSquare)
+export const SquareCheck = themed('square-check', LucideSquareCheck)
+export const Star = themed('star', LucideStar)
+export const Sun = themed('sun', LucideSun)
+export const Timer = themed('timer', LucideTimer)
+export const Trash2 = themed('trash', LucideTrash2)
+export const TriangleAlert = themed('triangle-alert', LucideTriangleAlert)
+export const Tv = themed('tv', LucideTv)
+export const TvMinimalPlay = themed('tv-minimal-play', LucideTvMinimalPlay)
+export const Type = themed('type', LucideType)
+export const Unlink2 = themed('unlink2', LucideUnlink2)
+export const UserRound = themed('user', LucideUserRound)
+export const UserRoundMinus = themed('user-minus', LucideUserRoundMinus)
+export const UserRoundPlus = themed('user-plus', LucideUserRoundPlus)
+export const Volume2 = themed('volume', LucideVolume2)
+export const WandSparkles = themed('wand-sparkles', LucideWandSparkles)
+export const Waves = themed('waves', LucideWaves)
+export const X = themed('x', LucideX)
+export const Zap = themed('zap', LucideZap)

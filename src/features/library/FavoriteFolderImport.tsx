@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {ArrowRight, Check, FolderHeart, Link2, ListPlus, LoaderCircle, Square} from 'lucide-react'
+import {ArrowRight, Check, FolderHeart, Link2, ListPlus, LoaderCircle, Square} from '../../shared/icons'
 import {accountEpoch} from '../../services/accountScope'
 import {importFavoriteFolders, type FolderImportResult} from '../../services/biliFavoriteImport'
 import {commandErrorMessage, getAccountProfile, getFavoriteFolders, getFavoriteVideos, getVideoParts} from '../../services/desktopApi'

@@ -5,7 +5,7 @@ import {invoke} from '@tauri-apps/api/core'
 import {ask} from '@tauri-apps/plugin-dialog'
 import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage} from '../../services/userErrors'
-import {ChevronRight, Puzzle, RefreshCw, Search, X} from 'lucide-react'
+import {ChevronRight, Puzzle, RefreshCw, Search, X} from '../../shared/icons'
 import {diagnosticsRecent, type DiagnosticRecord} from '../../services/diagnostics'
 import {
   applicablePluginPermissions,

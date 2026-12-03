@@ -1,5 +1,5 @@
 import {useEffect, useState, type SyntheticEvent} from 'react'
-import {Folder, FolderPlus, Palette, Plus} from 'lucide-react'
+import {Folder, FolderPlus, Palette, Plus} from '../../shared/icons'
 import {changeCollection} from '../../services/collections'
 import {commandErrorMessage} from '../../services/desktopApi'
 import {CollectionDialog} from '../../shared/CollectionDialog'

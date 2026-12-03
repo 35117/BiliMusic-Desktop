@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {Download, FolderPlus, ListPlus, Sparkles} from 'lucide-react'
+import {Download, FolderPlus, ListPlus, Sparkles} from '../../shared/icons'
 import {ActionMenu} from '../../shared/ActionMenu'
 import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage, removeLinkedVideos} from '../../services/desktopApi'

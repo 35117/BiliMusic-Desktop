@@ -1,4 +1,4 @@
-import {ArrowRight, ArrowUpCircle, Download, ExternalLink, LoaderCircle, RefreshCw} from 'lucide-react'
+import {ArrowRight, ArrowUpCircle, Download, ExternalLink, LoaderCircle, RefreshCw} from '../../shared/icons'
 import {useRef, useState} from 'react'
 import {LargeDialog} from '../../large-screen/LargeDialog'
 import {checkUpdates, confirmUpdate, installUpdate, openUpdateReleaseNotes, useUpdateStore, type UpdateCheck} from '../../services/updates'

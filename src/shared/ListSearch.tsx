@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
-import {Search, X} from 'lucide-react'
+import {Search, X} from './icons'
 import {focusSearch} from './focusSearch'
 import type {Track} from '../domain/track'
 

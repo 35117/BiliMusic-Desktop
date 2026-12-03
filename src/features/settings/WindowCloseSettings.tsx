@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
-import {PanelBottomClose} from 'lucide-react'
+import {PanelBottomClose} from '../../shared/icons'
 import {inDesktopShell, commandErrorMessage} from '../../services/desktopApi'
 import {isMobile} from '../../services/platform'
 

@@ -2,7 +2,7 @@ import {useMatchMetadataPreference} from '../features/lyrics/useMatchMetadataPre
 import {accountKeyAt} from '../services/queryKeys'
 import {useEffect, useRef, useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {Check, LoaderCircle, RefreshCw, Search} from 'lucide-react'
+import {Check, LoaderCircle, RefreshCw, Search} from '../shared/icons'
 import type {Track} from '../domain/track'
 import {accountEpoch} from '../services/accountScope'
 import {clearStoredLyrics, commandErrorMessage, getStoredLyrics, searchLyrics} from '../services/desktopApi'

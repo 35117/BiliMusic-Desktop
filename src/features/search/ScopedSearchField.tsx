@@ -1,5 +1,5 @@
 import {useRef, useState} from 'react'
-import {Search, X} from 'lucide-react'
+import {Search, X} from '../../shared/icons'
 
 export function ScopedSearchField({value, onChange, creator = false, className = ''}: {readonly value: string; readonly onChange: (value: string) => void; readonly creator?: boolean; readonly className?: string}) {
   const composing = useRef(false)

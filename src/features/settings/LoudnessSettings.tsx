@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {AudioLines} from 'lucide-react'
+import {AudioLines} from '../../shared/icons'
 import {useLoudnessSettings, setLoudnessPreference} from '../../services/loudness'
 import {applyLoudnessSetting} from '../player/playerStore'
 import {commandErrorMessage} from '../../services/userErrors'

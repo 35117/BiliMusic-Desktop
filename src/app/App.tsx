@@ -1,3 +1,4 @@
+import {ThemeControlIcon} from '../shared/ThemeControlIcon'
 import {isTopOverlay} from '../shared/overlayStack'
 import {useOverlayDismiss} from '../shared/useOverlayDismiss'
 import {swipeAxis, trackSwipeDirection} from '../shared/gestureRelease'
@@ -43,7 +44,7 @@ import {useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboard
 import {useVisibilityRules} from '../services/contentVisibility'
 import {currentDisplayVersion} from '../shared/version'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
-import {UserRound, X, ArrowLeft, ArrowDownUp, Check, ChevronDown, ChevronRight, Heart, Home, Library, ListFilter, ListMusic, ListPlus, LoaderCircle, Trash2, Pause, Play, Plus, Search, SkipBack, SkipForward, Sparkles, Volume2, Waves, Sun, Moon} from 'lucide-react'
+import {UserRound, X, ArrowLeft, ArrowDownUp, Check, ChevronDown, ChevronRight, Heart, Home, Library, ListFilter, ListMusic, ListPlus, LoaderCircle, Trash2, Pause, Play, Plus, Search, SkipBack, SkipForward, Sparkles, Volume2, Waves, Sun, Moon} from '../shared/icons'
 import {startPlaybackOnLaunch, usePlayerStore} from '../features/player/playerStore'
 import {installWindowShortcuts} from './windowShortcuts'
 import {connectMediaSession} from '../features/player/mediaSession'
@@ -91,7 +92,7 @@ import {MiniPlayer} from '../features/player/MiniPlayer'
 import {DesktopTitleBar} from '../shared/DesktopTitleBar'
 import {desktopChrome} from '../services/desktopWindow'
 import {getMiniPlayerMode, miniPlayerSupported, setMiniPlayerMode} from '../services/immersiveWindow'
-import {PictureInPicture2} from 'lucide-react'
+import {PictureInPicture2} from '../shared/icons'
 
 const navigation = [
   {label: '此刻', icon: Home},
@@ -865,30 +866,30 @@ export function App() {
           <div className="dock-controls">
             <PlaybackModeButton />
             <button data-playback-space-pointer aria-label="上一首" onClick={() => void previous()}>
-              <span className="theme-control-icon" data-theme-icon="previous" aria-hidden="true">
+              <ThemeControlIcon slot="previous">
                 <SkipBack size={19} fill="currentColor" />
-              </span>
+              </ThemeControlIcon>
             </button>
             <button data-playback-space-pointer data-playback-toggle aria-label={status === 'playing' || status === 'buffering' || status === 'resolving' ? '暂停' : '播放'} className="play-toggle" onClick={() => void toggle()}>
               {status === 'playing' || status === 'buffering' || status === 'resolving' ? (
-                <span className="theme-control-icon" data-theme-icon="pause" aria-hidden="true">
+                <ThemeControlIcon slot="pause">
                   <Pause fill="currentColor" />
-                </span>
+                </ThemeControlIcon>
               ) : (
-                <span className="theme-control-icon" data-theme-icon="play" aria-hidden="true">
+                <ThemeControlIcon slot="play">
                   <Play fill="currentColor" />
-                </span>
+                </ThemeControlIcon>
               )}
             </button>
             <button data-playback-space-pointer aria-label="下一首" onClick={() => void next()}>
-              <span className="theme-control-icon" data-theme-icon="next" aria-hidden="true">
+              <ThemeControlIcon slot="next">
                 <SkipForward size={19} fill="currentColor" />
-              </span>
+              </ThemeControlIcon>
             </button>
             <button ref={(isMobile ? !compactPlayer || expanded === lyricsOpen : immersiveDesktop === desktopLyrics) ? queueTrigger : undefined} className={queueOpen ? 'queue-control active' : 'queue-control'} aria-label="播放队列" aria-expanded={queueOpen} onClick={toggleQueue}>
-              <span className="theme-control-icon" data-theme-icon="queue" aria-hidden="true">
+              <ThemeControlIcon slot="queue">
                 <ListMusic size={18} />
-              </span>
+              </ThemeControlIcon>
             </button>
           </div>
           <PlayerProgress chapters={detailDock ? chapters.items : undefined} endControl={phoneChapters ? <ChapterTrigger model={chapters} variant="time" /> : undefined} />

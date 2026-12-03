@@ -1,4 +1,4 @@
-import {FolderPlus, MoreHorizontal} from 'lucide-react'
+import {FolderPlus, MoreHorizontal} from '../../shared/icons'
 import type {Track} from '../../domain/track'
 import {chooseTrackPlaylist, showTrackMenu, type TrackMenuActions} from './trackActionStore'
 export function PlaylistButton({track, tracks}: {readonly track?: Track; readonly tracks?: Track[]}) {

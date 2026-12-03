@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react'
-import {Check, ChevronDown, LoaderCircle, Music2, Pause, RefreshCw, Search, Trash2, X} from 'lucide-react'
+import {Check, ChevronDown, LoaderCircle, Music2, Pause, RefreshCw, Search, Trash2, X} from '../../shared/icons'
 import {useQueryClient} from '@tanstack/react-query'
 import type {Playlist} from '../../domain/library'
 import type {ImportedEntry, ImportedEntriesSnapshot} from '../../domain/importedEntry'

@@ -15,7 +15,7 @@ const output = await build({
     {
       name: 'settings-boundaries',
       setup(builder) {
-        builder.onResolve({filter: /^lucide-react$/}, () => ({path: 'icons', namespace: 'test'}))
+        builder.onResolve({filter: /\/shared\/icons$/}, () => ({path: 'icons', namespace: 'test'}))
         builder.onResolve({filter: /^react$/}, () => ({path: 'react-hooks', namespace: 'test'}))
         builder.onResolve({filter: /^@tanstack\/react-query$/}, () => ({path: 'queries', namespace: 'test'}))
         builder.onResolve({filter: /^@tauri-apps\/api\/core$/}, () => ({path: 'invoke', namespace: 'test'}))

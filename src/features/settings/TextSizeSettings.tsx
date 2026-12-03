@@ -1,4 +1,4 @@
-import {Type} from 'lucide-react'
+import {Type} from '../../shared/icons'
 import {useId, useState, type CSSProperties} from 'react'
 import {parseTextScaleInput, TEXT_SCALE_DEFAULT, TEXT_SCALE_MIN, TEXT_SCALE_SLIDER_MAX} from '../../domain/textScale'
 import {setTextScale, useTextScaleStore} from '../../services/textScale'

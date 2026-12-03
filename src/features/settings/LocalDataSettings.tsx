@@ -1,5 +1,5 @@
 import {useQueryClient} from '@tanstack/react-query'
-import {ArrowDownToLine, ArrowUpFromLine, FolderSync, TriangleAlert} from 'lucide-react'
+import {ArrowDownToLine, ArrowUpFromLine, FolderSync, TriangleAlert} from '../../shared/icons'
 import {useEffect, useRef, useState} from 'react'
 import {LargeDialog} from '../../large-screen/LargeDialog'
 import {accountEpoch} from '../../services/accountScope'

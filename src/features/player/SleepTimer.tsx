@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react'
 import {createPortal} from 'react-dom'
-import {Clock3, ChevronRight, Minus, Plus} from 'lucide-react'
+import {Clock3, ChevronRight, Minus, Plus} from '../../shared/icons'
 import {commandErrorMessage} from '../../services/desktopApi'
 import {formatDuration} from '../../shared/time'
 import {isMobile} from '../../services/platform'

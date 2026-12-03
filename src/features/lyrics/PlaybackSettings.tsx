@@ -1,6 +1,6 @@
 import {accountQueryKey} from '../../services/queryKeys'
 import {accountEpoch} from '../../services/accountScope'
-import {Headphones, Monitor} from 'lucide-react'
+import {Headphones, Monitor} from '../../shared/icons'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {TouchOptions} from '../../shared/TouchOptions'
 import {isMobile} from '../../services/platform'

@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {listen} from '@tauri-apps/api/event'
-import {LockKeyholeOpen} from 'lucide-react'
+import {LockKeyholeOpen} from '../../shared/icons'
 import type {FloatingFrame} from '../../services/floatingLyrics'
 
 // This webview's native window is exactly one button, separate from the

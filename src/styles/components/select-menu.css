@@ -20,6 +20,12 @@ button.ui-select > span, .ui-select-list button[role="option"] > span {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+button.ui-select[data-wrap-labels] > span, .ui-select-list[data-wrap-labels] button[role="option"] > span {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
 button.ui-select > svg, .ui-select-list svg { flex: none; }
 button.ui-select > svg { margin-left: 8px; color: var(--muted); transition: transform 140ms ease; }
 button.ui-select[aria-expanded="true"] > svg { transform: rotate(180deg); color: var(--cyan); }

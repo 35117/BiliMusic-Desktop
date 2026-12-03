@@ -3,7 +3,7 @@ import {syncErrorMessage} from '../../services/userErrors'
 import {useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {invoke} from '@tauri-apps/api/core'
-import {Monitor, Smartphone, RefreshCw, LoaderCircle} from 'lucide-react'
+import {Monitor, Smartphone, RefreshCw, LoaderCircle} from '../../shared/icons'
 
 type Device = {id: string; name: string; platform: string; current: boolean; retired: boolean; lastActivity?: number; status: 'ready' | 'waiting' | 'retired' | 'dormant' | 'unknown' | 'empty'}
 const labels = {ready: '已连接', waiting: '使用旧版同步', retired: '已停用', dormant: '7 天无同步活动', unknown: '活动时间待确认', empty: '暂无同步数据'}

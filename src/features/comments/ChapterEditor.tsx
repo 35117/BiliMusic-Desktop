@@ -1,4 +1,4 @@
-import {LoaderCircle, Plus, Trash2} from 'lucide-react'
+import {LoaderCircle, Plus, Trash2} from '../../shared/icons'
 import {useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent} from 'react'
 import {MAX_COMMENT_CHAPTERS, MAX_COMMENT_CHAPTER_TITLE, parseChapterTime, type CommentChapterCandidate, type CommentChapter} from '../../domain/commentChapters'
 import {commandErrorMessage} from '../../services/desktopApi'

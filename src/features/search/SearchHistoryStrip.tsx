@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {ChevronRight, Clock3} from 'lucide-react'
+import {ChevronRight, Clock3} from '../../shared/icons'
 import {CollectionDialog} from '../../shared/CollectionDialog'
 import './search-history.css'
 

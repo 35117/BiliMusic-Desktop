@@ -198,12 +198,12 @@ pub struct ExecutableManifest {
 }
 
 impl ExecutableManifest {
-    pub(super) fn is_pure_theme(&self) -> bool {
+    pub(super) fn is_pure_theme(&self, kind: &str) -> bool {
         self.entry.is_none()
             && self.contributes.len() == 1
             && self
                 .contributes
-                .get("themes")
+                .get(kind)
                 .and_then(Value::as_array)
                 .is_some_and(|themes| !themes.is_empty())
     }
@@ -218,6 +218,11 @@ pub struct ExecutablePlugin {
 }
 
 impl ExecutablePlugin {
+    pub fn icon_theme(&self, id: &str) -> Option<Value> {
+        let path = super::icon_themes::resource(self.manifest.contributes.get("iconThemes")?, id)?;
+        super::icon_themes::parse(self.asset(path)?)
+    }
+
     pub fn asset(&self, path: &str) -> Option<&[u8]> {
         self.resources.get(path).map(Vec::as_slice)
     }
@@ -636,6 +641,7 @@ pub(super) fn verify_executable(
                     | "settings"
                     | "configuration"
                     | "themes"
+                    | "iconThemes"
                     | "activationEvents"
                     | "providers"
                     | "deviceLayout"
@@ -668,6 +674,10 @@ pub(super) fn verify_executable(
                     && manifest.entry.is_some()
                     && super::providers::valid_declarations(providers)
             })
+        || !manifest
+            .contributes
+            .get("iconThemes")
+            .is_none_or(|value| super::icon_themes::valid_declarations(value, &resources))
         || (manifest.host_api_version == 2 && manifest.contributes.contains_key("settings"))
         || !manifest
             .contributes
@@ -737,7 +747,7 @@ fn package_path(path: &str) -> bool {
     }
     if !path
         .split_once('/')
-        .is_some_and(|(root, _)| matches!(root, "code" | "views" | "assets" | "themes"))
+        .is_some_and(|(root, _)| matches!(root, "code" | "views" | "assets" | "themes" | "icons"))
         || path.len() > 240
         || path.to_ascii_lowercase().ends_with(".bmplugin")
     {

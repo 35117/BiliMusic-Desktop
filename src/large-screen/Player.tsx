@@ -1,3 +1,4 @@
+import {ThemeControlIcon} from '../shared/ThemeControlIcon'
 import {ChapterSeekRange} from '../features/chapters/ChapterSeekRange'
 import {ChapterTrigger} from '../features/chapters/ChapterTrigger'
 import {ChapterRows} from '../features/chapters/ChapterDirectory'
@@ -13,7 +14,7 @@ import {fitMediaFrame, centeredLyricScroll, playerViewportLayout, lyricRowCount,
 import {progressKeyAction} from './playerNavigation'
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {ArrowLeft, Captions, Expand, Heart, ListVideo, LoaderCircle, MonitorPlay, Music2, Pause, Play, Settings2, SkipBack, SkipForward, Sparkles, Search, SlidersHorizontal, Timer, MessageSquareText, RefreshCw, X} from 'lucide-react'
+import {ArrowLeft, Captions, Expand, Heart, ListVideo, LoaderCircle, MonitorPlay, Music2, Pause, Play, Settings2, SkipBack, SkipForward, Sparkles, Search, SlidersHorizontal, Timer, MessageSquareText, RefreshCw, X} from '../shared/icons'
 import {usePlayerStore, logicalPlaybackIdentity, playbackClock, playbackRates, reloadCurrentAudioSource} from '../features/player/playerStore'
 import {PlaybackModeButton} from '../features/player/PlaybackModeButton'
 import {PlaybackSettings} from '../features/lyrics/PlaybackSettings'
@@ -51,27 +52,27 @@ export function LargeControls() {
   return (
     <div className="large-controls">
       <button className="large-icon" aria-label="上一首" disabled={!current} onClick={() => void usePlayerStore.getState().previous()}>
-        <span className="theme-control-icon" data-theme-icon="previous" aria-hidden="true">
+        <ThemeControlIcon slot="previous">
           <SkipBack />
-        </span>
+        </ThemeControlIcon>
       </button>
       <button className="large-play" data-primary-focus aria-label={status === 'playing' || busy ? '暂停' : '播放'} disabled={!current} onClick={() => void usePlayerStore.getState().toggle()}>
         {busy ? (
           <LoaderCircle className="spin" />
         ) : status === 'playing' ? (
-          <span className="theme-control-icon" data-theme-icon="pause" aria-hidden="true">
+          <ThemeControlIcon slot="pause">
             <Pause fill="currentColor" />
-          </span>
+          </ThemeControlIcon>
         ) : (
-          <span className="theme-control-icon" data-theme-icon="play" aria-hidden="true">
+          <ThemeControlIcon slot="play">
             <Play fill="currentColor" />
-          </span>
+          </ThemeControlIcon>
         )}
       </button>
       <button className="large-icon" aria-label="下一首" disabled={!current} onClick={() => void usePlayerStore.getState().next()}>
-        <span className="theme-control-icon" data-theme-icon="next" aria-hidden="true">
+        <ThemeControlIcon slot="next">
           <SkipForward />
-        </span>
+        </ThemeControlIcon>
       </button>
     </div>
   )
@@ -331,9 +332,9 @@ export function LargePlayer({
           </button>
           <ChapterTrigger model={chapters} variant="text" />
           <button aria-label="队列" onClick={onQueue}>
-            <span className="theme-control-icon" data-theme-icon="queue" aria-hidden="true">
+            <ThemeControlIcon slot="queue" vectorSlot="list-video">
               <ListVideo />
-            </span>
+            </ThemeControlIcon>
             <span>队列</span>
           </button>
           {current.importedEntry?.trackId === current.id && (

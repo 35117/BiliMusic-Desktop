@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {ShieldCheck} from 'lucide-react'
+import {ShieldCheck} from '../../shared/icons'
 import {pluginPermissionLabel, usePluginStore, type PluginPermissionConsent} from '../../services/pluginRegistry'
 import {CollectionDialog} from '../../shared/CollectionDialog'
 import {describePluginPermissionScope} from './pluginPermissionScope'

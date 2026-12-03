@@ -1,5 +1,5 @@
 import {consumeTouchClick} from './consumeTouchClick'
-import {Check, ChevronDown} from 'lucide-react'
+import {Check, ChevronDown} from './icons'
 import {useEffect, useId, useRef, useState, type PointerEvent, type ReactNode} from 'react'
 
 export function TouchOptions({

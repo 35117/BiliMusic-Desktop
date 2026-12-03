@@ -1,4 +1,4 @@
-import {Keyboard, RotateCcw, X} from 'lucide-react'
+import {Keyboard, RotateCcw, X} from '../../shared/icons'
 import {SettingsDisclosure} from './SettingsDisclosure'
 import {useEffect, useState} from 'react'
 import {suspendGlobalShortcuts, useGlobalShortcutStatus} from '../../services/globalShortcuts'

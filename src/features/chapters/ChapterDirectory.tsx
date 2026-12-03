@@ -1,5 +1,5 @@
 import {useLayoutEffect, useRef, useState} from 'react'
-import {Pencil, X} from 'lucide-react'
+import {Pencil, X} from '../../shared/icons'
 import {chapterIndexAt, type PlaybackChapter} from '../../domain/playbackChapters'
 import {usePlayerStore} from '../player/playerStore'
 import {CollectionDialog} from '../../shared/CollectionDialog'

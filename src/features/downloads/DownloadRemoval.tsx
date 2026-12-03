@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {useQueryClient} from '@tanstack/react-query'
-import {Check, ListChecks, Trash2} from 'lucide-react'
+import {Check, ListChecks, Trash2} from '../../shared/icons'
 import type {DownloadRecord} from '../../domain/downloads'
 import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage, removeDownloads} from '../../services/desktopApi'

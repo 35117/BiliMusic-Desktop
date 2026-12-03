@@ -1,7 +1,7 @@
 import {syncErrorMessage} from '../../services/userErrors'
 import {useEffect, useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
-import {Check} from 'lucide-react'
+import {Check} from '../../shared/icons'
 import type {SyncConflict} from '../../services/sync'
 
 type Cell = {type: 'missing'} | {type: 'value'; value: unknown}

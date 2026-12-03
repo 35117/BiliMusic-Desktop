@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
-import {Play} from 'lucide-react'
+import {Play} from '../../shared/icons'
 import type {Track} from '../../domain/track'
 import type {StoredLyrics} from '../../domain/lyrics'
 import {duplicateAudioRank, findPlaylistDuplicates, playlistDuplicateMetadata, preferredDuplicate} from '../../domain/playlistDuplicates'

@@ -1,5 +1,5 @@
 import {useEffect, useState, type CSSProperties} from 'react'
-import {LoaderCircle} from 'lucide-react'
+import {LoaderCircle} from '../../shared/icons'
 import {FloatingLyricsColors} from '../lyrics/FloatingLyricsColors'
 import {FloatingLyricMarquee} from '../lyrics/FloatingLyricMarquee'
 import {SettingsDisclosure} from './SettingsDisclosure'

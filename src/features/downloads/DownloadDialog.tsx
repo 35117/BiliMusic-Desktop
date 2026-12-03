@@ -1,7 +1,7 @@
 import {accountQueryKey} from '../../services/queryKeys'
 import {useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {Download, LoaderCircle, Headphones, FileAudio} from 'lucide-react'
+import {Download, LoaderCircle, Headphones, FileAudio} from '../../shared/icons'
 import {CollectionDialog} from '../../shared/CollectionDialog'
 import {accountEpoch} from '../../services/accountScope'
 import {getMediaOptions} from '../../services/mediaSources'

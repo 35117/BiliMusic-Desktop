@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
-import {Check, Folder, LoaderCircle, Search, UserRound, UserRoundPlus} from 'lucide-react'
+import {Check, Folder, LoaderCircle, Search, UserRound, UserRoundPlus} from '../../shared/icons'
 import {accountEpoch} from '../../services/accountScope'
 import {changeCollection, getFollowedCreators, listCollections} from '../../services/collections'
 import {commandErrorMessage, getAccountProfile} from '../../services/desktopApi'

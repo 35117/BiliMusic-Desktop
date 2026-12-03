@@ -1,5 +1,5 @@
 import type {BiliVideoAccess} from '../domain/bilibili'
-import {LockKeyhole, Zap} from 'lucide-react'
+import {LockKeyhole, Zap} from './icons'
 
 const labels: Record<BiliVideoAccess, string> = {
   paid: '付费视频',

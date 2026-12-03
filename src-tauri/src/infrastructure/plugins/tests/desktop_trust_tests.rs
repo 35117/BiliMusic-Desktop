@@ -608,6 +608,10 @@ fn desktop_v4_restart_preserves_pointer_when_install_stops_before_atomic_rename(
 }
 
 fn theme_release(id: &str, with_code: bool, files: &mut Files) -> Value {
+    appearance_release(id, with_code, false, files)
+}
+
+fn appearance_release(id: &str, with_code: bool, icons: bool, files: &mut Files) -> Value {
     use std::io::Cursor;
 
     let mut release = json!({
@@ -621,8 +625,20 @@ fn theme_release(id: &str, with_code: bool, files: &mut Files) -> Value {
     } else {
         Value::Null
     };
-    manifest["contributes"] =
-        json!({"themes": [{"id": "sample", "title": "Sample", "entry": "themes/sample.json"}]});
+    let (kind, path, document) = if icons {
+        (
+            "iconThemes",
+            "icons/sample.json",
+            json!({"format":"vector-v1","icons":{"play":["M0 0H4V4Z"]}}),
+        )
+    } else {
+        (
+            "themes",
+            "themes/sample.json",
+            json!({"dark":{"background":"#102030"}}),
+        )
+    };
+    manifest["contributes"] = json!({kind: [{"id": "sample", "title": "Sample", "entry": path}]});
     let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options =
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
@@ -630,9 +646,9 @@ fn theme_release(id: &str, with_code: bool, files: &mut Files) -> Value {
     archive
         .write_all(&serde_json::to_vec(&manifest).unwrap())
         .unwrap();
-    archive.start_file("themes/sample.json", options).unwrap();
+    archive.start_file(path, options).unwrap();
     archive
-        .write_all(br##"{"dark":{"background":"#102030"}}"##)
+        .write_all(&serde_json::to_vec(&document).unwrap())
         .unwrap();
     if with_code {
         archive.start_file("code/main.js", options).unwrap();
@@ -710,6 +726,128 @@ fn signed_theme_install_enable_and_reset_preserve_other_plugins_and_restart_stat
         assert_eq!(active(&restarted).await, [hybrid]);
         let installed = serde_json::to_value(restarted.snapshot().await).unwrap();
         assert_eq!(installed["desktopInstalled"].as_array().unwrap().len(), 3);
+    });
+}
+
+#[test]
+fn icon_themes_switch_independently_and_persist_until_disabled_or_uninstalled() {
+    use crate::infrastructure::plugins::IconThemeSelection;
+    run(async {
+        let root = SigningKey::new();
+        let signer = SigningKey::new();
+        let legacy = SigningKey::new();
+        let directory = TemporaryRegistry::new();
+        let mut files = Files::new();
+        let first = "demo.icons-first";
+        let second = "demo.icons-second";
+        let light = "demo.light";
+        let dark = "demo.dark";
+        let runnable = "demo.runnable";
+        let plugins: Vec<_> = [
+            (first, false, true),
+            (second, false, true),
+            (light, false, false),
+            (dark, false, false),
+            (runnable, true, true),
+        ]
+        .into_iter()
+        .map(|(id, code, icons)| {
+            plugin(
+                id,
+                "theme",
+                vec![appearance_release(id, code, icons, &mut files)],
+            )
+        })
+        .collect();
+        let mut fixture = Fixture::new(&signer, 1, 1, vec![], files);
+        fixture.catalog["plugins"] = json!(plugins);
+        let host = Host::start(fixture.publication(&root, &signer)).await;
+        let client = registry(&directory, &legacy, &root, &[&host]);
+        client.refresh().await.unwrap();
+        let version = Version::new(1, 0, 0);
+        for id in [light, runnable, first, second] {
+            client
+                .install_executable(id, version.clone(), vec![])
+                .await
+                .unwrap();
+        }
+        assert!(client.active_executable(first).await.is_none());
+        assert!(
+            client
+                .active_executable(second)
+                .await
+                .unwrap()
+                .icon_theme("sample")
+                .is_some()
+        );
+        assert!(client.active_executable(light).await.is_some());
+        assert!(client.active_executable(runnable).await.is_some());
+        assert!(
+            client
+                .preview_icon_theme(first, &version, "sample")
+                .await
+                .is_some()
+        );
+        assert!(
+            client
+                .preview_icon_theme(first, &Version::new(2, 0, 0), "sample")
+                .await
+                .is_none()
+        );
+
+        client
+            .install_executable(dark, version, vec![])
+            .await
+            .unwrap();
+        assert!(client.active_executable(light).await.is_none());
+        assert!(client.active_executable(second).await.is_some());
+        let selection = |plugin: &str, id: &str| {
+            Some(IconThemeSelection {
+                plugin: plugin.to_owned(),
+                id: id.to_owned(),
+            })
+        };
+        assert!(
+            client
+                .select_icon_theme(selection(first, "missing"))
+                .await
+                .is_err()
+        );
+        assert!(client.active_executable(first).await.is_none());
+        client
+            .select_icon_theme(selection(first, "sample"))
+            .await
+            .unwrap();
+        assert!(client.active_executable(second).await.is_none());
+        assert!(client.active_executable(dark).await.is_some());
+        let restarted = registry(&directory, &legacy, &root, &[&host]);
+        assert_eq!(
+            serde_json::to_value(restarted.snapshot().await).unwrap()["selectedIconTheme"],
+            json!({"plugin":first,"id":"sample"})
+        );
+        assert!(restarted.active_executable(runnable).await.is_some());
+        assert_eq!(
+            restarted.current_icon_theme().await.unwrap()["format"],
+            "vector-v1"
+        );
+        restarted.set_enabled(first, false).await.unwrap();
+        assert!(
+            serde_json::to_value(restarted.snapshot().await).unwrap()["selectedIconTheme"]
+                .is_null()
+        );
+        restarted.set_enabled(second, true).await.unwrap();
+        restarted.uninstall(second).await.unwrap();
+        assert!(
+            serde_json::to_value(restarted.snapshot().await).unwrap()["selectedIconTheme"]
+                .is_null()
+        );
+        restarted
+            .select_icon_theme(selection(runnable, "sample"))
+            .await
+            .unwrap();
+        restarted.select_icon_theme(None).await.unwrap();
+        assert!(restarted.active_executable(dark).await.is_some());
+        assert!(restarted.active_executable(runnable).await.is_some());
     });
 }
 

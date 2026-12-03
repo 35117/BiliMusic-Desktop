@@ -1,6 +1,6 @@
 import {createPortal} from 'react-dom'
 import {useEffect, useState} from 'react'
-import {Check} from 'lucide-react'
+import {Check} from '../shared/icons'
 import {isAndroid} from '../services/platform'
 import {controlMobileAudio} from '../features/player/mobileAudio'
 

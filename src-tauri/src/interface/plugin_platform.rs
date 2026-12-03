@@ -1007,6 +1007,65 @@ pub async fn extension_theme(
 }
 
 #[tauri::command]
+pub async fn extension_icon_theme(
+    window: WebviewWindow,
+    registry: State<'_, PluginRegistry>,
+    host: State<'_, PluginHost>,
+    plugin_id: String,
+    version: semver::Version,
+    theme_id: String,
+    preview: Option<bool>,
+) -> Result<Value, PluginFailure> {
+    main_window(&window)?;
+    let missing = || PluginFailure::new("not_found", "图标主题未启用或已不可用");
+    if host.safe_mode(window.app_handle())? {
+        return Err(missing());
+    }
+    let document = if preview.unwrap_or(false) {
+        registry
+            .preview_icon_theme(&plugin_id, &version, &theme_id)
+            .await
+    } else {
+        registry
+            .active_executable(&plugin_id)
+            .await
+            .filter(|plugin| plugin.manifest.version == version)
+            .and_then(|plugin| theme_resources::icon_theme(&plugin, &theme_id))
+    };
+    if host.safe_mode(window.app_handle())? {
+        return Err(missing());
+    }
+    document.ok_or_else(missing)
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn extension_current_icon_theme(
+    window: WebviewWindow,
+    registry: State<'_, PluginRegistry>,
+    host: State<'_, PluginHost>,
+) -> Result<Option<Value>, PluginFailure> {
+    if !matches!(
+        window.label(),
+        "tray-player" | "floating-lyrics" | "floating-lyrics-unlock"
+    ) {
+        return Err(PluginFailure::new(
+            "permission_denied",
+            "此操作需要 BiliMusic 附属窗口",
+        ));
+    }
+    if host.safe_mode(window.app_handle())? {
+        return Ok(None);
+    }
+    let document = registry.current_icon_theme().await;
+    Ok(if host.safe_mode(window.app_handle())? {
+        None
+    } else {
+        document
+    })
+}
+
+#[tauri::command]
 pub fn extension_task_scope(
     window: WebviewWindow,
     database: State<'_, Database>,

@@ -1,6 +1,6 @@
 import {useRef, useState} from 'react'
 import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
-import {ArrowRight, BookmarkPlus, Check, Layers, LoaderCircle} from 'lucide-react'
+import {ArrowRight, BookmarkPlus, Check, Layers, LoaderCircle} from '../../shared/icons'
 import {accountEpoch} from '../../services/accountScope'
 import {getSubscribedSeasons, importSubscribedSeasons, listCollections} from '../../services/collections'
 import {commandErrorMessage, getAccountProfile} from '../../services/desktopApi'

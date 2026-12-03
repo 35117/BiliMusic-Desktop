@@ -3,6 +3,7 @@ import {create} from 'zustand'
 import type {CapabilityReason, Platform, PluginManifest} from '../../packages/plugin-sdk/sdk.mjs'
 import {meetsWebViewMinimum} from '../../packages/plugin-sdk/webview.mjs'
 import {compareVersions} from '../shared/version'
+import type {IconThemeSelection} from './extensionIconTheme'
 import {readPluginDisplayIndex} from './pluginMarketDisplay'
 import {clearLegacyPluginStorage, legacyPluginStorage} from './pluginPrivateStorage'
 
@@ -49,7 +50,7 @@ export type InstalledPlugin = {
 
 type Catalog = {expiresAt: number; authors: PluginAuthor[]; plugins: PluginEntry[]; revoked: {id: string; version: string}[]}
 type MarketStatus = 'online' | 'cached' | 'expired' | 'unavailable' | 'unconfigured'
-export type PluginSnapshot = {catalog: Catalog | null; status: MarketStatus; installed: InstalledPlugin[]; platform: PluginPlatform; appVersion: string; executableHost?: boolean; executablePermissions?: string[]; webViewVersion?: string; development?: boolean}
+export type PluginSnapshot = {selectedIconTheme?: IconThemeSelection | null; catalog: Catalog | null; status: MarketStatus; installed: InstalledPlugin[]; platform: PluginPlatform; appVersion: string; executableHost?: boolean; executablePermissions?: string[]; webViewVersion?: string; development?: boolean}
 type DesktopInstalled = Omit<InstalledPlugin, 'entry' | 'package'> & {id: string; version: string; entry?: PluginEntry}
 type NativeSnapshot = PluginSnapshot & {desktopCatalog?: Catalog | null; desktopInstalled?: DesktopInstalled[]}
 export type PluginRating = {average: number; count: number}
@@ -174,6 +175,7 @@ type PluginState = {
   applyInstallPlan: (consent: InstallPlanConsent) => Promise<boolean>
   setEnabled: (id: string, enabled: boolean, source?: string) => Promise<boolean>
   resetTheme: () => Promise<boolean>
+  selectIconTheme: (selection: IconThemeSelection | null) => Promise<boolean>
   uninstall: (id: string, retainPrivate?: boolean) => Promise<boolean>
   grantPermission: (id: string, permission: PluginPermissionRequest, signal?: AbortSignal) => Promise<boolean>
   revokePermission: (id: string, name: string) => Promise<boolean>
@@ -470,6 +472,7 @@ export const usePluginStore = create<PluginState>(() => ({
   },
   setEnabled: (id, enabled, source = id) => run('plugin_set_enabled', source, {id, enabled}),
   resetTheme: () => run('plugin_reset_theme', 'theme'),
+  selectIconTheme: selection => run('plugin_select_icon_theme', 'icon-theme', {selection}),
   async uninstall(id, retainPrivate = true) {
     const removed = await run('plugin_uninstall', id, {id, retainPrivate})
     if (removed && !retainPrivate) clearLegacyPluginStorage(id)

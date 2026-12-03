@@ -1,6 +1,6 @@
 import {invoke} from '@tauri-apps/api/core'
 import {listen} from '@tauri-apps/api/event'
-import {ArrowUpRight, Pause, Play, Power, SkipBack, SkipForward} from 'lucide-react'
+import {ArrowUpRight, Pause, Play, Power, SkipBack, SkipForward} from '../../shared/icons'
 import {useEffect, useState} from 'react'
 import {Artwork} from '../../shared/Artwork'
 import {formatDuration} from '../../shared/time'

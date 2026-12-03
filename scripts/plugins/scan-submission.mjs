@@ -7,7 +7,7 @@ import {parse as parseHtml} from 'parse5'
 import {EVENTS, METHODS} from '../../packages/plugin-sdk/contract.mjs'
 import {downloadReleaseAsset} from '../../packages/plugin-tools/release-asset.mjs'
 import {readSourceAuthors, verifyExecutableManifest} from './catalog.mjs'
-import {assetLimit, compareVersions, executablePackageLimit, getAssetPaths, packageLimit, validatePluginEntry} from './schema.mjs'
+import {assetLimit, compareVersions, executablePackageLimit, getAssetPaths, packageLimit, validatePluginEntry, sourcePluginPublisher} from './schema.mjs'
 
 const protectedFiles = ['organizations.json', 'registry.json']
 const tauriGlobals = new Set(['__TAURI__', '__TAURI_INTERNALS__'])
@@ -37,7 +37,8 @@ async function loadRegistry(source) {
     if (!(await lstat(folder)).isDirectory()) throw new Error('Invalid plugin folder')
     const plugin = JSON.parse(await readBounded(join(folder, 'plugin.json')))
     validatePluginEntry(plugin, false, 'source')
-    if (plugin.id !== name || !authors.has(plugin.author)) throw new Error('Invalid plugin identity or author reference')
+    if (plugin.id !== name) throw new Error('Invalid plugin identity')
+    sourcePluginPublisher(plugin, authors)
     plugins.set(plugin.id, plugin)
   }
   return {authors, plugins}
@@ -173,6 +174,13 @@ function scanHtml(source, add) {
   }
 }
 
+export function isLevelZeroIconTheme({manifest, files}) {
+  const declarations = manifest.contributes?.iconThemes
+  if (manifest.entry !== null || manifest.permissions.length || manifest.dependencies?.length || Object.keys(manifest.contributes ?? {}).length !== 1 || !declarations?.length) return false
+  const entries = new Set(declarations.map(theme => theme.entry))
+  return [...files.keys()].every(path => path === 'manifest.json' || entries.has(path) || /^(?:themes|icons)\/(?:LICENSE|NOTICE)\.txt$/.test(path))
+}
+
 export function scanArchive({manifest, files}) {
   const failures = new Set()
   const warnings = []
@@ -230,12 +238,16 @@ export async function scanSubmission({baseline, source, allowOrganizationUpdates
     for (const id of before.plugins.keys()) if (!after.plugins.has(id)) failures.push('An existing plugin cannot be removed')
     let escalated = false
     let newPlugin = false
+    let iconOnly = true
+    let validatedIconReleases = 0
     for (const [id, author] of after.authors) {
       const previous = before.authors.get(id)
       if (isDeepStrictEqual(previous, author)) continue
       if ((author.organization || previous?.organization) && !allowOrganizationUpdates) failures.push(`${id}: reserved organization namespace`)
-      if (previous) escalated = true
-      else newPlugin = true
+      if (previous) {
+        escalated = true
+        iconOnly = false
+      } else newPlugin = true
       checks.push({id, ownership: {organization: author.organization, maintainers: author.maintainers}})
     }
     for (const [id, plugin] of after.plugins) {
@@ -253,7 +265,7 @@ export async function scanSubmission({baseline, source, allowOrganizationUpdates
       if (previous && isDeepStrictEqual(previous, plugin) && isDeepStrictEqual(oldAuthor, author)) continue
       if ((author.organization || oldAuthor?.organization) && !allowOrganizationUpdates) failures.push(`${id}: reserved organization namespace`)
       if (!previous || !oldAuthor) newPlugin = true
-      if (previous && (previous.author !== plugin.author || !isDeepStrictEqual(previous.maintainers, plugin.maintainers))) escalated = true
+      if (previous && (previous.author !== plugin.author || previous.publisher !== plugin.publisher || !isDeepStrictEqual(previous.maintainers, plugin.maintainers))) escalated = true
       const releases = new Map(plugin.releases.map(release => [release.version, release]))
       const oldReleases = new Map(previous?.releases.map(release => [release.version, release]))
       for (const [version, old] of oldReleases) {
@@ -261,7 +273,10 @@ export async function scanSubmission({baseline, source, allowOrganizationUpdates
       }
       const ownership = {organization: author.organization, maintainers: plugin.maintainers ?? author.maintainers, repository: plugin.repository, supportUrl: plugin.supportUrl}
       const added = plugin.releases.filter(release => !oldReleases.has(release.version))
-      if (!added.length) checks.push({id, ownership})
+      if (!added.length) {
+        checks.push({id, ownership})
+        iconOnly = false
+      }
       for (const release of added) {
         const label = `${id}@${release.version}`
         const latest = previous?.releases[0]
@@ -276,6 +291,8 @@ export async function scanSubmission({baseline, source, allowOrganizationUpdates
         try {
           const bytes = await downloadReleaseAsset(release, fetchAsset)
           const archive = await verifyExecutableManifest(bytes, plugin, release)
+          if (plugin.category === 'theme' && isLevelZeroIconTheme(archive)) validatedIconReleases++
+          else iconOnly = false
           const scan = scanArchive(archive)
           failures.push(...scan.failures.map(message => `${label}: ${message}`))
           warnings.push(...scan.warnings.map(message => `${label}: ${message}`))
@@ -286,7 +303,7 @@ export async function scanSubmission({baseline, source, allowOrganizationUpdates
         }
       }
     }
-    classification = newPlugin ? 'new-plugin' : escalated ? 'permission-escalation' : 'routine-update'
+    classification = iconOnly && validatedIconReleases && !escalated && !failures.length && !warnings.length ? 'L0' : newPlugin ? 'new-plugin' : escalated ? 'permission-escalation' : 'routine-update'
   } catch (error) {
     failures.push(/^Invalid (?:organization author authorization|plugin publisher namespace|registry asset directory|plugin registry image|[^\n]+ fields)$/u.test(error.message) ? error.message : 'Invalid registry metadata, layout, or referenced files')
   }
@@ -300,7 +317,7 @@ function escapeMarkdown(value) {
 }
 
 export function submissionReport({classification, failures, warnings, checks}) {
-  const lines = ['<!-- bilimusic-submission-scan -->', '## 插件投稿体检', '', `**分级** \`${classification}\` · ${failures.length ? '检查失败' : classification === 'routine-update' ? '可快速审阅' : '需要维护者人工审阅'}`]
+  const lines = ['<!-- bilimusic-submission-scan -->', '## 插件投稿体检', '', `**分级** \`${classification}\` · ${failures.length ? '检查失败' : classification === 'L0' ? '通过自动技术审查' : classification === 'routine-update' ? '可快速审阅' : '需要维护者人工审阅'}`]
   for (const [heading, messages] of [
     ['阻断项', failures],
     ['人工复核提示', warnings]

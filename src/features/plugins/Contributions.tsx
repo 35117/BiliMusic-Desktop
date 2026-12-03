@@ -1,6 +1,6 @@
 import {DialogScrollRegion} from '../../shared/DialogScrollRegion'
 import {Fragment, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
-import {ChevronRight, Puzzle, X} from 'lucide-react'
+import {ChevronRight, Puzzle, X} from '../../shared/icons'
 import {executeExtension, extensionSlotVisibility, hasExtensionHost, slotArtwork, slotKey, useDesktopExtensions, type SlotModel} from './host'
 import {useExtensionTools} from './workspace'
 import type {ExtensionSelection} from './selection'

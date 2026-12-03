@@ -1,6 +1,6 @@
 import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {useMutation} from '@tanstack/react-query'
-import {Check, ChevronDown, Image as ImageIcon, LoaderCircle, RefreshCw, RotateCcw, Sparkles, X} from 'lucide-react'
+import {Check, ChevronDown, Image as ImageIcon, LoaderCircle, RefreshCw, RotateCcw, Sparkles, X} from '../../shared/icons'
 import {useEffect, useRef, useState, type ReactNode, type SubmitEvent} from 'react'
 import type {Track} from '../../domain/track'
 import {accountEpoch} from '../../services/accountScope'

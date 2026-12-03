@@ -7,7 +7,7 @@ const mocks = new Map([
   ['react', 'export const useEffect = () => {}, useRef = current => ({ current }), useState = value => [value, () => {}]'],
   ['@tanstack/react-query', 'export const useQuery = () => ({})'],
   ['react-dom', 'export const flushSync = action => action()'],
-  ['lucide-react', 'export const Clock3 = "clock", Search = "search", X = "close"'],
+  ['../../shared/icons', 'export const Clock3 = "clock", Search = "search", X = "close"'],
   ['../../services/desktopApi', 'export const getSearchSuggestions = () => []']
 ])
 const {

@@ -1,6 +1,6 @@
 import {Select} from '../../shared/Select'
 import {useId} from 'react'
-import {Palette} from 'lucide-react'
+import {Palette} from '../../shared/icons'
 import {usePluginStore} from '../../services/pluginRegistry'
 import {useDesktopExtensions} from '../plugins/host'
 import {isPureTheme, requestExtensionTheme, themeDeclarations} from '../plugins/theme'

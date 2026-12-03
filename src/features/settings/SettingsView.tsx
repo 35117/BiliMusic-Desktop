@@ -1,5 +1,6 @@
 import {TextSizeSettings} from './TextSizeSettings'
 import {PluginThemeSetting} from './PluginThemeSetting'
+import {PluginIconThemeSetting} from './PluginIconThemeSetting'
 import {LocalDataSettings} from './LocalDataSettings'
 import {ExtensionSettingsEntry} from './ExtensionsSettings'
 import {LoudnessSettings} from './LoudnessSettings'
@@ -7,7 +8,7 @@ import {SystemTitleLyricsSettings} from './SystemTitleLyricsSettings'
 import {accountQueryKey} from '../../services/queryKeys'
 import {WindowCloseSettings} from './WindowCloseSettings'
 import {useSyncAttention} from '../../services/syncAttention'
-import {TriangleAlert} from 'lucide-react'
+import {TriangleAlert} from '../../shared/icons'
 import {ShortcutSettings} from './ShortcutSettings'
 import {FloatingLyricsSettings} from './FloatingLyricsSettings'
 import {DiagnosticsSettings} from './DiagnosticsSettings'
@@ -18,7 +19,7 @@ import {ResumeSettings} from './ResumeSettings'
 import {SyncSettings} from '../sync/SyncSettings'
 import {isMobile, isIOS, isOHOS, isAndroid} from '../../services/platform'
 import {AndroidDownloadDestinationField} from '../downloads/AndroidDownloadDestination'
-import {Cloud, Download, FolderOpen, HardDrive, LoaderCircle, Moon, Sun} from 'lucide-react'
+import {Cloud, Download, FolderOpen, HardDrive, LoaderCircle, Moon, Sun} from '../../shared/icons'
 import {SettingsDisclosure} from './SettingsDisclosure'
 import {systemThemeSupported, useThemeStore} from '../../services/theme'
 import {ThemeSystemIcon} from '../../shared/ThemeSystemIcon'
@@ -94,6 +95,7 @@ export function SettingsView({embedded = false, onOpenExtensions}: {readonly emb
           </div>
           <TextSizeSettings />
           <PluginThemeSetting />
+          <PluginIconThemeSetting />
         </div>
       </section>
       <section className="settings-group" aria-labelledby="settings-features">

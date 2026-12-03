@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react'
-import {LoaderCircle} from 'lucide-react'
+import {LoaderCircle} from '../../shared/icons'
 import {commandErrorMessage} from '../../services/desktopApi'
 import {floatingCapability, setFloatingLyrics, useFloatingLyrics, type FloatingCapability} from '../../services/floatingLyrics'
 

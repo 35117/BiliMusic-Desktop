@@ -1,4 +1,4 @@
-import {ArrowUp} from 'lucide-react'
+import {ArrowUp} from './icons'
 import {useEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 

@@ -1,6 +1,7 @@
 mod desktop;
 mod desktop_trust;
 mod executable_package;
+mod icon_themes;
 mod private_storage;
 pub(crate) mod providers;
 mod publication;
@@ -41,6 +42,7 @@ macro_rules! plugin_env {
 
 pub use desktop::{InstallPlan, PlanConsent, RollbackPreview};
 pub use executable_package::{ExecutablePlugin, Grant};
+pub use icon_themes::IconThemeSelection;
 pub use private_storage::{LegacyStorage, PrivateStorage, StoragePatch, StorageRows};
 pub use schema::Platform;
 pub(crate) use schema::{stable_version as stable_plugin_version, valid_id as valid_plugin_id};
@@ -138,6 +140,7 @@ pub struct Snapshot {
     development: bool,
     desktop_catalog: Option<executable_package::DesktopCatalog>,
     desktop_installed: Vec<desktop::InstalledExecutableView>,
+    selected_icon_theme: Option<IconThemeSelection>,
 }
 
 struct VerifiedCatalog {
@@ -571,6 +574,7 @@ impl PluginRegistry {
             development: self.development,
             desktop_installed: self.snapshot_executables(desktop_catalog.as_ref()),
             desktop_catalog,
+            selected_icon_theme: self.icon_theme_selection(),
         }
     }
 

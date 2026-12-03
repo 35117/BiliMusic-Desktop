@@ -289,6 +289,7 @@ export interface PluginManifest {
     configuration?: PluginConfiguration
     deviceLayout?: {safeArea: {title: string}}
     providers?: ProviderDeclaration[]
+    iconThemes?: {id: string; title: string; entry: string}[]
     themes?: {id: string; title: string; entry: string}[]
     activationEvents?: ActivationEvent[]
   }

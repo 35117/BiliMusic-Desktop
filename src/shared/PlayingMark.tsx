@@ -1,4 +1,4 @@
-import {AudioLines} from 'lucide-react'
+import {AudioLines} from './icons'
 
 export function PlayingMark() {
   return (

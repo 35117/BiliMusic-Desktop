@@ -2,7 +2,7 @@ import {useCallback, useEffect, useRef, useState, type CSSProperties} from 'reac
 import {invoke} from '@tauri-apps/api/core'
 import {listen, emitTo} from '@tauri-apps/api/event'
 import {getCurrentWindow} from '@tauri-apps/api/window'
-import {LockKeyhole, LockKeyholeOpen, Move, Languages, Palette, Pause, Play, SkipBack, SkipForward, X, Minus, Plus} from 'lucide-react'
+import {LockKeyhole, LockKeyholeOpen, Move, Languages, Palette, Pause, Play, SkipBack, SkipForward, X, Minus, Plus} from '../../shared/icons'
 import type {FloatingFrame} from '../../services/floatingLyrics'
 import {floatingLanguages, readFloatingPreferences, useFloatingPreferences, type FloatingPreferences} from '../../services/floatingLyricsPreferences'
 import {FloatingLyricsColors} from './FloatingLyricsColors'

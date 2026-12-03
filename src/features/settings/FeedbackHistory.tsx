@@ -1,5 +1,5 @@
 import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react'
-import {Activity, ChevronDown, Image, RefreshCw} from 'lucide-react'
+import {Activity, ChevronDown, Image, RefreshCw} from '../../shared/icons'
 import {accountEpoch} from '../../services/accountScope'
 import {confirmTrackedFeedback, readTrackedFeedback, readTrackedFeedbackStatus, submitTrackedFeedbackFollowUp, type FeedbackFollowUpInput, type FeedbackResolutionAnswer, type FeedbackStatus, type TrackedFeedback} from '../../services/feedback'
 import {commandErrorMessage} from '../../services/userErrors'

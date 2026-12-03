@@ -12,3 +12,20 @@ export type ThemeDocument = {light?: ThemePalette; dark?: ThemePalette} & {
 export const THEME_LIMITS: Readonly<Record<'document' | 'total' | ThemeAssetKind, number>>
 export function validateThemeDocument(document: unknown): ThemeDocument
 export function validThemeAsset(kind: ThemeAssetKind, bytes: unknown): bytes is Uint8Array
+
+export const ICON_THEME_LIMIT: number
+export type IconThemeOptions = {
+  viewBox?: string
+  mode?: 'fill' | 'stroke'
+  strokeWidth?: number
+  strokeLinecap?: 'butt' | 'round' | 'square'
+  strokeLinejoin?: 'miter' | 'round' | 'bevel'
+}
+export type IconThemePath = string | {d: string; fillRule?: 'nonzero' | 'evenodd'; opacity?: number}
+export type IconThemeShape = IconThemePath[] | (IconThemeOptions & {paths: IconThemePath[]; filled?: IconThemePath[]})
+export type IconThemeDocument = {
+  format: 'vector-v1'
+  defaults?: IconThemeOptions
+  icons: Record<string, IconThemeShape>
+}
+export function validateIconThemeDocument(document: unknown, byteLength?: number): IconThemeDocument

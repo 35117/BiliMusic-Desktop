@@ -1,4 +1,4 @@
-import {Trash2} from 'lucide-react'
+import {Trash2} from '../../shared/icons'
 import {useState, type ReactNode} from 'react'
 import {lyricsWereCleared, type StoredLyrics} from '../../domain/lyrics'
 import './lyric-match-actions.css'

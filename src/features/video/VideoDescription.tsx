@@ -1,5 +1,5 @@
 import {queryOptions, useQuery} from '@tanstack/react-query'
-import {ChevronDown, Copy} from 'lucide-react'
+import {ChevronDown, Copy} from '../../shared/icons'
 import {useId, useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {bilibiliVideoLink} from '../../domain/bilibili'
 import type {TrackSource} from '../../domain/track'

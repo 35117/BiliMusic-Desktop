@@ -1,6 +1,6 @@
 import {useState, type ComponentProps} from 'react'
 import {useQueryClient} from '@tanstack/react-query'
-import {Album, ListChecks, FolderOpen, Heart, Link2, ListPlus, Pencil, Play, RefreshCw, ScanSearch, Trash2, Unlink2} from 'lucide-react'
+import {Album, ListChecks, FolderOpen, Heart, Link2, ListPlus, Pencil, Play, RefreshCw, ScanSearch, Trash2, Unlink2} from '../../shared/icons'
 import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage, deletePlaylist, listPlaylistTracks, renamePlaylist, unlinkBiliFolder} from '../../services/desktopApi'
 import type {Playlist} from '../../domain/library'

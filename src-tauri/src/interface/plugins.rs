@@ -83,6 +83,28 @@ pub async fn plugin_reset_theme(
     Ok(registry.reset_plugin_theme().await?)
 }
 
+#[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+#[tauri::command]
+pub async fn plugin_select_icon_theme(
+    window: tauri::WebviewWindow,
+    registry: State<'_, PluginRegistry>,
+    selection: Option<crate::infrastructure::plugins::IconThemeSelection>,
+) -> Result<Snapshot, CommandError> {
+    check_main(&window)?;
+    if selection.is_some() {
+        let host = window.state::<super::plugin_platform::PluginHost>();
+        if host.safe_mode(window.app_handle()).unwrap_or(true) {
+            return Err(CommandError::new(
+                "plugin_safe_mode",
+                "请先退出插件安全模式再切换图标风格",
+                false,
+            ));
+        }
+        detect_plugin_web_view(window.app_handle(), &registry).await;
+    }
+    Ok(registry.select_icon_theme(selection).await?)
+}
+
 #[tauri::command]
 pub async fn plugin_rate(
     registry: State<'_, PluginRegistry>,

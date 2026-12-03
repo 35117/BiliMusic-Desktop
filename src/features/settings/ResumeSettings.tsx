@@ -1,5 +1,5 @@
 import {SettingsDisclosure} from './SettingsDisclosure'
-import {History, Play} from 'lucide-react'
+import {History, Play} from '../../shared/icons'
 import {useState, type CSSProperties} from 'react'
 import {launchPlaybackPreference, usePlayerStore} from '../player/playerStore'
 import {RESUME_SLIDER_MAX, resumeSliderValue, resumeThresholdAt, resumeThresholdLabel} from '../player/resumePolicy'

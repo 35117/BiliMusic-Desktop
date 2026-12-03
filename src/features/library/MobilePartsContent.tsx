@@ -1,4 +1,4 @@
-import {Search} from 'lucide-react'
+import {Search} from '../../shared/icons'
 import {useMemo, useState} from 'react'
 import type {Track} from '../../domain/track'
 import {toTrack} from '../../services/collectionTrack'

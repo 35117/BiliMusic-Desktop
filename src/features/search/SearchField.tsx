@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
-import {Clock3, Search, X} from 'lucide-react'
+import {Clock3, Search, X} from '../../shared/icons'
 import {isVideoSearchInput} from '../../domain/bilibili'
 import {getSearchSuggestions} from '../../services/desktopApi'
 import {focusSearch} from '../../shared/focusSearch'

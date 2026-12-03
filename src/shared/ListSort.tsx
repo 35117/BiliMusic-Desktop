@@ -1,4 +1,4 @@
-import {ArrowUpDown, CalendarDays, ChartNoAxesColumnIncreasing, Check, ChevronDown, ListOrdered, Type} from 'lucide-react'
+import {ArrowUpDown, CalendarDays, ChartNoAxesColumnIncreasing, Check, ChevronDown, ListOrdered, Type} from './icons'
 import {useState} from 'react'
 import {ActionMenu} from './ActionMenu'
 import {useCompactLayout} from './useCompactLayout'

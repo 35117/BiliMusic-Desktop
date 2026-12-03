@@ -29,7 +29,7 @@ const compiled = await build({
         }
         b.onResolve({filter: /^react$/}, () => ({path: 'react', namespace: 'panel'}))
         b.onResolve({filter: /^react\/jsx-runtime$/}, () => ({path: 'jsx', namespace: 'panel'}))
-        b.onResolve({filter: /^lucide-react$/}, () => ({path: 'icons', namespace: 'panel'}))
+        b.onResolve({filter: /\/shared\/icons$/}, () => ({path: 'icons', namespace: 'panel'}))
         b.onResolve({filter: /\/(playlistImport|importedEntries|accountScope|desktopApi|playerStore|importedPlayback|Artwork|CollectionDialog)$/}, a => ({path: a.path.split('/').at(-1), namespace: 'panel'}))
         b.onLoad({filter: /.*/, namespace: 'panel'}, a => ({contents: mods[a.path], loader: 'js'}))
       }

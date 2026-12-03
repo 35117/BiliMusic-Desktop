@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react'
-import {Check, ChevronDown, LoaderCircle, Music2, Play, Search, X} from 'lucide-react'
+import {Check, ChevronDown, LoaderCircle, Music2, Play, Search, X} from '../../shared/icons'
 import type {ImportedEntry, ImportedEntriesSnapshot} from '../../domain/importedEntry'
 import type {BiliSearchItem} from '../../domain/bilibili'
 import {importKeyword, type ImportChoice} from '../../services/playlistImportModel'

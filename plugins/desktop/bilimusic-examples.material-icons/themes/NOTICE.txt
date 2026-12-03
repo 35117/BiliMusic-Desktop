@@ -1,0 +1,12 @@
+Material Symbols Rounded
+Copyright 2026 Google LLC. All Rights Reserved.
+Licensed under the Apache License, Version 2.0. See LICENSE.txt.
+
+Upstream: https://github.com/google/material-design-icons
+Source revision: 10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7
+Source: variablefont/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf
+
+BiliMusic extracted selected glyphs at optical size 24, weight 400 and grade 0,
+using fill 0 for the base paths and fill 1 for the alternate filled paths.
+The glyph coordinates are converted to the SVG coordinate system and mapped
+to BiliMusic's semantic icon slots in rounded.json.

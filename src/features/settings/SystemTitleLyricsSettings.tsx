@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Captions} from 'lucide-react'
+import {Captions} from '../../shared/icons'
 import {setSystemTitleLyrics} from '../../services/floatingLyrics'
 import {commandErrorMessage} from '../../services/desktopApi'
 import {isAndroid} from '../../services/platform'

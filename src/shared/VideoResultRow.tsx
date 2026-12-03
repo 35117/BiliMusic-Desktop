@@ -1,4 +1,4 @@
-import {Play, UserRound} from 'lucide-react'
+import {Play, UserRound} from './icons'
 import type {MouseEventHandler, ReactNode, Ref} from 'react'
 import type {BiliVideoAccess} from '../domain/bilibili'
 import {Artwork} from './Artwork'

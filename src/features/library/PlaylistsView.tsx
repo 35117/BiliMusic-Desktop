@@ -6,7 +6,7 @@ import {useListPreferences, playlistEntity} from '../../services/listPreferences
 import {rankList} from '../../services/listOrdering'
 import {useOrganizer, type Organizer} from '../../shared/useOrganizer'
 import {CreatorsView} from '../collections/CreatorsView'
-import {Plus} from 'lucide-react'
+import {Plus} from '../../shared/icons'
 import {CollectionsView} from '../collections/CollectionsView'
 import type {Playlist} from '../../domain/library'
 import type {Collection} from '../../services/collections'

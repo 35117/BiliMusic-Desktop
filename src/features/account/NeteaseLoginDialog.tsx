@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {LoaderCircle, LogIn, RefreshCw, ShieldCheck, X} from 'lucide-react'
+import {LoaderCircle, LogIn, RefreshCw, ShieldCheck, X} from '../../shared/icons'
 import {QRCodeSVG} from 'qrcode.react'
 import {isNeteaseLoginCancelled, qrLoginFailureState, type RecommendationSource} from '../../domain/recommendation'
 import {isMobile} from '../../services/platform'

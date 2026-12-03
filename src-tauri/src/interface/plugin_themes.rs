@@ -113,3 +113,7 @@ pub(super) fn theme(plugin: &ExecutablePlugin, id: &str) -> Option<ThemeView> {
         .find(|declaration| declaration.get("id").and_then(Value::as_str) == Some(id))
         .and_then(|declaration| load_theme(plugin, declaration))
 }
+
+pub(super) fn icon_theme(plugin: &ExecutablePlugin, id: &str) -> Option<Value> {
+    plugin.icon_theme(id)
+}

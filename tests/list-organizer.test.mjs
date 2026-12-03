@@ -12,7 +12,7 @@ const bundle = await build({
   jsx: 'automatic',
   write: false,
   loader: {'.css': 'empty'},
-  external: ['react', 'react/jsx-runtime', 'lucide-react', '../services/listPreferences', '../services/desktopApi']
+  external: ['react', 'react/jsx-runtime', './icons', '../services/listPreferences', '../services/desktopApi']
 })
 const item = (id, group) => ({id, name: id, group})
 const box = (left, top, width, height) => ({left, top, right: left + width, bottom: top + height, width, height})
@@ -207,7 +207,7 @@ function loadOrganizer() {
   const require = dep => {
     if (dep === 'react') return react
     if (dep === 'react/jsx-runtime') return {jsx: (type, props) => ({type, props}), jsxs: (type, props) => ({type, props}), Fragment: 'fragment'}
-    if (dep === 'lucide-react') return {}
+    if (dep === './icons') return {}
     if (dep.endsWith('listPreferences')) return {useListPreferences: () => ({isPending: false}), useSaveListPreferences: () => async () => {}}
     if (dep.endsWith('desktopApi')) return {commandErrorMessage: String}
     throw new Error(dep)

@@ -1,0 +1,32 @@
+{
+  "valid": [
+    {"format":"vector-v1","icons":{}},
+    {"format":"vector-v1","defaults":{"viewBox":"0 -960, 960 960","mode":"fill"},"icons":{"play":["M320-200v-560l440 280-440 280Z"]}},
+    {"format":"vector-v1","defaults":{"viewBox":"-.5 +1e1 24. 20","mode":"stroke","strokeWidth":2,"strokeLinecap":"square","strokeLinejoin":"bevel"},"icons":{"heart":{"paths":[{"d":"M0 0L1 1","fillRule":"evenodd","opacity":0.45},"M1 1\u00a0L2 2"],"filled":["M0 0H1V1Z"],"mode":"fill","viewBox":"0,0,24,24","strokeWidth":1,"strokeLinecap":"round","strokeLinejoin":"miter"}}}
+  ],
+  "invalid": [
+    {"format":"vector-v2","icons":{}},
+    {"format":"vector-v1"},
+    {"format":"vector-v1","icons":[]},
+    {"format":"vector-v1","defaults":null,"icons":{}},
+    {"format":"vector-v1","icons":{"play\n":["M0 0"]}},
+    {"format":"vector-v1","icons":{"constructor":{"paths":["M0 0"],"style":"fill:red"}}},
+    {"format":"vector-v1","icons":{"play":[]}},
+    {"format":"vector-v1","icons":{"play":{"paths":["M0 0"],"filled":null}}},
+    {"format":"vector-v1","icons":{"play":["M0 0<img onerror=alert(1)>"]}},
+    {"format":"vector-v1","icons":{"play":["M0 0\u0085L1 1"]}},
+    {"format":"vector-v1","icons":{"play":["M1e1 0"]}},
+    {"format":"vector-v1","icons":{"play":[{"d":"M0 0","href":"https://example.com"}]}},
+    {"format":"vector-v1","icons":{"play":[{"d":"M0 0","fillRule":"inherit"}]}},
+    {"format":"vector-v1","icons":{"play":[{"d":"M0 0","opacity":1.1}]}},
+    {"format":"vector-v1","icons":{"play":[{"d":"M0 0","opacity":null}]}},
+    {"format":"vector-v1","defaults":{"viewBox":"0 0 24 0"},"icons":{}},
+    {"format":"vector-v1","defaults":{"viewBox":"0 0 -24 24"},"icons":{}},
+    {"format":"vector-v1","defaults":{"viewBox":"0 0 1e309 24"},"icons":{}},
+    {"format":"vector-v1","defaults":{"viewBox":"0 0 0x18 24"},"icons":{}},
+    {"format":"vector-v1","defaults":{"viewBox":"0 0,,24 24"},"icons":{}},
+    {"format":"vector-v1","defaults":{"viewBox":"0 0 24 24."},"icons":{"play":{"paths":["M0 0"],"mode":"paint"}}},
+    {"format":"vector-v1","defaults":{"strokeWidth":0},"icons":{}},
+    {"format":"vector-v1","defaults":{"transform":"scale(2)"},"icons":{}}
+  ]
+}

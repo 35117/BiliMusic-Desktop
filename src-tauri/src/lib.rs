@@ -298,6 +298,8 @@ pub fn run() {
             interface::plugins::plugin_market_stats,
             interface::plugins::plugin_market_display,
             interface::plugins::plugin_reset_theme,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugins::plugin_select_icon_theme,
             interface::plugins::plugin_rate,
             interface::plugins::plugin_set_enabled,
             interface::plugins::plugin_uninstall,
@@ -327,6 +329,10 @@ pub fn run() {
             interface::plugin_platform::extension_retry_runtime,
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
             interface::plugin_platform::extension_theme,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_icon_theme,
+            #[cfg(desktop)]
+            interface::plugin_platform::extension_current_icon_theme,
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
             interface::plugin_platform::extension_dispatch,
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]

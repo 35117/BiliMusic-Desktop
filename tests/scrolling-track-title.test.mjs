@@ -14,8 +14,8 @@ const output = await build({
       name: 'title-hooks',
       setup(b) {
         b.onResolve({filter: /^react(?:\/jsx-runtime)?$/}, ({path}) => ({path, namespace: 'mock'}))
-        b.onResolve({filter: /^lucide-react$/}, ({path}) => ({path, namespace: 'mock'}))
-        b.onLoad({filter: /^lucide-react$/, namespace: 'mock'}, () => ({contents: `export const Check='check',CircleAlert='alert',Copy='copy'`}))
+        b.onResolve({filter: /\/shared\/icons$/}, () => ({path: 'icons', namespace: 'mock'}))
+        b.onLoad({filter: /^icons$/, namespace: 'mock'}, () => ({contents: `export const Check='check',CircleAlert='alert',Copy='copy'`}))
         b.onLoad({filter: /.*/, namespace: 'mock'}, ({path}) => ({
           contents:
             path === 'react/jsx-runtime'

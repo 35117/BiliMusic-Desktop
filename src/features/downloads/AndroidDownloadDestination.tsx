@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {FolderOpen, LoaderCircle, RotateCcw} from 'lucide-react'
+import {FolderOpen, LoaderCircle, RotateCcw} from '../../shared/icons'
 import {androidDownloadDestination, androidDownloadDestinationKey} from '../../services/androidDownloads'
 import {commandErrorMessage} from '../../services/desktopApi'
 

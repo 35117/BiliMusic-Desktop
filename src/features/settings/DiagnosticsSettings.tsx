@@ -1,6 +1,6 @@
 import {SettingsDisclosure} from './SettingsDisclosure'
 import {useEffect, useState} from 'react'
-import {Activity, Copy, Download, RefreshCw, Trash2} from 'lucide-react'
+import {Activity, Copy, Download, RefreshCw, Trash2} from '../../shared/icons'
 import {isTauri} from '@tauri-apps/api/core'
 import {accountEpoch} from '../../services/accountScope'
 import {clearDiagnostics, diagnosticsRecent, saveDiagnosticsReport, type DiagnosticArea, type DiagnosticRecord} from '../../services/diagnostics'

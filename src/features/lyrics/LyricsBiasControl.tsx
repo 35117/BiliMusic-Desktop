@@ -1,5 +1,5 @@
 import {useEffect, useRef} from 'react'
-import {Clock3, X, WandSparkles, LoaderCircle} from 'lucide-react'
+import {Clock3, X, WandSparkles, LoaderCircle} from '../../shared/icons'
 
 function Step({delta, onAdjust, disabled}: {readonly delta: number; readonly onAdjust: (delta: number) => void; readonly disabled: boolean}) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)

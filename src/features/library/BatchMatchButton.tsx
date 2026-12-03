@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {LoaderCircle, Sparkles, Square} from 'lucide-react'
+import {LoaderCircle, Sparkles, Square} from '../../shared/icons'
 import {useQueryClient} from '@tanstack/react-query'
 import type {Track} from '../../domain/track'
 import {matchTracksAutomatically, type BatchMatchProgress} from '../../services/batchMatching'

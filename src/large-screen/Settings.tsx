@@ -1,5 +1,6 @@
 import {TextSizeSettings} from '../features/settings/TextSizeSettings'
 import {PluginThemeSetting} from '../features/settings/PluginThemeSetting'
+import {PluginIconThemeSetting} from '../features/settings/PluginIconThemeSetting'
 import {LocalDataSettings} from '../features/settings/LocalDataSettings'
 import {SettingsDisclosure} from '../features/settings/SettingsDisclosure'
 import {AndroidDownloadDestinationField} from '../features/downloads/AndroidDownloadDestination'
@@ -11,7 +12,7 @@ import {accountQueryKey, accountQueryFilter, resetAccountQueries} from '../servi
 import {useEffect, useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {QRCodeSVG} from 'qrcode.react'
-import {Cloud, Download, HardDrive, LogOut, Moon, QrCode, Sun, UserRound} from 'lucide-react'
+import {Cloud, Download, HardDrive, LogOut, Moon, QrCode, Sun, UserRound} from '../shared/icons'
 import {commandErrorMessage, generateLoginQr, getAccountProfile, inDesktopShell, logoutBilibili, pollLoginQr} from '../services/desktopApi'
 import type {QrLogin} from '../domain/account'
 import {resetPlayerForAccount} from '../features/player/playerStore'
@@ -97,6 +98,7 @@ export function LargeSettings({onOpenExtensions, loginRequested}: {readonly onOp
           </div>
         </div>
         <PluginThemeSetting large />
+        <PluginIconThemeSetting large />
         <div className="large-setting-row">
           <span>界面大小</span>
           <div className="large-options">

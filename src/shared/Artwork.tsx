@@ -1,4 +1,4 @@
-import {Music2} from 'lucide-react'
+import {Music2} from './icons'
 import {useState, type ReactNode, type Ref, type SyntheticEvent} from 'react'
 import {artworkThumbnail} from './artworkThumbnail'
 

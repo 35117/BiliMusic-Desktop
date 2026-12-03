@@ -1,4 +1,4 @@
-import {ChevronRight, Gauge, RotateCcw} from 'lucide-react'
+import {ChevronRight, Gauge, RotateCcw} from '../../shared/icons'
 import {useRef, useState, type PointerEvent} from 'react'
 import {CollectionDialog} from '../../shared/CollectionDialog'
 import {playbackRates, usePlayerStore} from '../player/playerStore'

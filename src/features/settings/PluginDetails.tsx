@@ -4,9 +4,10 @@ import {CollectionDialog} from '../../shared/CollectionDialog'
 import {LargeDialog} from '../../large-screen/LargeDialog'
 import {isLargeScreen} from '../../services/platform'
 import {pluginDisplayLink, type PluginDisplay} from '../../services/pluginMarketDisplay'
-import {ArrowDownToLine, Flame, Music2, Palette, Puzzle, Star} from 'lucide-react'
+import {ArrowDownToLine, Flame, Music2, Palette, Puzzle, Star} from '../../shared/icons'
 import {formatPlayCount} from '../../shared/count'
 import {pluginPermissionLabel, pluginPlatformLabels, type PluginEntry, type PluginPlatform, type PluginRelease, type PluginStats} from '../../services/pluginRegistry'
+import {PluginIconThemeChoices} from './PluginIconThemeChoices'
 import {useDesktopExtensions} from '../plugins/host'
 import {SafeAreaControls} from '../plugins/SafeAreaControls'
 import {themeDeclarations, requestExtensionTheme} from '../plugins/theme'
@@ -79,6 +80,7 @@ export function PluginDetails({entry, release, platform, display}: Readonly<{ent
   return (
     <>
       <PluginThemeChoices plugin={entry.id} />
+      <PluginIconThemeChoices plugin={entry.id} />
       <PluginConfiguration plugin={entry.id} />
       <SafeAreaControls plugin={entry.id} />
       {entry.screenshots.length > 0 && <PluginScreenshots entry={entry} />}

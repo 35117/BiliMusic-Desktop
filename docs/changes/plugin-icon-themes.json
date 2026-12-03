@@ -1,0 +1,6 @@
+{
+  "kind": "added",
+  "platforms": ["all"],
+  "summary": "新增插件图标风格与官方 Material Rounded 示例。",
+  "detail": "安装图标主题后可在设置的外观区切换，插件详情提供图标预览。图标风格可和插件配色同时使用，停用后恢复默认图标。"
+}

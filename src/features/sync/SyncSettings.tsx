@@ -5,7 +5,7 @@ import {useSyncAttention, clearSyncAttention, reportSyncError} from '../../servi
 import {useState, useEffect} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {invoke} from '@tauri-apps/api/core'
-import {Check, ChevronDown, Cloud, LoaderCircle, RefreshCw} from 'lucide-react'
+import {Check, ChevronDown, Cloud, LoaderCircle, RefreshCw} from '../../shared/icons'
 import {ActionMenu} from '../../shared/ActionMenu'
 import {SyncDevices} from './SyncDevices'
 import {SyncTrackRepair} from './SyncTrackRepair'

@@ -1,5 +1,5 @@
 import {useEffect, useState, type ReactNode} from 'react'
-import {LoaderCircle} from 'lucide-react'
+import {LoaderCircle} from '../../shared/icons'
 import {Artwork} from '../../shared/Artwork'
 
 export function VideoStartup({poster, ready = false, message, children}: {readonly poster?: string; readonly ready?: boolean; readonly message?: string; readonly children?: ReactNode}) {

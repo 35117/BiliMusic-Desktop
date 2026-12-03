@@ -1,4 +1,4 @@
-import {ChevronRight, Search} from 'lucide-react'
+import {ChevronRight, Search} from '../../shared/icons'
 
 const keywords = ['音乐现场', '纯音乐 合集', '游戏原声', '有声书', '爵士', '钢琴']
 

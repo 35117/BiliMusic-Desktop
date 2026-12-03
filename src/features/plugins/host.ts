@@ -1,11 +1,12 @@
 import {invoke} from '@tauri-apps/api/core'
-import {listen} from '@tauri-apps/api/event'
+import {emit, listen} from '@tauri-apps/api/event'
 import {create} from 'zustand'
 import {EVENTS, FILE_CHUNK_BYTES, HOST_API_VERSION, METHODS, validateArgs} from '../../../packages/plugin-sdk/contract.mjs'
 import type {MethodName} from '../../../packages/plugin-sdk/sdk.mjs'
 import {inDesktopShell} from '../../services/desktopApi'
 import {isAndroid, isIOS, isMobile, isOHOS} from '../../services/platform'
-import {pluginCapability, readPluginSnapshot, supportsPluginPermission, usePluginStore} from '../../services/pluginRegistry'
+import {isPluginActive, pluginCapability, readPluginSnapshot, supportsPluginPermission, usePluginStore} from '../../services/pluginRegistry'
+import {createExtensionIconTheme, ICON_THEME_CHANGED, useExtensionIconTheme} from '../../services/extensionIconTheme'
 import {accountEpoch} from '../../services/accountScope'
 import {usePlayerStore} from '../player/playerStore'
 import {musicHandlers, playerSnapshot, trackInfo, type Handler} from './music'
@@ -306,6 +307,10 @@ export function installExtensionHost() {
       void invoke('extension_view_appearance', {appearance: value}).catch(() => undefined)
     }
   })
+  const icons = createExtensionIconTheme()
+  const stopIconUpdates = useExtensionIconTheme.subscribe((current, previous) => {
+    if (!isMobile && current.document !== previous.document) void emit(ICON_THEME_CHANGED).catch(() => undefined)
+  })
   let snapshot = 0
   let recoverySnapshot = 0
   let accountChanging = false
@@ -319,6 +324,10 @@ export function installExtensionHost() {
   }
   const refresh = () => {
     const current = ++snapshot
+    const pluginSnapshot = usePluginStore.getState().snapshot
+    const selection = pluginSnapshot?.selectedIconTheme
+    const selected = selection && pluginSnapshot.installed.find(row => row.package.id === selection.plugin)
+    icons.refresh(selection && selected && isPluginActive(selected) && selected.manifest?.contributes?.iconThemes?.some(theme => theme.id === selection.id) ? {...selection, version: selected.package.version} : undefined)
     void invoke<InstalledExtension[]>('extension_active')
       .then(extensions => {
         if (current !== snapshot || epoch !== physical) return
@@ -434,7 +443,11 @@ export function installExtensionHost() {
   })
   const visibility = () => pluginEvent('workspace.visibilityChanged', () => ({visible: document.visibilityState === 'visible'}))
   document.addEventListener('visibilitychange', visibility)
-  window.addEventListener('bilimusic-plugin-safe-mode-changed', refresh)
+  const refreshSafeMode = () => {
+    icons.refresh()
+    refresh()
+  }
+  window.addEventListener('bilimusic-plugin-safe-mode-changed', refreshSafeMode)
   window.addEventListener('bilimusic-account-changing', account)
   window.addEventListener('bilimusic-account-changed', accountChanged)
   window.addEventListener('bilimusic-data-changed', dataChange)
@@ -442,11 +455,13 @@ export function installExtensionHost() {
   return () => {
     if (epoch !== physical) return
     epoch++
-    window.removeEventListener('bilimusic-plugin-safe-mode-changed', refresh)
+    window.removeEventListener('bilimusic-plugin-safe-mode-changed', refreshSafeMode)
     closeSessions('shutdown')
     void listeners.then(items => items.forEach(unlisten => unlisten()))
     unsubscribe()
     disposePlayer()
+    stopIconUpdates()
+    icons.refresh()
     themes.stop()
     permissionListeners.clear()
     downloadEvents.stop()

@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {useQueryClient} from '@tanstack/react-query'
-import {FolderHeart, Layers, UserRoundPlus} from 'lucide-react'
+import {FolderHeart, Layers, UserRoundPlus} from '../shared/icons'
 import {FollowingImport} from '../features/collections/FollowingImport'
 import {FavoriteFolderImport} from '../features/library/FavoriteFolderImport'
 import {SubscribedSeasonImport} from '../features/library/SubscribedSeasonImport'

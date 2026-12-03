@@ -14,7 +14,7 @@ import {favoriteVideoExpired, favoriteVideoTrack} from '../../services/mediaSour
 import {seasonPlaybackQueue} from '../player/playerStore'
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {ChevronDown, ChevronRight, ListChecks, Play, Plus, RefreshCw} from 'lucide-react'
+import {ChevronDown, ChevronRight, ListChecks, Play, Plus, RefreshCw} from '../../shared/icons'
 import {changeLinkedVideo, commandErrorMessage, getLinkedFolder, getVideoParts} from '../../services/desktopApi'
 import type {FavoriteVideo} from '../../domain/bilibili'
 import type {Playlist} from '../../domain/library'

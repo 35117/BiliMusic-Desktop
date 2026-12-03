@@ -9,7 +9,7 @@ import {listeningDuration, listeningTimeParts} from '../../shared/listeningDurat
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {invoke} from '@tauri-apps/api/core'
-import {CalendarDays, ChartNoAxesColumn, Cloud, Headphones, Info, Music2, RefreshCw} from 'lucide-react'
+import {CalendarDays, ChartNoAxesColumn, Cloud, Headphones, Info, Music2, RefreshCw} from '../../shared/icons'
 import {ListSkeleton} from '../../shared/ListSkeleton'
 import {useListDataDuringNavigation, useListReveal} from '../../shared/useListMotion'
 import {getListeningStatistics, type ListeningPeriod, type ListeningPreferences} from '../../services/listeningStatistics'

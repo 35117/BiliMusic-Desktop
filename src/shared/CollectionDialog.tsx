@@ -5,7 +5,7 @@ import {useVerticalDismiss} from './useVerticalDismiss'
 import {createPortal} from 'react-dom'
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react'
 import {useCompactLayout} from './useCompactLayout'
-import {X} from 'lucide-react'
+import {X} from './icons'
 
 export function CollectionDialog({
   title,

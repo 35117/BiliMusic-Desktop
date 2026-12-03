@@ -1,4 +1,4 @@
-import {Check, CircleAlert, Copy} from 'lucide-react'
+import {Check, CircleAlert, Copy} from '../../shared/icons'
 import {useLayoutEffect, useRef, useState} from 'react'
 import {useMarquee} from '../../shared/useMarquee'
 

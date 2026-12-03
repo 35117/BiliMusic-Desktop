@@ -1,7 +1,7 @@
 import {accountQueryKey} from '../../services/queryKeys'
 import {useState, type ReactNode} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {Play, FolderInput, Bookmark, Folder, Check} from 'lucide-react'
+import {Play, FolderInput, Bookmark, Folder, Check} from '../../shared/icons'
 import {ActionMenu} from '../../shared/ActionMenu'
 import {CollectionDialog} from '../../shared/CollectionDialog'
 import {FolderEditor} from './CollectionFolderControls'

@@ -78,6 +78,37 @@ test('new, routine and elevated submissions report scope and ownership', async t
   assert.equal((await existing.scan()).classification, 'permission-escalation')
 })
 
+test('zero-permission icon packs receive L0 automatic technical review', async t => {
+  const candidate = await fixture(t)
+  const manifest = {
+    id: entry.id,
+    format: 'bmplugin/1',
+    hostApiVersion: 1,
+    version,
+    minAppVersion: '0.5.1',
+    platforms: ['macos'],
+    permissions: [],
+    entry: null,
+    contributes: {iconThemes: [{id: 'rounded', title: 'Rounded', entry: 'icons/rounded.json'}]}
+  }
+  const fields = {format: manifest.format, hostApiVersion: manifest.hostApiVersion, version, minAppVersion: manifest.minAppVersion, platforms: manifest.platforms, permissions: []}
+  const files = [
+    ['manifest.json', Buffer.from(json(manifest))],
+    ['icons/rounded.json', Buffer.from(json({format: 'vector-v1', icons: {play: ['M0 0L10 5L0 10Z']}}))]
+  ]
+  async function inspect(bytes) {
+    const metadata = {...fields, releaseUrl: url(version), sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length, changelog: ['Icons']}
+    await candidate.setPlugin([metadata], {category: 'theme'})
+    return candidate.scan({metadata, bytes})
+  }
+  const approved = await inspect(buildPluginArchive(files))
+  assert.deepEqual(approved.failures, [])
+  assert.equal(approved.classification, 'L0')
+  assert.match(submissionReport(approved), /通过自动技术审查/)
+  const extra = await inspect(buildPluginArchive([...files, ['views/index.html', Buffer.from('<p>Extra view</p>')]]))
+  assert.equal(extra.classification, 'new-plugin')
+})
+
 test('expansion includes separate domain, path, method, account, file, platform and dependency scopes', () => {
   const baseline = release(version, [request(), {name: 'accounts.request', scope: {routes: ['music.list']}}, fileWrite('text/plain')]).metadata
   const variants = [request('/v1', ['GET'], 'https://elsewhere.example'), request('/'), request('/v11'), request('/v1', ['GET', 'POST']), {name: 'accounts.request', scope: {routes: ['music.list', 'music.write']}}, fileWrite('text/plain', 'text/csv'), {name: 'clipboard.write'}]

@@ -92,7 +92,10 @@ test('scheduled v4 renewal verifies both live mirrors and resumes after an inter
   const rejectedOutput = join(root, 'short-renewal')
   await assert.rejects(renewDesktopV4({...signing, previous: shortAuthorization, output: rejectedOutput}), /cannot authorize a full 90-day catalog/)
   await assert.rejects(stat(rejectedOutput), {code: 'ENOENT'})
-  assert.equal(original.plugins.length, 10)
+  assert.equal(original.plugins.length, 11)
+  const material = original.plugins.find(entry => entry.id === 'bilimusic-examples.material-icons')
+  assert.equal(material.author, 'bilimusic-examples')
+  assert.equal(Object.hasOwn(material, 'publisher'), false)
   for (const entry of original.plugins) {
     const declared = entry.id === 'bilimusic.safe-area' ? ['android', 'harmony'] : ['bilimusic-examples.file-converter', 'bilimusic-examples.audio-waveform'].includes(entry.id) ? ['macos'] : PLUGIN_PLATFORMS
     for (const release of entry.releases) {

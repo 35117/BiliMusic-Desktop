@@ -1,6 +1,6 @@
 import {useLayoutEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
-import {GripHorizontal, GripVertical, RotateCcw} from 'lucide-react'
+import {GripHorizontal, GripVertical, RotateCcw} from '../../shared/icons'
 import {isTopOverlay, lockAppForPortal} from '../../shared/overlayStack'
 import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {readSafeAreaInsets, SAFE_AREA_LIMIT, safeAreaDistance, safeAreaKeyDelta, safeAreaSides, safeAreaTweakForDistance, zeroSafeAreaTweak, type SafeAreaSide, type SafeAreaTweak} from '../../services/safeArea'

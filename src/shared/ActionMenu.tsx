@@ -6,7 +6,7 @@ import {useVerticalDismiss} from './useVerticalDismiss'
 import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import {useCompactLayout} from './useCompactLayout'
-import {MoreHorizontal, X} from 'lucide-react'
+import {MoreHorizontal, X} from './icons'
 import {isMobile} from '../services/platform'
 
 export function ActionMenu({

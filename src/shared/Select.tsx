@@ -1,6 +1,6 @@
 import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {createPortal} from 'react-dom'
-import {Check, ChevronDown} from 'lucide-react'
+import {Check, ChevronDown} from './icons'
 import {useOverlayDismiss} from './useOverlayDismiss'
 import '../styles/components/select-menu.css'
 
@@ -15,6 +15,7 @@ export function Select({
   disabled,
   className,
   placeholder,
+  wrapLabels = false,
   'data-focus': focusKey
 }: {
   readonly id?: string
@@ -25,6 +26,7 @@ export function Select({
   readonly disabled?: boolean
   readonly className?: string
   readonly placeholder?: string
+  readonly wrapLabels?: boolean
   readonly 'data-focus'?: string
 }) {
   const listId = useId()
@@ -131,6 +133,7 @@ export function Select({
         role="combobox"
         className={className ? `ui-select ${className}` : 'ui-select'}
         data-focus={focusKey}
+        data-wrap-labels={wrapLabels || undefined}
         disabled={disabled || !enabled.length}
         aria-label={label}
         aria-haspopup="listbox"
@@ -146,7 +149,7 @@ export function Select({
       </button>
       {open &&
         createPortal(
-          <div id={listId} ref={panel} className="ui-select-list" role="listbox" aria-label={label} data-overflow-panel>
+          <div id={listId} ref={panel} className="ui-select-list" data-wrap-labels={wrapLabels || undefined} role="listbox" aria-label={label} data-overflow-panel>
             {options.map((option, index) => (
               <button
                 type="button"

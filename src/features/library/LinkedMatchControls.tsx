@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react'
-import {LoaderCircle, Pause, Play, Sparkles} from 'lucide-react'
+import {LoaderCircle, Pause, Play, Sparkles} from '../../shared/icons'
 import {useQueryClient} from '@tanstack/react-query'
 import type {Track} from '../../domain/track'
 import {accountEpoch} from '../../services/accountScope'

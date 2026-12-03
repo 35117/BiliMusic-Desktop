@@ -1,4 +1,4 @@
-import {Check, LoaderCircle, Minus} from 'lucide-react'
+import {Check, LoaderCircle, Minus} from '../../shared/icons'
 
 export function AiSubtitleIcon({active, busy = false, manual = false}: {readonly active: boolean; readonly busy?: boolean; readonly manual?: boolean}) {
   return (

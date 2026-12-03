@@ -1,5 +1,5 @@
 import {useRef, useState} from 'react'
-import {Check} from 'lucide-react'
+import {Check} from '../../shared/icons'
 import {accountEpoch} from '../../services/accountScope'
 import {FolderPattern, FolderStyleTile, folderColors, folderPatterns, saveCreatorFolderStyle, useCreatorFolderStyle} from './CreatorFolderArtwork'
 

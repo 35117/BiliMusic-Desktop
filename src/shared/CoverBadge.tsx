@@ -1,4 +1,4 @@
-import {Folder, Link2} from 'lucide-react'
+import {Folder, Link2} from './icons'
 
 export function CoverBadge({kind}: {readonly kind: 'folder' | 'linked'}) {
   const label = kind === 'folder' ? '文件夹' : 'B站关联收藏夹'

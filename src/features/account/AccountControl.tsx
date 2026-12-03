@@ -3,7 +3,7 @@ import {accountQueryKey, accountQueryFilter, resetAccountQueries} from '../../se
 import {ProfileBadges} from './ProfileBadges'
 import {isMobile} from '../../services/platform'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {Check, Copy, LoaderCircle, LogOut, QrCode, RefreshCw, UserRound, X} from 'lucide-react'
+import {Check, Copy, LoaderCircle, LogOut, QrCode, RefreshCw, UserRound, X} from '../../shared/icons'
 import {QRCodeSVG} from 'qrcode.react'
 import {resetPlayerForAccount} from '../player/playerStore'
 import {useEffect, useRef, useState} from 'react'

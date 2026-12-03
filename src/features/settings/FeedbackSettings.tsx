@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useId, useRef, useState, type SyntheticEvent, type ReactNode} from 'react'
 import {isTauri} from '@tauri-apps/api/core'
-import {ArrowRight, ArrowUpRight, Check, ChevronDown, CircleCheck, Copy, Globe, Headphones, LoaderCircle, MessageSquareText, Tv} from 'lucide-react'
+import {ArrowRight, ArrowUpRight, Check, ChevronDown, CircleCheck, Copy, Globe, Headphones, LoaderCircle, MessageSquareText, Tv} from '../../shared/icons'
 import {LargeDialog} from '../../large-screen/LargeDialog'
 import {accountEpoch} from '../../services/accountScope'
 import {formatDiagnosticEnvironment, readDiagnosticEnvironment, type DiagnosticEnvironment} from '../../services/diagnosticEnvironment'

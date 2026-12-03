@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react'
-import {Check, GripVertical, ListFilter, LoaderCircle, X} from 'lucide-react'
+import {Check, GripVertical, ListFilter, LoaderCircle, X} from './icons'
 import {accountEpoch} from '../services/accountScope'
 import {useListPreferences, useSaveListPreferences} from '../services/listPreferences'
 import {rankChanges} from '../services/listOrdering'

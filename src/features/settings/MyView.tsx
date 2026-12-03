@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {ChartNoAxesColumn, ChevronRight} from 'lucide-react'
+import {ChartNoAxesColumn, ChevronRight} from '../../shared/icons'
 import {ListeningStatistics} from './ListeningStatistics'
 import {AccountControl} from '../account/AccountControl'
 import {SettingsView} from './SettingsView'

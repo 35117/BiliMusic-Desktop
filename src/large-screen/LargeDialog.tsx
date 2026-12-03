@@ -2,7 +2,7 @@ import {useOverlayDismiss} from '../shared/useOverlayDismiss'
 import {lockDialogBackground} from './dialogInert'
 import {useLayoutEffect, useRef, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
-import {X} from 'lucide-react'
+import {X} from '../shared/icons'
 import {focusable} from './focus'
 import {captureBookmark, restoreView, type FocusBookmark} from './navigation'
 

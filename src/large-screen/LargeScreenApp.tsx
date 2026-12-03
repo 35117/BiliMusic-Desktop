@@ -1,3 +1,4 @@
+import {ThemeControlIcon} from '../shared/ThemeControlIcon'
 import {dispatchBack} from '../shared/overlayStack'
 import {usePageMotion} from '../shared/pageMotion'
 import {useUpdateStore} from '../services/updates'
@@ -8,7 +9,7 @@ import {FeedbackProvider} from '../features/settings/FeedbackSettings'
 import {LargeDownloadDialogHost} from './DownloadDialog'
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {AlertCircle, ArrowLeft, Cloud, Download, Heart, Home, Library, ListMusic, Play, Search, Settings, Trash2} from 'lucide-react'
+import {AlertCircle, ArrowLeft, Cloud, Download, Heart, Home, Library, ListMusic, Play, Search, Settings, Trash2} from '../shared/icons'
 import type {Track} from '../domain/track'
 import {Artwork} from '../shared/Artwork'
 import {captureBookmark, restoreView, type FocusBookmark} from './navigation'
@@ -362,9 +363,9 @@ export function LargeScreenApp() {
                 定时
               </button>
               <button onClick={() => setQueueOpen(true)} aria-label={`播放队列，${queue.length}首`}>
-                <span className="theme-control-icon" data-theme-icon="queue" aria-hidden="true">
+                <ThemeControlIcon slot="queue">
                   <ListMusic />
-                </span>
+                </ThemeControlIcon>
                 <span>队列</span>
                 <small>{queue.length}</small>
               </button>

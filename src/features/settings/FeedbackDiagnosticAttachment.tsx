@@ -1,5 +1,5 @@
 import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react'
-import {Activity, Plus, X} from 'lucide-react'
+import {Activity, Plus, X} from '../../shared/icons'
 import {diagnosticsRecent, type DiagnosticArea, type DiagnosticRecord} from '../../services/diagnostics'
 import type {FeedbackDiagnostic} from '../../services/feedback'
 import {DiagnosticFilters, DiagnosticTimeline, diagnosticHeading} from './DiagnosticTimeline'

@@ -1,4 +1,4 @@
-import {ListTree} from 'lucide-react'
+import {ListTree} from '../../shared/icons'
 import {chapterIndexAt} from '../../domain/playbackChapters'
 import {formatDuration} from '../../shared/time'
 import {usePlayerStore} from '../player/playerStore'

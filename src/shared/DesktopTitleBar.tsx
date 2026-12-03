@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react'
 import {WindowResizeHandles} from './WindowResizeHandles'
-import {Copy, Minus, Square, X} from 'lucide-react'
+import {Copy, Minus, Square, X} from './icons'
 import {windowControlLabel, windowControlOrder, type WindowControl} from '../domain/windowChrome'
 import {closeMainWindow, desktopChromePlatform, minimizeMainWindow, toggleMaximizeMainWindow, watchWindowExpanded} from '../services/desktopWindow'
 

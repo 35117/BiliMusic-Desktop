@@ -2,7 +2,7 @@ import {accountQueryKey} from '../../services/queryKeys'
 import {useQuery} from '@tanstack/react-query'
 import {invoke} from '@tauri-apps/api/core'
 import {useState} from 'react'
-import {LoaderCircle} from 'lucide-react'
+import {LoaderCircle} from '../../shared/icons'
 import {commandErrorMessage} from '../../services/desktopApi'
 import {parseEmotePackages} from './emotes'
 

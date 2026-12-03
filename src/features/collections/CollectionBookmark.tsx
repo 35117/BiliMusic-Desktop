@@ -1,7 +1,7 @@
 import {accountQueryKey} from '../../services/queryKeys'
 import {useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {Bookmark} from 'lucide-react'
+import {Bookmark} from '../../shared/icons'
 import {changeCollection, listCollections, type Collection} from '../../services/collections'
 import {commandErrorMessage} from '../../services/desktopApi'
 const useCollections = () => useQuery({queryKey: accountQueryKey('collections'), queryFn: listCollections})

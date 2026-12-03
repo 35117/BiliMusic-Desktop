@@ -1,5 +1,5 @@
 import {useQueryClient} from '@tanstack/react-query'
-import {ArrowLeft, LoaderCircle} from 'lucide-react'
+import {ArrowLeft, LoaderCircle} from '../../shared/icons'
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {commentChapterCandidates, commentId, commentRootId, flattenCommentThread, type CommentChapter} from '../../domain/commentChapters'
 import type {BiliComment} from '../../domain/comments'

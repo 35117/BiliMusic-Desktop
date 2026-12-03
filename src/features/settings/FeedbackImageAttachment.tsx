@@ -1,5 +1,5 @@
 import {useRef} from 'react'
-import {ImagePlus, LoaderCircle, X} from 'lucide-react'
+import {ImagePlus, LoaderCircle, X} from '../../shared/icons'
 import {FEEDBACK_IMAGE_ACCEPT, FEEDBACK_IMAGE_MAX_COUNT, feedbackImagePreview, type FeedbackImage} from '../../services/feedbackImages'
 
 type Props = {

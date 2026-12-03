@@ -1,4 +1,4 @@
-import {ListOrdered, Repeat2, Repeat1, Shuffle} from 'lucide-react'
+import {ListOrdered, Repeat2, Repeat1, Shuffle} from '../../shared/icons'
 import {usePlayerStore} from './playerStore'
 export function PlaybackModeButton() {
   const shuffled = usePlayerStore(s => s.shuffled)

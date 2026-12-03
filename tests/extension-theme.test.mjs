@@ -211,10 +211,10 @@ test('playback icon selectors are compatible with Chrome 66 and cover both host 
   assert.doesNotMatch(css, /:has\(/)
   for (const name of ['previous', 'play', 'pause', 'next', 'queue']) {
     assert.ok(css.includes(`[data-theme-icon="${name}"]`))
-    assert.ok(app.includes(`data-theme-icon="${name}"`))
-    assert.ok(player.includes(`data-theme-icon="${name}"`))
+    assert.ok(app.includes(`<ThemeControlIcon slot="${name}"`))
+    assert.ok(player.includes(`<ThemeControlIcon slot="${name}"`))
   }
-  assert.ok(car.includes('data-theme-icon="queue"'))
+  assert.ok(car.includes('<ThemeControlIcon slot="queue"'))
   assert.match(entry, /styles\/extension-theme\.css/)
   assert.match(css, /-webkit-mask:/)
 })

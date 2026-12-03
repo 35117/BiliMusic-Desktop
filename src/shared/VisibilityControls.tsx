@@ -1,4 +1,4 @@
-import {Eye, EyeOff, RotateCcw} from 'lucide-react'
+import {Eye, EyeOff, RotateCcw} from './icons'
 import type {Track} from '../domain/track'
 import {trackHidden, visibilityChange, type VisibilityRule} from '../domain/contentVisibility'
 import {saveVisibility} from '../services/contentVisibility'

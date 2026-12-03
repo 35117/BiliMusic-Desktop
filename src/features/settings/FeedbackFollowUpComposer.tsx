@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent} from 'react'
-import {LoaderCircle, MessageSquarePlus} from 'lucide-react'
+import {LoaderCircle, MessageSquarePlus} from '../../shared/icons'
 import {accountEpoch} from '../../services/accountScope'
 import {previewFeedbackDiagnostic, type FeedbackDiagnostic, type FeedbackFollowUpInput} from '../../services/feedback'
 import {feedbackClipboardImages, readFeedbackImages, type FeedbackImage} from '../../services/feedbackImages'

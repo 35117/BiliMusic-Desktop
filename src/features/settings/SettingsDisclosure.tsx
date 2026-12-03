@@ -1,4 +1,4 @@
-import {ChevronDown} from 'lucide-react'
+import {ChevronDown} from '../../shared/icons'
 import {useEffect, useRef, useState, type ReactNode} from 'react'
 
 export function SettingsDisclosure({icon, title, description, children, onToggle, reveal = 0}: {readonly icon: ReactNode; readonly title: ReactNode; readonly description: ReactNode; readonly children: ReactNode; readonly reveal?: number; readonly onToggle?: (open: boolean) => void}) {
