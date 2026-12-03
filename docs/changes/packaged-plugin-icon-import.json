@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["all"],
+  "summary": "修复从 npm 安装插件工具后可能无法运行图标导入的问题。",
+  "detail": "打包的插件工具优先采用随包附带的 SDK，以使用对应版本的图标槽位和 vector-v1 校验。"
+}
