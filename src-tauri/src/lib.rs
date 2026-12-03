@@ -86,11 +86,14 @@ pub fn run() {
         .plugin(tauri_plugin_ohos_player::init())
         .plugin(plugin_runtime::init_ohos_pages());
     #[cfg(not(target_env = "ohos"))]
-    let builder = builder.plugin(tauri_plugin_dialog::init()).plugin(
-        tauri_plugin_opener::Builder::new()
-            .open_js_links_on_click(false)
-            .build(),
-    );
+    let builder = builder
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        );
     let builder = builder.plugin(tauri_plugin_store::Builder::default().build());
 
     builder
