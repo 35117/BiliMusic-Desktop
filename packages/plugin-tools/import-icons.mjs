@@ -6,11 +6,33 @@ import svgpath from 'svgpath'
 import {theme} from './sdk-source.mjs'
 
 const {ICON_SLOTS, validateIconThemeDocument} = theme
-const numbers = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/iu
+const coefficientPattern = /^[+-]?(?:\d+|\d+\.\d*|\.\d+)$/
+const exponentPattern = /^[+-]?\d+$/
 const number = value => {
-  if (!numbers.test(String(value)) || !Number.isFinite(Number(value))) throw new Error('Invalid SVG number')
+  const parts = String(value).split(/[eE]/)
+  if (parts.length > 2 || !coefficientPattern.test(parts[0]) || (parts.length === 2 && !exponentPattern.test(parts[1])) || !Number.isFinite(Number(value))) {
+    throw new Error('Invalid SVG number')
+  }
   return Number(value)
 }
+
+function pointCoordinates(source) {
+  const starts = /[+\d.-]/g
+  const coefficients = /[+-]?(?:\d+\.\d*|\.\d+|\d+)/y
+  const exponents = /[eE][+-]?\d+/y
+  const points = []
+  for (let start = starts.exec(source); start; start = starts.exec(source)) {
+    coefficients.lastIndex = start.index
+    const coefficient = coefficients.exec(source)
+    if (!coefficient) continue
+    exponents.lastIndex = coefficients.lastIndex
+    const exponent = exponents.exec(source)
+    starts.lastIndex = exponent ? exponents.lastIndex : coefficients.lastIndex
+    points.push(coefficient[0] + (exponent?.[0] ?? ''))
+  }
+  return points
+}
+
 const decimal = value => {
   const [coefficient, exponent] = String(value).split('e')
   if (exponent === undefined) return coefficient
@@ -56,8 +78,8 @@ function geometry(name, attrs) {
       return `M${read('x1')} ${read('y1')} L${read('x2')} ${read('y2')}`
     case 'polygon':
     case 'polyline': {
-      const points = (attrs.points ?? '').trim().match(/[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/giu)
-      if (!points?.length) return
+      const points = pointCoordinates(attrs.points ?? '')
+      if (!points.length) return
       if (points.length % 2) throw new Error('Unpaired SVG point coordinates')
       return `M${points.join(' ')}${name === 'polygon' ? ' Z' : ''}`
     }

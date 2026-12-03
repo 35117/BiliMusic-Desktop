@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readdir, readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import test from 'node:test'
+import ts from 'typescript'
 
 async function sources(root, extensions) {
   const files = await readdir(root, {recursive: true})
@@ -63,6 +64,7 @@ test('the low-specificity global button reset keeps browser chrome off bare butt
 test('application glyphs import Lucide only through the shared icon layer', async () => {
   for (const [path, text] of await sources('src', /\.[cm]?[jt]sx?$/)) {
     if (path === join('src', 'shared', 'icons.tsx')) continue
-    assert.doesNotMatch(text, /(?:\bfrom\s*|\bimport\s*|\b(?:import|require)\s*\(\s*)['"`]lucide-react(?:\/[^'"`]+)?['"`]/, path)
+    const imports = ts.preProcessFile(text, true, true).importedFiles
+    assert.ok(!imports.some(({fileName}) => fileName === 'lucide-react' || fileName.startsWith('lucide-react/')), path)
   }
 })
