@@ -1,5 +1,6 @@
 import {useRef, useState} from 'react'
 import {Check} from '../../shared/icons'
+import {useExtensionIconTheme} from '../../services/extensionIconTheme'
 import {accountEpoch} from '../../services/accountScope'
 import {FolderPattern, FolderStyleTile, folderColors, folderPatterns, saveCreatorFolderStyle, useCreatorFolderStyle} from './CreatorFolderArtwork'
 
@@ -11,6 +12,7 @@ export function CreatorFolderStyleEditor({id, name, onClose}: {readonly id: stri
   const [color, setColor] = useState(current.color)
   const [pattern, setPattern] = useState(current.pattern)
   const [error, setError] = useState(false)
+  const icons = useExtensionIconTheme(state => state.document?.icons)
   const save = () => {
     if (epoch !== accountEpoch()) {
       onClose()
@@ -44,11 +46,14 @@ export function CreatorFolderStyleEditor({id, name, onClose}: {readonly id: stri
       <div className="creator-folder-style-field" role="group" aria-label="图案">
         <span aria-hidden="true">图案</span>
         <div className="creator-folder-style-options patterns">
-          {folderPatterns.map(({label}, index) => (
-            <button type="button" key={label} aria-label={label} title={label} aria-pressed={pattern === index} onClick={() => setPattern(index)}>
-              <FolderPattern index={index} />
-            </button>
-          ))}
+          {folderPatterns.map(({label, slot}, index) => {
+            const name = icons?.[slot] ? `图案 ${index + 1}` : label
+            return (
+              <button type="button" key={label} aria-label={name} title={name} aria-pressed={pattern === index} onClick={() => setPattern(index)}>
+                <FolderPattern index={index} />
+              </button>
+            )
+          })}
         </div>
       </div>
       {error && (

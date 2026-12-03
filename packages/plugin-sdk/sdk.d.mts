@@ -306,3 +306,5 @@ export function createSdk(transport: SdkTransport): {sdk: Sdk; dispatch: SdkDisp
 export function encodeSdkValue(value: unknown): Json
 export function decodeSdkValue(value: unknown): unknown
 export function sdkError(error: unknown): PluginError
+
+export type {IconSlot, IconThemeDocument, IconThemeOptions, IconThemePaint, IconThemePath, IconThemeShape} from './theme.mjs'

@@ -39,6 +39,16 @@ fn path_data(value: &Value) -> bool {
     })
 }
 
+fn paint(value: &Value) -> bool {
+    value.as_str().is_some_and(|color| {
+        matches!(color, "none" | "currentColor")
+            || (matches!(color.len(), 4 | 7 | 9)
+                && color
+                    .strip_prefix('#')
+                    .is_some_and(|hex| hex.bytes().all(|byte| byte.is_ascii_hexdigit())))
+    })
+}
+
 fn path(value: &Value) -> bool {
     path_data(value)
         || value.as_object().is_some_and(|object| {
@@ -47,6 +57,8 @@ fn path(value: &Value) -> bool {
                     "d" => true,
                     "fillRule" => matches!(value.as_str(), Some("nonzero" | "evenodd")),
                     "opacity" => value.as_f64().is_some_and(|n| (0.0..=1.0).contains(&n)),
+                    "fill" | "darkFill" | "stroke" | "darkStroke" => paint(value),
+                    "strokeWidth" => option(key, value),
                     _ => false,
                 })
         })
@@ -190,6 +202,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn bundled_icon_themes_fit_and_parse_in_the_native_host() {
+        let plugin_root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/desktop");
+        let mut tested = 0;
+        for plugin in std::fs::read_dir(plugin_root).unwrap() {
+            let plugin = plugin.unwrap().path();
+            let manifest_path = plugin.join("manifest.json");
+            if !manifest_path.is_file() {
+                continue;
+            }
+            let manifest: Value =
+                serde_json::from_slice(&std::fs::read(manifest_path).unwrap()).unwrap();
+            if let Some(themes) = manifest["contributes"]["iconThemes"].as_array() {
+                for theme in themes {
+                    let (_, entry) = declaration(theme).unwrap();
+                    let bytes = std::fs::read(plugin.join(entry)).unwrap();
+                    assert!(parse(&bytes).is_some(), "{entry}");
+                    tested += 1;
+                }
+            }
+        }
+        assert!(tested > 0);
     }
 
     #[test]

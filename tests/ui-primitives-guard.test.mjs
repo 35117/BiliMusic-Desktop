@@ -68,3 +68,16 @@ test('application glyphs import Lucide only through the shared icon layer', asyn
     assert.ok(!imports.some(({fileName}) => fileName === 'lucide-react' || fileName.startsWith('lucide-react/')), path)
   }
 })
+
+test('hand-drawn UI glyphs are theme fallbacks except for Bilibili profile badges', async () => {
+  const fallbacks = new Map([
+    [join('src', 'features', 'collections', 'CreatorFolderArtwork.tsx'), 'folderPatterns[index].slot'],
+    [join('src', 'shared', 'ThemeSystemIcon.tsx'), '"theme-system"']
+  ])
+  for (const [path, text] of await sources('src', /\.tsx?$/)) {
+    if (path === join('src', 'shared', 'icons.tsx') || path === join('src', 'features', 'account', 'ProfileBadges.tsx')) continue
+    const hasSvg = /<svg\b/i.test(text)
+    if (fallbacks.has(path)) assert.ok(hasSvg && text.includes('<AppIcon name=') && text.includes(fallbacks.get(path)), path)
+    else assert.ok(!hasSvg, path)
+  }
+})

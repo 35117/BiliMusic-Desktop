@@ -79,8 +79,8 @@ new Function('require', 'module', 'exports', output.outputFiles[0].text)(name =>
 const {ICON_SLOTS, Play, Heart, X, createExtensionIconTheme, useExtensionIconTheme} = module.exports
 const render = (Icon, props) => renderToStaticMarkup(createElement(Icon, props))
 
-test('Material package is deterministic, L0, and covers all documented icon slots', async () => {
-  const packaged = await readFile(`plugins/packages/${id}/1.0.0.bmplugin`)
+test('Atom Material package is deterministic, L0, and covers all documented icon slots', async () => {
+  const packaged = await readFile(`plugins/packages/${id}/${sample.manifest.version}.bmplugin`)
   assert.deepEqual(packaged, sample.bytes)
   assert.equal(metadata.author, 'bilimusic')
   assert.equal(sample.manifest.entry, null)
@@ -92,7 +92,17 @@ test('Material package is deterministic, L0, and covers all documented icon slot
     const bytes = buildPluginArchive(new Map([...files, ['manifest.json', Buffer.from(JSON.stringify(manifest))], ['themes/palette.json', Buffer.from('{}')]]))
     assert.deepEqual((await verifyExecutableManifest(bytes, metadata, metadata.releases[0])).manifest.contributes, contributes)
   }
+  assert.equal(ICON_SLOTS.length, 150)
   assert.deepEqual(Object.keys(material.icons).sort(), [...ICON_SLOTS].sort())
+  for (const [slot, shape] of Object.entries(material.icons)) {
+    const paths = Array.isArray(shape) ? shape : [...shape.paths, ...(shape.filled ?? [])]
+    assert.ok(
+      paths.some(path => path.darkFill || path.darkStroke),
+      slot
+    )
+    assert.ok(new Set(paths.flatMap(path => [path.fill, path.stroke]).filter(paint => paint?.startsWith('#'))).size >= 2, slot)
+  }
+  assert.equal(sample.manifest.minAppVersion, '0.5.2')
   assert.match(files.get('themes/NOTICE.txt').toString(), /Google LLC/)
   const docs = await readFile('docs/plugin-platform/ICON_THEMES.md', 'utf8')
   ICON_SLOTS.forEach(slot => assert.ok(docs.includes(`\`${slot}\``), slot))
@@ -110,6 +120,16 @@ test('icons preserve Lucide fallback, render mixed shapes and honor filled state
   const stroke = {...theme, icons: {play: ['M0 0L24 24']}, defaults: {mode: 'stroke', viewBox: '0 0 48 48'}}
   assert.match(render(Play, {theme: stroke, strokeWidth: 3}), /fill="none" stroke="currentColor" stroke-width="6"/)
   assert.match(render(Play, {theme: stroke, absoluteStrokeWidth: true, size: 12}), /stroke-width="4"/)
+})
+
+test('vector rendering keeps distinct path paints, host contrast and path widths', () => {
+  const markup = render(Play, {theme: corpus.valid[3], size: 12, absoluteStrokeWidth: true})
+  for (const attr of ['data-icon-multicolor="true"', 'fill="#AbC"', 'stroke="#ABCDEF"', 'stroke-width="1.5"', 'opacity="0.6"']) {
+    assert.ok(markup.includes(attr), attr)
+  }
+  assert.match(markup, /fill:var\(--icon-theme-solid-foreground, #AbC\);stroke:var\(--icon-theme-solid-foreground, #ABCDEF\)/)
+  assert.doesNotMatch(render(Play, {theme: corpus.valid[1]}), /data-icon-multicolor/)
+  assert.match(render(Heart, {theme: material, active: true}), /data-icon-filled="true" data-icon-multicolor="true"/)
 })
 
 test('late switched or disabled bridge reads cannot replace the current icon pack', async () => {

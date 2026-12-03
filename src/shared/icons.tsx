@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- The shared module exports the icon slot list and the components created from it. */
-import {forwardRef, type Ref} from 'react'
+import {forwardRef, useSyncExternalStore, type ComponentType, type Ref} from 'react'
 import {
   Activity as LucideActivity,
   Album as LucideAlbum,
@@ -147,7 +147,7 @@ import {
   type LucideIcon,
   type LucideProps
 } from 'lucide-react'
-import type {IconSlot, IconThemeDocument} from '../../packages/plugin-sdk/theme.mjs'
+import type {IconSlot, IconThemeDocument, IconThemeOptions, IconThemePaint, IconThemePath, IconThemeShape} from '../../packages/plugin-sdk/theme.mjs'
 import {useExtensionIconTheme} from '../services/extensionIconTheme'
 
 export type {LucideIcon, LucideProps} from 'lucide-react'
@@ -157,7 +157,7 @@ export type {IconSlot} from '../../packages/plugin-sdk/theme.mjs'
 
 type AppIconProps = LucideProps & {
   name: IconSlot
-  fallback: LucideIcon
+  fallback: ComponentType<LucideProps>
   active?: boolean
   theme?: IconThemeDocument | null
   ref?: Ref<SVGSVGElement>
@@ -168,12 +168,65 @@ export function AppIcon({name, fallback: Fallback, active, theme, ref, ...props}
   const shape = current?.icons[name]
   if (!shape) return <Fallback ref={ref} {...props} />
 
+  return <VectorIcon {...props} ref={ref} name={name} active={active} shape={shape} defaults={current?.defaults} originalName={Fallback.displayName} />
+}
+
+const themeListeners = new Set<() => void>()
+let themeObserver: MutationObserver | undefined
+const isDarkTheme = () => document.documentElement.dataset.theme === 'dark'
+const serverTheme = () => false
+
+function subscribeToTheme(listener: () => void) {
+  themeListeners.add(listener)
+  if (!themeObserver) {
+    themeObserver = new MutationObserver(() => {
+      for (const notify of themeListeners) notify()
+    })
+    themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']})
+  }
+  return () => {
+    themeListeners.delete(listener)
+    if (!themeListeners.size) {
+      themeObserver?.disconnect()
+      themeObserver = undefined
+    }
+  }
+}
+
+function iconPaint(value: IconThemePaint | undefined) {
+  return value?.startsWith('#') ? `var(--icon-theme-solid-foreground, ${value})` : undefined
+}
+
+function renderIconPath(path: IconThemePath, index: number, dark: boolean, sizeScale: number) {
+  if (typeof path === 'string') return <path key={index} d={path.replace(/\s+/g, ' ')} />
+  const fill = (dark ? path.darkFill : undefined) ?? path.fill
+  const stroke = (dark ? path.darkStroke : undefined) ?? path.stroke
+  return <path key={index} d={path.d.replace(/\s+/g, ' ')} fillRule={path.fillRule} opacity={path.opacity} fill={fill} stroke={stroke} strokeWidth={path.strokeWidth === undefined ? undefined : path.strokeWidth * sizeScale} style={{fill: iconPaint(fill), stroke: iconPaint(stroke)}} />
+}
+
+function VectorIcon({
+  name,
+  active,
+  shape,
+  defaults,
+  originalName,
+  ref,
+  ...props
+}: Omit<AppIconProps, 'fallback' | 'theme'> & {
+  shape: IconThemeShape
+  defaults?: IconThemeOptions
+  originalName?: string
+}) {
+  const dark = useSyncExternalStore(subscribeToTheme, isDarkTheme, serverTheme)
   const {size = 24, color = 'currentColor', className, fill, strokeWidth, absoluteStrokeWidth, children, ...svg} = props
-  const filled = !Array.isArray(shape) && shape.filled
+  const icon: Exclude<IconThemeShape, IconThemePath[]> = Array.isArray(shape) ? {paths: shape} : shape
+  const {filled} = icon
+  const fillColor = fill && fill !== 'none' ? fill : color
   const useFilled = Boolean(filled && (active || (fill && fill !== 'none') || svg['aria-pressed'] === true || className?.split(/\s+/).includes('liked')))
-  const icon = Array.isArray(shape) ? {paths: shape} : shape
-  const paths = useFilled && filled ? filled : icon.paths
-  const options = {...current?.defaults, ...icon}
+  const paths = (useFilled && filled) || icon.paths
+  const options = {...defaults, ...icon}
+  const multicolor = [...icon.paths, ...(filled || [])].some(path => typeof path !== 'string' && [path.fill, path.darkFill, path.stroke, path.darkStroke].some(paint => paint?.startsWith('#')))
+  const hasStroke = paths.some(path => typeof path !== 'string' && [path.stroke, path.darkStroke].some(paint => paint && paint !== 'none'))
   const viewBox = (options.viewBox ?? '0 0 24 24').replace(/\s+/g, ' ')
   const isStroke = !useFilled && options.mode === 'stroke'
   const scale =
@@ -186,8 +239,16 @@ export function AppIcon({name, fallback: Fallback, active, theme, ref, ...props}
     ) / 24
   const sizeScale = absoluteStrokeWidth && Number(size) > 0 ? 24 / Number(size) : 1
   const width = strokeWidth === undefined ? (options.strokeWidth ?? 2) : Number(strokeWidth) * scale
+  const strokeAttrs =
+    isStroke || hasStroke
+      ? {
+          strokeWidth: Number.isFinite(width) ? width * sizeScale : strokeWidth,
+          strokeLinecap: svg.strokeLinecap ?? options.strokeLinecap ?? 'round',
+          strokeLinejoin: svg.strokeLinejoin ?? options.strokeLinejoin ?? 'round'
+        }
+      : undefined
   const a11y = children || Object.keys(svg).some(key => key.startsWith('aria-') || key === 'role' || key === 'title')
-  const originalClass = Fallback.displayName?.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+  const originalClass = originalName?.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
 
   return (
     <svg
@@ -197,18 +258,15 @@ export function AppIcon({name, fallback: Fallback, active, theme, ref, ...props}
       aria-hidden={a11y ? undefined : true}
       {...svg}
       viewBox={viewBox}
-      fill={isStroke ? (fill ?? 'none') : fill && fill !== 'none' ? fill : color}
+      fill={isStroke ? (fill ?? 'none') : fillColor}
       stroke={isStroke ? (svg.stroke ?? color) : 'none'}
-      strokeWidth={isStroke ? (Number.isFinite(width) ? width * sizeScale : strokeWidth) : undefined}
-      strokeLinecap={isStroke ? (svg.strokeLinecap ?? options.strokeLinecap ?? 'round') : undefined}
-      strokeLinejoin={isStroke ? (svg.strokeLinejoin ?? options.strokeLinejoin ?? 'round') : undefined}
+      {...strokeAttrs}
       className={['lucide', originalClass && `lucide-${originalClass}`, className].filter(Boolean).join(' ')}
       data-icon-slot={name}
       data-icon-filled={useFilled || undefined}
+      data-icon-multicolor={multicolor || undefined}
     >
-      {paths.map((path, index) => (
-        <path key={index} {...(typeof path === 'string' ? {d: path.replace(/\s+/g, ' ')} : {...path, d: path.d.replace(/\s+/g, ' ')})} />
-      ))}
+      {paths.map((path, index) => renderIconPath(path, index, dark, sizeScale))}
       {children}
     </svg>
   )

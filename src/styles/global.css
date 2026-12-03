@@ -486,3 +486,28 @@ button:disabled{cursor:default;opacity:.45}
 [data-offline-unavailable] :is(button:disabled, [aria-disabled="true"]) {
   cursor: default;
 }
+
+/* Solid controls supply their own foreground for icon-theme paths. */
+.ui-btn-primary,
+.collection-primary,
+.large-primary,
+.large-play,
+.play-btn,
+.dock-controls .play-toggle,
+.tray-player-toggle,
+.primary-action,
+.mobile-page-primary,
+.recommendation-primary,
+.extension-settings .plugin-primary,
+.import-primary,
+.qr-action-button.primary,
+.metadata-editor-form > footer > .save-button,
+.lyrics-search-submit,
+.lyrics-manual-form button,
+.import-candidate-panel form > button,
+.sleep-timer-custom > button,
+.sleep-timer-notice button:last-of-type,
+.download-select-button[aria-checked="true"] > .download-check,
+.desktop-window-control[data-window-control="close"]:active {
+  --icon-theme-solid-foreground: currentColor;
+}

@@ -21,7 +21,17 @@ export type IconThemeOptions = {
   strokeLinecap?: 'butt' | 'round' | 'square'
   strokeLinejoin?: 'miter' | 'round' | 'bevel'
 }
-export type IconThemePath = string | {d: string; fillRule?: 'nonzero' | 'evenodd'; opacity?: number}
+export type IconThemePaint = 'none' | 'currentColor' | `#${string}`
+export type IconThemePath = string | {
+  d: string
+  fillRule?: 'nonzero' | 'evenodd'
+  opacity?: number
+  fill?: IconThemePaint
+  darkFill?: IconThemePaint
+  stroke?: IconThemePaint
+  darkStroke?: IconThemePaint
+  strokeWidth?: number
+}
 export type IconThemeShape = IconThemePath[] | (IconThemeOptions & {paths: IconThemePath[]; filled?: IconThemePath[]})
 export type IconThemeDocument = {
   format: 'vector-v1'
@@ -76,6 +86,14 @@ export const ICON_SLOTS = [
   'folder-heart',
   'folder-input',
   'folder-open',
+  'folder-pattern-1',
+  'folder-pattern-2',
+  'folder-pattern-3',
+  'folder-pattern-4',
+  'folder-pattern-5',
+  'folder-pattern-6',
+  'folder-pattern-7',
+  'folder-pattern-8',
   'folder-output',
   'folder-plus',
   'folder-sync',
@@ -156,6 +174,7 @@ export const ICON_SLOTS = [
   'square-check',
   'star',
   'sun',
+  'theme-system',
   'timer',
   'trash',
   'triangle-alert',

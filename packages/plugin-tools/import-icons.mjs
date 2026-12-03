@@ -91,7 +91,18 @@ function geometry(name, attrs) {
 const presentation = ['fill', 'stroke', 'fill-rule', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'fill-opacity', 'stroke-opacity', 'visibility']
 const containers = new Set(['svg', 'g', 'a'])
 const shapes = new Set(['path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline'])
-const alpha = value => (value?.endsWith('%') ? number(value.slice(0, -1)) / 100 : number(value ?? '1'))
+const alpha = value => Math.min(1, Math.max(0, value?.endsWith('%') ? number(value.slice(0, -1)) / 100 : number(value ?? '1')))
+
+function svgPaint(input) {
+  const value = input.trim().toLowerCase()
+  if (value === 'none' || value === 'transparent') return 'none'
+  if (value === 'currentcolor') return 'currentColor'
+  if (value === 'black') return '#000'
+  if (value === 'white') return '#fff'
+  if (/^#[0-9a-f]{4}$/.test(value)) return '#' + Array.from(value.slice(1), digit => digit + digit).join('')
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(value)) return value
+  throw new Error('Unsupported SVG paint. Use a solid hex color, none or currentColor')
+}
 
 function strokeScale(transform) {
   if (!transform) return 1
@@ -112,7 +123,7 @@ export function parseSvg(source) {
   const stack = []
   const paths = []
   let viewBox
-  let paint
+  let strokeStyle
   parser.on('doctype', () => {
     throw new Error('SVG DOCTYPE is unsupported')
   })
@@ -147,34 +158,39 @@ export function parseSvg(source) {
     const {style, transform} = frame
     const d = geometry(name, attrs)
     if (!d) return
-    const visible = value => !/^(?:none|transparent|url\()/iu.test(value.trim())
-    const fill = name !== 'line' && visible(style.fill ?? 'black') && alpha(style['fill-opacity']) > 0
-    const stroke = visible(style.stroke ?? 'none') && alpha(style['stroke-opacity']) > 0 && number(style['stroke-width'] ?? '1') > 0
-    if (!fill && !stroke) return
-    if (fill && stroke) throw new Error('A shape with both fill and stroke cannot be represented in vector-v1')
-    const mode = stroke ? 'stroke' : 'fill'
-    const options = stroke
-      ? {
-          mode,
-          strokeWidth: number(style['stroke-width'] ?? '1') * strokeScale(transform),
-          strokeLinecap: style['stroke-linecap'] ?? 'butt',
-          strokeLinejoin: style['stroke-linejoin'] ?? 'miter'
-        }
-      : {mode}
-    if (paint && JSON.stringify(paint) !== JSON.stringify(options)) throw new Error('Mixed SVG paint modes or stroke styles cannot be represented in vector-v1')
-    paint = options
+    const fill = name === 'line' || alpha(style['fill-opacity']) === 0 ? 'none' : svgPaint(style.fill ?? 'currentColor')
+    const rawWidth = number(style['stroke-width'] ?? '1')
+    const stroke = rawWidth <= 0 || alpha(style['stroke-opacity']) === 0 ? 'none' : svgPaint(style.stroke ?? 'none')
+    if (fill === 'none' && stroke === 'none') return
+    const strokeWidth = stroke === 'none' ? undefined : rawWidth * strokeScale(transform)
+    if (strokeWidth !== undefined) {
+      const options = {
+        strokeLinecap: style['stroke-linecap'] ?? 'butt',
+        strokeLinejoin: style['stroke-linejoin'] ?? 'miter'
+      }
+      if (strokeStyle && JSON.stringify(strokeStyle) !== JSON.stringify(options)) throw new Error('Mixed stroke caps or joins cannot be represented in vector-v1')
+      strokeStyle = options
+    }
     const path = svgpath(d).transform(transform)
     if (path.err) throw new Error('Invalid SVG path geometry')
     path.iterate(() => {})
     const compact = path.toString()
     const normalized = compact.includes('e') ? path.segments.map(([command, ...values]) => command + values.map(decimal).join(' ')).join('') : compact
-    const opacity = frame.opacity * alpha(style[`${mode}-opacity`])
-    const fillRule = fill && style['fill-rule'] === 'evenodd' ? 'evenodd' : undefined
-    paths.push({d: normalized, ...(fillRule && {fillRule}), ...(opacity !== 1 && {opacity})})
+    const fillOpacity = frame.opacity * alpha(style['fill-opacity'])
+    const strokeOpacity = frame.opacity * alpha(style['stroke-opacity'])
+    const fillRule = fill !== 'none' && style['fill-rule'] === 'evenodd' ? 'evenodd' : undefined
+    if (fill !== 'none' && stroke !== 'none' && fillOpacity !== strokeOpacity) {
+      paths.push({d: normalized, fill, fillRule, opacity: fillOpacity})
+      paths.push({d: normalized, fill: 'none', stroke, strokeWidth, opacity: strokeOpacity})
+    } else {
+      paths.push({d: normalized, fill, stroke, strokeWidth, fillRule, opacity: fill === 'none' ? strokeOpacity : fillOpacity})
+    }
   })
   parser.on('closetag', () => stack.pop())
   parser.write(source).close()
   if (!viewBox || !paths.length) throw new Error('SVG has no supported visible geometry')
+  const firstStroke = paths[0].strokeWidth
+  const legacyStroke = paths.every(path => path.fill === 'none' && path.stroke === 'currentColor' && path.strokeWidth === firstStroke)
   return {
     viewBox: viewBox
       .trim()
@@ -182,8 +198,16 @@ export function parseSvg(source) {
       .map(number)
       .map(decimal)
       .join(' '),
-    ...paint,
-    paths
+    mode: legacyStroke ? 'stroke' : 'fill',
+    ...strokeStyle,
+    ...(legacyStroke && {strokeWidth: firstStroke}),
+    paths: paths.map(({d, fill, stroke, strokeWidth, fillRule, opacity}) => ({
+      d,
+      ...(!legacyStroke && fill !== 'currentColor' && {fill}),
+      ...(!legacyStroke && stroke && stroke !== 'none' && {stroke, strokeWidth}),
+      ...(fillRule && {fillRule}),
+      ...(opacity !== 1 && {opacity})
+    }))
   }
 }
 
@@ -237,6 +261,12 @@ export async function importIcons({from, input, mapPath}) {
     if (filled && !active) throw new Error(`Missing filled source icon for slot ${slot}`)
     if (active) {
       if (active.mode !== 'fill' || active.viewBox !== shape.viewBox) throw new Error(`Filled state for ${slot} needs fill geometry and a matching viewBox`)
+      for (const option of ['strokeLinecap', 'strokeLinejoin']) {
+        if (active[option] !== undefined && shape[option] !== undefined && active[option] !== shape[option]) {
+          throw new Error(`Stroke styles for both states of ${slot} must match`)
+        }
+        if (active[option] !== undefined) shape[option] = active[option]
+      }
       shape.filled = active.paths
     }
     icons[slot] = shape

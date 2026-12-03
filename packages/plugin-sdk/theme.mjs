@@ -80,10 +80,19 @@ const iconOption = (key, value) => {
     default: return false
   }
 }
+const iconPaint = value => value === 'none' || value === 'currentColor' ||
+  (typeof value === 'string' && [4, 7, 9].includes(value.length) && /^#[0-9a-f]+$/i.test(value) && !/\s/.test(value))
 const iconPath = value => pathData(value) || (
-  map(value, ['d', 'fillRule', 'opacity'], () => true) && pathData(value.d) &&
-  (!hasOwn(value, 'fillRule') || ['nonzero', 'evenodd'].includes(value.fillRule)) &&
-  (!hasOwn(value, 'opacity') || (finite(value.opacity) && value.opacity >= 0 && value.opacity <= 1))
+  map(value, ['d', 'fillRule', 'opacity', 'fill', 'darkFill', 'stroke', 'darkStroke', 'strokeWidth'], () => true) &&
+  pathData(value.d) && Object.entries(value).every(([key, field]) => {
+    switch (key) {
+      case 'd': return true
+      case 'fillRule': return field === 'nonzero' || field === 'evenodd'
+      case 'opacity': return finite(field) && field >= 0 && field <= 1
+      case 'strokeWidth': return iconOption(key, field)
+      default: return iconPaint(field)
+    }
+  })
 )
 const iconPaths = value => Array.isArray(value) && value.length > 0 && value.length <= 16 && Array.from(value).every(iconPath)
 const iconShape = icon => iconPaths(icon) || (
@@ -151,6 +160,14 @@ export const ICON_SLOTS = Object.freeze([
   'folder-heart',
   'folder-input',
   'folder-open',
+  'folder-pattern-1',
+  'folder-pattern-2',
+  'folder-pattern-3',
+  'folder-pattern-4',
+  'folder-pattern-5',
+  'folder-pattern-6',
+  'folder-pattern-7',
+  'folder-pattern-8',
   'folder-output',
   'folder-plus',
   'folder-sync',
@@ -231,6 +248,7 @@ export const ICON_SLOTS = Object.freeze([
   'square-check',
   'star',
   'sun',
+  'theme-system',
   'timer',
   'trash',
   'triangle-alert',

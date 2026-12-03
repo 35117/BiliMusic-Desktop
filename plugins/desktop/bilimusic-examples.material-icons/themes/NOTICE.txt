@@ -8,5 +8,6 @@ Source: variablefont/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf
 
 BiliMusic extracted selected glyphs at optical size 24, weight 400 and grade 0,
 using fill 0 for the base paths and fill 1 for the alternate filled paths.
-The glyph coordinates are converted to the SVG coordinate system and mapped
-to BiliMusic's semantic icon slots in rounded.json.
+Some paths in atom-material.json derive from these glyphs. BiliMusic normalized
+them to a 24 by 24 grid and added an original palette and supporting artwork,
+including the creator-folder badges and system theme icon.
