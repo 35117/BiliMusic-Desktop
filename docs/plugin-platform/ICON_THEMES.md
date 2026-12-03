@@ -69,10 +69,10 @@
 | `keyboard` | `languages` | `layers` | `library` |
 | `link2` | `list-checks` | `list-music` | `list-ordered` |
 | `list-plus` | `list-tree` | `list-video` | `loader` |
-| `lock` | `log-in` | `log-out` | `maximize` |
-| `menu` | `message-circle` | `message-square-plus` | `message-square-text` |
-| `minimize` | `minus` | `monitor` | `monitor-play` |
-| `moon` | `more-horizontal` | `more-vertical` | `move` |
+| `locate-fixed` | `lock` | `log-in` | `log-out` |
+| `maximize` | `menu` | `message-circle` | `message-square-plus` |
+| `message-square-text` | `minimize` | `minus` | `monitor` |
+| `monitor-play` | `moon` | `more-horizontal` | `more-vertical` |
 | `music` | `palette` | `panel-bottom-close` | `pause` |
 | `pencil` | `picture-in-picture` | `play` | `plus` |
 | `power` | `puzzle` | `qr-code` | `radio` |
@@ -86,7 +86,7 @@
 | `triangle-alert` | `tv` | `tv-minimal-play` | `type` |
 | `unlink2` | `unlock` | `user` | `user-minus` |
 | `user-plus` | `volume` | `wand-sparkles` | `waves` |
-| `x` | `zap` |  |  |
+| `move` | `x` | `zap` |  |
 
 ## 一键导入开源图标
 
@@ -97,6 +97,6 @@ node packages/plugin-tools/cli.mjs import-icons --from svg-dir ./heroicons/24/ou
 node packages/plugin-tools/cli.mjs import-icons --from iconify ./node_modules/@iconify-json/tabler/icons.json --map ./tabler-map.json --output ./themes/tabler.json
 ```
 
-映射文件以 BiliMusic 语义槽位为键，值为来源图标名，或者按顺序给出默认和实心图标名。例如 Tabler 可使用 `{"heart":["heart","heart-filled"],"search":"search","settings":"settings"}`。两个状态须共用视框，实心状态可使用带填充的彩色图形。文件夹徽章使用 `folder-pattern-1` 至 `folder-pattern-8`，跟随系统主题使用 `theme-system`，可以同样按槽位映射。
+映射文件以 BiliMusic 语义槽位为键，值为来源图标名，或者按顺序给出默认和实心图标名。例如 Tabler 可使用 `{"heart":["heart","heart-filled"],"search":"search","settings":"settings"}`。两个状态须共用视框，实心状态可使用带填充的彩色图形。文件夹徽章使用 `folder-pattern-1` 至 `folder-pattern-8`，跟随系统主题使用 `theme-system`，可以同样按槽位映射。定位当前播放使用 `locate-fixed`，例如 Lucide 映射 `{"locate-fixed":"lucide:locate-fixed"}`。
 
 导入器把基础 SVG 几何转为路径并校验输出，随后显示槽位覆盖量。导入器保留实色填充、描边、线宽及透明度，支持单条路径混合填充和描边。未声明填充色的 SVG 使用宿主前景色。具有不同描边端点或连接方式的路径需先转换为填充轮廓。SVG 的滤镜、蒙版、渐变和外部资源超出 `vector-v1` 的表达范围。请按所选图标集的许可证附上相应声明。

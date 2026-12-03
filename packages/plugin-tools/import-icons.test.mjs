@@ -56,11 +56,12 @@ test('CLI imports SVG and Iconify aliases, including explicit and automatic fill
   assert.ok(first.icons.star.filled)
 
   await writeFile(join(dir, 'icons.json'), JSON.stringify({prefix: 'test', width: 24, height: 24, icons: {original: {body: '<rect width="4" height="8"/>'}}, aliases: {flipped: {parent: 'original', hFlip: true}}}))
-  await writeFile(join(dir, 'iconify-map.json'), JSON.stringify({play: 'test:flipped'}))
+  await writeFile(join(dir, 'iconify-map.json'), JSON.stringify({play: 'test:flipped', 'locate-fixed': 'test:original'}))
   await runCli(['import-icons', '--from', 'iconify', 'icons.json', '--map', 'iconify-map.json', '--output', 'iconify-theme.json'], dir)
   const second = JSON.parse(await readFile(join(dir, 'iconify-theme.json'), 'utf8'))
   assert.equal(second.icons.play.viewBox, '0 0 24 24')
   assert.match(second.icons.play.paths[0].d, /^M24 0/)
+  assert.ok(second.icons['locate-fixed'].paths.length)
   await writeFile(join(dir, 'iconify-map.json'), JSON.stringify({play: 'missing'}))
   await assert.rejects(runCli(['import-icons', '--from', 'iconify', 'icons.json', '--map', 'iconify-map.json', '--output', 'iconify-theme.json'], dir), /Missing or ambiguous/)
 })

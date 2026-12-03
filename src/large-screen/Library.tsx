@@ -1,3 +1,5 @@
+import {LocateCurrentButton} from '../shared/LocateCurrentButton'
+import {useLocateCurrentRow} from '../shared/useLocateCurrentRow'
 import type {CreatorVideoOrder} from '../domain/bilibili'
 import {getCreatorCatalog} from '../services/desktopApi'
 import {CreatorVideoSort, resetCreatorVideoPages} from '../features/collections/CreatorVideoSort'
@@ -368,8 +370,12 @@ export function TrackRows({
   visibilityScope,
   playbackTracks = tracks,
   importedEntries,
-  organizer
+  organizer,
+  listRef,
+  currentRowId
 }: {
+  readonly listRef?: React.Ref<HTMLDivElement>
+  readonly currentRowId?: string
   readonly organizer?: Organizer
   readonly importedEntries?: ImportedEntry[]
   readonly visibilityScope?: VisibilityOrigin
@@ -388,12 +394,18 @@ export function TrackRows({
   const offline = useOfflinePlayback()
   const origins = new Map(importedEntries?.filter(e => e.trackId).map(e => [e.trackId, e.song]))
   return (
-    <div className="large-tracks" {...organizer?.listProps}>
+    <div className="large-tracks" ref={listRef} {...organizer?.listProps}>
       {tracks.map((track, index) => {
         const unavailable = offlineUnavailable(track, offline) || (!offline.offline && track.sourceExpired)
         const origin = track.titleOverridden ? undefined : origins.get(track.id)
         return (
-          <div {...organizer?.rowProps(track.id)} data-offline-unavailable={unavailable || undefined} className={`large-track${track.id === id ? ' current' : ''}${visibilityScope && trackHidden(track, visibilityScope, rules) ? ' visibility-hidden' : ''}`} key={track.id}>
+          <div
+            {...organizer?.rowProps(track.id)}
+            data-current-row={track.id === currentRowId ? track.id : undefined}
+            data-offline-unavailable={unavailable || undefined}
+            className={`large-track${track.id === id ? ' current' : ''}${visibilityScope && trackHidden(track, visibilityScope, rules) ? ' visibility-hidden' : ''}`}
+            key={track.id}
+          >
             <button
               disabled={unavailable || Boolean(visibilityScope && trackHidden(track, visibilityScope, rules))}
               className="large-track-main"
@@ -545,6 +557,12 @@ export function LargePlaylist({
   }, [playlist.id])
   const source = playlistContext(playlist.name, Boolean(linked))
   const selection = useTrackSelection(tracks)
+  const current = usePlayerStore(state => state.current)
+  const playingIndex = tracks.findIndex(track => (linked ? current?.source.provider === 'bilibili' && track.source.bvid === current.source.bvid : track.id === current?.id))
+  const currentRowId = tracks[playingIndex]?.id
+  const list = useRef<HTMLDivElement>(null)
+  const locateCurrent = useLocateCurrentRow(list, false, currentRowId)
+
   const [addingSelected, setAddingSelected] = useState<Track[]>([])
   const replaced = (snapshot: ImportedEntriesSnapshot) => {
     const epoch = accountEpoch(),
@@ -563,7 +581,7 @@ export function LargePlaylist({
   }
   return (
     <>
-      <header className="large-page-heading">
+      <header className="large-page-heading large-playlist-heading">
         <div>
           <h1>
             {playlist.name}
@@ -574,6 +592,7 @@ export function LargePlaylist({
           </p>
         </div>
         <div className="large-toolbar">
+          {!selection.selecting && !organizer.editing && <LocateCurrentButton playingIndex={playingIndex} onLocate={locateCurrent} />}
           {editable && organizer.controls}
           <ListSort entity={entity} customOrder={editable} disabled={organizer.editing} />
           {!selection.selecting && (
@@ -696,6 +715,8 @@ export function LargePlaylist({
       ) : (
         <TrackRows
           tracks={organizer.order(tracks, track => track.id)}
+          listRef={list}
+          currentRowId={currentRowId}
           playbackTracks={tracks}
           organizer={organizer}
           source={source}

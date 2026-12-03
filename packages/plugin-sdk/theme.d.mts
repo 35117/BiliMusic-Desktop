@@ -121,6 +121,7 @@ export const ICON_SLOTS = [
   'list-tree',
   'list-video',
   'loader',
+  'locate-fixed',
   'lock',
   'log-in',
   'log-out',

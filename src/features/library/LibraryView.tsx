@@ -1,3 +1,4 @@
+import {LocateCurrentButton} from '../../shared/LocateCurrentButton'
 import {useListRows} from '../../shared/useListRows'
 import {afterListMotion} from '../../shared/navigationListMotion'
 import {useListDataDuringNavigation, useListReveal} from '../../shared/useListMotion'
@@ -111,8 +112,6 @@ export function LibraryView({
       return matchesTrackSearch(track, filter) || Boolean(song && `${song.title} ${song.artists.join(' ')} ${song.album || ''}`.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()))
     })
   }, [trackRows, playlist, recent, listSort.rule, listSort.dates, listSort.playCounts, imported.byTrack, filter, editable])
-  const playingIndex = playlist ? visibleTracks.findIndex(track => track.id === currentId) : -1
-  useLocateCurrentRow(grid, Boolean(playlist) && active, playingIndex >= 0 ? currentId : undefined)
   useListReveal(grid, loadingTracks, visibleTracks.length > 0, active)
   const selection = useTrackSelection(visibleTracks)
   useEffect(() => {
@@ -147,6 +146,8 @@ export function LibraryView({
     }
   })
   const displayTracks = organizer.order(visibleTracks, track => track.id)
+  const playingIndex = playlist ? displayTracks.findIndex(track => track.id === currentId) : -1
+  const locateCurrent = useLocateCurrentRow(grid, Boolean(playlist) && active, playingIndex >= 0 ? currentId : undefined)
   const rendered = useListRows(displayTracks, sortEntity, {active, through: playingIndex, manualFallback: true, all: organizer.editing})
   const duplicates = usePlaylistDuplicateNotice(editable && active ? playlist!.id : undefined, trackRows ?? [])
   useEffect(() => {
@@ -227,7 +228,7 @@ export function LibraryView({
             }
           />
         ) : (
-          <div className={`library-list-toolbar${compact ? ' library-list-toolbar-compact' : ''}`}>
+          <div className={`library-list-toolbar${compact ? ' library-list-toolbar-compact' : ''}${playingIndex >= 0 ? ' with-locate-current' : ''}`}>
             <div className="collection-actions">
               {!compact && (
                 <button disabled={organizer.editing || !visibleTracks.length} onClick={selection.enter}>
@@ -246,6 +247,7 @@ export function LibraryView({
               )}
             </div>
             <div className="library-toolbar-icons">
+              <LocateCurrentButton playingIndex={playingIndex} onLocate={locateCurrent} />
               {!recent && !organizer.editing && <ListSort entity={sortEntity} customOrder={editable} />}
               {editable && organizer.controls}
               <ListSearch query={filter} onChange={setFilter} count={visibleTracks.length} disabled={organizer.editing} />

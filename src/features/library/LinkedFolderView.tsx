@@ -1,3 +1,4 @@
+import {LocateCurrentButton} from '../../shared/LocateCurrentButton'
 import {useListRows} from '../../shared/useListRows'
 import {useListDataDuringNavigation, useListReveal} from '../../shared/useListMotion'
 import {ListSkeleton} from '../../shared/ListSkeleton'
@@ -74,14 +75,14 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
   const [confirm, setConfirm] = useState<FavoriteVideo>()
   const [bvid, setBvid] = useState('')
   const [adding, setAdding] = useState(false)
-  const currentBvid = usePlayerStore(state => state.current?.source.bvid)
+  const currentBvid = usePlayerStore(state => (state.current?.source.provider === 'bilibili' ? state.current.source.bvid : undefined))
   const list = useRef<HTMLDivElement>(null)
   useListReveal(list, loadingFolder, visibleVideos.length > 0)
   const initialVideo = useRef<string | undefined>(usePlayerStore.getState().current?.source.bvid)
   const playingIndex = visibleVideos.findIndex(video => video.bvid === currentBvid)
   const rendered = useListRows(visibleVideos, `linked-folder:${folderId}`, {through: playingIndex})
   const locate = playingIndex >= 0 ? currentBvid : undefined
-  useLocateCurrentRow(list, true, locate)
+  const locateCurrent = useLocateCurrentRow(list, true, locate)
   useEffect(() => {
     if (!folder.data || !initialVideo.current || !folder.data.videos.some(video => video.bvid === initialVideo.current)) return
     const bvid = initialVideo.current
@@ -170,6 +171,7 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
             </div>
           )}
           <div className="library-toolbar-icons">
+            {!selection.selecting && <LocateCurrentButton playingIndex={playingIndex} onLocate={locateCurrent} />}
             <ListSort entity={sortEntity} />
             <ListSearch query={filter} onChange={setFilter} count={visibleVideos.length} label="搜索歌单中的视频" />
           </div>

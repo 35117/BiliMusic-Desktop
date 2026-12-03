@@ -511,3 +511,12 @@ button:disabled{cursor:default;opacity:.45}
 .desktop-window-control[data-window-control="close"]:active {
   --icon-theme-solid-foreground: currentColor;
 }
+
+[data-current-row].located-current-row { animation: locate-current-pulse 850ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  [data-current-row].located-current-row { animation:none; }
+}
+@keyframes locate-current-pulse {
+  from { box-shadow: inset 0 0 0 2px var(--cyan); }
+  to { box-shadow: inset 0 0 0 2px transparent; }
+}

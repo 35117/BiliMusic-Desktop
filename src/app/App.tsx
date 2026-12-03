@@ -465,6 +465,7 @@ export function App() {
   const queueSheet = isMobile && compact
   const queuePresent = usePanelPresence(queueOpen, 220)
   const queuePanel = useRef<HTMLElement>(null)
+  const [queueLocateHost, setQueueLocateHost] = useState<HTMLSpanElement | null>(null)
   const queueTrigger = useRef<HTMLButtonElement>(null)
   const closeQueue = () => usePlayerStore.setState({queueOpen: false})
   const queueDrag = useVerticalDismiss(queuePanel, queueOpen && queueSheet, closeQueue)
@@ -1405,6 +1406,7 @@ export function App() {
               <h3 className="queue-heading-title">{queueSource?.kind === 'video' && queue.length > 1 ? '视频选集' : queueSource?.kind === 'season' || queueSource?.kind === 'recommendation' ? queueSource.title : '接下来'}</h3>
             </div>
             <div className="queue-header-actions">
+              <span className="queue-locate-host" ref={setQueueLocateHost} />
               {queue.length > 1 && (
                 <button type="button" className="queue-organize" aria-pressed={queueSorting} aria-label={queueSorting ? '完成整理' : '整理播放队列'} title={queueSorting ? '完成整理' : '整理播放队列'} onClick={() => setQueueSorting(value => !value)}>
                   {queueSorting ? <Check size={16} /> : <ListFilter size={16} />}
@@ -1433,7 +1435,7 @@ export function App() {
               </button>
             </div>
           </div>
-          <QueueList open={queueOpen} visible={queuePresent} sorting={queueSorting} />
+          <QueueList open={queueOpen} visible={queuePresent} sorting={queueSorting} locateHost={queueLocateHost} />
         </aside>
 
         {renderDock()}

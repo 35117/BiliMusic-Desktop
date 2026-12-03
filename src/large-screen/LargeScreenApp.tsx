@@ -1,3 +1,5 @@
+import {LocateCurrentButton} from '../shared/LocateCurrentButton'
+import {useLocateCurrentRow} from '../shared/useLocateCurrentRow'
 import {ThemeControlIcon} from '../shared/ThemeControlIcon'
 import {dispatchBack} from '../shared/overlayStack'
 import {usePageMotion} from '../shared/pageMotion'
@@ -544,16 +546,21 @@ function LargeQueue({onClose, onMore}: {readonly onClose: () => void; readonly o
   const queue = usePlayerStore(s => s.queue),
     source = usePlayerStore(s => s.queueSource),
     [confirm, setConfirm] = useState(false)
+  const currentId = usePlayerStore(state => state.current?.id)
+  const playingIndex = queue.findIndex(track => track.id === currentId)
+  const list = useRef<HTMLDivElement>(null)
+  const locateCurrent = useLocateCurrentRow(list, false, currentId)
   return (
     <LargeDialog title={`播放队列 · ${queue.length}`} onClose={onClose} drawer>
       <div className="large-queue-tools">
         <span>{source?.title || '当前队列'}</span>
+        <LocateCurrentButton playingIndex={playingIndex} onLocate={locateCurrent} />
         <button disabled={!queue.length} onClick={() => setConfirm(true)}>
           <Trash2 />
           清空
         </button>
       </div>
-      <TrackRows tracks={queue} source={source} onMore={onMore} />
+      <TrackRows tracks={queue} source={source} onMore={onMore} listRef={list} currentRowId={currentId} />
       {!queue.length && <p className="large-empty">还没有歌曲</p>}
       {confirm && (
         <LargeDialog title="清空播放队列？" onClose={() => setConfirm(false)}>

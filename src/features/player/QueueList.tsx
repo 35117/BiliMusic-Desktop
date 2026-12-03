@@ -1,3 +1,5 @@
+import {createPortal} from 'react-dom'
+import {LocateCurrentButton} from '../../shared/LocateCurrentButton'
 import {trackSubtitle, hasSeriesHeading, knownArtist, withoutSeriesPrefix} from '../../domain/sourceTitle'
 import {useQueryClient} from '@tanstack/react-query'
 import {hydrateSourceTitles} from './sourceTitles'
@@ -18,7 +20,7 @@ import {useQueueDrag} from './useQueueDrag'
 
 type QueueViewMemory = {scroll?: number; expanded: Record<string, boolean>}
 type StartDrag = ReturnType<typeof useQueueDrag>['start']
-type QueueListProps = {readonly open: boolean; readonly visible: boolean; readonly sorting: boolean}
+type QueueListProps = {readonly open: boolean; readonly visible: boolean; readonly sorting: boolean; readonly locateHost: HTMLElement | null}
 
 export function QueueList(props: QueueListProps) {
   const source = usePlayerStore(state => state.queueSource)
@@ -26,12 +28,12 @@ export function QueueList(props: QueueListProps) {
   return <QueueListLifetime key={key} {...props} />
 }
 
-function QueueListLifetime({open, visible, sorting}: QueueListProps) {
+function QueueListLifetime({open, visible, sorting, locateHost}: QueueListProps) {
   const memory = useRef<QueueViewMemory>({expanded: {}})
-  return visible ? <QueueListRows open={open} sorting={sorting} memory={memory.current} /> : null
+  return visible ? <QueueListRows open={open} sorting={sorting} locateHost={locateHost} memory={memory.current} /> : null
 }
 
-function QueueListRows({open, sorting, memory}: {readonly open: boolean; readonly sorting: boolean; readonly memory: QueueViewMemory}) {
+function QueueListRows({open, sorting, memory, locateHost}: Omit<QueueListProps, 'visible'> & {readonly memory: QueueViewMemory}) {
   const queue = usePlayerStore(state => state.queue)
   const client = useQueryClient()
   useEffect(() => {
@@ -49,7 +51,8 @@ function QueueListRows({open, sorting, memory}: {readonly open: boolean; readonl
   const startDrag = sorting ? drag.start.bind(drag) : undefined
   const [expanded, setExpanded] = useState(memory.expanded)
   const restore = useRef(memory.scroll)
-  const activeGroup = groups.find(item => item.tracks.some(track => track.id === currentId))
+  const playingIndex = groups.findIndex(item => item.tracks.some(track => track.id === currentId))
+  const activeGroup = groups[playingIndex]
   const activeFolder = activeGroup && activeGroup.tracks.length > 1
   const activeExpanded = activeGroup ? (expanded[activeGroup.key] ?? true) : false
   const rowId = activeFolder && !activeExpanded ? activeGroup.key : activeGroup ? currentId : undefined
@@ -58,7 +61,7 @@ function QueueListRows({open, sorting, memory}: {readonly open: boolean; readonl
     if (!root.current || restore.current === undefined) return
     root.current.scrollTop = restore.current
   }, [])
-  useLocateCurrentRow(root, open && restore.current === undefined, rowId, true)
+  const locateCurrent = useLocateCurrentRow(root, open && restore.current === undefined, rowId, true)
   const setGroupOpen = (key: string, value: boolean) => {
     // eslint-disable-next-line react-hooks/immutability -- memory is shared state owned by QueueListLifetime's ref; mutating it preserves group expansion after the list unmounts.
     memory.expanded = {...memory.expanded, [key]: value}
@@ -75,6 +78,17 @@ function QueueListRows({open, sorting, memory}: {readonly open: boolean; readonl
         memory.scroll = event.currentTarget.scrollTop
       }}
     >
+      {locateHost &&
+        createPortal(
+          <LocateCurrentButton
+            playingIndex={playingIndex}
+            onLocate={() => {
+              if (activeFolder && !activeExpanded) setGroupOpen(activeGroup.key, true)
+              locateCurrent(currentId)
+            }}
+          />,
+          locateHost
+        )}
       {groups.map((item, index) => {
         const active = item === activeGroup
         return item.tracks.length > 1 ? (

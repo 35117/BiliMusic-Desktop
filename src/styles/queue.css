@@ -83,3 +83,8 @@
 
 .queue-track-title { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .queue-track-title>small { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px;color:var(--muted);font-size:var(--text-12);font-weight:400; }
+
+.queue-locate-host { display:flex; }
+.queue-locate-host:empty { display:none; }
+.queue-drawer > header .queue-header-actions .locate-current-button { color:var(--cyan); }
+.queue-sheet > header .queue-header-actions .locate-current-button { min-width:44px; min-height:44px; }

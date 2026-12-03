@@ -99,3 +99,9 @@
   font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 :root[data-layout="mobile"] .listening-library .hub-summary small { font-size:inherit;color:inherit; }
+
+.ui-btn.locate-current-button { flex:0 0 auto; min-width:44px; min-height:44px; padding:0; color:var(--cyan); }
+.library-list-toolbar-compact .library-toolbar-icons>button.ui-btn.locate-current-button { display:inline-flex; }
+@media(max-width:380px) {
+  .library-list-toolbar-compact.with-locate-current { flex-wrap:wrap; }
+}

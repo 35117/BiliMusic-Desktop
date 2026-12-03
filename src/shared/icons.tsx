@@ -75,6 +75,7 @@ import {
   ListTree as LucideListTree,
   ListVideo as LucideListVideo,
   LoaderCircle as LucideLoaderCircle,
+  LocateFixed as LucideLocateFixed,
   LockKeyhole as LucideLockKeyhole,
   LockKeyholeOpen as LucideLockKeyholeOpen,
   LogIn as LucideLogIn,
@@ -352,6 +353,7 @@ export const ListPlus = themed('list-plus', LucideListPlus)
 export const ListTree = themed('list-tree', LucideListTree)
 export const ListVideo = themed('list-video', LucideListVideo)
 export const LoaderCircle = themed('loader', LucideLoaderCircle)
+export const LocateFixed = themed('locate-fixed', LucideLocateFixed)
 export const LockKeyhole = themed('lock', LucideLockKeyhole)
 export const LockKeyholeOpen = themed('unlock', LucideLockKeyholeOpen)
 export const LogIn = themed('log-in', LucideLogIn)
