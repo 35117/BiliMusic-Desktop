@@ -1,6 +1,7 @@
 {
   "kind": "added",
-  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "android", "android-large", "android-large-armv7", "ios", "linux-x64-appimage", "linux-x64-deb", "linux-arm64-appimage", "linux-arm64-deb"],
+  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "android", "android-large", "android-large-armv7", "ios", "linux-x64-appimage", "linux-x64-deb"],
   "summary": "反馈有新进展时可以发送系统通知，并在反馈页面勾选是否接收。",
-  "detail": "应用在后台也会检查反馈处理进度，多条更新合并为一条通知。首次开启时请求系统通知权限，关闭后不再提醒。"
+  "detail": "应用在后台也会检查反馈处理进度，多条更新合并为一条通知。首次开启时请求系统通知权限，关闭后不再提醒。",
+  "pr": 81
 }

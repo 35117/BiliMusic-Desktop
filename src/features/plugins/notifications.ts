@@ -8,7 +8,7 @@ export const notificationHandlers: Record<string, Handler> = {
     const input = record(call.args[0])
     const result = await sendSystemNotification({
       title: string(input.title, 160),
-      body: typeof input.body === 'string' ? input.body : undefined
+      body: input.body === undefined ? undefined : string(input.body, 500)
     })
     session.check()
     if (result === 'unsupported') failure('unsupported', '当前平台不支持系统通知')

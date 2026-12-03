@@ -4,7 +4,11 @@ import {build} from 'esbuild'
 import {createRequire} from 'node:module'
 
 const bundle = await build({
-  stdin: {contents: `export * from './src/services/systemNotifications';`, resolveDir: process.cwd(), loader: 'ts'},
+  stdin: {
+    contents: `export * from './src/services/systemNotifications'; export {notificationHandlers} from './src/features/plugins/notifications';`,
+    resolveDir: process.cwd(),
+    loader: 'ts'
+  },
   bundle: true,
   write: false,
   format: 'cjs',
@@ -18,7 +22,9 @@ const bundle = await build({
         builder.onResolve({filter: /^\.\/platform$/}, () => ({path: 'platform', namespace: 'mock'}))
         builder.onResolve({filter: /^@tauri-apps\/plugin-notification$/}, () => ({path: 'notification', namespace: 'mock'}))
         builder.onLoad({filter: /.*/, namespace: 'mock'}, ({path}) => {
-          if (path === 'ipc') return {contents: 'export const isTauri = () => globalThis.systemNotificationTest.tauri'}
+          if (path === 'ipc') {
+            return {contents: 'export const isTauri = () => globalThis.systemNotificationTest.tauri; export const invoke = () => Promise.reject(new Error("Unexpected IPC call"))'}
+          }
           if (path === 'platform') return {contents: 'export const isOHOS = globalThis.systemNotificationTest.ohos'}
           return {
             contents: `export const isPermissionGranted = () => globalThis.systemNotificationTest.isPermissionGranted()
@@ -86,4 +92,14 @@ test('unsupported platforms and plugin failures return explicit results', async 
   assert.equal(await setup({tauri: false}).app.systemNotificationPermission(), 'unsupported')
   assert.equal(await setup({fail: true}).app.systemNotificationPermission(), 'unsupported')
   assert.equal(await setup({fail: true}).app.sendSystemNotification({title: 'BiliMusic'}), 'failed')
+})
+
+test('plugin notifications accept a 500-character body and reject longer bodies before sending', async () => {
+  const {app, calls} = setup()
+  const send = app.notificationHandlers['notifications.send']
+  const session = {check() {}}
+  const body = 'a'.repeat(500)
+  await send(session, {args: [{title: 'BiliMusic', body}]})
+  await assert.rejects(send(session, {args: [{title: 'BiliMusic', body: body + 'a'}]}), {code: 'invalid_argument'})
+  assert.deepEqual(calls.sent, [{title: 'BiliMusic', body}])
 })
