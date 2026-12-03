@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
-from release_changelog import PLATFORMS, validate_note_history
+from release_changelog import PLATFORMS, release_note_baseline, validate_note_history
 
 ANDROID_CERTIFICATE = 'fda2fb923f07c11e93f36f1bba1d1fc6036d67b382b1a64e5f22da51ec756bc2'
 ANDROID_LARGE_IDS = ('android-large', 'android-large-armv7')
@@ -336,7 +336,13 @@ def validate_release_scope(build, manifest, previous):
                 'A new version requires all 11 release entries with a universal car APK')
         require(all(type(p.get('build')) is int and p['build'] == 1 and p['source'] == build['source'] for p in packages),
                 'New release packages must all use build 1 and the planned source')
-    prior_notes = previous.get('updateNotes', [])
+    note_baseline = release_note_baseline(previous, version, build['source']) if build.get('generatedChangelog') else previous
+    if note_baseline is not previous:
+        history = manifest.get('history', [])
+        require(isinstance(history, list) and history and isinstance(history[0], dict)
+                and history[0].get('version') == version and history[1:] == note_baseline['history'],
+                'Expected the reviewed website history to follow the new release')
+    prior_notes = note_baseline.get('updateNotes', [])
     note_targets = {} if replace_android else {
         key: p.get('build', 0) for p in packages for key in package_ids(p)
     }

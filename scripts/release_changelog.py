@@ -3,6 +3,7 @@
 import argparse
 import copy
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -31,8 +32,9 @@ PLATFORMS = {
 CATEGORIES = {'added': '新增', 'changed': '改进', 'fixed': '修复', 'internal': '内部维护'}
 SLUG = r'[a-z0-9][a-z0-9-]{0,59}'
 MAX_NOTE_GROUPS = 32
-MAX_NOTE_CHANGES = 6
+MAX_NOTE_CHANGES = 8
 MAX_NOTE_BYTES = 48 * 1024
+REVIEWED_051_NOTES_DIGEST = '5bb3fb3f50da4c7b6a00ac21c9c6effd18565382f5da0befff6fbd569a73a384'
 
 
 def require(condition, message):
@@ -160,6 +162,22 @@ def bound_notes(entries):
     return bounded
 
 
+def release_note_baseline(previous, version, source):
+    # Carry the checked-in editorial corrections into this version bump while
+    # keeping the live manifest intact for concurrency checks and rollback.
+    if (previous['version'], version) != ('0.5.1', '0.5.2'):
+        return previous
+    keys = ('history', 'updateNotes')
+    notes = {key: previous.get(key) for key in keys}
+    digest = hashlib.sha256(json.dumps(notes, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    if digest != REVIEWED_051_NOTES_DIGEST:
+        return previous
+    require(isinstance(source, str) and re.fullmatch(r'[a-f0-9]{40}', source), 'Expected the release source commit')
+    reviewed = json.loads(git(ROOT, 'show', f'{source}:website/releases.json'))
+    require(reviewed['version'] == previous['version'], 'Expected the reviewed 0.5.1 release notes')
+    return {**previous, **{key: reviewed[key] for key in keys}}
+
+
 def validate_note_history(notes, previous, targets, version):
     """Only the current published builds may add notes; old notes survive in order."""
     require(isinstance(previous, list), 'Previous update notes must be a list')
@@ -211,6 +229,8 @@ def render_groups(selected, published):
 
 def generate_changelog(candidate, previous, version, revision, targets, *, repo=ROOT, fallback_base=None, published_at=None):
     selected = collect_changes(targets, previous, repo, fallback_base)
+    if targets:
+        previous = release_note_baseline(previous, version, next(iter(targets.values()))[1])
     history = copy.deepcopy(previous['history'])
     candidate['history'] = history
     current = next((entry for entry in history if entry['version'] == version), None)
@@ -221,7 +241,7 @@ def generate_changelog(candidate, previous, version, revision, targets, *, repo=
     previous_changes = current.get('changes', [])
     highlights = list(dict.fromkeys(change['summary'] for change, _ in grouped_changes(selected)
                                     if change['kind'] != 'internal' and change['summary'] not in previous_changes))
-    current['changes'] = [*highlights[:6], *previous_changes]
+    current['changes'] = [*highlights[:MAX_NOTE_CHANGES], *previous_changes]
     previous_notes = previous.get('updateNotes', [])
     additions = app_note_groups(version, targets, selected, previous)
     combined = bound_notes([*additions, *previous_notes])

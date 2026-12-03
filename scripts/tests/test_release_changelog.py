@@ -15,6 +15,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from prepare_release import prepare
+import release_changelog
 from publish_release import ApiError, Publisher, release_description, release_downloads, stage_website_apks
 from release_changelog import (GIT_REPOSITORY_VARIABLES, MAX_NOTE_GROUPS, app_note_groups,
                                bound_notes, collect_changes, generate_changelog, git as read_git,
@@ -54,6 +55,33 @@ class ReleaseChangelogTests(unittest.TestCase):
         self.git('add', '-A')
         self.git('commit', '--allow-empty', '-qm', message)
         return self.git('rev-parse', 'HEAD')
+
+    def test_new_release_carries_reviewed_history_and_all_eight_highlights(self):
+        previous = {
+            'version': '0.5.1',
+            'platforms': [{'id': 'android', 'sourceCommit': self.base, 'build': 2}],
+            'history': [{'version': '0.5.1', 'changes': ['旧版重复说明。']}],
+            'updateNotes': [note_group('0.5.1', {'android': 2}, 'old')],
+        }
+        reviewed = {**previous, 'history': [{'version': '0.5.1', 'changes': ['校订后的说明。']}], 'updateNotes': []}
+        template = self.repo / 'website/releases.json'
+        template.parent.mkdir()
+        template.write_text(json.dumps(reviewed))
+        highlights = [f'用户可见的更新 {number}。' for number in range(8)]
+        for number, summary in enumerate(highlights):
+            fragment = self.fragment_dir / f'change-{number}.json'
+            fragment.write_text(json.dumps(note_change(summary, ['all'])))
+        source = self.commit('reviewed notes and new changes')
+        prior_notes = {key: previous[key] for key in ('history', 'updateNotes')}
+        digest = hashlib.sha256(json.dumps(prior_notes, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        with patch.object(release_changelog, 'ROOT', self.repo), patch.object(release_changelog, 'REVIEWED_051_NOTES_DIGEST', digest):
+            candidate = {}
+            generate_changelog(candidate, previous, '0.5.2', 'build1-all', {'android': (1, source)}, repo=self.repo)
+            self.assertEqual(candidate['history'][0]['changes'], highlights)
+            self.assertEqual(candidate['history'][1:], reviewed['history'])
+            self.assertEqual([change['text'] for change in candidate['updateNotes'][0]['changes']], highlights)
+            self.assertEqual(len(candidate['updateNotes']), 1)
+            self.assertEqual(previous['history'][0]['changes'], ['旧版重复说明。'])
 
     def decoy_repository(self):
         """A repository a leaked hook environment would redirect writes to."""

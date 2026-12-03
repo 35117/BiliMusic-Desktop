@@ -1,0 +1,5 @@
+{
+  "kind": "changed",
+  "platforms": ["android", "ohos"],
+  "summary": "异形屏适配移至官方可选插件，Android 手机、平板和鸿蒙可在插件市场安装。"
+}
