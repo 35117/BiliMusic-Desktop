@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "整理云同步请求和插件 SDK 校验，补充边界条件测试。",
+  "detail": "合并 PR #75，降低校验逻辑复杂度，并将插件 SDK 合约与 WebView 测试纳入持续集成。"
+}

@@ -37,31 +37,39 @@ function decodeBytes(encoded) {
   return bytes
 }
 
-function convert(value, mode, depth) {
-  if (depth > 32) throw new PluginError('invalid_argument', 'SDK message is nested too deeply')
-  if (value === undefined || value === null) return null
-  if (mode === 'encode' && value instanceof Uint8Array) {
-    if (value.byteLength > 16 * 1024 * 1024) throw new PluginError('limit_exceeded', 'SDK byte payload is too large')
-    return {$bytes: encodeBytes(value)}
-  }
-  if (typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)) return value
-  if (Array.isArray(value)) {
-    if (value.length > 10_000) throw new PluginError('limit_exceeded', 'SDK array is too large')
-    return Array.from(value, item => convert(item, mode, depth + 1))
-  }
-  if (typeof value !== 'object') throw new PluginError('invalid_argument', 'SDK message contains an unsupported value')
+const reservedMessageKeys = new Set(['__proto__', 'constructor', 'prototype', '$bytes'])
+
+function convertBytes(value) {
+  if (value.byteLength > 16 * 1024 * 1024) throw new PluginError('limit_exceeded', 'SDK byte payload is too large')
+  return {$bytes: encodeBytes(value)}
+}
+
+function convertArray(value, mode, depth) {
+  if (value.length > 10_000) throw new PluginError('limit_exceeded', 'SDK array is too large')
+  return Array.from(value, item => convert(item, mode, depth + 1))
+}
+
+function convertObject(value, mode, depth) {
   const prototype = Object.getPrototypeOf(value)
   if (prototype !== null && prototype !== Object.prototype) throw new PluginError('invalid_argument', 'SDK message must use plain objects')
   const keys = Object.keys(value)
   if (mode === 'decode' && keys.length === 1 && own(value, '$bytes')) return decodeBytes(value.$bytes)
   const result = {}
   for (const key of keys) {
-    if (key === '__proto__' || key === 'constructor' || key === 'prototype' || key === '$bytes') {
-      throw new PluginError('invalid_argument', 'SDK message contains a reserved key')
-    }
+    if (reservedMessageKeys.has(key)) throw new PluginError('invalid_argument', 'SDK message contains a reserved key')
     if (value[key] !== undefined) result[key] = convert(value[key], mode, depth + 1)
   }
   return result
+}
+
+function convert(value, mode, depth) {
+  if (depth > 32) throw new PluginError('invalid_argument', 'SDK message is nested too deeply')
+  if (value === undefined || value === null) return null
+  if (mode === 'encode' && value instanceof Uint8Array) return convertBytes(value)
+  if (typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)) return value
+  if (Array.isArray(value)) return convertArray(value, mode, depth)
+  if (typeof value !== 'object') throw new PluginError('invalid_argument', 'SDK message contains an unsupported value')
+  return convertObject(value, mode, depth)
 }
 
 export const encodeSdkValue = value => convert(value, 'encode', 0)

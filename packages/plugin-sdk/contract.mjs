@@ -55,8 +55,22 @@ const statisticsInput = object({
 }, {cursor: text(64)})
 const localId = value => typeof value === 'string' && /^[a-z][a-z0-9_-]{0,63}$/.test(value)
 const boundName = value => typeof value === 'string' && /^[a-z][a-z0-9._-]{0,127}$/.test(value)
-const pluginId = value => typeof value === 'string' && /^[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?\.[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?$/.test(value)
-const version = value => typeof value === 'string' && /^(?:0|[1-9]\d{0,8})(\.(?:0|[1-9]\d{0,8})){2}$/.test(value)
+const labelCharacters = /^[a-z0-9-]+$/
+const lowerAlphaCharacter = /^[a-z]$/
+const lowerAlphaNumericCharacter = /^[a-z0-9]$/
+const pluginLabel = value => typeof value === 'string' && value.length > 0 && value.length <= 48 &&
+  labelCharacters.test(value) && lowerAlphaCharacter.test(value[0]) && lowerAlphaNumericCharacter.test(value.at(-1))
+const pluginId = value => {
+  if (typeof value !== 'string') return false
+  const labels = value.split('.')
+  return labels.length === 2 && labels.every(pluginLabel)
+}
+const versionComponent = /^[1-9]\d{0,8}$/
+const version = value => {
+  if (typeof value !== 'string') return false
+  const parts = value.split('.')
+  return parts.length === 3 && parts.every(part => part === '0' || versionComponent.test(part))
+}
 const byteMarker = value => object({$bytes: value => typeof value === 'string' && value.length <= 24 * 1024 * 1024 && value.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(value)})(value)
 const bytes = value => value instanceof Uint8Array ? value.byteLength <= 16 * 1024 * 1024 : byteMarker(value)
 const json = (value, depth = 0) => {
@@ -279,7 +293,15 @@ const code = value => isPackagePath(value) && /^code\/.+\.js$/.test(value)
 const unique = values => new Set(values).size === values.length
 const platform = one(...PLUGIN_PLATFORMS)
 const platformList = value => array(platform, PLUGIN_PLATFORMS.length, 1)(value) && unique(value)
-const origin = value => typeof value === 'string' && /^https:\/\/[A-Za-z0-9.-]+(?::[1-9]\d{0,4})?$/.test(value)
+const authorityHost = /^[A-Za-z0-9.-]+$/
+const authorityPort = /^[1-9]\d{0,4}$/
+const origin = value => {
+  if (typeof value !== 'string' || !value.startsWith('https://')) return false
+  const authority = value.slice('https://'.length)
+  const separator = authority.indexOf(':')
+  if (separator < 0) return authorityHost.test(authority)
+  return authorityHost.test(authority.slice(0, separator)) && authorityPort.test(authority.slice(separator + 1))
+}
 const range = object({origin, pathPrefix: value => typeof value === 'string' && value.startsWith('/') && !/[?#\\]/.test(value) && value === value.trim(), methods: array(httpMethod, 7, 1)})
 const permissionScopes = {
   'http.request': object({allow: array(range, 64, 1)}),
@@ -354,48 +376,106 @@ const manifestShape = object({
   minAppVersion: version, platforms: platformList, entry: any(one(null), code), permissions: array(permission, PERMISSIONS.length)
 }, {contributes: contributions, dependencies, minWebView: plain})
 
-export function validateManifest(manifest) {
-  if (!manifestShape(manifest)) throw new PluginError('invalid_argument', 'Invalid plugin manifest')
-  const {entry, platforms, permissions, contributes = {}} = manifest
+const contributionSections = contributes => [
+  contributes.commands, contributes.views, contributes.slots,
+  contributes.settings, contributes.themes, contributes.providers, contributes.iconThemes
+]
+
+function assertWebViewRequirement(manifest, platforms, permissions, contributes) {
   if (manifest.minWebView !== undefined && (!contributes.views?.length || !validMinimumWebView(manifest.minWebView, platforms, permissions))) {
     throw new PluginError('invalid_argument', 'WebView requirements require a declared page and matching platforms', {field: 'minWebView'})
   }
+}
+
+function assertUniquePermissionNames(permissions) {
   if (!unique(permissions.map(item => item.name))) throw new PluginError('invalid_argument', 'Duplicate manifest permission', {field: 'permissions'})
+}
+
+function assertPermissionPlatforms(permissions, platforms) {
   if (permissions.some(item => item.platforms?.some(platform => !platforms.includes(platform)))) {
     throw new PluginError('invalid_argument', 'Permission targets an undeclared platform', {field: 'permissions.platforms'})
   }
+}
+
+function assertDependencies(manifest, platforms) {
   if (manifest.dependencies && (manifest.hostApiVersion !== 2 || !unique(manifest.dependencies.map(item => item.id))
       || manifest.dependencies.some(item => item.id === manifest.id || item.platforms?.some(platform => !platforms.includes(platform))))) {
     throw new PluginError('invalid_argument', 'Invalid plugin dependencies', {field: 'dependencies'})
   }
-  if (contributes.deviceLayout) {
-    const [major, minor, patch] = manifest.minAppVersion.split('.').map(Number)
-    if (manifest.hostApiVersion !== 2 || (major === 0 && (minor < 5 || (minor === 5 && patch < 2))) ||
-        !platforms.some(platform => platform === 'android' || platform === 'harmony')) {
-      throw new PluginError('invalid_argument', 'Device layout requires SDK v2, app 0.5.2 and a supported platform', {field: 'contributes.deviceLayout'})
-    }
+}
+
+function assertDeviceLayout(manifest, platforms, contributes) {
+  if (!contributes.deviceLayout) return
+  const [major, minor, patch] = manifest.minAppVersion.split('.').map(Number)
+  if (manifest.hostApiVersion !== 2 || (major === 0 && (minor < 5 || (minor === 5 && patch < 2))) ||
+      !platforms.some(platform => platform === 'android' || platform === 'harmony')) {
+    throw new PluginError('invalid_argument', 'Device layout requires SDK v2, app 0.5.2 and a supported platform', {field: 'contributes.deviceLayout'})
   }
-  const sections = [contributes.commands, contributes.views, contributes.slots, contributes.settings, contributes.themes, contributes.providers, contributes.iconThemes]
-  if (sections.some(section => section && !unique(section.map(item => item.id)))) throw new PluginError('invalid_argument', 'Duplicate contribution ID', {field: 'contributes'})
+}
+
+function assertUniqueContributionIds(contributes) {
+  if (contributionSections(contributes).some(section => section && !unique(section.map(item => item.id)))) {
+    throw new PluginError('invalid_argument', 'Duplicate contribution ID', {field: 'contributes'})
+  }
+}
+
+function assertSlotContributions(contributes) {
   const commands = new Set(contributes.commands?.map(item => item.id))
-  if (contributes.slots?.some(slot => ((slot.placement === 'explore.cards') !== (slot.template === 'card')) || (slot.command && !commands.has(slot.command)) || (slot.tabLabel !== undefined && slot.template !== 'rankedList'))) {
+  if (contributes.slots?.some(slot => ((slot.placement === 'explore.cards') !== (slot.template === 'card')) ||
+      (slot.command && !commands.has(slot.command)) || (slot.tabLabel !== undefined && slot.template !== 'rankedList'))) {
     throw new PluginError('invalid_argument', 'Invalid slot placement, command, or tab label', {field: 'contributes.slots'})
   }
-  if (contributes.activationEvents && !unique(contributes.activationEvents)) throw new PluginError('invalid_argument', 'Duplicate activation event', {field: 'contributes.activationEvents'})
-  if (entry === null && (sections.slice(0, 3).some(section => section?.length) || contributes.activationEvents?.length)) {
+}
+
+function assertUniqueActivationEvents(contributes) {
+  if (contributes.activationEvents && !unique(contributes.activationEvents)) {
+    throw new PluginError('invalid_argument', 'Duplicate activation event', {field: 'contributes.activationEvents'})
+  }
+}
+
+function assertEntryForExecutableContributions(entry, contributes) {
+  if (entry === null && (contributionSections(contributes).slice(0, 3).some(section => section?.length) || contributes.activationEvents?.length)) {
     throw new PluginError('invalid_argument', 'Executable contributions require a code entry', {field: 'entry'})
   }
-  if (contributes.settings?.some(setting => !validSettingDefault(setting))) throw new PluginError('invalid_argument', 'Invalid setting default or constraint', {field: 'contributes.settings'})
+}
+
+function assertSettingDefaults(contributes) {
+  if (contributes.settings?.some(setting => !validSettingDefault(setting))) {
+    throw new PluginError('invalid_argument', 'Invalid setting default or constraint', {field: 'contributes.settings'})
+  }
+}
+
+function assertProviders(manifest, entry, contributes) {
   if (contributes.providers && (manifest.hostApiVersion !== 2 || entry === null
       || !unique(contributes.providers.map(provider => `${provider.contract}@${provider.version}`)))) {
     throw new PluginError('invalid_argument', 'Invalid provider declarations', {field: 'contributes.providers'})
   }
+}
+
+function assertConfiguration(manifest, contributes) {
   const fields = contributes.configuration?.fields
   if (fields && (manifest.hostApiVersion !== 2 || !unique(fields.map(field => field.key)) || fields.some(field => {
     if (field.type === 'enum') return !unique(field.values) || !field.values.includes(field.default)
     if (field.type === 'integer') return field.default < field.min || field.default > field.max
     return field.type === 'string' && field.default.length > field.maxLength
   }))) throw new PluginError('invalid_argument', 'Invalid plugin configuration', {field: 'contributes.configuration'})
+}
+
+export function validateManifest(manifest) {
+  if (!manifestShape(manifest)) throw new PluginError('invalid_argument', 'Invalid plugin manifest')
+  const {entry, platforms, permissions, contributes = {}} = manifest
+  assertWebViewRequirement(manifest, platforms, permissions, contributes)
+  assertUniquePermissionNames(permissions)
+  assertPermissionPlatforms(permissions, platforms)
+  assertDependencies(manifest, platforms)
+  assertDeviceLayout(manifest, platforms, contributes)
+  assertUniqueContributionIds(contributes)
+  assertSlotContributions(contributes)
+  assertUniqueActivationEvents(contributes)
+  assertEntryForExecutableContributions(entry, contributes)
+  assertSettingDefaults(contributes)
+  assertProviders(manifest, entry, contributes)
+  assertConfiguration(manifest, contributes)
   if (contributes.settings && manifest.hostApiVersion === 2) throw new PluginError('invalid_argument', 'Use contributes.configuration for SDK v2', {field: 'contributes.settings'})
   return manifest
 }

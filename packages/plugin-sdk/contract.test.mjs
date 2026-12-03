@@ -1,0 +1,59 @@
+import {doesNotThrow, throws} from 'node:assert/strict'
+import test from 'node:test'
+import {validateArgs, validateManifest} from './contract.mjs'
+
+const manifest = overrides => ({
+  format: 'bmplugin/1', hostApiVersion: 1, id: 'author.tool', version: '1.0.0',
+  minAppVersion: '1.0.0', entry: 'code/main.js', platforms: ['macos'], permissions: [],
+  ...overrides
+})
+const withVersion = value => manifest({version: value})
+const withOrigins = origins => manifest({permissions: [{name: 'workspace.external', scope: {origins}}]})
+const extensionCall = provider => [{provider, contract: 'catalog.search', version: 1, method: 'search', input: null}]
+const label = length => 'a' + 'b'.repeat(length - 1)
+
+test('plugin ids accept the same two-label shapes as the previous anchored pattern', () => {
+  for (const id of ['a.b', 'author.tool', 'a0.b9', 'a-b.c-1']) {
+    doesNotThrow(() => validateArgs('extensions.call', extensionCall(id)))
+  }
+  for (const id of [`${label(48)}.${label(48)}`, 'a0-9.z9-0']) {
+    doesNotThrow(() => validateArgs('extensions.call', extensionCall(id)))
+  }
+  for (const id of ['A.b', 'a.B', 'a', 'a.b.c', '.b', 'a.', '1a.b', 'a-.b', '-a.b', 'a..b', `${label(49)}.b`, `a.${label(49)}`]) {
+    throws(() => validateArgs('extensions.call', extensionCall(id)), {code: 'invalid_argument'})
+  }
+  throws(() => validateArgs('extensions.call', extensionCall(7)), {code: 'invalid_argument'})
+  throws(() => validateArgs('extensions.call', extensionCall(`${'a'.repeat(100_000)}.b`)), {code: 'invalid_argument'})
+  throws(() => validateArgs('extensions.call', extensionCall(`a.${'b'.repeat(100_000)}`)), {code: 'invalid_argument'})
+  throws(() => validateArgs('extensions.call', extensionCall(`a${'.a'.repeat(50_000)}`)), {code: 'invalid_argument'})
+  doesNotThrow(() => validateArgs('extensions.call', extensionCall(`${label(48)}.${label(48)}`)))
+})
+
+test('versions stay strict three-component semver shapes', () => {
+  for (const value of ['0.0.0', '1.2.3', '999999999.0.1', '1.2.999999999', '12.34.56']) {
+    doesNotThrow(() => validateManifest(withVersion(value)))
+  }
+  for (const value of ['01.2.3', '1.02.3', '1.2.03', '1.2', '1.2.3.x', '', 'a.b.c', '1.2.-3', ' 1.2.3', '1.2.3 ', '1.2.3\n', '1234567890.0.0', '0.1234567890.0']) {
+    throws(() => validateManifest(withVersion(value)), {code: 'invalid_argument'})
+  }
+  throws(() => validateManifest(withVersion(`${'1'.repeat(100_000)}.0.0`)), {code: 'invalid_argument'})
+  throws(() => validateManifest(withVersion(`1.${'9'.repeat(100_000)}.0`)), {code: 'invalid_argument'})
+  throws(() => validateManifest(withVersion(undefined)), {code: 'invalid_argument'})
+})
+
+test('origins accept the same host and port shapes as the previous anchored pattern', () => {
+  const accepted = [
+    'https://example.com', 'https://localhost', 'https://a-b.c.d', 'https://example.com:443',
+    'https://example.com:99999', 'https://.:1', 'https://-:80', `https://${'a'.repeat(100_000)}`,
+    `https://${'a'.repeat(100_000)}:1`
+  ]
+  doesNotThrow(() => validateManifest(withOrigins(accepted)))
+  for (const value of ['http://example.com', 'HTTPS://example.com', 'ftp://example.com', 'https://', 'https://:80',
+    'https://example.com:', 'https://example.com:0', 'https://example.com:0443', 'https://example.com:100000',
+    'https://example.com:80:90', 'https://example.com/path', 'https://exa mple.com', 'https://example.com?x',
+    'https://example.com\n', 42]) {
+    throws(() => validateManifest(withOrigins([value])), {code: 'invalid_argument'})
+  }
+  throws(() => validateManifest(withOrigins([`https://${'a'.repeat(100_000)}\n`])), {code: 'invalid_argument'})
+  throws(() => validateManifest(withOrigins([`https://a:${'9'.repeat(100_000)}`])), {code: 'invalid_argument'})
+})
