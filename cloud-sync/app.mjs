@@ -10,6 +10,13 @@ const creatorGroups = 'creator-groups'
 const oldCreators = 'creators'
 const wideBiasHeader = 'x-bilimusic-lyric-bias'
 const legacyBias = bias => Math.max(-30000, Math.min(30000, bias))
+const acceptedFormats = [checkpoints, trackCheckpoints, oldCreators, creators, creatorGroups]
+const bearerToken = /^Bearer ([\w-]{43})$/
+const revisionTag = /^"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"$/i
+const AUTH_LIMIT = 10
+const SYNC_LIMIT = 120
+const AUTH_WINDOW = 3600000
+const SYNC_WINDOW = 60000
 
 function projectLyricBias(snapshot) {
   return {
@@ -22,7 +29,6 @@ function projectLyricBias(snapshot) {
     )
   }
 }
-
 function preserveLyricBias(snapshot, previous) {
   for (const [key, record] of Object.entries(previous.records)) {
     const update = snapshot.records[key]
@@ -58,19 +64,46 @@ function projectedView(snapshot, format) {
     )
   }
 }
+function restoreFolderScope(records, key, record) {
+  if (record.kind !== 'collectionFolder' || !record.fields.scope || records[key]?.kind !== 'collectionFolder') return
+  records[key].fields.scope = record.fields.scope
+}
+function restoreCreatorRecord(records, key, record, format) {
+  const collection = format !== oldCreators && record.kind === 'collection' && record.fields.bvid.startsWith('up:')
+  const progress = record.kind === 'collectionProgress' && record.fields.reference.startsWith('up:') && Boolean(records[`collection:${record.fields.reference}`])
+  if (!collection && !progress) return false
+  records[key] = record
+  return true
+}
+function restoreCollectionProgress(records, key, record, format) {
+  if (format === oldCreators || format === trackCheckpoints || format === checkpoints) return false
+  if (record.kind !== 'collectionProgress' || !records[`collection:${record.fields.reference}`]) return false
+  records[key] = record
+  return true
+}
+function restoreHistory(records, key, record, format) {
+  if (format === oldCreators || format === trackCheckpoints) return
+  if (record.kind !== 'history' || records[key]?.kind !== 'history') return
+  const fields = records[key].fields
+  if (format !== checkpoints && fields.playedAt === record.fields.playedAt.slice(0, 19)) fields.playedAt = record.fields.playedAt
+  if (record.fields.resume !== undefined) fields.resume = record.fields.resume
+}
 function preserveExtendedRecords(snapshot, previous, format) {
+  const records = snapshot.records
   for (const [key, record] of Object.entries(previous.records)) {
-    if (record.kind === 'collectionFolder' && record.fields.scope && snapshot.records[key]?.kind === 'collectionFolder') snapshot.records[key].fields.scope = record.fields.scope
-    if ((format !== oldCreators && record.kind === 'collection' && record.fields.bvid.startsWith('up:')) || (record.kind === 'collectionProgress' && record.fields.reference.startsWith('up:') && snapshot.records[`collection:${record.fields.reference}`])) {
-      snapshot.records[key] = record
-    } else if (format !== oldCreators && format !== trackCheckpoints && format !== checkpoints && record.kind === 'collectionProgress' && snapshot.records[`collection:${record.fields.reference}`]) {
-      snapshot.records[key] = record
-    } else if (format !== oldCreators && format !== trackCheckpoints && record.kind === 'history' && snapshot.records[key]?.kind === 'history') {
-      const fields = snapshot.records[key].fields
-      if (format !== checkpoints && fields.playedAt === record.fields.playedAt.slice(0, 19)) fields.playedAt = record.fields.playedAt
-      if (record.fields.resume !== undefined) fields.resume = record.fields.resume
-    }
+    restoreFolderScope(records, key, record)
+    if (restoreCreatorRecord(records, key, record, format)) continue
+    if (restoreCollectionProgress(records, key, record, format)) continue
+    restoreHistory(records, key, record, format)
   }
+}
+function restoreFolderScopes(snapshot, previous) {
+  for (const [key, record] of Object.entries(previous.records)) restoreFolderScope(snapshot.records, key, record)
+}
+function mergeExistingSnapshot(snapshot, previous, format, supportsWideBias) {
+  if (format === creators) restoreFolderScopes(snapshot, previous)
+  else if (format !== creatorGroups) preserveExtendedRecords(snapshot, previous, format)
+  if (!supportsWideBias) preserveLyricBias(snapshot, previous)
 }
 const hash = s => createHash('sha256').update(s).digest('hex')
 export async function verifyBilibili(cookie) {
@@ -96,95 +129,108 @@ async function readJson(req, max = MAX_BYTES) {
     throw new ApiError(400, 'JSON无效')
   }
 }
+function sendJson(res, status, value, headers = {}) {
+  res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers})
+  res.end(JSON.stringify(value))
+}
+function clientAddress(req, trustProxy) {
+  if (!trustProxy) return req.socket.remoteAddress
+  return (
+    String(req.headers['x-forwarded-for'] || '')
+      .split(',')
+      .at(-1)
+      ?.trim() || req.socket.remoteAddress
+  )
+}
+function isRateLimited(req, path, trustProxy, limits) {
+  const bucket = `${clientAddress(req, trustProxy)}:${path === '/auth' ? 'auth' : 'sync'}`
+  const now = Date.now()
+  for (const [key, entry] of limits) if (entry.until < now) limits.delete(key)
+  if (limits.size > 10000) throw new ApiError(503, '服务繁忙')
+  const limit = limits.get(bucket) || {count: 0, until: now + (path === '/auth' ? AUTH_WINDOW : SYNC_WINDOW)}
+  limits.set(bucket, limit)
+  return ++limit.count > (path === '/auth' ? AUTH_LIMIT : SYNC_LIMIT)
+}
+async function authenticateRequest(req, store) {
+  const token = req.headers.authorization?.match(bearerToken)?.[1]
+  if (!token) return null
+  const uid = await store.authenticate(hash(token))
+  return uid ? {uid, tokenHash: hash(token)} : null
+}
+async function handleAuth(req, res, store, verify) {
+  const body = await readJson(req, 12000)
+  if (typeof body.cookie !== 'string' || body.cookie.length > 10000 || !body.cookie.includes('SESSDATA=') || /[\r\n]/.test(body.cookie)) throw new ApiError(400, '登录验证参数无效')
+  const uid = await verify(body.cookie)
+  body.cookie = ''
+  const token = randomBytes(32).toString('base64url')
+  await store.session(hash(token), uid)
+  sendJson(res, 200, {uid, token, expiresIn: 30 * 86400})
+}
+async function handleGetVault(req, res, store, uid) {
+  const format = req.headers[formatHeader]
+  const headers = acceptedFormats.includes(format) ? {[formatHeader]: format} : {}
+  const supportsWideBias = req.headers[wideBiasHeader] === 'wide'
+  if (supportsWideBias) headers[wideBiasHeader] = 'wide'
+  const vault = await store.read(uid)
+  if (!vault?.snapshot) return sendJson(res, 404, {message: '尚无同步数据'}, headers)
+  const view = projectedView(vault.snapshot, format)
+  sendJson(res, 200, supportsWideBias ? view : projectLyricBias(view), {...headers, ETag: `"${vault.revision}"`})
+}
+async function handlePutVault(req, res, store, uid, tokenHash) {
+  const snapshot = validateSnapshot(await readJson(req), uid)
+  const match = req.headers['if-match']
+  const create = req.headers['if-none-match'] === '*'
+  if (!match && !create) throw new ApiError(428, '必须提供版本条件')
+  if (match && !revisionTag.test(match)) throw new ApiError(400, '版本标识无效')
+  const expected = match?.replace(/^"|"$/g, '')
+  const format = req.headers[formatHeader]
+  const supportsWideBias = req.headers[wideBiasHeader] === 'wide'
+  if (expected && !create && (format !== creatorGroups || !supportsWideBias)) {
+    const current = await store.read(uid)
+    if (current?.revision !== expected) throw new ApiError(412, '云端已更新，请重新合并')
+    if (current.snapshot) mergeExistingSnapshot(snapshot, current.snapshot, format, supportsWideBias)
+    validateSnapshot(snapshot, uid)
+  }
+  const revision = await store.write(uid, expected, create, snapshot, tokenHash)
+  if (!revision) {
+    throw new ApiError(412, '云端已更新，请重新合并')
+  }
+  sendJson(res, 200, {ok: true}, {ETag: `"${revision}"`})
+}
+async function handleAuthenticated(req, res, path, store) {
+  const auth = await authenticateRequest(req, store)
+  if (!auth) throw new ApiError(401, '同步授权已失效')
+  if (await statisticsRequest(req, res, store, auth.uid, path, auth.tokenHash)) return
+  if (path === '/vault' && req.method === 'GET') return handleGetVault(req, res, store, auth.uid)
+  if (path === '/vault' && req.method === 'PUT') return handlePutVault(req, res, store, auth.uid, auth.tokenHash)
+  if (path === '/session' && req.method === 'DELETE') {
+    await store.revoke(auth.tokenHash)
+    return sendJson(res, 200, {ok: true})
+  }
+  if (path === '/vault' && req.method === 'DELETE') {
+    await store.remove(auth.uid)
+    return sendJson(res, 200, {ok: true})
+  }
+  throw new ApiError(404, '接口不存在')
+}
 export function createHandler(store, {verify = verifyBilibili, trustProxy = false} = {}) {
   const limits = new Map()
   return async (req, res) => {
-    const json = (status, value, headers = {}) => {
-      res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers})
-      res.end(JSON.stringify(value))
-    }
     try {
       const path = new URL(req.url, 'http://localhost').pathname.replace(/^\/api\/sync\/v1/, '')
-      if (path === '/policy' && req.method === 'GET') return json(200, syncPolicy)
+      if (path === '/policy' && req.method === 'GET') return sendJson(res, 200, syncPolicy)
       if (path === '/health' && req.method === 'GET') {
         await store.health()
-        return json(200, {status: 'ok'})
+        return sendJson(res, 200, {status: 'ok'})
       }
-      const address = trustProxy
-        ? String(req.headers['x-forwarded-for'] || '')
-            .split(',')
-            .at(-1)
-            ?.trim() || req.socket.remoteAddress
-        : req.socket.remoteAddress
-      const bucket = `${address}:${path === '/auth' ? 'auth' : 'sync'}`
-      const now = Date.now()
-      for (const [k, v] of limits) if (v.until < now) limits.delete(k)
-      if (limits.size > 10000) throw new ApiError(503, '服务繁忙')
-      const limit = limits.get(bucket) || {count: 0, until: now + (path === '/auth' ? 3600000 : 60000)}
-      limits.set(bucket, limit)
-      if (++limit.count > (path === '/auth' ? 10 : 120)) return json(429, {message: '请求过于频繁'}, {'Retry-After': '60'})
+      if (isRateLimited(req, path, trustProxy, limits)) return sendJson(res, 429, {message: '请求过于频繁'}, {'Retry-After': '60'})
       if (path === '/auth' && req.method === 'POST') {
-        const body = await readJson(req, 12000)
-        if (typeof body.cookie !== 'string' || body.cookie.length > 10000 || !body.cookie.includes('SESSDATA=') || /[\r\n]/.test(body.cookie)) throw new ApiError(400, '登录验证参数无效')
-        const uid = await verify(body.cookie)
-        body.cookie = ''
-        const token = randomBytes(32).toString('base64url')
-        await store.session(hash(token), uid)
-        return json(200, {uid, token, expiresIn: 30 * 86400})
+        await handleAuth(req, res, store, verify)
+        return
       }
-      const token = req.headers.authorization?.match(/^Bearer ([\w-]{43})$/)?.[1]
-      const uid = token ? await store.authenticate(hash(token)) : null
-      if (!uid) throw new ApiError(401, '同步授权已失效')
-      if (await statisticsRequest(req, res, store, uid, path, hash(token))) return
-      if (path === '/vault' && req.method === 'GET') {
-        const format = req.headers[formatHeader]
-        const headers = [checkpoints, trackCheckpoints, oldCreators, creators, creatorGroups].includes(format) ? {[formatHeader]: format} : {}
-        const supportsWideBias = req.headers[wideBiasHeader] === 'wide'
-        if (supportsWideBias) headers[wideBiasHeader] = 'wide'
-        const v = await store.read(uid)
-        if (!v?.snapshot) return json(404, {message: '尚无同步数据'}, headers)
-        const view = projectedView(v.snapshot, format)
-        return json(200, supportsWideBias ? view : projectLyricBias(view), {...headers, ETag: `"${v.revision}"`})
-      }
-      if (path === '/vault' && req.method === 'PUT') {
-        const snapshot = validateSnapshot(await readJson(req), uid)
-        const match = req.headers['if-match']
-        const create = req.headers['if-none-match'] === '*'
-        if (!match && !create) throw new ApiError(428, '必须提供版本条件')
-        if (match && !/^"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"$/i.test(match)) throw new ApiError(400, '版本标识无效')
-        const expected = match?.replace(/^"|"$/g, '')
-        const format = req.headers[formatHeader]
-        const supportsWideBias = req.headers[wideBiasHeader] === 'wide'
-        if (expected && !create && (format !== creatorGroups || !supportsWideBias)) {
-          const current = await store.read(uid)
-          if (current?.revision !== expected) throw new ApiError(412, '云端已更新，请重新合并')
-          if (current.snapshot) {
-            if (format === creators) {
-              for (const [key, record] of Object.entries(current.snapshot.records)) {
-                if (record.kind === 'collectionFolder' && record.fields.scope && snapshot.records[key]?.kind === 'collectionFolder') snapshot.records[key].fields.scope = record.fields.scope
-              }
-            } else if (format !== creatorGroups) preserveExtendedRecords(snapshot, current.snapshot, format)
-            if (!supportsWideBias) preserveLyricBias(snapshot, current.snapshot)
-          }
-          validateSnapshot(snapshot, uid)
-        }
-        const revision = await store.write(uid, expected, create, snapshot, hash(token))
-        if (!revision) {
-          throw new ApiError(412, '云端已更新，请重新合并')
-        }
-        return json(200, {ok: true}, {ETag: `"${revision}"`})
-      }
-      if (path === '/session' && req.method === 'DELETE') {
-        await store.revoke(hash(token))
-        return json(200, {ok: true})
-      }
-      if (path === '/vault' && req.method === 'DELETE') {
-        await store.remove(uid)
-        return json(200, {ok: true})
-      }
-      throw new ApiError(404, '接口不存在')
+      return await handleAuthenticated(req, res, path, store)
     } catch (e) {
-      if (!res.headersSent) json(e.status || 503, {message: e instanceof ApiError ? e.message : '同步服务暂不可用'})
+      if (!res.headersSent) sendJson(res, e.status || 503, {message: e instanceof ApiError ? e.message : '同步服务暂不可用'})
       else res.end()
     }
   }
