@@ -26,19 +26,19 @@
   }
   :root[data-layout="mobile"] .hero .eyebrow {
     display: block;
-    font-size: 10px;
+    font-size: var(--text-10);
     line-height: 1.2;
   }
   :root[data-layout="mobile"] .hero h2 {
     margin: 6px 0 5px;
-    font-size: 24px;
+    font-size: var(--text-24);
     font-weight: 650;
     line-height: 1.25;
     overflow-wrap: anywhere;
   }
   :root[data-layout="mobile"] .hero p {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--text-14);
     line-height: 1.4;
     white-space: nowrap;
     overflow: hidden;
@@ -49,7 +49,7 @@
     min-height: 46px;
     margin: 0;
     padding: 0 16px;
-    font-size: 13px;
+    font-size: var(--text-13);
     white-space: nowrap;
     box-shadow: none;
   }
@@ -126,10 +126,10 @@
     border-radius: 9px;
   }
   :root[data-layout="mobile"] :is(.listening-library, .collections-view) .playlist-card strong {
-    font-size: 14px;
+    font-size: var(--text-14);
   }
   :root[data-layout="mobile"] :is(.listening-library, .collections-view) .playlist-card small {
-    font-size: 11.5px;
+    font-size: var(--text-11-5);
   }
   :root[data-layout="mobile"] .collection-entries {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -278,7 +278,7 @@
     gap: 4px;
   }
   :root[data-layout="mobile"] .rail-button > .mobile-nav-label {
-    font-size: 11px;
+    font-size: var(--text-11);
   }
 
   /* Touch-friendly sidebar library without hover-only hidden controls */
@@ -287,7 +287,7 @@
   }
   :root[data-layout="mobile"] .library-panel .library-brand h1 {
     margin: 0 6px 20px;
-    font-size: 21px;
+    font-size: var(--text-21);
   }
   :root[data-layout="mobile"] .library-panel .sidebar-heading-actions {
     opacity: .92;
@@ -299,7 +299,7 @@
   :root[data-layout="mobile"] .library-panel .section-heading > .sidebar-collapse,
   :root[data-layout="mobile"] .library-panel .collections-sidebar > .collections-heading > .collections-collapse {
     min-height: 36px;
-    font-size: 13px;
+    font-size: var(--text-13);
   }
   :root[data-layout="mobile"] .library-panel .collection-item,
   :root[data-layout="mobile"] .library-panel .creator-sidebar-row .creator-open {
@@ -357,7 +357,7 @@
     min-height: 44px;
     padding: 0 4px 2px;
     border-radius: 10px 10px 0 0;
-    font-size: 15.5px;
+    font-size: var(--text-15-5);
     font-weight: 500;
     color: var(--muted);
   }
@@ -442,7 +442,7 @@
     border-radius: 14px;
   }
   :root[data-layout="mobile"] .search-field input {
-    font-size: 15px;
+    font-size: var(--text-15);
   }
 
   /* Touch-sized bottom playback dock */
@@ -520,7 +520,7 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 12px;
+    font-size: var(--text-12);
     white-space: nowrap;
   }
   :root[data-layout="mobile"] .queue-drawer:not(.queue-sheet) .queue-entry {

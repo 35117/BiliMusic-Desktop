@@ -9,7 +9,7 @@
   border: 1px solid transparent;
   border-radius: 8px;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-13);
   line-height: 1.25;
   white-space: nowrap;
   cursor: pointer;
@@ -75,7 +75,7 @@
   border: 0;
   border-radius: 7px;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-14);
   text-align: left;
   cursor: pointer;
 }

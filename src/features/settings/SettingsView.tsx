@@ -1,3 +1,4 @@
+import {TextSizeSettings} from './TextSizeSettings'
 import {PluginThemeSetting} from './PluginThemeSetting'
 import {LocalDataSettings} from './LocalDataSettings'
 import {ExtensionSettingsEntry} from './ExtensionsSettings'
@@ -92,6 +93,7 @@ export function SettingsView({embedded = false, onOpenExtensions}: {readonly emb
               )}
             </div>
           </div>
+          <TextSizeSettings />
           <PluginThemeSetting />
           {supportsSafeAreaTweak && <SafeAreaSettings />}
         </div>

@@ -1,9 +1,9 @@
 .video-description-text { white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text; }
 .comment-video-description { margin:10px 0 4px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel-raised);color:var(--ink); }
-.comment-video-description > strong { font-size:13px; }
-.comment-video-description > p { margin:6px 0 0;font-size:13px;line-height:1.6;color:var(--muted); }
+.comment-video-description > strong { font-size:var(--text-13); }
+.comment-video-description > p { margin:6px 0 0;font-size:var(--text-13);line-height:1.6;color:var(--muted); }
 .comment-video-description > p[data-collapsed="true"] { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;max-height:4.8em;overflow:hidden; }
-.comment-video-description > button { display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 6px;margin:2px 0 -4px -6px;border:0;background:transparent;color:var(--cyan);font:inherit;font-size:13px; }
+.comment-video-description > button { display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 6px;margin:2px 0 -4px -6px;border:0;background:transparent;color:var(--cyan);font:inherit;font-size:var(--text-13); }
 .comment-video-description > button[aria-expanded="true"] svg { transform:rotate(180deg); }
 :root[data-layout="mobile"] .comment-video-description > button { min-height:44px; }
 .collection-dialog.video-description-dialog { width:min(560px,100%); }

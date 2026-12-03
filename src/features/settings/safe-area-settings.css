@@ -40,7 +40,7 @@
   border-radius: 999px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, .42);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-12);
   font-variant-numeric: tabular-nums;
   cursor: grab;
   user-select: none;
@@ -77,8 +77,8 @@
 }
 
 .safe-area-heading { display: grid; gap: 4px; }
-.safe-area-heading strong { font-size: 14px; }
-.safe-area-heading small { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.safe-area-heading strong { font-size: var(--text-14); }
+.safe-area-heading small { color: var(--muted); font-size: var(--text-11); line-height: 1.5; }
 
 .safe-area-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .safe-area-actions button {
@@ -92,7 +92,7 @@
   border: 1px solid var(--line);
   border-radius: 9px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-12);
   cursor: pointer;
 }
 .safe-area-actions button:first-child { margin-right: auto; color: var(--muted); }

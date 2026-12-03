@@ -1,3 +1,14 @@
+// Keep in sync with src/domain/textScale.ts.
+try {
+  var storedTextScale = localStorage.getItem('bilimusic-text-scale')
+  var textPercent = storedTextScale && storedTextScale.trim() ? Number(storedTextScale) : 100
+  if (!isFinite(textPercent)) textPercent = 100
+  textPercent = Math.min(1000, Math.max(50, Math.round(textPercent)))
+  document.documentElement.style.setProperty('--text-scale', String(textPercent / 100))
+} catch (_) {
+  // The default CSS scale also works when storage is blocked.
+}
+
 // Paint the stored theme before the module loads. Keep this in sync with
 // src/domain/theme.ts: anything that is not light/dark/system is dark, and a
 // `system` preference resolves through the media query when the WebView has one.

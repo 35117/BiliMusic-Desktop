@@ -1,0 +1,131 @@
+.settings-card.text-size-setting {
+  grid-template-columns: 42px minmax(0, 1fr);
+}
+
+.text-size-label {
+  min-width: 0;
+  font-size: var(--text-12);
+  font-weight: 600;
+}
+
+.text-size-controls {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  grid-gap: 8px;
+  min-width: 0;
+  font-size: var(--text-12);
+}
+
+.text-size-controls output,
+.text-size-custom {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.text-size-controls .text-size-slider {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  margin: 0;
+}
+
+.text-size-controls .text-size-slider::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -6.25px;
+}
+
+.text-size-controls .text-size-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+}
+
+.text-size-controls .text-size-slider:focus,
+.text-size-controls .ui-btn:focus,
+.text-size-custom input:focus {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.text-size-custom {
+  display: flex;
+  align-items: center;
+}
+
+.text-size-custom input {
+  box-sizing: border-box;
+  width: 4.5em;
+  margin-right: 4px;
+  min-height: 36px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--base);
+}
+
+.text-size-controls .ui-btn {
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.text-size-hint {
+  grid-column: 2;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-11);
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+
+.large-setting-row.text-size-setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-gap: 8px 16px;
+}
+
+.large-setting-row .text-size-label,
+.large-setting-row .text-size-controls {
+  font-size: var(--text-rem-1);
+}
+
+.large-setting-row .text-size-controls .ui-btn {
+  border: 1px solid var(--ui-button-border, var(--line));
+  color: var(--ui-button-ink, var(--ink));
+  background: var(--ui-button-surface, var(--panel));
+}
+
+.large-setting-row .text-size-controls .ui-btn:hover {
+  border-color: var(--cyan);
+}
+
+.large-setting-row .text-size-slider,
+.large-setting-row .text-size-custom input {
+  min-height: var(--large-target);
+}
+
+.text-size-setting[data-enlarged] .text-size-label,
+.text-size-setting[data-enlarged] .text-size-controls,
+.text-size-setting[data-enlarged] .text-size-hint {
+  font-size: var(--text-size-editor-limit);
+}
+
+.large-setting-row.text-size-setting[data-enlarged] .text-size-label,
+.large-setting-row.text-size-setting[data-enlarged] .text-size-controls,
+.large-setting-row.text-size-setting[data-enlarged] .text-size-hint {
+  font-size: var(--text-size-editor-limit-large);
+}
+
+@media (max-width: 620px) {
+  .text-size-setting .text-size-controls,
+  .text-size-setting .text-size-hint {
+    grid-column: 1 / -1;
+  }
+
+  .large-setting-row.text-size-setting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

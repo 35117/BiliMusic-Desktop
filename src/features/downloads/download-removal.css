@@ -21,7 +21,7 @@
 }
 .downloads-view > .download-selection-controls { justify-content:flex-end;margin-bottom:4px; }
 .download-selection-controls > * + * { margin-left:4px; }
-.download-selection-controls > span { color:var(--muted);font-size:12px; }
+.download-selection-controls > span { color:var(--muted);font-size:var(--text-12); }
 .download-selection-controls > button {
   min-height:38px;
   gap:0;
@@ -31,7 +31,7 @@
 .download-selection-controls > button:not(:disabled):hover { background:var(--panel-raised); }
 .download-selection-controls > .action-danger { color:var(--coral); }
 .download-removal-dialog .download-removal-name { overflow-wrap:break-word;color:var(--ink);font-weight:600; }
-.download-removal-failures { color:var(--coral);font-size:13px; }
+.download-removal-failures { color:var(--coral);font-size:var(--text-13); }
 .download-removal-failures > p { color:inherit; }
 .download-removal-failures > ul { padding-left:20px;margin:6px 0 0; }
 .download-removal-failures li + li { margin-top:4px; }
@@ -68,7 +68,7 @@
 }
 .download-select-button[aria-checked="true"] > .download-check { border-color:var(--brand-accent);background:var(--brand-accent); }
 .download-select-button > .download-check > svg { width:13px;height:13px;margin:0; }
-[data-layout="large"] .download-selection-controls > span { font-size:.9rem; }
+[data-layout="large"] .download-selection-controls > span { font-size:var(--text-rem-0-9); }
 [data-layout="large"] .download-selection-controls > button { min-height:var(--large-target);gap:0; }
 [data-layout="large"] .download-selection-controls > .action-danger,
 [data-layout="large"] .download-removal-dialog .action-danger { color:var(--coral); }

@@ -4,7 +4,7 @@
 .diagnostics-environment, .diagnostics-notice {
   margin: 0 0 12px;
   color: var(--muted);
-  font-size: .85rem;
+  font-size: var(--text-rem-0-85);
   overflow-wrap: anywhere;
 }
 .diagnostics-filters, .diagnostics-actions {
@@ -59,7 +59,7 @@
   align-items: center;
   padding: 8px 2px;
   border-bottom: 1px solid var(--line);
-  font-size: .85rem;
+  font-size: var(--text-rem-0-85);
 }
 .diagnostics-timeline li:last-child { border-bottom: 0; }
 .diagnostics-timeline li time, .diagnostics-timeline li small {
@@ -87,10 +87,10 @@
   flex-wrap: wrap;
   justify-content: flex-start;
 }
-.diagnostics-settings-actions button { min-height:36px;margin:0 6px 6px 0;font-size:12px; }
+.diagnostics-settings-actions button { min-height:36px;margin:0 6px 6px 0;font-size:var(--text-12); }
 .diagnostics-settings-feedback { display:block;margin-top:4px; }
 @media (max-width: 430px) {
   .diagnostics-filters button { padding-inline: 7px; }
-  .diagnostics-environment { font-size: .8rem; }
+  .diagnostics-environment { font-size: var(--text-rem-0-8); }
   .diagnostics-settings-actions button { min-height:44px; }
 }

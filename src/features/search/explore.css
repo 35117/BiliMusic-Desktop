@@ -2,7 +2,7 @@
 .explore-topbar-title, .recommendation-topbar h1 {
   margin: 0;
   color: var(--ink);
-  font-size: 22px;
+  font-size: var(--text-22);
   white-space: nowrap;
 }
 .topbar.recommendation-topbar, .large-recommendation-topbar {
@@ -62,11 +62,11 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
-.explore-date strong { font-size: 25px; }
-.explore-date small { margin-top: 3px; font-size: 11px; }
+.explore-date strong { font-size: var(--text-25); }
+.explore-date small { margin-top: 3px; font-size: var(--text-11); }
 .explore-card-copy { display: grid; grid-row-gap: 4px; min-width: 0; justify-self: start; }
-.explore-card-copy strong { font-size: 18px; white-space: nowrap; }
-.explore-card-copy small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.explore-card-copy strong { font-size: var(--text-18); white-space: nowrap; }
+.explore-card-copy small { color: var(--muted); font-size: var(--text-12); white-space: nowrap; }
 .explore-card > svg { color: var(--explore-accent); }
 
 .explore-hot { margin-top: 18px; }
@@ -80,7 +80,7 @@
   background: var(--panel-raised);
   border: 1px solid var(--line);
   border-radius: 8px;
-  font-size: 13px;
+  font-size: var(--text-13);
   cursor: pointer;
 }
 .explore-hot-sources button[aria-pressed="true"] {
@@ -100,7 +100,7 @@
   border: 1px solid var(--line);
   border-radius: 12px;
 }
-.explore-hot-board > h2 { margin: 0 0 5px; font-size: 16px; }
+.explore-hot-board > h2 { margin: 0 0 5px; font-size: var(--text-16); }
 .explore-hot-charts > .explore-hot-board[data-span="full"],
 .explore-hot-charts > .explore-hot-board:only-child,
 .explore-hot-charts > .explore-hot-board[data-span="full"] + .explore-hot-board:last-child { grid-column: 1 / -1; }
@@ -128,7 +128,7 @@
   background: transparent;
   border: 0;
   border-radius: 7px;
-  font-size: 14px;
+  font-size: var(--text-14);
   text-align: left;
   cursor: pointer;
 }
@@ -141,7 +141,7 @@
   flex: none;
   margin-left: 6px;
   color: var(--brand-accent);
-  font-size: 11px;
+  font-size: var(--text-11);
   font-weight: 700;
   line-height: 1;
 }
@@ -154,11 +154,11 @@
   background: transparent;
   border: 0;
   border-radius: 7px;
-  font-size: 13px;
+  font-size: var(--text-13);
   cursor: pointer;
 }
 .explore-hot-action:hover { text-decoration: underline; }
-.explore-hot-status { margin: 8px 4px; color: var(--muted); font-size: 12px; }
+.explore-hot-status { margin: 8px 4px; color: var(--muted); font-size: var(--text-12); }
 .explore-hot-message { min-height: 60px; padding: 8px 0; }
 
 @media (max-width: 960px) {
@@ -175,13 +175,13 @@
   }
   .explore-topbar ~ .stage-scroll { height: calc(100% - 101px); }
   .topbar.searching.explore-topbar .search-field { grid-column: 1; }
-  .explore-topbar-title { font-size: 21px; }
+  .explore-topbar-title { font-size: var(--text-21); }
   .explore-recommendations { grid-column-gap: 8px; }
   .explore-landing .explore-card { grid-template-columns: 36px minmax(0, 1fr); grid-column-gap: 8px; padding: 9px 8px; }
   .explore-card-mark { min-height: 42px; }
   .explore-card-mark > svg { width: 22px; height: 22px; }
-  .explore-date strong { font-size: 21px; }
-  .explore-card-copy strong { font-size: 15px; }
+  .explore-date strong { font-size: var(--text-21); }
+  .explore-card-copy strong { font-size: var(--text-15); }
   .explore-card > svg { display: none; }
 }
 
@@ -200,7 +200,7 @@
 [data-layout="large"] .large-explore-top input { padding: 7px 0; }
 [data-layout="large"] .large-recommendation-topbar { margin-bottom: 8px; }
 [data-layout="large"] .explore-hot .explore-ranks button,
-[data-layout="large"] .explore-hot .explore-hot-action { min-height: 46px; font-size: 1rem; }
+[data-layout="large"] .explore-hot .explore-hot-action { min-height: 46px; font-size: var(--text-rem-1); }
 @media (max-height: 600px) {
   [data-layout="large"] .large-explore-top { margin-bottom: 8px; }
   [data-layout="large"] .large-explore-top > .large-search { min-height: 50px; padding-top: 3px; padding-bottom: 3px; }

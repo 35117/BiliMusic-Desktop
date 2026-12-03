@@ -31,7 +31,7 @@
 }
 .creator-folder-style-preview > .creator-folder-tile { width: 56px; height: 56px; flex: none; border-radius: 12px; margin-right: 12px; }
 .creator-folder-style-preview > strong { min-width: 0; overflow-wrap: break-word; }
-.creator-folder-style-field > span { display: block; margin-bottom: 8px; color: var(--muted); font-size: .85rem; }
+.creator-folder-style-field > span { display: block; margin-bottom: 8px; color: var(--muted); font-size: var(--text-rem-0-85); }
 .creator-folder-style-options { display: grid; grid-gap: 7px; }
 .creator-folder-style-options.colors { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .creator-folder-style-options.patterns { grid-template-columns: repeat(4, minmax(0, 1fr)); }

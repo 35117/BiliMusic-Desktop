@@ -4,9 +4,9 @@
 .creator-actions .action-menu-trigger { border:0;background:transparent;color:var(--muted); }
 .creator-row > .creator-open { min-width:0;flex:1; }
 .creator-copy strong,.creator-copy small { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-.creator-menu-label { display:block;padding:8px 10px;color:var(--muted);font-size:11px; }
-.creator-note-form label { display:grid;gap:10px;color:var(--muted);font-size:13px; }
-.creator-note-form input { width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--base);color:var(--ink);padding:10px 12px;font-size:16px; }
+.creator-menu-label { display:block;padding:8px 10px;color:var(--muted);font-size:var(--text-11); }
+.creator-note-form label { display:grid;gap:10px;color:var(--muted);font-size:var(--text-13); }
+.creator-note-form input { width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--base);color:var(--ink);padding:10px 12px;font-size:var(--text-16); }
 .creator-note-form > button { margin-top:16px; }
 .collection-topbar-search { min-width:0;flex:1; }
 .scoped-search-field input { min-width:0; }
@@ -22,14 +22,14 @@
 @media (max-width: 360px) {
   .creator-page .video-parts-actions .collection-flat-button > span { display:none; }
 }
-.creator-search-summary { margin:18px 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere; }
+.creator-search-summary { margin:18px 0;color:var(--muted);font-size:var(--text-13);overflow-wrap:anywhere; }
 @media(max-width:960px) {
  .topbar.scoped-content-search .collection-topbar-search { display:flex;min-width:0; }
 
 }
 .creator-import-dialog { display:flex;flex-direction:column;width:min(520px,100%);max-height:80dvh;padding:20px;gap:0;border-radius:22px; }
 .creator-import-dialog > header { flex:none;margin-bottom:14px; }
-.creator-import-dialog h3 { font-size:18px; }
+.creator-import-dialog h3 { font-size:var(--text-18); }
 .creator-import-dialog > .import-body { padding:4px 2px 12px; }
 .creator-import-dialog > .import-footer { padding:14px 0 0; }
 .creator-import-dialog .import-folders > button { min-height:62px; }

@@ -6,7 +6,7 @@
   flex: 1;
   min-height: 0;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--text-14);
 }
 .chapter-edit-labels,
 .chapter-edit-row {
@@ -16,7 +16,7 @@
   gap: 8px;
   padding-inline: 3px;
 }
-.chapter-edit-labels { padding-block: 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.chapter-edit-labels { padding-block: 8px; color: var(--muted); font-size: var(--text-13); font-weight: 600; }
 .chapter-edit-labels > span { padding-inline-start: 10px; }
 .chapter-edit-scroll {
   min-height: 0;
@@ -43,7 +43,7 @@
 .chapter-edit-form input::placeholder { color: var(--muted); }
 .chapter-edit-time { font-variant-numeric: tabular-nums; }
 .chapter-edit-title { display: grid; gap: 4px; min-width: 0; }
-.chapter-edit-title small { overflow: hidden; padding-inline: 10px; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.chapter-edit-title small { overflow: hidden; padding-inline: 10px; color: var(--muted); font-size: var(--text-12); text-overflow: ellipsis; white-space: nowrap; }
 .chapter-edit-form button, .comment-chapter-status button {
   display: inline-flex;
   align-items: center;
@@ -66,10 +66,10 @@
 .chapter-edit-form .chapter-edit-cancel, .comment-chapter-status .chapter-edit-cancel { border-color: var(--line); background: var(--panel); }
 .chapter-edit-controls { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .chapter-edit-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
-:root[data-layout="mobile"] .chapter-edit-actions > button { font-size: 13px; }
+:root[data-layout="mobile"] .chapter-edit-actions > button { font-size: var(--text-13); }
 .chapter-edit-form .chapter-edit-confirm { background: var(--cyan); color: #07131b; }
 :root[data-theme="light"] .chapter-edit-form .chapter-edit-confirm { color: #fff; }
-.chapter-edit-error { color: var(--coral); font-size: 13px; }
+.chapter-edit-error { color: var(--coral); font-size: var(--text-13); }
 @media (hover: hover) {
   .chapter-edit-form :is(.chapter-edit-add,.chapter-edit-remove,.chapter-edit-cancel):hover:not(:disabled),
   .comment-chapter-status .chapter-edit-cancel:hover { background: var(--panel-raised); }
@@ -85,20 +85,20 @@
   min-height: 0;
   padding: 16px;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--text-14);
   text-align: center;
   overflow-wrap: anywhere;
 }
 .comment-chapter-reading { display: flex; align-items: center; gap: 8px; }
 .comment-chapter-reading svg { flex: none; color: var(--cyan); }
-.comment-chapter-status small { color: var(--muted); font-size: 13px; }
+.comment-chapter-status small { color: var(--muted); font-size: var(--text-13); }
 .comments-chapter-page { position: absolute; inset: 0; z-index: 4; background: var(--base); }
 .comments-chapter-page > .comments-thread-header > div { min-width: 0; }
 .comments-chapter-page > .comments-thread-header h3,
 .comments-panel.mobile-comments[data-chapter-editor] .comments-chapter-page > .comments-thread-header h3,
 :root[data-layout="mobile"] .collection-dialog.chapter-editor-dialog > header h3 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--text-17);
   font-weight: 650;
 }
 .comments-chapter-page > .comments-thread-header small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -106,10 +106,10 @@
 .comments-chapter-page .chapter-edit-scroll { max-height: none; }
 .collection-dialog.chapter-editor-dialog { display: flex; flex-direction: column; width: min(460px, 100%); }
 .collection-dialog.chapter-editor-dialog > :is(header,.chapter-remove,.chapter-remove-confirm) { flex: none; }
-.collection-dialog.chapter-editor-dialog > .chapter-remove { align-self: flex-start; margin-top: 4px; padding-inline: 6px; font-size: 13px; }
+.collection-dialog.chapter-editor-dialog > .chapter-remove { align-self: flex-start; margin-top: 4px; padding-inline: 6px; font-size: var(--text-13); }
 @media (max-width: 960px), (pointer: coarse) {
   .chapter-edit-form { --chapter-control-height: 44px; }
-  .chapter-edit-form input[type="text"] { font-size: 16px; }
+  .chapter-edit-form input[type="text"] { font-size: var(--text-16); }
   .comment-chapter-status button { min-height: 44px; }
 }
 @media (max-width: 960px) {

@@ -1,2 +1,15 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"/><meta name="referrer" content="no-referrer"/><meta name="theme-color" content="#071019"/><link rel="icon" href="/app-icon.png"/><title>BiliMusic</title></head><body><div id="root"></div><script type="module" src="/src/large-screen/main.tsx"></script></body></html>
+<html lang="zh-CN"><head><meta charset="UTF-8"/>
+<script>
+// Keep in sync with src/domain/textScale.ts.
+try {
+  var storedTextScale = localStorage.getItem('bilimusic-text-scale')
+  var textPercent = storedTextScale && storedTextScale.trim() ? Number(storedTextScale) : 100
+  if (!isFinite(textPercent)) textPercent = 100
+  textPercent = Math.min(1000, Math.max(50, Math.round(textPercent)))
+  document.documentElement.style.setProperty('--text-scale', String(textPercent / 100))
+} catch (_) {
+  // The default CSS scale also works when storage is blocked.
+}
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"/><meta name="referrer" content="no-referrer"/><meta name="theme-color" content="#071019"/><link rel="icon" href="/app-icon.png"/><title>BiliMusic</title></head><body><div id="root"></div><script type="module" src="/src/large-screen/main.tsx"></script></body></html>

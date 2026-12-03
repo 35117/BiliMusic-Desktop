@@ -1,26 +1,26 @@
 /* Shared imports component styles; layout/platform variants stay next to their controls. */
 .playlist-import-dialog button { font-family:inherit; }
-.playlist-import-dialog .import-footer>button { min-height:40px;border-radius:12px;font-size:12px;font-weight:550;letter-spacing:0; }
+.playlist-import-dialog .import-footer>button { min-height:40px;border-radius:12px;font-size:var(--text-12);font-weight:550;letter-spacing:0; }
 .playlist-import-dialog .import-primary { color:var(--extension-accent-foreground, var(--base));background:var(--cyan); }
 .playlist-import-dialog .import-secondary { background:var(--base);border:1px solid var(--line);color:var(--muted); }
 .playlist-import-dialog .import-secondary:hover { color:var(--ink);border-color:var(--muted); }
 .import-result-tools .import-review-search { min-width:0;width:auto;flex:1;max-width:300px;background:var(--base);border-radius:11px; }
 .playlist-import-dialog .import-review-search { min-height:43px;gap:8px;padding:5px 9px 5px 7px;border:1px solid transparent;border-radius:13px;background:var(--base);transition:background 140ms,border-color 140ms,box-shadow 140ms; }
 .import-search-icon { display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border-radius:9px;color:var(--muted); }
-.playlist-import-dialog .import-review-search input { font-size:13px;font-weight:400;line-height:1.5; }
-.import-review-search input::placeholder { color:var(--faint);font-size:12px; }
+.playlist-import-dialog .import-review-search input { font-size:var(--text-13);font-weight:400;line-height:1.5; }
+.import-review-search input::placeholder { color:var(--faint);font-size:var(--text-12); }
 .playlist-import-dialog .import-review-search:focus-within { border-color:var(--cyan);background:var(--panel);box-shadow:0 0 0 3px color-mix(in srgb,var(--cyan) 8%,transparent); }
 .import-review-search:focus-within .import-search-icon { color:var(--cyan);background:color-mix(in srgb,var(--cyan) 7%,transparent); }
 .playlist-import-dialog .import-review-search .import-search-clear { display:grid;place-items:center;flex:0 0 25px;width:25px;height:25px;min-height:25px;padding:0;border:0;border-radius:50%;background:var(--line);color:var(--muted); }
-.playlist-import-dialog .import-edit-choice { display:flex;align-items:center;justify-content:center;gap:5px;min-width:65px;border:0;border-radius:10px;background:color-mix(in srgb,var(--cyan) 7%,transparent);color:var(--cyan);font-size:12px;font-weight:500; }
-.playlist-import-dialog .import-use { display:flex;align-items:center;justify-content:center;gap:5px;min-width:62px;border-radius:10px;padding:7px 10px;background:color-mix(in srgb,var(--cyan) 9%,transparent);font-size:12px;font-weight:500; }
+.playlist-import-dialog .import-edit-choice { display:flex;align-items:center;justify-content:center;gap:5px;min-width:65px;border:0;border-radius:10px;background:color-mix(in srgb,var(--cyan) 7%,transparent);color:var(--cyan);font-size:var(--text-12);font-weight:500; }
+.playlist-import-dialog .import-use { display:flex;align-items:center;justify-content:center;gap:5px;min-width:62px;border-radius:10px;padding:7px 10px;background:color-mix(in srgb,var(--cyan) 9%,transparent);font-size:var(--text-12);font-weight:500; }
 .playlist-import-dialog .import-candidate-panel>form { background:var(--panel);border-radius:12px;padding:6px 10px; }
 .import-candidate-panel form>button { min-height:34px;padding:7px 11px;border-radius:8px;background:var(--cyan);color:var(--extension-accent-foreground, var(--base)); }
-.import-candidate-panel input { font-family:inherit;font-size:13px; }
+.import-candidate-panel input { font-family:inherit;font-size:var(--text-13); }
 .bili-copy-setting { display:flex;align-items:center;justify-content:space-between;gap:18px;margin:14px 0 18px;padding:15px 14px;border:1px solid var(--line);border-radius:14px;background:var(--base); }
 .bili-copy-setting>div { display:grid;gap:6px;min-width:0; }
-.bili-copy-setting strong { font-size:13px;font-weight:550;color:var(--ink); }
-.bili-copy-setting small { color:var(--muted);font-size:11px;line-height:1.6; }
+.bili-copy-setting strong { font-size:var(--text-13);font-weight:550;color:var(--ink); }
+.bili-copy-setting small { color:var(--muted);font-size:var(--text-11);line-height:1.6; }
 .playlist-import-dialog .bili-copy-switch { --switch-top:5px;position:relative;flex:0 0 46px;width:46px;height:36px;min-height:36px;padding:0;border:0;border-radius:20px;background:transparent; }
 .bili-copy-switch::before { content:'';position:absolute;inset:var(--switch-top) 1px;border-radius:20px;background:var(--line);transition:background 150ms; }
 .bili-copy-switch>span { position:absolute;top:calc(var(--switch-top) + 3px);left:4px;width:20px;height:20px;border-radius:50%;background:#fff /* theme-white: switch thumb */;box-shadow:0 1px 4px #0002;transition:transform 150ms; }
@@ -28,10 +28,10 @@
 .bili-copy-switch[aria-checked="true"]>span { transform:translateX(18px); }
 @media(max-width:680px){
  .playlist-import-dialog .import-result-tools { gap:8px;flex-wrap:wrap; }.import-result-tools .import-review-search { min-width:140px;max-width:none; }
- .playlist-import-dialog .import-review-search input { font-size:16px; }.import-review-search input::placeholder { font-size:13px; }
- .playlist-import-dialog .import-edit-choice { min-width:54px;padding:7px;gap:4px;font-size:12px; }.import-result-status { font-size:9px; }
- .playlist-import-dialog .import-footer { flex-wrap:wrap; }.playlist-import-dialog .import-footer>button { min-height:44px;font-size:12px;flex:1;white-space:nowrap; }
- .playlist-import-dialog .import-footer:has(>button:nth-child(3))>button { font-size:12px; }
+ .playlist-import-dialog .import-review-search input { font-size:var(--text-16); }.import-review-search input::placeholder { font-size:var(--text-13); }
+ .playlist-import-dialog .import-edit-choice { min-width:54px;padding:7px;gap:4px;font-size:var(--text-12); }.import-result-status { font-size:var(--text-9); }
+ .playlist-import-dialog .import-footer { flex-wrap:wrap; }.playlist-import-dialog .import-footer>button { min-height:44px;font-size:var(--text-12);flex:1;white-space:nowrap; }
+ .playlist-import-dialog .import-footer:has(>button:nth-child(3))>button { font-size:var(--text-12); }
  .playlist-import-dialog .bili-copy-switch { --switch-top:9px;height:44px;min-height:44px; }
- .import-candidate-panel { margin-left:0;padding:11px; }.playlist-import-dialog .import-candidate { align-items:center;gap:8px; }.playlist-import-dialog .import-candidate strong { font-size:12px; }.playlist-import-dialog .import-use { min-width:54px;padding:7px;font-size:12px; }
+ .import-candidate-panel { margin-left:0;padding:11px; }.playlist-import-dialog .import-candidate { align-items:center;gap:8px; }.playlist-import-dialog .import-candidate strong { font-size:var(--text-12); }.playlist-import-dialog .import-use { min-width:54px;padding:7px;font-size:var(--text-12); }
 }

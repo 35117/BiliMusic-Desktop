@@ -71,11 +71,11 @@
 .listening-library .library-action-rail>.library-search-action { flex:none; }
 .library-panel .library-action-rail>.library-import-action,
 .listening-library .library-action-rail>.library-import-action {
-  flex:none;width:var(--rail-import);min-width:var(--rail-import);height:var(--rail-icon);min-height:var(--rail-icon);gap:4px;padding:0 4px;white-space:nowrap;font-size:12px;font-weight:500;
+  flex:none;width:var(--rail-import);min-width:var(--rail-import);height:var(--rail-icon);min-height:var(--rail-icon);gap:4px;padding:0 4px;white-space:nowrap;font-size:var(--text-12);font-weight:500;
 }
 .library-panel .library-action-rail>.library-import-action>span,
 .listening-library .library-action-rail>.library-import-action>span { display:inline;font-size:inherit; }
-.library-panel .library-action-rail>.library-import-action { font-size:11px; }
+.library-panel .library-action-rail>.library-import-action { font-size:var(--text-11); }
 .library-panel .library-action-rail button:is(:hover,:focus-visible),
 .listening-library .library-action-rail button:is(:hover,:focus-visible) { color:var(--cyan);background:color-mix(in srgb,var(--cyan) 8%,transparent); }
 .library-panel .library-action-rail button.organizer-done,
@@ -95,7 +95,7 @@
 }
 :root[data-layout="mobile"] .listening-library .hub-summary {
   display:block;flex:1;margin:0;padding-inline-start:9px;min-width:0;
-  color:var(--muted);font-size:12px;font-weight:400;line-height:18px;
+  color:var(--muted);font-size:var(--text-12);font-weight:400;line-height:1.5;
   font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 :root[data-layout="mobile"] .listening-library .hub-summary small { font-size:inherit;color:inherit; }

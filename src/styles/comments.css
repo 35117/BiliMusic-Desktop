@@ -81,10 +81,10 @@
 .comments-sheet-handle { display: grid; place-items: center; width: 100%; height: 28px; padding: 10px 0; border: 0; background: transparent; touch-action: none; cursor: ns-resize; }
 .comments-sheet-handle > span { width: 36px; height: 4px; border-radius: 4px; background: var(--muted); opacity: .45; }
 .comments-panel.comments-sheet .comments-page > header { padding: 0 18px 14px; }
-.comments-panel.comments-sheet .comment-row p { font-size: 13px; }
-.comments-panel.comments-sheet .comment-row strong { font-size: 12px; }
-.comments-panel.comments-sheet .comment-row footer button { min-height: 36px; font-size: 11px; }
-.comments-panel.comments-sheet .comment-compose textarea { font-size: 14px; }
+.comments-panel.comments-sheet .comment-row p { font-size: var(--text-13); }
+.comments-panel.comments-sheet .comment-row strong { font-size: var(--text-12); }
+.comments-panel.comments-sheet .comment-row footer button { min-height: 36px; font-size: var(--text-11); }
+.comments-panel.comments-sheet .comment-compose textarea { font-size: var(--text-14); }
 .comments-panel.comments-sheet.mobile-comments {
   --comments-glass: var(--base);
   will-change: transform;
@@ -93,28 +93,28 @@
   contain: layout paint;
 }
 .comments-panel.comments-sheet.mobile-comments .comments-page > header .eyebrow { display:none; }
-.comments-panel.comments-sheet.mobile-comments .comments-page > header h3 { margin:0;font-size:19px; }
+.comments-panel.comments-sheet.mobile-comments .comments-page > header h3 { margin:0;font-size:var(--text-19); }
 .comments-panel.comments-sheet.mobile-comments .comments-scroll { padding:0 16px; }
 .comments-panel.comments-sheet.mobile-comments .comment-row { grid-template-columns:38px minmax(0,1fr);gap:11px;padding:15px 0; }
 .comments-panel.comments-sheet.mobile-comments .comment-row > img { width:38px;height:38px; }
 .comments-panel.comments-sheet.mobile-comments .comment-row.nested { grid-template-columns:32px minmax(0,1fr);padding:13px 0; }
 .comments-panel.comments-sheet.mobile-comments .comment-row.nested > img { width:32px;height:32px; }
-.comments-panel.comments-sheet.mobile-comments .comment-row strong { font-size:14px; }
-.comments-panel.comments-sheet.mobile-comments .comment-row small { font-size:12px; }
-.comments-panel.comments-sheet.mobile-comments .comment-row p { margin:7px 0 8px;font-size:15px;line-height:1.55;color:var(--ink); }
+.comments-panel.comments-sheet.mobile-comments .comment-row strong { font-size:var(--text-14); }
+.comments-panel.comments-sheet.mobile-comments .comment-row small { font-size:var(--text-12); }
+.comments-panel.comments-sheet.mobile-comments .comment-row p { margin:7px 0 8px;font-size:var(--text-15);line-height:1.55;color:var(--ink); }
 .comments-panel.comments-sheet.mobile-comments .comment-row footer { gap:18px; }
-.comments-panel.comments-sheet.mobile-comments .comment-row footer button { min-height:36px;font-size:12px; }
+.comments-panel.comments-sheet.mobile-comments .comment-row footer button { min-height:36px;font-size:var(--text-12); }
 .comments-panel.comments-sheet.mobile-comments .comment-compose { padding:10px 14px calc(12px + var(--safe-area-bottom));border-top:1px solid var(--line);background:var(--panel); }
 .comments-panel.comments-sheet.mobile-comments .comment-compose { grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px; }
 .comments-panel.comments-sheet.mobile-comments .comment-compose > div,
 .comments-panel.comments-sheet.mobile-comments .comment-compose > small { grid-column:1/-1; }
-.comments-panel.comments-sheet.mobile-comments .comment-compose textarea { height:42px;font-size:16px; }
+.comments-panel.comments-sheet.mobile-comments .comment-compose textarea { height:42px;font-size:var(--text-16); }
 .comments-panel.comments-sheet.mobile-comments .comment-compose > button { min-height:42px;margin:0; }
 .comments-thread-header { position:sticky;top:0;z-index:2;display:flex!important;align-items:center!important;gap:12px;padding:4px 16px 14px!important;background:var(--comments-glass); }
 .comments-page > .comments-thread-header { justify-content:flex-start; }
 .comments-thread-header > button { display:grid;place-items:center;width:40px!important;height:40px!important;border:0!important;background:transparent!important;color:var(--ink)!important; }
-.comments-thread-header > div { display:grid;gap:2px; }.comments-thread-header strong{font-size:16px}.comments-thread-header small{font-size:12px;color:var(--muted)}
-.comments-thread-divider { position:sticky;top:0;z-index:1;margin:8px -2px 0;padding:12px 2px 8px;background:var(--comments-glass);color:var(--muted);font-size:12px;font-weight:650; }
+.comments-thread-header > div { display:grid;gap:2px; }.comments-thread-header strong{font-size:var(--text-16)}.comments-thread-header small{font-size:var(--text-12);color:var(--muted)}
+.comments-thread-divider { position:sticky;top:0;z-index:1;margin:8px -2px 0;padding:12px 2px 8px;background:var(--comments-glass);color:var(--muted);font-size:var(--text-12);font-weight:650; }
 .comments-thread-scroll .comment-row:first-child { padding-top:8px; }
 .comments-status.compact { min-height:72px; }
 .comment-compose b,.reply-target { color:var(--brand-accent);font-weight:650; }
@@ -126,10 +126,10 @@
 @keyframes comment-heart-pop { 50% { transform:scale(1.28); } }
 @media (prefers-reduced-motion: reduce) { .comment-row footer button.liked svg{animation:none} }
 
-.comments-panel:not(.comments-sheet) .comment-row p { font-size: 15px; color: var(--ink); }
-.comments-panel:not(.comments-sheet) .comment-row strong { font-size: 13px; }
+.comments-panel:not(.comments-sheet) .comment-row p { font-size: var(--text-15); color: var(--ink); }
+.comments-panel:not(.comments-sheet) .comment-row strong { font-size: var(--text-13); }
 .comments-panel:not(.comments-sheet) .comment-row small,
-.comments-panel:not(.comments-sheet) .comment-row footer button { font-size: 12px; }
+.comments-panel:not(.comments-sheet) .comment-row footer button { font-size: var(--text-12); }
 :root[data-theme="light"] .comments-panel.comments-sheet.mobile-comments { --comments-glass: var(--base); }
 .comment-emote { display: inline-block; width: auto; height: 1.55em; max-width: 3em; object-fit: contain; vertical-align: middle; margin: 0 1px; }
 

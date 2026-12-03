@@ -29,7 +29,7 @@
   margin: 14px 0 2px;
   padding-left: 1.3em;
   color: var(--ink);
-  font-size: .9rem;
+  font-size: var(--text-rem-0-9);
   line-height: 1.6;
   overflow-wrap: break-word;
 }
@@ -45,7 +45,7 @@
   background: transparent;
   color: var(--cyan);
   font: inherit;
-  font-size: .875rem;
+  font-size: var(--text-rem-0-875);
   cursor: pointer;
 }
 .update-confirm-link > svg { margin-left: 6px; }

@@ -9,6 +9,7 @@ import 'core-js/es/promise/finally'
 import 'core-js/es/string/match-all'
 import 'core-js/web/queue-microtask'
 import '../styles/components/content-visibility.css'
+import {installTextScale} from '../services/textScale'
 import {installMainWindowRuntime} from '../app/mainWindowRuntime'
 import {StrictMode, useEffect} from 'react'
 import {installStartupDiagnostics} from '../services/diagnostics'
@@ -51,6 +52,8 @@ function DiagnosticBoot() {
   useEffect(diagnoseReady, [])
   return null
 }
+const stopTextScale = installTextScale()
+import.meta.hot?.dispose(stopTextScale)
 const stopRuntime = installMainWindowRuntime(client)
 import.meta.hot?.dispose(stopRuntime)
 createRoot(document.getElementById('root')!).render(

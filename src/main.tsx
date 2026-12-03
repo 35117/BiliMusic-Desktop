@@ -5,6 +5,7 @@ import {installAccountQueryScope} from './services/queryKeys'
 import {FloatingLyricsUnlockWindow} from './features/lyrics/FloatingLyricsUnlockWindow'
 import {SubtitleController} from './features/lyrics/useBiliSubtitles'
 import {FloatingLyricsWindow} from './features/lyrics/FloatingLyricsWindow'
+import {installTextScale} from './services/textScale'
 import {installMainWindowRuntime} from './app/mainWindowRuntime'
 import {StrictMode, useEffect} from 'react'
 import {installStartupDiagnostics} from './services/diagnostics'
@@ -60,6 +61,8 @@ function DiagnosticBoot() {
   }, [])
   return null
 }
+const stopTextScale = installTextScale()
+import.meta.hot?.dispose(stopTextScale)
 const stopRuntime = floating || tray ? installAccountQueryScope(queryClient) : installMainWindowRuntime(queryClient)
 import.meta.hot?.dispose(stopRuntime)
 function mount() {

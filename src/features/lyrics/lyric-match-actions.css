@@ -5,7 +5,7 @@
   min-height: 44px;
   margin: 6px 0 10px;
   color: var(--muted);
-  font-size: .85rem;
+  font-size: var(--text-rem-0-85);
 }
 .lyric-chooser > .lyric-match-actions { margin-right: 22px; margin-left: 22px; }
 .lyric-match-actions > .lyric-match-option { min-width: 0; margin: 0; }

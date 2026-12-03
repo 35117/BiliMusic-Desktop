@@ -1,5 +1,5 @@
 .large-linked-selection { flex-wrap:wrap;margin-block:10px; }
-.large-linked-selection > span { color:var(--muted); font-size:.9rem; }
+.large-linked-selection > span { color:var(--muted); font-size:var(--text-rem-0-9); }
 @media (max-width: 1000px) {
   .large-linked-selection { gap:4px 6px; }
   [data-layout="large"] .large-linked-selection > button { padding-inline:8px; gap:5px; }

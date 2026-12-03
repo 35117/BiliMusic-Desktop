@@ -1,9 +1,9 @@
 /* Shared artwork component styles; layout/platform variants stay next to their controls. */
-.cover-count { position:absolute;right:3px;bottom:3px;z-index:1;display:inline-flex;align-items:center;gap:3px;max-width:calc(100% - 6px);height:17px;padding:1px 4px;border:1px solid #ffffff30;border-radius:5px;background:#08121bb3;box-shadow:0 1px 2px #0004;color:#fff;font-size:10px;font-weight:650;line-height:1;font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap; }
+.cover-count { position:absolute;right:3px;bottom:3px;z-index:1;display:inline-flex;align-items:center;gap:3px;max-width:calc(100% - 6px);height:17px;padding:1px 4px;border:1px solid #ffffff30;border-radius:5px;background:#08121bb3;box-shadow:0 1px 2px #0004;color:#fff;font-size:var(--text-10);font-weight:650;line-height:1;font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap; }
 .cover-count > svg { width:11px;height:11px;flex:none;stroke-width:2.6; }
 .cover-count > span { overflow:hidden;text-overflow:ellipsis; }
 .result-cover:has(.cover-count) > .playing-mark { right:auto;left:3px; }
-.published-date { color:var(--muted);font-size:12px;font-weight:400;white-space:nowrap;font-variant-numeric:tabular-nums; }
+.published-date { color:var(--muted);font-size:var(--text-12);font-weight:400;white-space:nowrap;font-variant-numeric:tabular-nums; }
 .collection-detail > header .published-date,.mobile-parts-summary .published-date { display:block;margin-top:6px; }
 .result-copy > .result-byline { display:flex;flex-wrap:wrap;gap:3px 10px;line-height:1.4; }
 .result-byline > span:first-child { overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap; }
@@ -72,7 +72,7 @@
   border-radius: 4px;
   background: #c5235b;
   color: #fff;
-  font-size: .75rem;
+  font-size: var(--text-rem-0-75);
   font-weight: 600;
   line-height: 1.45;
   white-space: nowrap;
@@ -84,9 +84,9 @@
   top: 3px;
   right: 3px;
   z-index: 2;
-  font-size: .625rem;
+  font-size: var(--text-rem-0-625);
   pointer-events: none;
 }
-.large-card-art > .video-access-badge[data-cover] { top: 8px; right: 8px; font-size: .82rem; }
+.large-card-art > .video-access-badge[data-cover] { top: 8px; right: 8px; font-size: var(--text-rem-0-82); }
 .collection-detail > header .video-access-badge,
 .mobile-parts-summary .video-access-badge { margin-top: 5px; }
