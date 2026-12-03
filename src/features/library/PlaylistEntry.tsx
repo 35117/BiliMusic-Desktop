@@ -215,6 +215,7 @@ export function PlaylistMenu({
       {action && (
         <CollectionDialog
           title={title}
+          canClose={() => !busy}
           onClose={() => {
             if (!busy) setAction(undefined)
           }}

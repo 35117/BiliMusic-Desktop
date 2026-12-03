@@ -67,7 +67,7 @@ function DownloadDialog({request}: {readonly request: NonNullable<ReturnType<typ
     }
   }
   return (
-    <CollectionDialog mobileSheet title="下载歌曲" className="download-quality-dialog" onClose={close}>
+    <CollectionDialog mobileSheet title="下载歌曲" className="download-quality-dialog" onClose={close} canClose={() => !starting}>
       <div className="download-selection-summary">
         <strong>{single ? track.title : `已选 ${request.tracks.length} 首歌曲`}</strong>
         <p>单独选择下载音质，记住你这次的选择。</p>

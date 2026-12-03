@@ -109,6 +109,7 @@ export function useDownloadRemoval(records: DownloadRecord[]) {
     },
     request,
     requestSelected: () => request(selected, true),
+    canClose: () => !inFlight.current,
     cancel,
     confirm
   }

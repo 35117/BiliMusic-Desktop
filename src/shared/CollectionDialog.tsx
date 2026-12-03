@@ -3,7 +3,7 @@ import {isTopOverlay, lockAppForPortal} from './overlayStack'
 import {useOverlayDismiss} from './useOverlayDismiss'
 import {useVerticalDismiss} from './useVerticalDismiss'
 import {createPortal} from 'react-dom'
-import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {useCompactLayout} from './useCompactLayout'
 import {X} from './icons'
 
@@ -32,16 +32,24 @@ export function CollectionDialog({
   const panel = useRef<HTMLElement>(null)
   const [closing, setClosing] = useState(false)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const recoveryFrame = useRef<number | undefined>(undefined)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
   const canCloseRef = useRef(canClose)
   canCloseRef.current = canClose
   const requestClose = useCallback(() => {
-    if (closeTimer.current !== undefined) return
+    if (closeTimer.current !== undefined || recoveryFrame.current !== undefined) return
     if (canCloseRef.current && !canCloseRef.current()) return
+    const notifyClose = () => {
+      recoveryFrame.current = requestAnimationFrame(() => {
+        recoveryFrame.current = undefined
+        if (layer.current) setClosing(false)
+      })
+      onCloseRef.current()
+    }
     const reduced = typeof window === 'undefined' || typeof window.matchMedia !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (reduced) {
-      onCloseRef.current()
+      notifyClose()
       return
     }
     setClosing(true)
@@ -53,17 +61,20 @@ export function CollectionDialog({
         setClosing(false)
         return
       }
-      onCloseRef.current()
+      notifyClose()
     }, 155)
   }, [])
-  useEffect(
+  useLayoutEffect(
     () => () => {
       if (closeTimer.current !== undefined) clearTimeout(closeTimer.current)
+      if (recoveryFrame.current !== undefined) cancelAnimationFrame(recoveryFrame.current)
+      closeTimer.current = undefined
+      recoveryFrame.current = undefined
     },
     []
   )
-  const drag = useVerticalDismiss(panel, sheet && !closing, onClose)
-  useOverlayDismiss(layer, !closing, requestClose, true)
+  const drag = useVerticalDismiss(panel, sheet && !closing, requestClose)
+  useOverlayDismiss(layer, true, requestClose, true)
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
     const unlock = lockAppForPortal()

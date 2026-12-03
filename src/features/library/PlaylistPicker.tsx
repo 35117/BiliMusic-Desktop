@@ -118,7 +118,7 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
   return renderDialog ? (
     renderDialog(body, close)
   ) : (
-    <CollectionDialog title="收藏到歌单" onClose={close} className="unified-playlist-picker">
+    <CollectionDialog title="收藏到歌单" onClose={close} canClose={() => !pending} className="unified-playlist-picker">
       {body}
     </CollectionDialog>
   )

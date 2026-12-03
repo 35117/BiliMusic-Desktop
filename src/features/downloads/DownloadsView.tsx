@@ -211,7 +211,7 @@ export function DownloadsView({active = true}: {active?: boolean} = {}) {
       )}
       {diagnostics && <DiagnosticsViewer initialArea="download" onClose={() => setDiagnostics(false)} />}
       {removal.pending && (
-        <CollectionDialog title="删除下载" onClose={removal.cancel} className="download-removal-dialog">
+        <CollectionDialog title="删除下载" onClose={removal.cancel} canClose={removal.canClose} className="download-removal-dialog">
           <DownloadRemovalDetails removal={removal} keepsExportedFiles={isAndroid} />
           <footer>
             <button type="button" className="collection-flat-button" disabled={removal.removing} onClick={removal.cancel}>

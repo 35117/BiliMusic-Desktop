@@ -212,6 +212,7 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
       {confirm && (
         <CollectionDialog
           title="从 B 站收藏夹移除"
+          canClose={() => !busy}
           onClose={() => {
             if (!busy) setConfirm(undefined)
           }}
