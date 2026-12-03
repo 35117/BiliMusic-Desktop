@@ -2,32 +2,32 @@
   "version": "0.5.1",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTlIwUlNnMzJEUVFRMGRJV2gxcHdPdG1zbjBKUUIxVjArNHFQSHltaGM0V1dKVGUxRi95VVRFS3luNDNFQ25OZS9FbUJhSW10WEpwZHIxUmVzdHhCS0ZNdXZsUVZ3TVE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjM2NDA2CWZpbGU6QmlsaU11c2ljXzAuNS4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjUuMQozRWsvMXNvbSs5YUUvUTRZQVFZLzJHWEt1ZHZ4WDBpekJPQjg2UjlNYm82ZEhhUzh0b3gxMFhjM3c1blVLMTFSVGd0dUF5UjJVOFc5ZDNRcDFFTWpEZz09Cg==",
-      "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.1/BiliMusic_0.5.1_build1-all_Windows_x64_setup.exe",
-      "size": 8417953,
-      "sha256": "7785d2eabfff05469c519e4193714a3b4f9a1fe0676a78dba97fe4567ff841fc",
-      "build": 1
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTlIwUlNnMzJEUVFFK1pJaGtTNDVZY0FYUGhEMFRLMzMxUXBHbWpkeThodWpOSkVHNUErR1RudENhUlJLOUV4RnRYU3NsSWRJOUtwUHNxYXE5bVBEUmh4Qmk4TXhwSFFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjkzMjY1CWZpbGU6QmlsaU11c2ljXzAuNS4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjUuMQpPSlhMam9xMFBROEZjNS9PYXdlcEd2Y3kwNHFwazVtckpUMUQ2K0J1MSt5aHNtZU5DbmFxU2ZnZ2xxMWIrbUpYTXY3UjVlNFVMeEw5eXgxVHlHMmtBQT09Cg==",
+      "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.1/BiliMusic_0.5.1_build2-all_Windows_x64_setup.exe",
+      "size": 8443235,
+      "sha256": "3fde1da1d40019a1a787b0c545932ccdc8b66474992fb00309eaf25b0ab9afe6",
+      "build": 2
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTlIwUlNnMzJEUVc5dWQwQ25ocVZrVDljUmFGL21ibkdaQkFSMW9yM0c0dVduZU1uTmR4d1luTDhFR1lKMFpDRWhnYm9yNTFURys5NTcvblhSUVVBbHJGdzFCK2hNbmdvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjM2MzM3CWZpbGU6QmlsaU11c2ljXzAuNS4xX2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuNS4xCjFkZ0ZUcS9jbDJsTS9JZ0VLdFVwZVJpa3Yzb29TSmFWNllFMzVEWVVLWk1NZGNGZm5heWowU1RuMEpzbXFObVpWUzRiamw4UzZUOW9FVGpZNDV1RENnPT0K",
-      "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.1/BiliMusic_0.5.1_build1-all_Windows_arm64_setup.exe",
-      "size": 7552064,
-      "sha256": "fa5b2de7f6c8036703c97c2e8ccc9a47dce9e0637b0f0f64cc474d96fa7e044f",
-      "build": 1
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTlIwUlNnMzJEUVZQUVpKaVdiL2tLdmV6Tmp3TkMyZmQzWG5YSURPTG1YREZVL1p0dHFXcGFkVklhVDAvTVMvZHlFK3B4UFNFb1dpVGdHUHdJL3hJNkd5dlRZbUdjS2d3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjkzMjMyCWZpbGU6QmlsaU11c2ljXzAuNS4xX2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuNS4xCjU0Um90K2tFWU5qUHNDaGFuS1prMHhIOTh4UHI3TmNISjVGK1Y2aFp4MnExNFIzSmlZN05VeDdvTEUrdndJV3F0cTh6a1RxYkRydXF6VUh4MVFaYUJ3PT0K",
+      "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.1/BiliMusic_0.5.1_build2-all_Windows_arm64_setup.exe",
+      "size": 7580476,
+      "sha256": "104348c2464e0eabc74f7b62b26dda332840e6639ece50cdcf0012b58196bd9f",
+      "build": 2
     },
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTlIwUlNnMzJEUWJCS29iQTlqZHhGVjcrKzlvanc4YU5HNC9ZZ1ZWa0x2eUFENk03bU9oOU1KV1hrVE40STZER2FkRndBbCtFU3gybWdhelZwUkkyYmtkckVRVUlnTlEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjM2MzE3CWZpbGU6QmlsaU11c2ljLmFwcC50YXIuZ3oJdmVyc2lvbjowLjUuMQpBVUF3S2hueGMzQjNCVmd2MGQ4K2UzUmxSWWlYOUJiS0JRVjhKUVI5cmMxd0pWUkNQV0twQU5oWWtWVmhqSG1KM1hkV1l1NTB1SHJwRFRYanRoakhEZz09Cg==",
-      "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.1/BiliMusic_0.5.1_build1-all_macOS_arm64.app.tar.gz",
-      "size": 12227645,
-      "sha256": "9eabdfc3580711172dd869972b51c12b96db275b968fae284e7aba6ce496cf3b",
-      "build": 1
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTlIwUlNnMzJEUVkzdTllN2FheDg4SmdEQ2xuVHE3Tk1VdHZEUXlaMWdheVFTYnBqRmpDWjhDV3I3Y2VRVVBwUWkxaDYxNFpMNVJyQUxacmEwSHZnUEp4OE0xVWhLeXdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mjk0MDkyCWZpbGU6QmlsaU11c2ljLmFwcC50YXIuZ3oJdmVyc2lvbjowLjUuMQpZeWtxRllXTjFva0NZVk01SVZUZUhBNTFBNERpTlFEWDhseFFBMG1WSERjS2dlRDc3ZGxVbXBjTWtzcUdQQWNRYUxvWEY5NExUOUFxa09yVWNUVFhBQT09Cg==",
+      "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.1/BiliMusic_0.5.1_build2-all_macOS_arm64.app.tar.gz",
+      "size": 12263127,
+      "sha256": "b154701daabc20796b3cb25e413226524c2175756513b36e1f226f9d17b55d3b",
+      "build": 2
     },
     "darwin-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTlIwUlNnMzJEUVVFQjhIYk5udTdGUWw3cGRCUHRFYWdaeDJZeElXVkgxZDNhUGxkRDVhVUJYQTZkUUNwWTZ1akxYaENCa0dUbEVNZ2h3VWZwaWFkMENoNk1OMjZ2ZlFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjM2NTc4CWZpbGU6QmlsaU11c2ljLmFwcC50YXIuZ3oJdmVyc2lvbjowLjUuMQplQkQxdEtsdnVZZXNxeHgwK0hlYzl4b2RVZ3p1dW80czFKUjF5cnBEZzA4bjJqMUt1S2hiNlZvNTlHOC9IdVRabXAzWWZkeVhkNmZLc1ZKK2w0V0xBZz09Cg==",
-      "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.1/BiliMusic_0.5.1_build1-all_macOS_x64.app.tar.gz",
-      "size": 12704464,
-      "sha256": "4eee095888abecd3363a85ff8f2d3be6f7fac28fb208d0fb26f0e90650db790f",
-      "build": 1
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTlIwUlNnMzJEUVVnVzIwZmtVZGM1WWNjNnpGZ05yRmpSZlpFTklnSW9FZzZvYkpFS0M4SWdxNmRxNWJrNnNDQVZqcGlpdXpIaEc2VVJic0FDS2ZWNFB6ZXFDVFpybWcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mjk0MjM5CWZpbGU6QmlsaU11c2ljLmFwcC50YXIuZ3oJdmVyc2lvbjowLjUuMQowSHdncTBheklEcEVYelRyTTFWTERzQWtwd29UL1A0bG1aWW9nZjlOd2Y0TU9VU3p1SFp4eVhlNFlPT1FEME1sS2pjemppSHZlL0c4ZEJ4a3l6K2tEdz09Cg==",
+      "url": "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.1/BiliMusic_0.5.1_build2-all_macOS_x64.app.tar.gz",
+      "size": 12743579,
+      "sha256": "99bceaa9cef52fb69b443229c59314304349039b3ce7a3168f71d740de407170",
+      "build": 2
     }
   }
 }
