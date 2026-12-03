@@ -34,6 +34,16 @@ docker run -d --name bilimusic-site --restart unless-stopped \
 
 容器环境 `HOST=0.0.0.0`。`PUBLIC_ORIGIN` 为访客实际使用的完整来源（协议和主机及可选端口），用于校验网站下载等同源请求。只有应用端口限制在本机并置于自己的反向代理后时，才设置 `TRUST_PROXY=true`。数据库地址应从容器内可达，可通过私有容器网络连接 PostgreSQL。
 
+### 自动部署
+
+推送官网代码到 `main` 后，**Deploy BiliMusic website** 会测试并部署。单独更新 README 或发布清单的推送会跳过此工作流。**Publish BiliMusic release** 在切换线上清单前也会检查官网代码指纹，仅在代码变化时部署。
+
+可在 Actions 手动运行官网工作流。默认 `dry_run=true`，核对归档、SSH 主机指纹、Docker、当前挂载、线上指纹和关键端点。首次未记录指纹时会报告需要部署，正式运行通过全部检查后才写入基线。需要重建相同代码时可选 `force=true`。
+
+本地独立预检使用 `uv run scripts/deploy_website.py --dry-run --if-changed`。正式部署移除 `--dry-run`。脚本从 Git HEAD 读取受跟踪的代码和资源，通过现有发布 SSH 配置和固定的 `known_hosts` 连接。
+
+自动部署将原运行目录只读挂载到 `/runtime`。新镜像的 `/site` 提供代码，并通过链接读取该目录中的版本清单、更新清单、APK 和插件目录。替换沿用现有 PostgreSQL 配置及容器安全参数。脚本在本机和公网验证主页、插件页、清单与插件统计及目录。检查失败时恢复原容器并再次验证，返回失败让发布流程停止。成功后更新指纹并保留一个回滚镜像。
+
 Caddy 站点块示例：
 
 ```caddyfile
@@ -132,4 +142,4 @@ macOS 发布时不仅要校验 DMG 校验和，还必须挂载最终 DMG，对�
 
 ## 应用内更新
 
-Android／大屏版及桌面客户端支持应用内下载安装；桌面签名清单由 `/api/v1/updater` 和两处仓库镜像提供。完成的 OTA 下载通过 `/api/v1/update-download` 合入现有下载计数，数据库故障不阻塞安装。部署与签名步骤见 [应用内更新](../docs/APPLICATION_UPDATES.md)。发布目录应整体只读挂载，`UPDATER_MANIFEST_PATH` 指向挂载目录内的 `updater.json`，以支持发布时原子替换。
+Android／大屏版及桌面客户端支持应用内下载安装；桌面签名清单由 `/api/v1/updater` 和两处仓库镜像提供。完成的 OTA 下载通过 `/api/v1/update-download` 合入现有下载计数，数据库故障不阻塞安装。部署与签名步骤见 [应用内更新](../docs/APPLICATION_UPDATES.md)。发布目录应整体只读挂载，更新清单路径指向挂载目录内的 `updater.json`，以支持发布时原子替换。

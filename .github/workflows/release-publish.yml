@@ -367,6 +367,19 @@ jobs:
         with:
           pattern: patch-*
           path: artifacts/prebuilt
+      - name: Verify or deploy website code
+        shell: bash
+        env:
+          RELEASE_DRY_RUN: ${{ inputs.dry_run }}
+          RELEASE_SSH_PRIVATE_KEY: ${{ secrets.RELEASE_SSH_PRIVATE_KEY }}
+          RELEASE_SSH_HOST: ${{ secrets.RELEASE_SSH_HOST }}
+          RELEASE_SSH_USER: ${{ secrets.RELEASE_SSH_USER }}
+          RELEASE_SSH_KNOWN_HOSTS: ${{ secrets.RELEASE_SSH_KNOWN_HOSTS }}
+          RELEASE_SITE_ROOT: ${{ secrets.RELEASE_SITE_ROOT }}
+        run: |
+          args=(--if-changed)
+          if [ "$RELEASE_DRY_RUN" = 'true' ]; then args+=(--dry-run); fi
+          python scripts/deploy_website.py "${args[@]}"
       - name: Prepare and verify release candidate
         shell: bash
         env:

@@ -1100,12 +1100,14 @@ def connect_release_ssh(host, user):
     key = os.environ.get('RELEASE_SSH_PRIVATE_KEY')
     known_hosts = os.environ.get('RELEASE_SSH_KNOWN_HOSTS')
     try:
-        ssh.load_system_host_keys()
+        ssh.set_missing_host_key_policy(paramiko.RejectPolicy())
         if known_hosts:
             with tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / 'known_hosts'
                 path.write_text(known_hosts + '\n')
                 ssh.load_host_keys(str(path))
+        else:
+            ssh.load_system_host_keys()
         options = dict(username=user, timeout=15, auth_timeout=15)
         if key:
             options.update(pkey=paramiko.Ed25519Key.from_private_key(io.StringIO(key)), allow_agent=False, look_for_keys=False)

@@ -1,0 +1,69 @@
+name: Deploy BiliMusic website
+run-name: Website · ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'dry run' || 'deploy' }}
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - '!website/releases.json'
+      - '!website/updater.json'
+      - '!website/README.md'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Verify the live deployment and archive without changing the server
+        type: boolean
+        default: true
+      force:
+        description: Deploy even when the code fingerprint matches
+        type: boolean
+        default: false
+permissions: { contents: read }
+concurrency: { group: bilimusic-website-deploy, cancel-in-progress: false }
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --prefix website
+      - run: node --test website/test/*.test.mjs
+      - run: python -m unittest scripts/tests/test_deploy_website.py
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop'
+    needs: test
+    environment: release-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'paramiko>=3.5,<5'
+      - name: Verify or deploy website
+        shell: bash
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+          RELEASE_SSH_PRIVATE_KEY: ${{ secrets.RELEASE_SSH_PRIVATE_KEY }}
+          RELEASE_SSH_HOST: ${{ secrets.RELEASE_SSH_HOST }}
+          RELEASE_SSH_USER: ${{ secrets.RELEASE_SSH_USER }}
+          RELEASE_SSH_KNOWN_HOSTS: ${{ secrets.RELEASE_SSH_KNOWN_HOSTS }}
+          RELEASE_SITE_ROOT: ${{ secrets.RELEASE_SITE_ROOT }}
+        run: |
+          args=()
+          if [ "$DRY_RUN" = 'true' ]; then args+=(--dry-run); fi
+          if [ "$FORCE" = 'true' ]; then args+=(--force); else args+=(--if-changed); fi
+          python scripts/deploy_website.py "${args[@]}"
