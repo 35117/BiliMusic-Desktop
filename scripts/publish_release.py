@@ -244,6 +244,7 @@ def stage_website_apks(site, work, manifest):
     for name, package in packages.items():
         destination = directory / name
         if matches(destination, package):
+            os.chmod(destination, 0o644)
             continue
         source = Path(work) / 'assets' / name
         require(matches(source, package), 'Website APK missing or changed: ' + name)
@@ -251,6 +252,7 @@ def stage_website_apks(site, work, manifest):
         temporary = directory / (name + '.tmp')
         temporary.unlink(missing_ok=True)
         os.link(source, temporary)
+        os.chmod(temporary, 0o644)
         temporary.replace(destination)
 
 
@@ -1175,6 +1177,7 @@ def remote_release_inputs(work, phase, assets):
                     shutil.rmtree(parts)
                     raise ValueError('Release SFTP SHA-256 mismatch: ' + name)
                 stream.close()
+                os.chmod(temporary, 0o644)
                 temporary.replace(work / 'assets' / name)
                 shutil.rmtree(parts)
             finally:

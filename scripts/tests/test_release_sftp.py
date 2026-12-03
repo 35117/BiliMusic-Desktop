@@ -2,6 +2,7 @@ import contextlib
 import hashlib
 import io
 import json
+import stat
 import sys
 import tempfile
 import threading
@@ -73,8 +74,30 @@ class ReleaseSFTPTests(unittest.TestCase):
                                  {'assets': [kept, changed]}, False)
         self.assertCountEqual([call.args[3] for call in transfer.call_args_list], [4, 8, 12])
         self.assertEqual((self.work / 'assets' / kept['name']).read_bytes(), b'already verified')
-        self.assertEqual((self.work / 'assets' / changed['name']).read_bytes(), b'abcdefghijklmn')
+        assembled = self.work / 'assets' / changed['name']
+        self.assertEqual(assembled.read_bytes(), b'abcdefghijklmn')
+        self.assertEqual(stat.S_IMODE(assembled.stat().st_mode), 0o644)
         self.assertFalse(parts.exists())
+
+    def test_website_apks_are_readable_when_staged_or_reused(self):
+        asset = self.asset('installer.apk', b'apk contents')
+        source = self.work / 'assets' / asset['name']
+        source.write_bytes(b'apk contents')
+        source.chmod(0o600)
+        site = self.root / 'site'
+        site.mkdir()
+        manifest = {'platforms': [{**asset, 'file': asset['name'], 'status': 'available',
+                                   'channels': [{'id': 'gitee', 'url': 'https://example.com/installer.apk'}]}]}
+        destination = site / 'apk-downloads' / source.name
+
+        release.stage_website_apks(site, self.work, manifest)
+        self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o644)
+        self.assertEqual(destination.read_bytes(), source.read_bytes())
+
+        destination.chmod(0o600)
+        source.unlink()
+        release.stage_website_apks(site, self.work, manifest)
+        self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o644)
 
     def test_part_timeout_retries_on_a_fresh_connection(self):
         self.asset('asset.bin', b'leftdata')

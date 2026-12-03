@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["android", "android-large"],
+  "summary": "修复官网 Android 和大屏版 APK 发布及续发时的文件读取权限，避免下载返回 502。"
+}
