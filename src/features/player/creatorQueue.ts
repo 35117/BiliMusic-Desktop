@@ -40,12 +40,14 @@ export function startCreatorQueue() {
           }
           page: {count: number}
         }
-      }>('bili_creator_catalog', {
-        action: 'videos',
-        mid: creatorMid,
-        page: expected.page + 1,
-        keyword: source.creatorKeyword || '',
-        order: source.creatorOrder ?? 'pubdate'
+      }>('bili_creator_catalog_v2', {
+        request: {
+          action: 'videos',
+          mid: creatorMid,
+          page: expected.page + 1,
+          keyword: source.creatorKeyword || '',
+          order: source.creatorOrder ?? 'pubdate'
+        }
       })
       if (disposed) return
       const tracks = result.data.list.vlist.map(video => creatorVideoRow(video, creatorMid, source.title))

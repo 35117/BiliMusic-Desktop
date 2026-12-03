@@ -279,18 +279,28 @@ struct Merge<'a> {
     decisions: &'a BTreeMap<String, Choice>,
     conflicts: Vec<Conflict>,
 }
+/// Candidates for one field in [`Merge::pick`]: the bootstrap projection, the
+/// previous baseline and both sides of the merge.
+struct Pick<'a, T> {
+    entity: &'a str,
+    field: &'a str,
+    anchor: Option<&'a T>,
+    base: Option<&'a T>,
+    local: Option<&'a T>,
+    remote: Option<&'a T>,
+    tombstone: bool,
+}
 impl Merge<'_> {
-    #[allow(clippy::too_many_arguments)]
-    fn pick<T: PartialEq + Clone + Serialize>(
-        &mut self,
-        entity: &str,
-        field: &str,
-        anchor: Option<&T>,
-        base: Option<&T>,
-        local: Option<&T>,
-        remote: Option<&T>,
-        tombstone: bool,
-    ) -> Option<T> {
+    fn pick<T: PartialEq + Clone + Serialize>(&mut self, request: Pick<'_, T>) -> Option<T> {
+        let Pick {
+            entity,
+            field,
+            anchor,
+            base,
+            local,
+            remote,
+            tombstone,
+        } = request;
         if local == remote {
             return local.cloned();
         }
@@ -427,21 +437,29 @@ pub fn prepare(
                 fields: BTreeMap::new(),
             };
             for field in fields {
-                if let Some(value) = state.pick(
-                    key,
+                if let Some(value) = state.pick(Pick {
+                    entity: key,
                     field,
-                    a.and_then(|v| v.fields.get(field)),
-                    b.and_then(|v| v.fields.get(field)),
-                    l.fields.get(field),
-                    r.fields.get(field),
-                    false,
-                ) {
+                    anchor: a.and_then(|v| v.fields.get(field)),
+                    base: b.and_then(|v| v.fields.get(field)),
+                    local: l.fields.get(field),
+                    remote: r.fields.get(field),
+                    tombstone: false,
+                }) {
                     row.fields.insert(field.clone(), value);
                 }
             }
             Some(row)
         } else {
-            state.pick(key, "__record", a, b, l, r, deleted.contains(key))
+            state.pick(Pick {
+                entity: key,
+                field: "__record",
+                anchor: a,
+                base: b,
+                local: l,
+                remote: r,
+                tombstone: deleted.contains(key),
+            })
         };
         if let Some(row) = result {
             merged.records.insert(key.clone(), row);

@@ -686,13 +686,15 @@ pub async fn recommendation_bind(
 ) -> Result<RecommendationSongRecord, CommandError> {
     bind_song(
         state.inner(),
-        &source_id,
-        &day,
-        &song_id,
-        track,
-        expected_entry_revision,
-        &expected_token,
-        BindMode::Automatic,
+        BindSongRequest {
+            source_id: &source_id,
+            day: &day,
+            song_id: &song_id,
+            track,
+            expected_entry_revision,
+            expected_token: &expected_token,
+            mode: BindMode::Automatic,
+        },
     )
 }
 
@@ -709,13 +711,15 @@ pub async fn recommendation_bind_manual(
 ) -> Result<RecommendationSongRecord, CommandError> {
     bind_song(
         state.inner(),
-        &source_id,
-        &day,
-        &song_id,
-        track,
-        expected_entry_revision,
-        &expected_token,
-        BindMode::Manual,
+        BindSongRequest {
+            source_id: &source_id,
+            day: &day,
+            song_id: &song_id,
+            track,
+            expected_entry_revision,
+            expected_token: &expected_token,
+            mode: BindMode::Manual,
+        },
     )
 }
 
@@ -810,39 +814,109 @@ fn apply_song(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
+struct BindSongRequest<'a> {
+    source_id: &'a str,
+    day: &'a str,
+    song_id: &'a str,
+    track: Value,
+    expected_entry_revision: i64,
+    expected_token: &'a str,
+    mode: BindMode,
+}
+
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 fn bind_song(
     state: &RecommendationState,
-    source_id: &str,
-    day: &str,
-    song_id: &str,
-    track: Value,
-    expected_entry_revision: i64,
-    expected_token: &str,
-    mode: BindMode,
+    request: BindSongRequest<'_>,
 ) -> Result<RecommendationSongRecord, CommandError> {
+    let BindSongRequest {
+        source_id,
+        day,
+        song_id,
+        track,
+        expected_entry_revision,
+        expected_token,
+        mode,
+    } = request;
     validate_day(day)?;
     let binding = binding_from_track(track)?;
     let database = state.database()?;
     let mut connection = database.lock().map_err(CommandError::recommendation)?;
     recommendation_store::bind(
         &mut connection,
-        source_id,
-        day,
-        song_id,
-        &binding,
-        mode,
-        expected_entry_revision,
-        expected_token,
-        now_millis(),
+        recommendation_store::BindRequest {
+            source_id,
+            day,
+            netease_song_id: song_id,
+            binding: &binding,
+            mode,
+            expected_entry_revision,
+            expected_token,
+            now: now_millis(),
+        },
     )
     .map_err(CommandError::recommendation)
 }
 
+/// Arguments for [`recommendation_match_fail_v2`].
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecommendationMatchFailRequest {
+    pub source_id: String,
+    pub day: String,
+    pub song_id: String,
+    pub match_state: String,
+    pub error_code: Option<String>,
+    pub retry_at: Option<i64>,
+    pub expected_entry_revision: i64,
+    pub expected_token: String,
+}
+
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
+pub fn recommendation_match_fail_v2(
+    state: State<'_, RecommendationState>,
+    request: RecommendationMatchFailRequest,
+) -> Result<RecommendationSongRecord, CommandError> {
+    let RecommendationMatchFailRequest {
+        source_id,
+        day,
+        song_id,
+        match_state,
+        error_code,
+        retry_at,
+        expected_entry_revision,
+        expected_token,
+    } = request;
+    validate_day(&day)?;
+    let database = state.database()?;
+    let mut connection = database.lock().map_err(CommandError::recommendation)?;
+    recommendation_store::mark_match_failed(
+        &mut connection,
+        recommendation_store::MatchFailedRequest {
+            source_id: &source_id,
+            day: &day,
+            netease_song_id: &song_id,
+            state: &match_state,
+            error_code: error_code.as_deref(),
+            retry_at,
+            expected_entry_revision,
+            expected_token: &expected_token,
+        },
+    )
+    .map_err(CommandError::recommendation)
+}
+
+/// Deprecated flat-argument form of [`recommendation_match_fail_v2`], kept for
+/// plugin and older frontend builds. New callers must use the `_v2` command.
+#[cfg(any(not(feature = "external-desktop-plugins"), test))]
+#[tauri::command]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "deprecated flat IPC shim; use recommendation_match_fail_v2"
+)]
 pub fn recommendation_match_fail(
     state: State<'_, RecommendationState>,
     source_id: String,
@@ -854,21 +928,22 @@ pub fn recommendation_match_fail(
     expected_entry_revision: i64,
     expected_token: String,
 ) -> Result<RecommendationSongRecord, CommandError> {
-    validate_day(&day)?;
-    let database = state.database()?;
-    let mut connection = database.lock().map_err(CommandError::recommendation)?;
-    recommendation_store::mark_match_failed(
-        &mut connection,
-        &source_id,
-        &day,
-        &song_id,
-        &match_state,
-        error_code.as_deref(),
-        retry_at,
-        expected_entry_revision,
-        &expected_token,
+    eprintln!(
+        "[deprecated] recommendation_match_fail is deprecated; use recommendation_match_fail_v2 with a request object"
+    );
+    recommendation_match_fail_v2(
+        state,
+        RecommendationMatchFailRequest {
+            source_id,
+            day,
+            song_id,
+            match_state,
+            error_code,
+            retry_at,
+            expected_entry_revision,
+            expected_token,
+        },
     )
-    .map_err(CommandError::recommendation)
 }
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
@@ -957,13 +1032,15 @@ fn create_or_update_source(
     {
         return recommendation_store::update_credentials(
             connection,
-            &existing.id,
-            nickname,
-            &default_name,
-            music_u,
-            csrf,
-            token,
-            now,
+            recommendation_store::CredentialUpdate {
+                id: &existing.id,
+                nickname,
+                default_name: &default_name,
+                cookie: music_u,
+                csrf,
+                credential_token: token,
+                now,
+            },
         )
         .map_err(CommandError::recommendation);
     }
@@ -991,13 +1068,15 @@ fn create_or_update_source(
                     .ok_or_else(CommandError::recommendation_not_found)?;
             recommendation_store::update_credentials(
                 connection,
-                &existing.id,
-                nickname,
-                &default_name,
-                music_u,
-                csrf,
-                token,
-                now,
+                recommendation_store::CredentialUpdate {
+                    id: &existing.id,
+                    nickname,
+                    default_name: &default_name,
+                    cookie: music_u,
+                    csrf,
+                    credential_token: token,
+                    now,
+                },
             )
             .map_err(CommandError::recommendation)
         }
@@ -1219,19 +1298,21 @@ mod tests {
         .unwrap();
         let bound = recommendation_store::bind(
             recommendations,
-            "source",
-            "2026-11-27",
-            "42",
-            &RecommendationBinding {
-                track_id: track.id.clone(),
-                bvid: track.bvid.clone(),
-                cid: track.cid,
-                track: json!({}),
+            recommendation_store::BindRequest {
+                source_id: "source",
+                day: "2026-11-27",
+                netease_song_id: "42",
+                binding: &RecommendationBinding {
+                    track_id: track.id.clone(),
+                    bvid: track.bvid.clone(),
+                    cid: track.cid,
+                    track: json!({}),
+                },
+                mode: BindMode::Automatic,
+                expected_entry_revision: 0,
+                expected_token: "token",
+                now: 2,
             },
-            BindMode::Automatic,
-            0,
-            "token",
-            2,
         )
         .unwrap();
         PrepareRecommendationTrack {

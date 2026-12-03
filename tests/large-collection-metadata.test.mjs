@@ -18,14 +18,14 @@ test('synced collection metadata hydrates sequentially, preserves grouping and n
     writes = []
   let release
   mockIPC((cmd, args) => {
-    if (cmd === 'bili_creator_catalog') {
-      requests.push(args.mid)
-      if (args.mid === 11) {
+    if (cmd === 'bili_creator_catalog_v2') {
+      requests.push(args.request.mid)
+      if (args.request.mid === 11) {
         return new Promise(resolve => {
           release = () => resolve({data: {card: {name: 'UP', face: 'https://example.test/up.jpg'}}})
         })
       }
-      if (args.mid === 12) {
+      if (args.request.mid === 12) {
         throw Error('offline')
       }
       return {data: {card: {name: 'Other', face: 'https://example.test/other.jpg'}}}
@@ -62,7 +62,7 @@ test('a late profile response and queued requests cannot populate a newly select
     writes = 0,
     reads = 0
   mockIPC(cmd => {
-    if (cmd === 'bili_creator_catalog') {
+    if (cmd === 'bili_creator_catalog_v2') {
       reads++
       return new Promise(resolve => {
         release = resolve

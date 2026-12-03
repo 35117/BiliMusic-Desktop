@@ -128,7 +128,7 @@ export function SyncSettings({embedded = false}: {embedded?: boolean} = {}) {
   const connect = () =>
     action(async session => {
       setOutcome(null)
-      await invoke('sync_connect', {settings: config, username, password, consent})
+      await invoke('sync_connect_v2', {request: {settings: config, username, password, consent}})
       if (session !== accountEpoch()) return
       clearSyncAttention()
       setPassword('')

@@ -131,7 +131,7 @@ test('connecting sync automatically merges without a confirmation when no confli
   await connect(render)
   assert.deepEqual(
     calls.slice(0, 2).map(call => call[0]),
-    ['sync_connect', 'preview']
+    ['sync_connect_v2', 'preview']
   )
   assert.equal(calls[1][1], false)
   assert.equal(elements(render(), node => node.props?.className === 'sync-preview').length, 0)
@@ -182,7 +182,7 @@ test('failed connection retains editable settings and shows the error without a 
   await connect(render)
   assert.deepEqual(
     calls.map(call => call[0]),
-    ['sync_connect']
+    ['sync_connect_v2']
   )
   assert.ok(elements(render(), node => node.type === 'form').length)
   const message = elements(render(), node => node.props?.role === 'status')[0]
@@ -223,6 +223,6 @@ test('inline sync opens its connection fields directly and retains consent befor
   await new Promise(setImmediate)
   assert.deepEqual(
     calls.slice(0, 2).map(call => call[0]),
-    ['sync_connect', 'preview']
+    ['sync_connect_v2', 'preview']
   )
 })

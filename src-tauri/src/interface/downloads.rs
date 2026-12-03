@@ -144,22 +144,42 @@ pub async fn mobile_export_download(
         .map_err(CommandError::provider)
 }
 
+/// Arguments for [`download_track_v2`].
+///
+/// Tauri deserializes command arguments one by one, so a parameter object is
+/// the only way to keep this command readable without an arity suppression.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadTrackRequest {
+    pub expected_account_session: String,
+    pub track_id: String,
+    pub bvid: String,
+    pub cid: i64,
+    pub title: String,
+    pub target_directory: String,
+    pub skip_existing: Option<bool>,
+    pub audio_id: Option<u32>,
+    pub export_format: Option<String>,
+}
+
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub async fn download_track(
+pub async fn download_track_v2(
     app: tauri::AppHandle,
     database: State<'_, Database>,
     provider: State<'_, BilibiliProvider>,
-    expected_account_session: String,
-    track_id: String,
-    bvid: String,
-    cid: i64,
-    title: String,
-    target_directory: String,
-    skip_existing: Option<bool>,
-    audio_id: Option<u32>,
-    export_format: Option<String>,
+    request: DownloadTrackRequest,
 ) -> Result<bool, CommandError> {
+    let DownloadTrackRequest {
+        expected_account_session,
+        track_id,
+        bvid,
+        cid,
+        title,
+        target_directory,
+        skip_existing,
+        audio_id,
+        export_format,
+    } = request;
     use crate::infrastructure::diagnostics::{Area, Outcome, Step, Trace};
     let expected_profile = {
         let connection = database
@@ -421,6 +441,49 @@ pub async fn download_track(
         ),
     }
     operation
+}
+
+/// Deprecated flat-argument form of [`download_track_v2`], kept for plugin and
+/// older frontend builds. New callers must use the `_v2` command.
+#[tauri::command]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "deprecated flat IPC shim; use download_track_v2"
+)]
+pub async fn download_track(
+    app: tauri::AppHandle,
+    database: State<'_, Database>,
+    provider: State<'_, BilibiliProvider>,
+    expected_account_session: String,
+    track_id: String,
+    bvid: String,
+    cid: i64,
+    title: String,
+    target_directory: String,
+    skip_existing: Option<bool>,
+    audio_id: Option<u32>,
+    export_format: Option<String>,
+) -> Result<bool, CommandError> {
+    eprintln!(
+        "[deprecated] download_track is deprecated; use download_track_v2 with a request object"
+    );
+    download_track_v2(
+        app,
+        database,
+        provider,
+        DownloadTrackRequest {
+            expected_account_session,
+            track_id,
+            bvid,
+            cid,
+            title,
+            target_directory,
+            skip_existing,
+            audio_id,
+            export_format,
+        },
+    )
+    .await
 }
 
 struct DownloadMediaFormat {

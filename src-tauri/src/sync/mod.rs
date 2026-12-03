@@ -281,18 +281,30 @@ fn sync_area_error(c: &rusqlite::Connection, key: &str) -> Result<Option<String>
     .transpose()
     .map(Option::flatten)
 }
+/// Arguments for [`sync_connect_v2`].
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncConnectRequest {
+    pub settings: Config,
+    pub username: String,
+    pub password: String,
+    pub consent: bool,
+}
+
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub async fn sync_connect(
+pub async fn sync_connect_v2(
     app: AppHandle,
     database: State<'_, Database>,
     provider: State<'_, BilibiliProvider>,
     state: State<'_, SyncState>,
-    mut settings: Config,
-    username: String,
-    password: String,
-    consent: bool,
+    request: SyncConnectRequest,
 ) -> Result<Status, String> {
+    let SyncConnectRequest {
+        mut settings,
+        username,
+        password,
+        consent,
+    } = request;
     state.interrupt();
     let _exchange = state.exchange_gate.lock().await;
     let _gate = state.gate.lock().await;
@@ -385,6 +397,40 @@ pub async fn sync_connect(
     save(&database, &settings)?;
     sync_status(database)
 }
+
+/// Deprecated flat-argument form of [`sync_connect_v2`], kept for plugin and
+/// older frontend builds. New callers must use the `_v2` command.
+#[tauri::command]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "deprecated flat IPC shim; use sync_connect_v2"
+)]
+pub async fn sync_connect(
+    app: AppHandle,
+    database: State<'_, Database>,
+    provider: State<'_, BilibiliProvider>,
+    state: State<'_, SyncState>,
+    settings: Config,
+    username: String,
+    password: String,
+    consent: bool,
+) -> Result<Status, String> {
+    eprintln!("[deprecated] sync_connect is deprecated; use sync_connect_v2 with a request object");
+    sync_connect_v2(
+        app,
+        database,
+        provider,
+        state,
+        SyncConnectRequest {
+            settings,
+            username,
+            password,
+            consent,
+        },
+    )
+    .await
+}
+
 #[tauri::command]
 pub async fn sync_pause(
     database: State<'_, Database>,

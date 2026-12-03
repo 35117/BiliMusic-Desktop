@@ -218,6 +218,7 @@ pub fn run() {
             interface::imported_entries::playlist_import_bind,
             interface::imported_entries::playlist_import_remove_missing,
             interface::batch_matching::batch_match_snapshot,
+            interface::batch_matching::batch_match_commit_v2,
             interface::batch_matching::batch_match_commit,
             interface::batch_matching::lyric_match_version,
             interface::linked_batch_matching::linked_batch_match_job,
@@ -225,6 +226,7 @@ pub fn run() {
             interface::linked_batch_matching::linked_batch_match_update,
             global_shortcuts::global_shortcuts_apply,
             global_shortcuts::global_shortcuts_show,
+            interface::media::bili_creator_catalog_v2,
             interface::media::bili_creator_catalog,
             interface::commands::collections_list,
             interface::commands::collections_change,
@@ -235,6 +237,7 @@ pub fn run() {
             sync::devices::sync_retire_device,
             sync::background::sync_background,
             sync::background::sync_diagnostics,
+            sync::sync_connect_v2,
             sync::sync_connect,
             sync::sync_pause,
             sync::sync_disconnect,
@@ -408,6 +411,7 @@ pub fn run() {
             interface::commands::bili_video_description,
             interface::commands::bili_video_pagelist,
             interface::commands::bili_playback_source,
+            interface::commands::bili_video_source_v2,
             interface::commands::bili_video_source,
             interface::commands::bili_warm_playback,
             interface::commands::bili_danmaku,
@@ -438,6 +442,8 @@ pub fn run() {
             interface::recommendation::recommendation_bind_manual,
             #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::recommendation::recommendation_prepare_tracks,
+            #[cfg(any(not(feature = "external-desktop-plugins"), test))]
+            interface::recommendation::recommendation_match_fail_v2,
             #[cfg(any(not(feature = "external-desktop-plugins"), test))]
             interface::recommendation::recommendation_match_fail,
             #[cfg(any(not(feature = "external-desktop-plugins"), test))]
@@ -483,6 +489,7 @@ pub fn run() {
             window_lifecycle::window_close_to_tray,
             interface::downloads::downloads_list,
             interface::downloads::download_remove_many,
+            interface::downloads::download_track_v2,
             interface::downloads::download_track,
         ])
         .on_window_event(|window, event| {

@@ -147,15 +147,15 @@ pub async fn run<T>(
             if runtime.scope() != scope {
                 return result.map(Some);
             }
-            runtime.finish(
+            runtime.finish(scheduler::FinishRequest {
                 domain,
-                scheduler::now(),
+                now: scheduler::now(),
                 changed,
                 failed,
-                conflict || (failed && usage.unauthorized),
-                usage.retry_after_ms,
-                uuid::Uuid::new_v4().as_u128() as u64,
-            );
+                blocked: conflict || (failed && usage.unauthorized),
+                retry_after_ms: usage.retry_after_ms,
+                random: uuid::Uuid::new_v4().as_u128() as u64,
+            });
             runtime.save(scheduler::now(), scheduler::wall())
         };
         let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
