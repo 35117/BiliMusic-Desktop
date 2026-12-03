@@ -48,7 +48,7 @@
   text-align: left;
   cursor: pointer;
 }
-.explore-landing .explore-daily { --explore-accent: var(--coral); }
+.explore-landing .explore-daily { --explore-accent: var(--brand-accent); }
 .explore-landing .explore-card:hover { border-color: var(--explore-accent); }
 .explore-card-mark {
   display: grid;
@@ -140,7 +140,7 @@
 .explore-hot-badge {
   flex: none;
   margin-left: 6px;
-  color: var(--coral);
+  color: var(--brand-accent);
   font-size: 11px;
   font-weight: 700;
   line-height: 1;

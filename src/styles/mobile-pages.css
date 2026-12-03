@@ -9,10 +9,10 @@
 .mobile-page-header>button { width:44px;height:44px;display:grid;place-items:center;border:0;background:transparent;color:var(--ink);border-radius:12px; }
 .mobile-page-header>div { display:flex;justify-content:end; }
 .mobile-page-content { flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:18px 20px max(24px,var(--safe-area-bottom));scrollbar-width:none; }
-.mobile-page button,.mobile-page input,.mobile-page select,.mobile-page textarea { font:inherit; }
+.mobile-page button,.mobile-page input,.mobile-page textarea { font:inherit; }
 .mobile-page button { cursor:pointer; }
 .mobile-page button:disabled { opacity:.45;cursor:default; }
-.mobile-page-primary { display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 16px;border:0;border-radius:22px;background:var(--cyan);color:var(--base);font-size:14px!important;font-weight:650!important; }
+.mobile-page-primary { display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 16px;border:0;border-radius:22px;background:var(--cyan);color:var(--extension-accent-foreground, var(--base));font-size:14px!important;font-weight:650!important; }
 .mobile-page-header .mobile-page-primary { min-height:36px;padding:6px 13px;background:transparent;color:var(--cyan); }
 .mobile-editor { display:grid;gap:20px; }
 .mobile-track-preview { display:flex;align-items:center;gap:16px;margin:4px 0 8px;min-width:0; }
@@ -30,7 +30,6 @@
 .mobile-cover-address summary { padding:8px 0;color:var(--muted);font-size:14px;cursor:pointer; }
 .mobile-cover-address input { width:100%;margin-top:8px;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font-size:16px; }
 .mobile-lookup-toolbar { display:flex;align-items:center;justify-content:space-between;gap:16px; }
-.mobile-lookup-toolbar select { max-width:70%;min-height:42px;padding:8px 10px;border:0;border-radius:10px;background:var(--panel);color:var(--ink);font-size:14px; }
 .mobile-catalog-results { display:grid;margin-top:18px; }
 .mobile-catalog-results>button { display:flex;align-items:center;gap:14px;min-width:0;padding:12px 0;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);text-align:left; }
 .mobile-catalog-results .artwork { flex:0 0 58px;width:58px;height:58px;border-radius:10px;overflow:hidden; }
@@ -107,7 +106,6 @@
 }
 :root[data-mobile-page-open="true"] :is(.dialog-backdrop,.lyric-chooser-backdrop) { z-index:250; }
 .mobile-inline-match-toolbar { gap:10px; }
-.mobile-inline-match-toolbar select { flex:1;min-width:0;max-width:none; }
 .mobile-inline-match-toolbar button { flex:0 0 auto;gap:7px; }
 .mobile-inline-catalog .mobile-catalog-results { margin-top:0; }
 .mobile-inline-match-status { display:flex;align-items:center;justify-content:center;gap:8px;min-height:72px;color:var(--muted);font-size:14px; }
@@ -189,7 +187,7 @@
 .sleep-timer-notice div { flex: 1; display: grid; gap: 3px; }
 .sleep-timer-notice small { color: var(--muted); font-size: 12px; }
 .sleep-timer-notice button, .sleep-timer-settings button { min-height: 40px; border: 0; border-radius: 10px; padding: 6px 10px; color: var(--ink); background: var(--line); font-size: 14px; }
-.sleep-timer-notice button:last-of-type, .sleep-timer-settings .mobile-page-primary { background: var(--cyan); color: var(--base); }
+.sleep-timer-notice button:last-of-type, .sleep-timer-settings .mobile-page-primary { background: var(--cyan); color: var(--extension-accent-foreground, var(--base)); }
 .sleep-timer-backdrop { z-index: 250; }
 .sleep-timer-settings { width: min(100%, 400px); padding: 18px; border-radius: 20px; background: var(--panel); }
 .sleep-timer-settings header, .sleep-timer-settings footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

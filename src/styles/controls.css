@@ -15,7 +15,7 @@
   border: 1.5px solid color-mix(in srgb, var(--muted) 52%, var(--line));
   border-radius: 5.5px;
   background-color: var(--base);
-  color: #07131b;
+  color: var(--extension-accent-foreground, #07131b);
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 110ms ease;
 }
@@ -23,8 +23,8 @@
   --checkbox-accent: var(--coral);
 }
 :root[data-theme="light"]:not([data-layout="large"]) input[type="checkbox"]:not([data-native]) {
-  background-color: #ffffff;
-  color: #ffffff;
+  background-color: var(--panel);
+  color: var(--extension-accent-foreground, var(--on-accent));
 }
 :root:not([data-layout="large"]) input[type="checkbox"]:not([data-native]):hover:not(:disabled) {
   border-color: var(--checkbox-accent, var(--cyan));
@@ -95,13 +95,13 @@
   transform: scale(1);
 }
 .import-mode input[type="radio"]:checked {
-  border-color: var(--coral);
+  border-color: var(--brand-accent);
 }
 .import-mode input[type="radio"]::before {
-  background: var(--coral);
+  background: var(--brand-accent);
 }
 :root[data-theme="light"]:not([data-layout="large"]) input[type="radio"]:not([data-native]) {
-  background: #ffffff;
+  background: var(--panel);
 }
 :root:not([data-layout="large"]) input[type="radio"]:not([data-native]):focus-visible {
   outline: 2px solid var(--cyan);
@@ -208,7 +208,7 @@
   box-shadow: 0 2px 8px color-mix(in srgb, var(--cyan) 14%, transparent);
 }
 :root[data-theme="light"] .playback-rate-pills > button[aria-pressed="true"] {
-  background: #ffffff;
+  background: var(--panel);
   box-shadow: 0 2px 8px rgba(26, 48, 74, .08);
 }
 
@@ -352,7 +352,7 @@
   box-shadow: 0 2px 8px color-mix(in srgb, var(--cyan) 14%, transparent);
 }
 :root[data-theme="light"] .action-menu-panel:not(.action-menu-sheet) .touch-option-list button[aria-pressed="true"] {
-  background: #ffffff;
+  background: var(--panel);
   box-shadow: 0 2px 8px rgba(26, 48, 74, .08);
 }
 
@@ -368,7 +368,7 @@
   box-shadow: 0 24px 72px rgba(0, 0, 0, .5);
 }
 :root[data-theme="light"] .account-dialog {
-  background: #ffffff;
+  background: var(--panel);
   box-shadow: 0 20px 60px rgba(26, 48, 74, .18);
 }
 .account-dialog > header {
@@ -410,7 +410,7 @@
   place-items: center;
   padding: 12px;
   border-radius: 18px;
-  background: #ffffff;
+  background: #ffffff /* theme-white: qr quiet zone */;
   border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
   box-shadow: 0 12px 32px rgba(0, 0, 0, .2);
   overflow: hidden;
@@ -502,11 +502,11 @@
 .qr-action-button.primary {
   background: var(--cyan);
   border-color: var(--cyan);
-  color: #07131b;
+  color: var(--extension-accent-foreground, #07131b);
   box-shadow: 0 6px 18px color-mix(in srgb, var(--cyan) 24%, transparent);
 }
 :root[data-theme="light"] .qr-action-button.primary {
-  color: #ffffff;
+  color: var(--extension-accent-foreground, var(--on-accent));
 }
 .qr-action-button.primary:hover {
   filter: brightness(1.06);
@@ -722,15 +722,15 @@
   margin: 0;
 }
 .sleep-timer-settings .sleep-timer-cancel {
-  border: 1px solid color-mix(in srgb, var(--coral) 32%, transparent);
-  background: color-mix(in srgb, var(--coral) 10%, transparent);
-  color: var(--coral);
+  border: 1px solid color-mix(in srgb, var(--brand-accent) 32%, transparent);
+  background: color-mix(in srgb, var(--brand-accent) 10%, transparent);
+  color: var(--brand-accent);
   font-size: 13px;
   font-weight: 600;
   padding: 8px 16px;
 }
 .sleep-timer-settings .sleep-timer-cancel:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--coral) 18%, transparent);
+  background: color-mix(in srgb, var(--brand-accent) 18%, transparent);
 }
 
 /* ==========================================================================
@@ -792,14 +792,14 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, .14);
 }
 :root[data-theme="light"] .settings-card .theme-options {
-  background: #eef3f8;
+  background: var(--panel-raised);
 }
 :root[data-theme="light"] .settings-card .theme-options > button.selected {
-  background: #ffffff;
+  background: var(--panel);
   box-shadow: 0 2px 8px rgba(26, 48, 74, .09);
 }
 :root[data-theme="light"] .collection-primary {
-  color: #ffffff;
+  color: var(--extension-accent-foreground, var(--on-accent));
 }
 
 /* ==========================================================================

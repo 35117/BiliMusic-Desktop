@@ -351,3 +351,12 @@ test('mobile hardware keyboards intercept focused controls while the switch is o
   assert.equal(press(' ').defaultPrevented, true)
   assert.deepEqual(actions, ['toggle', 'toggle', 'toggle'])
 })
+
+test('shared comboboxes keep Space and arrow keys even when playback interception is on', t => {
+  const {actions, focus, press} = install(t)
+  focus(fakeTarget({native: 'button', role: 'combobox'}))
+  for (const key of [' ', 'ArrowUp', 'ArrowDown', 'Enter']) {
+    assert.equal(press(key).defaultPrevented, false)
+  }
+  assert.deepEqual(actions, [])
+})

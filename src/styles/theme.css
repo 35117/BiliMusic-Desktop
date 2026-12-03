@@ -7,11 +7,11 @@
 :root[data-theme="light"] {
   color-scheme: light; color: #233346; background: #f2f5fa;
   --ink: #233346; --muted: #5d7084; --faint: #8492a2;
-  --base: #f2f5fa; --panel: #ffffff; --panel-raised: #edf2f8;
+  --on-accent: #ffffff; --base: #f2f5fa; --panel: #ffffff; --panel-raised: #edf2f8;
   --line: rgba(43,65,89,.12); --coral: #d95845; --cyan: var(--plugin-accent-light, #087d91); --blue: #3975bd; --range-track: #d6dfe8;
 }
 .artwork { display: inline-grid; place-items: center; overflow: hidden; background: var(--panel-raised); color: var(--faint); }
-.artwork:not(:has(img)):not(.favorites-cover) { background: linear-gradient(145deg, color-mix(in srgb, var(--cyan) 13%, var(--panel-raised)) 0%, var(--panel-raised) 56%, color-mix(in srgb, var(--coral) 11%, var(--panel)) 100%); color: color-mix(in srgb, var(--ink) 44%, var(--faint)); }
+.artwork:not(:has(img)):not(.favorites-cover) { background: linear-gradient(145deg, color-mix(in srgb, var(--cyan) 13%, var(--panel-raised)) 0%, var(--panel-raised) 56%, color-mix(in srgb, var(--brand-accent) 11%, var(--panel)) 100%); color: color-mix(in srgb, var(--ink) 44%, var(--faint)); }
 :root[data-theme="light"] .artwork:not(:has(img)):not(.favorites-cover) { background: linear-gradient(145deg, #e3eef7 0%, #eef3f9 56%, #f7ebe8 100%); color: #7b90a6; }
 .favorites-cover > .artwork:not(:has(img)),
 :root[data-theme="light"] .favorites-cover > .artwork:not(:has(img)) { background: transparent; color: inherit; }
@@ -163,12 +163,12 @@ input[type="range"]:focus-visible { outline: 2px solid var(--cyan); outline-offs
 :root[data-theme="light"] :is(.rail,.library-panel) { background: rgba(255,255,255,.78); }
 :root[data-theme="light"] .content-stage { background: transparent; }
 :root[data-theme="light"] .queue-drawer { background: rgba(255,255,255,.88); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); border-color: var(--line); }
-:root[data-theme="light"] .player-dock { --dock-fill:rgba(255,255,255,.94);--dock-divider:var(--line);--dock-shadow:0 -4px 20px rgba(24,46,72,.05); }
+:root[data-theme="light"] .player-dock { --dock-fill:var(--panel);--dock-divider:var(--line);--dock-shadow:0 -4px 20px rgba(24,46,72,.05); }
 :root[data-theme="light"] .hero { background: linear-gradient(120deg,#e7f0fb 0%,#f1f6fc 55%,#f9fbfe 100%); border-color: var(--line); box-shadow: 0 4px 22px rgba(26,48,74,.05); }
 :root[data-theme="light"] .hero-cover-button { box-shadow: 0 10px 26px rgba(32,56,84,.12); }
 :root[data-theme="light"] .hero-cover-button:hover { box-shadow: 0 14px 32px rgba(32,56,84,.18); }
 :root[data-theme="light"] .primary-action { color: #ffffff; }
-:root[data-theme="light"] .quick-actions button { background: #ffffff; box-shadow: 0 2px 10px rgba(26,48,74,.045); }
+:root[data-theme="light"] .quick-actions button { background: var(--panel); box-shadow: 0 2px 10px rgba(26,48,74,.045); }
 :root[data-theme="light"] .quick-actions button:hover { border-color: rgba(8,125,145,.28); box-shadow: 0 8px 22px rgba(26,48,74,.08); }
 :root[data-theme="light"] .track-row:not(.table-head):hover { background: rgba(43,65,89,.045); }
 :root[data-theme="light"] :is(.rail-button:not(.active):hover,.collection-item:not(.active):hover,.icon-action:hover) { background: rgba(43,65,89,.06); }
@@ -176,19 +176,19 @@ input[type="range"]:focus-visible { outline: 2px solid var(--cyan); outline-offs
 :root[data-theme="light"] .playback-error { background: #fff4f3; border-color: rgba(217,88,69,.32); color: #9c3224; box-shadow: 0 12px 32px rgba(156,50,36,.14); }
 :root[data-theme="light"] .lyrics-toast { background: #fff4f3; border-color: rgba(217,88,69,.28); color: #9c3224; }
 :root[data-theme="light"] .playlist-create-dialog { box-shadow: 0 22px 68px rgba(32,56,84,.16); }
-:root[data-theme="light"] .playlist-create-dialog > button:not([type="button"]) { color: #ffffff; }
+:root[data-theme="light"] .playlist-create-dialog > button:not([type="button"]) { color: var(--extension-accent-foreground, var(--on-accent)); }
 :root[data-theme="light"] :is(.hero p,.track-row,.dock-controls button,.result-copy small,.metadata-dialog label,.lyrics-track-meta p,.lyrics-actions>button,.lyrics-rematch,.comment-row p,.search-history-popover>button) { color: var(--muted); }
-:root[data-theme="light"] .dock-controls .play-toggle { color: #fff; }
-:root[data-theme="light"] :is(.search-field,.now-card,.library-track,.result-card,.settings-card,.metadata-preview,.metadata-dialog input,.playlist-create input,.playlist-management input,.lyric-search-form input,.catalog-results,.comment-compose,.comment-compose textarea,.lyrics-manual-form textarea) { background: #f4f7fb; border-color: var(--line); }
-:root[data-theme="light"] :is(.metadata-dialog,.playlist-picker,.account-dialog,.lyric-chooser,.search-history-popover,.comments-panel) { background: #fff; border-color: var(--line); box-shadow: 0 18px 60px #324b6426; }
-:root[data-theme="light"] :is(.collection-actions button,.result-tools button,.load-more,.playlist-management button,.lyric-search-form button,.video-error button,.lyrics-manual-tools button,.lyrics-manual-form button,.search-empty button) { background: #edf2f7; border-color: var(--line); }
-:root[data-theme="light"] :is(.library-track:not([data-current-row]):hover,.result-card:hover,.result-card.expanded) { background: #edf2f7; }
+:root[data-theme="light"] .dock-controls .play-toggle { color: var(--extension-accent-foreground, var(--on-accent)); }
+:root[data-theme="light"] :is(.search-field,.now-card,.library-track,.result-card,.settings-card,.metadata-preview,.metadata-dialog input,.playlist-create input,.playlist-management input,.lyric-search-form input,.catalog-results,.comment-compose,.comment-compose textarea,.lyrics-manual-form textarea) { background: var(--panel); border-color: var(--line); }
+:root[data-theme="light"] :is(.metadata-dialog,.playlist-picker,.account-dialog,.lyric-chooser,.search-history-popover,.comments-panel) { background: var(--panel); border-color: var(--line); box-shadow: 0 18px 60px #324b6426; }
+:root[data-theme="light"] :is(.collection-actions button,.result-tools button,.load-more,.playlist-management button,.lyric-search-form button,.video-error button,.lyrics-manual-tools button,.lyrics-manual-form button,.search-empty button) { background: var(--panel-raised); border-color: var(--line); }
+:root[data-theme="light"] :is(.library-track:not([data-current-row]):hover,.result-card:hover,.result-card.expanded) { background: var(--panel-raised); }
 :root[data-theme="light"] .lyrics-view { background: radial-gradient(circle at 18% 20%,#e0eef6,transparent 45%),#f7f9fc; }
 :root[data-theme="light"] .lyrics-scroll p { color: #8695a3; }
 :root[data-theme="light"] .lyrics-scroll p.past { color: #718394; }
 :root[data-theme="light"] .lyrics-scroll p.active { color: var(--ink); text-shadow: none; }
-:root[data-theme="light"] .lyrics-bias { background: #ffffffed; }
-:root[data-theme="light"] .lyrics-bias button { background: #edf2f7; }
+:root[data-theme="light"] .lyrics-bias { background: var(--panel); }
+:root[data-theme="light"] .lyrics-bias button { background: var(--panel-raised); }
 :root[data-theme="light"] .inline-error,:root[data-theme="light"] .dialog-error { color: #bc4739; }
 .video-fullscreen .video-tools { --muted: #dae3ec; --ink: #fff; --line: #ffffff25; }
 @media(max-width:1000px) { .hero-cover-button { flex-basis: 120px; width: 120px; height: 120px; margin-right: 24px; } }
@@ -212,8 +212,6 @@ img { -webkit-user-drag: none; }
 .track-context-menu button:hover,.track-context-menu button:focus-visible { background: var(--line); outline: none; }
 
 .stage-scroll[hidden] { display: none; }
-.metadata-search-panel select { width: 100%; min-width: 0; padding: 10px; font: inherit; color: var(--ink); background: var(--base); border: 1px solid var(--line); border-radius: 8px; }
-.metadata-search-panel select option { color: var(--ink); background: var(--base); }
 .update-settings .update-status { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-size: 11px; line-height: 1.6; color: var(--muted); }
 .update-settings .update-error { color: var(--coral); }
 .update-settings .update-status button { white-space: nowrap; }

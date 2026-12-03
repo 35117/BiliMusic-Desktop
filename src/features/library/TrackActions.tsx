@@ -116,14 +116,12 @@ export function TrackActionsHost() {
     }
   }
   const remove = async (playlistId: string, track: Track) => {
+    const epoch = accountEpoch()
     try {
       await removeTrackFromPlaylist(playlistId, track.id)
-      if (playlistId === FAVORITES_PLAYLIST_ID) {
-        usePlayerStore.getState().updateTrack({...track, liked: false})
-      }
-      refresh()
+      if (epoch === accountEpoch()) refresh()
     } catch (cause) {
-      setError(commandErrorMessage(cause))
+      if (epoch === accountEpoch()) setError(commandErrorMessage(cause))
     }
   }
   return createPortal(
@@ -156,21 +154,23 @@ export function TrackActionsHost() {
             }}
           >
             <small>{menu.track.title}</small>
-            <button
-              role="menuitem"
-              disabled={offlineUnavailable(menu.track, offline) || Boolean(menu.linkedVideo && menu.track.sourceExpired && !offline.offline)}
-              onClick={() => {
-                if (menu.play) {
-                  menu.play()
-                } else {
-                  void (menu.tracks ? usePlayerStore.getState().playFromList(menu.tracks, menu.track.id) : usePlayerStore.getState().play(menu.track))
-                }
-                useTrackActions.setState({menu: null})
-              }}
-            >
-              <Play size={15} />
-              播放
-            </button>
+            {!menu.playlistId && (
+              <button
+                role="menuitem"
+                disabled={offlineUnavailable(menu.track, offline) || Boolean(menu.linkedVideo && menu.track.sourceExpired && !offline.offline)}
+                onClick={() => {
+                  if (menu.play) {
+                    menu.play()
+                  } else {
+                    void (menu.tracks ? usePlayerStore.getState().playFromList(menu.tracks, menu.track.id) : usePlayerStore.getState().play(menu.track))
+                  }
+                  useTrackActions.setState({menu: null})
+                }}
+              >
+                <Play size={15} />
+                播放
+              </button>
+            )}
             {menu.openParts && (
               <button
                 role="menuitem"
@@ -211,7 +211,7 @@ export function TrackActionsHost() {
               <ListMusic size={15} />
               下一首播放
             </button>
-            {bvid && (
+            {bvid && !menu.playlistId && (
               <button
                 role="menuitem"
                 onClick={() => {
@@ -258,7 +258,7 @@ export function TrackActionsHost() {
                 <Trash2 size={15} />从 B 站收藏夹移除
               </button>
             )}
-            {menu.playlistId && (
+            {menu.playlistId && menu.playlistId !== FAVORITES_PLAYLIST_ID && (
               <button
                 role="menuitem"
                 onClick={() => {
@@ -267,7 +267,7 @@ export function TrackActionsHost() {
                 }}
               >
                 <Trash2 size={15} />
-                {menu.playlistId === FAVORITES_PLAYLIST_ID ? '取消喜欢' : '从当前歌单移除'}
+                从当前歌单移除
               </button>
             )}
           </div>

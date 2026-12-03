@@ -1,64 +1,70 @@
-.select-menu {
-  display: block;
-  min-width: 0;
-}
-.select-menu .select-menu-trigger {
-  display: flex;
+button.ui-select {
+  display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex: 0 0 auto;
   width: 100%;
   min-width: 0;
-  min-height: 42px;
-  height: auto;
+  min-height: 44px;
   padding: 8px 12px;
-  place-items: initial;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--base);
+  border-radius: 10px;
+  background: var(--panel);
   color: var(--ink);
   font: inherit;
-  font-size: 16px;
   text-align: left;
   cursor: pointer;
 }
-.select-menu .select-menu-trigger:hover:not(:disabled),
-.select-menu .select-menu-trigger[aria-expanded='true'] {
-  border-color: var(--cyan);
-}
-.select-menu .select-menu-trigger:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.select-menu .select-menu-trigger:focus-visible {
-  outline: 1px solid var(--cyan);
-  outline-offset: 1px;
-}
-.select-menu-value {
+button.ui-select > span, .ui-select-list button[role="option"] > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.select-menu .select-menu-trigger > svg {
-  flex: none;
-  color: var(--muted);
+button.ui-select > svg, .ui-select-list svg { flex: none; }
+button.ui-select > svg { margin-left: 8px; color: var(--muted); transition: transform 140ms ease; }
+button.ui-select[aria-expanded="true"] > svg { transform: rotate(180deg); color: var(--cyan); }
+button.ui-select:hover:not(:disabled), button.ui-select[aria-expanded="true"] { background: var(--panel-raised); border-color: var(--cyan); }
+button.ui-select:disabled { opacity: .55; cursor: default; }
+button.ui-select:focus { outline: 2px solid var(--cyan); outline-offset: 2px; }
+@supports selector(:focus-visible) { button.ui-select:focus:not(:focus-visible) { outline: none; } }
+
+.ui-select-list {
+  position: fixed;
+  z-index: 400;
+  max-height: 320px;
+  padding: 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgba(0,0,0,.24);
 }
-.action-menu-panel > button.select-menu-option {
+.ui-select-list button[role="option"] {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  border-radius: 8px;
+  cursor: pointer;
 }
-.select-menu-option > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.select-menu-option[aria-selected='true'] {
-  color: var(--cyan);
-}
-.select-menu-option > svg {
-  flex: none;
-}
+.ui-select-list svg { margin-left: 8px; }
+.ui-select-list button[role="option"][aria-selected="true"] { color: var(--cyan); background: var(--panel-raised); }
+.ui-select-list button[role="option"][data-active], .ui-select-list button[role="option"]:hover { background: var(--panel-raised); }
+.ui-select-list button[role="option"][data-active] { box-shadow: inset 0 0 0 1px var(--cyan); }
+.ui-select-list button[role="option"][aria-disabled="true"] { opacity: .55; cursor: default; }
+:root[data-layout="large"] button.ui-select, :root[data-layout="large"] .ui-select-list button[role="option"] { min-height: var(--large-target); }
+@media (max-width: 640px) { button.ui-select { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { button.ui-select > svg { transition: none; } }
+.settings-card button.ui-select { min-height: 44px; }
+:root[data-layout="large"] button.ui-select { justify-content: space-between; background: var(--panel); border: 1px solid var(--line); color: var(--ink); }
+:root[data-layout="large"] button.ui-select:hover:not(:disabled),
+:root[data-layout="large"] button.ui-select[aria-expanded="true"] { background: var(--panel-raised); border-color: var(--cyan); }

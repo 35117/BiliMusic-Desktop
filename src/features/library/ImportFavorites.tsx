@@ -11,7 +11,7 @@ import {isSpotifyPlaylistLink, parseSongList, playlistLinkPlatform, type ImportP
 import {readSpotifyPlaylistFile} from '../../services/spotifyPlaylistImport'
 import {bootPlaylistImport, clearPlaylistImport, newPlaylistImport, pausePlaylistImport, runPlaylistImport, usePlaylistImport} from '../../services/playlistImport'
 import {Artwork} from '../../shared/Artwork'
-import {SelectMenu} from '../../shared/SelectMenu'
+import {Select} from '../../shared/Select'
 import {formatDuration} from '../../shared/time'
 import {ImportedPlaylistCompletion} from './ImportedPlaylistCompletion'
 import {ReplacementDialog} from './ReplacementDialog'
@@ -392,7 +392,7 @@ function ImportFavoritesFlow({onClose, onImported, onViewCollections}: Omit<Impo
                       <div className="import-name-field import-spotify-select-field">
                         选择歌单
                         <span className="import-spotify-select">
-                          <SelectMenu
+                          <Select
                             label="选择歌单"
                             value={String(spotifyIndex)}
                             disabled={busy}

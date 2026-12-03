@@ -5,7 +5,7 @@ import {offlineEntries, offlineUnavailable, useOfflinePlayback, waitForOfflineLi
 import {LargeBatchMatch} from './BatchMatch'
 import {LinkedMatchStatus, LinkedSelectionActions} from '../features/library/LinkedSelectionActions'
 import {useLinkedFolderRefresh} from '../features/library/useLinkedFolderRefresh'
-import {useTrackSelection} from '../features/library/useTrackSelection'
+import {BatchTrackActions, useTrackSelection} from '../features/library/useTrackSelection'
 import {PlaylistPicker} from '../features/library/PlaylistPicker'
 import {trackHidden, videoScope, type VisibilityOrigin} from '../domain/contentVisibility'
 import {useManagedVisibilityScope} from '../shared/useManagedVisibilityScope'
@@ -21,7 +21,7 @@ import {CoverBadge} from '../shared/CoverBadge'
 import {loadCollectionMetadata} from './collectionMetadata'
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react'
 import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
-import {ArrowLeft, Check, ChevronRight, Folder, Heart, History, Link2, ListChecks, MoreHorizontal, Palette, Play, RefreshCw, ScanSearch, Search, UserRound, X} from 'lucide-react'
+import {ArrowLeft, Check, ChevronRight, Folder, Heart, History, Link2, ListChecks, MoreHorizontal, Palette, Play, RefreshCw, ScanSearch, Search, Square, SquareCheck, UserRound, X} from 'lucide-react'
 import type {Track} from '../domain/track'
 import {DownloadListButton, type LinkedTrackActions} from './TrackActions'
 import {playlistContext, collectionContext} from './playbackContext'
@@ -125,6 +125,7 @@ export function Card({
   videoBvid,
   seasonReference,
   pending,
+  checked,
   row = false
 }: {
   readonly seasonReference?: string
@@ -142,6 +143,7 @@ export function Card({
   readonly creatorFolder?: string
   readonly count?: number
   readonly pending?: boolean
+  readonly checked?: boolean
   readonly row?: boolean
 }) {
   const {ref: seasonCoverRef, cover} = useSeasonCover(seasonReference, givenCover)
@@ -161,6 +163,8 @@ export function Card({
       className={`large-card${creator ? ' large-creator' : folder ? ' large-folder' : ''}${playlist ? ' large-playlist-card' : ''}${row ? ' large-catalog-row' : ''}`}
       ref={elementRef}
       data-focus={id}
+      role={checked === undefined ? undefined : 'checkbox'}
+      aria-checked={checked}
       aria-busy={pending || undefined}
       onClick={onClick}
     >
@@ -173,7 +177,7 @@ export function Card({
       {row ? (
         <>
           <span className="large-catalog-copy">{copy}</span>
-          <ChevronRight size={20} aria-hidden="true" />
+          {checked === undefined ? <ChevronRight size={20} aria-hidden="true" /> : checked ? <SquareCheck size={20} aria-hidden="true" /> : <Square size={20} aria-hidden="true" />}
         </>
       ) : (
         copy
@@ -356,6 +360,7 @@ export function TrackRows({
   tracks,
   source,
   onMore,
+  onFavorite,
   onPlayed,
   onOpen,
   pendingVideo,
@@ -371,6 +376,7 @@ export function TrackRows({
   readonly tracks: Track[]
   readonly source?: QueueSource
   readonly onMore: (track: Track) => void
+  readonly onFavorite?: (track: Track) => void
   readonly onPlayed?: () => void
   readonly onOpen?: (track: Track) => void
   readonly pendingVideo?: string
@@ -411,6 +417,11 @@ export function TrackRows({
               </span>
               <span className="large-track-duration">{formatTrackDuration(track.durationSeconds)}</span>
             </button>
+            {onFavorite && !organizer?.editing && (
+              <button type="button" className="large-icon large-track-favorite" data-focus={`favorite-${track.id}`} data-liked={track.liked || undefined} aria-label={`${track.liked ? '取消喜欢' : '添加喜欢'} ${track.title}`} onClick={() => onFavorite(track)}>
+                <Heart fill={track.liked ? 'currentColor' : 'none'} />
+              </button>
+            )}
             {organizer?.handle(track.id, 'large-icon large-track-more') ?? (
               <button className="large-icon large-track-more" data-focus={`more-${track.id}`} aria-label={`${track.title}的更多操作`} onClick={() => onMore(track)}>
                 <MoreHorizontal />
@@ -423,7 +434,21 @@ export function TrackRows({
   )
 }
 
-export function LargePlaylist({playlist, onMore, navigate, filterState, previewing}: {readonly previewing?: boolean; readonly filterState?: FilterState; readonly playlist: Playlist; readonly onMore: (t: Track, replaceVideo?: () => void, linked?: LinkedTrackActions) => void; readonly navigate: Navigate}) {
+export function LargePlaylist({
+  playlist,
+  onMore,
+  onFavorite,
+  navigate,
+  filterState,
+  previewing
+}: {
+  readonly previewing?: boolean
+  readonly filterState?: FilterState
+  readonly playlist: Playlist
+  readonly onFavorite?: (track: Track) => void
+  readonly onMore: (t: Track, replaceVideo?: () => void, linked?: LinkedTrackActions) => void
+  readonly navigate: Navigate
+}) {
   const client = useQueryClient(),
     prefs = useListPreferences()
   const linked = playlist.biliFolderId
@@ -674,6 +699,7 @@ export function LargePlaylist({playlist, onMore, navigate, filterState, previewi
           organizer={organizer}
           source={source}
           importedEntries={imported.entries}
+          onFavorite={linked ? undefined : onFavorite}
           onMore={track => {
             const entry = imported.byTrack.get(track.id)
             onMore(
@@ -1056,6 +1082,18 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
     queryFn: ({pageParam}) => catalog(tab, mid, pageParam, route.query, order),
     getNextPageParam: last => (last.page * (tab === 'videos' ? 30 : 20) < (tab === 'videos' ? last.data.page?.count || 0 : last.data.items_lists?.page?.total || 0) ? last.page + 1 : undefined)
   })
+  const videos = [...new Map(result.data?.pages.flatMap(page => (page.data.list?.vlist ?? []).map(video => [video.bvid, video] as const))).values()]
+  const tracks = videos.map(video => creatorVideoRow(video, mid, item.title))
+  const selection = useTrackSelection(tracks)
+  const actions = useRef<HTMLDivElement>(null)
+  const wasSelecting = useRef(false)
+  useLayoutEffect(() => {
+    if (wasSelecting.current === selection.selecting) return
+    wasSelecting.current = selection.selecting
+    const target = selection.selecting ? '.batch-actions button' : '[data-focus="creator-multiselect"]'
+    actions.current?.querySelector<HTMLButtonElement>(target)?.focus({preventScroll: true})
+  }, [selection.selecting])
+  const [addingSelected, setAddingSelected] = useState<Track[]>([])
   const saved = useQuery({queryKey: accountQueryKey('collections'), queryFn: listCollections})
   const followed = saved.data?.items.some(creator => creator.bvid === item.bvid) ?? false
   const latest = useCollectionProgress(item.bvid, followed)
@@ -1106,7 +1144,15 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
       </header>
       <div className="large-tabs" role="tablist" aria-label="UP主内容">
         {(['videos', 'seasons'] as const).map((t, i) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => replace({...route, tab: t})}>
+          <button
+            key={t}
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => {
+              if (tab !== t) selection.exit()
+              replace({...route, tab: t})
+            }}
+          >
             {['全部投稿', '合集'][i]}
           </button>
         ))}
@@ -1117,6 +1163,7 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
             className="large-search"
             onSubmit={e => {
               e.preventDefault()
+              selection.exit()
               replace({...route, query: input.trim()})
             }}
           >
@@ -1124,13 +1171,27 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
             <input data-primary-focus aria-label="搜索这个UP主的视频" placeholder="搜索这个UP主的视频" value={input} onChange={e => setInput(e.target.value)} />
             <button type="submit">搜索</button>
           </form>
-          <CreatorVideoSort
-            order={order}
-            onChange={sort => {
-              resetCreatorVideoPages(client, catalogKey(sort))
-              replace({...route, order: sort})
-            }}
-          />
+        </div>
+      )}
+      {tab === 'videos' && (
+        <div ref={actions}>
+          {selection.selecting ? (
+            <BatchTrackActions selection={selection} total={tracks.length} onChoosePlaylist={setAddingSelected} />
+          ) : (
+            <div className="large-toolbar large-creator-list-actions" role="group" aria-label="投稿列表操作">
+              <CreatorVideoSort
+                order={order}
+                onChange={sort => {
+                  resetCreatorVideoPages(client, catalogKey(sort))
+                  replace({...route, order: sort})
+                }}
+              />
+              <button type="button" data-focus="creator-multiselect" disabled={!tracks.length} onClick={selection.enter}>
+                <ListChecks size={20} />
+                多选
+              </button>
+            </div>
+          )}
         </div>
       )}
       <Failure error={result.error} retry={() => void result.refetch()} />
@@ -1138,25 +1199,27 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
       <Failure error={opener.error} />
       <div className="large-catalog-list">
         {tab === 'videos'
-          ? result.data?.pages
-              .flatMap(p => p.data.list?.vlist || [])
-              .map(video => {
-                const subtitle = [video.created ? new Date(video.created * 1000).toLocaleDateString() : '', video.play === undefined ? '' : `${formatPlayCount(video.play)} 播放`].filter(Boolean).join(' · ')
-                return (
-                  <div className="large-catalog-entry" key={video.bvid}>
-                    <Card
-                      row
-                      id={`video-${video.bvid}`}
-                      videoBvid={video.bvid}
-                      title={video.title}
-                      subtitle={subtitle}
-                      cover={video.pic}
-                      pending={opener.pending === video.bvid}
-                      onClick={() => void opener.open({bvid: video.bvid, title: video.title, coverUrl: video.pic, uploaderName: item.title, folderId: ''}, {parentRef: item.bvid})}
-                    />
-                  </div>
-                )
-              })
+          ? videos.map((video, index) => {
+              const subtitle = [video.created ? new Date(video.created * 1000).toLocaleDateString() : '', video.play === undefined ? '' : `${formatPlayCount(video.play)} 播放`].filter(Boolean).join(' · ')
+              return (
+                <div className="large-catalog-entry" key={video.bvid}>
+                  <Card
+                    row
+                    id={`video-${video.bvid}`}
+                    videoBvid={video.bvid}
+                    title={video.title}
+                    subtitle={subtitle}
+                    cover={video.pic}
+                    checked={selection.selecting ? selection.ids.has(tracks[index].id) : undefined}
+                    pending={opener.pending === video.bvid}
+                    onClick={() => {
+                      if (selection.selecting) selection.toggle(tracks[index].id)
+                      else void opener.open({bvid: video.bvid, title: video.title, coverUrl: video.pic, uploaderName: item.title, folderId: ''}, {parentRef: item.bvid})
+                    }}
+                  />
+                </div>
+              )
+            })
           : seasons.map(({meta}) => {
               const reference = `season:${mid}:${meta.season_id}`
               const collection = {bvid: reference, title: meta.name, coverUrl: meta.cover, uploaderName: item.title, folderId: ''}
@@ -1168,6 +1231,17 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
             })}
       </div>
       <NextPage query={result} />
+      {addingSelected.length > 0 && (
+        <PlaylistPicker
+          selection={{items: addingSelected.map(track => ({kind: 'video', bvid: track.source.bvid, title: track.title}))}}
+          onClose={() => setAddingSelected([])}
+          renderDialog={(body, close) => (
+            <LargeDialog title="收藏到歌单" onClose={close} className="large-linked-picker">
+              {body}
+            </LargeDialog>
+          )}
+        />
+      )}
     </>
   )
 }

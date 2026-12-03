@@ -11,7 +11,8 @@ const playbackRange = 'input[type="range"][data-playback-space-range]'
 const pointerAction = 'button, a, summary, [role="button"], [data-playback-space-pointer]'
 // Media elements and explicit play/pause buttons keep their native Space action.
 const playbackControl = 'audio, video, [data-playback-toggle]'
-const formControl = 'input, textarea, select'
+const combobox = '[role="combobox"]'
+const formControl = `input, textarea, select, ${combobox}`
 const stateControl = '[role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], [role="listbox"], [role="option"], [role="slider"], [role="tab"], [role="textbox"], [role="searchbox"]'
 const discreteActions = new Set<ShortcutAction>(['show', 'toggle', 'next', 'previous', 'refreshSync'])
 const interactiveControl = `${pointerAction}, ${stateControl}, [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]`
@@ -43,7 +44,7 @@ export function installWindowShortcuts() {
     const modified = event.metaKey || event.ctrlKey || event.altKey
     if (event.key !== ' ' || modified || event.shiftKey || event.defaultPrevented || event.isComposing) return
     const target = event.target as HTMLElement | null
-    if (!target?.matches || target !== document.activeElement || target.closest(shortcutEditor) || target.closest(menu)) return
+    if (!target?.matches || target !== document.activeElement || target.closest(shortcutEditor) || target.closest(menu) || target.closest(combobox)) return
     const shortcut = shortcutFor(event)
     if (!shortcut) return
     if (useShortcutStore.getState().spaceIntercept) {

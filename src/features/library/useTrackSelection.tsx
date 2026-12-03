@@ -50,12 +50,14 @@ export function BatchTrackActions({
   onMatched,
   downloadScope,
   allowAutoMatch = false,
-  linkedFolderId
+  linkedFolderId,
+  onChoosePlaylist = chooseTrackPlaylist
 }: {
   readonly selection: ReturnType<typeof useTrackSelection>
   readonly total: number
   readonly allowAutoMatch?: boolean
   readonly linkedFolderId?: number
+  readonly onChoosePlaylist?: (tracks: Track[]) => void
   readonly downloadScope?: string
   readonly onHide?: (tracks: Track[]) => Promise<void>
   readonly onRemove?: (tracks: Track[]) => Promise<void>
@@ -113,7 +115,7 @@ export function BatchTrackActions({
             setRemoving(true)
             try {
               const scope = accountEpoch()
-              if (scope === accountEpoch()) chooseTrackPlaylist(selected)
+              if (scope === accountEpoch()) onChoosePlaylist(selected)
             } catch (cause) {
               setMessage(commandErrorMessage(cause))
             } finally {

@@ -8,7 +8,7 @@
   --highlight-dim: rgba(3, 11, 17, .58);
   position: fixed;
   border-radius: 15px;
-  box-shadow: 0 0 0 2px var(--coral), 0 0 0 9999px var(--highlight-dim);
+  box-shadow: 0 0 0 2px var(--brand-accent), 0 0 0 9999px var(--highlight-dim);
 }
 :root[data-theme="light"] .highlight-ring {
   --highlight-dim: rgba(248, 251, 253, .62);

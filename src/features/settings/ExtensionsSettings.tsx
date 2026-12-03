@@ -1,3 +1,4 @@
+import {Select} from '../../shared/Select'
 import {DialogScrollRegion} from '../../shared/DialogScrollRegion'
 import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {invoke} from '@tauri-apps/api/core'
@@ -157,39 +158,18 @@ export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?
           </div>
           {Boolean(snapshot?.catalog?.plugins.length) && (
             <div className="plugin-market-filters" role="group" aria-label="插件市场筛选">
-              <label>
+              <div>
                 <span>排序</span>
-                <select className="plugin-field" data-focus="plugin-sort" value={sort} onChange={event => setSort(event.currentTarget.value as PluginSort)}>
-                  {Object.entries(pluginSortLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
+                <Select label="排序" data-focus="plugin-sort" value={sort} onChange={value => setSort(value as PluginSort)} options={Object.entries(pluginSortLabels).map(([value, label]) => ({value, label}))} />
+              </div>
+              <div>
                 <span>分类</span>
-                <select className="plugin-field" data-focus="plugin-category" value={visibleCategory} onChange={event => setCategory(event.currentTarget.value as typeof category)}>
-                  <option value="all">全部</option>
-                  {categories.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
+                <Select label="分类" data-focus="plugin-category" value={visibleCategory} onChange={value => setCategory(value as typeof category)} options={[{value: 'all', label: '全部'}, ...categories.map(([value, label]) => ({value, label}))]} />
+              </div>
+              <div>
                 <span>平台</span>
-                <select className="plugin-field" data-focus="plugin-platform" value={platform} onChange={event => setPlatform(event.currentTarget.value as PluginPlatformFilter)}>
-                  <option value="current">当前设备</option>
-                  <option value="all">全部平台</option>
-                  {Object.entries(pluginPlatformLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <Select label="平台" data-focus="plugin-platform" value={platform} onChange={value => setPlatform(value as PluginPlatformFilter)} options={[{value: 'current', label: '当前设备'}, {value: 'all', label: '全部平台'}, ...Object.entries(pluginPlatformLabels).map(([value, label]) => ({value, label}))]} />
+              </div>
             </div>
           )}
         </div>

@@ -1,4 +1,7 @@
 :root[data-extension-theme] {
+  --brand-accent: var(--cyan);
+  --extension-accent-tint: var(--panel-raised);
+  --extension-accent-hover: var(--cyan);
   --blue: var(--cyan);
   --faint: var(--muted);
   --range-track: var(--panel-raised);
@@ -12,10 +15,37 @@
   border-color: var(--line);
   background: linear-gradient(115deg, var(--panel-raised), var(--panel), var(--base));
 }
+:root[data-extension-theme] .collection-primary,
+:root[data-extension-theme] .collection-actions > button.collection-primary,
+:root[data-extension-theme][data-theme="light"] .collection-actions > button.collection-primary,
+:root[data-extension-theme][data-layout="large"] .large-primary,
+:root[data-extension-theme][data-layout="large"] .large-play,
+:root[data-extension-theme] .recommendation-primary,
+:root[data-extension-theme] .recommendation-connect .recommendation-primary,
 :root[data-extension-theme] .primary-action,
 :root[data-extension-theme][data-theme="light"] .primary-action {
   color: var(--extension-accent-foreground, #ffffff);
   background: var(--cyan);
+}
+:root[data-extension-theme][data-layout="large"] .large-primary:hover,
+:root[data-extension-theme][data-layout="large"] .large-play:hover {
+  color: var(--extension-accent-foreground, #ffffff);
+  background: var(--extension-accent-hover);
+}
+:root[data-extension-theme] .collection-filters > button[aria-pressed=true],
+:root[data-extension-theme][data-layout="large"] .large-nav-items > button[aria-current="page"],
+:root[data-extension-theme][data-layout="large"] .large-tabs > button[aria-selected="true"],
+:root[data-extension-theme] .brand-mark,
+:root[data-extension-theme] .coral-bg,
+:root[data-extension-theme] .parts-list .video-part-play:not([aria-current="true"]):hover {
+  color: var(--cyan);
+  background: var(--extension-accent-tint);
+}
+:root[data-extension-theme] input[type="checkbox"].track-select {
+  --checkbox-accent: var(--cyan);
+}
+:root[data-extension-theme] .primary-action,
+:root[data-extension-theme][data-theme="light"] .primary-action {
   box-shadow: 0 8px 24px var(--line);
 }
 :root[data-extension-theme] .search-field,
@@ -40,6 +70,8 @@
 /* A variable inside an unsupported function can invalidate a declaration after cascade. */
 @supports (color: color-mix(in srgb, white, black)) {
   :root[data-extension-theme] {
+    --extension-accent-tint: color-mix(in srgb, var(--cyan) 10%, transparent);
+    --extension-accent-hover: color-mix(in srgb, var(--cyan) 85%, var(--panel-raised));
     --blue: color-mix(in srgb, var(--cyan) 82%, var(--ink));
     --faint: color-mix(in srgb, var(--muted) 85%, var(--base));
     --range-track: color-mix(in srgb, var(--panel-raised) 72%, var(--muted));
@@ -96,9 +128,8 @@
     var(--extension-theme-backgrounds-lyrics) center / cover, var(--base);
 }
 :root[data-extension-theme-backgrounds~="lyrics"] .immersive-backdrop > img { visibility: hidden; }
-:root[data-extension-theme] .dock-controls .play-toggle { color: var(--extension-theme-accent-text); }
 .plugin-section .theme-options { flex-wrap: wrap; }
-:root[data-extension-theme] :is(button, input, select, textarea, a):focus-visible { outline-color: var(--extension-theme-focus); }
+:root[data-extension-theme] :is(button, input, textarea, a):focus-visible { outline-color: var(--extension-theme-focus); }
 :root[data-extension-theme] ::selection { color: var(--ink); background: var(--extension-theme-selection); }
 :root[data-extension-theme] :is(.plugin-notice, .extension-notice)[data-severity="error"] { color: var(--extension-theme-danger); }
 :root[data-extension-theme] :is(.plugin-notice, .extension-notice)[data-severity="warning"] { color: var(--extension-theme-warning); }

@@ -10,7 +10,7 @@
 .catalog-source-label { color:var(--faint);font-size:10px; }
 .catalog-selected { color:var(--cyan);flex-shrink:0; }
 .sleep-timer-custom { display:flex;align-items:center;justify-content:space-between;gap:12px; }
-.sleep-timer-custom > button { flex:none;min-height:42px;border:0;border-radius:12px;padding:0 14px;background:var(--cyan);color:var(--base);font-size:14px;font-weight:600; }
+.sleep-timer-custom > button { flex:none;min-height:42px;border:0;border-radius:12px;padding:0 14px;background:var(--cyan);color:var(--extension-accent-foreground, var(--base));font-size:14px;font-weight:600; }
 .playlist-picker-layer { z-index:300; }
 .playlist-picker > p { overflow-wrap:anywhere; }
 @media(max-width:960px) {

@@ -1,3 +1,4 @@
+import {Select} from '../../shared/Select'
 import {useId} from 'react'
 import {Palette} from 'lucide-react'
 import {usePluginStore} from '../../services/pluginRegistry'
@@ -44,14 +45,15 @@ export function PluginThemeSetting({large = false}: Readonly<{large?: boolean}>)
         </div>
       )}
       <label htmlFor={id}>插件主题</label>
-      <select id={id} className="plugin-field" data-focus="settings-plugin-theme" value={selected ? `${selected.plugin}:${selected.id}` : ''} disabled={Boolean(busy)} onChange={event => void change(event.currentTarget.value)}>
-        <option value="">默认</option>
-        {choices.map(({theme, key, disabled}) => (
-          <option value={key} key={key} disabled={disabled}>
-            {theme.title}
-          </option>
-        ))}
-      </select>
+      <Select
+        id={id}
+        label="插件主题"
+        data-focus="settings-plugin-theme"
+        value={selected ? `${selected.plugin}:${selected.id}` : ''}
+        disabled={Boolean(busy)}
+        onChange={key => void change(key)}
+        options={[{value: '', label: '默认'}, ...choices.map(({theme, key, disabled}) => ({value: key, label: theme.title, disabled}))]}
+      />
       {error && (
         <small className="plugin-theme-error" role="alert">
           {error}

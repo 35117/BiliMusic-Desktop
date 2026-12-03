@@ -263,7 +263,12 @@ test('new releases verify 11 platform entries while same-version patches still v
     await run(process.execPath, ['--import', preload, resolve('scripts/verify_release_downloads.mjs'), plan, report, 'a'.repeat(64)])
     return JSON.parse(await readFile(report, 'utf8')).results
   }
-  assert.equal((await verify('0.5.2', manifest.platforms)).length, 20)
+  assert.equal(manifest.platforms.length, 11)
+  const verified = await verify('0.5.2', manifest.platforms)
+  const urls = new Set(manifest.platforms.flatMap(platform => platform.channels.map(channel => channel.url)))
+  assert.equal(urls.size, 20)
+  assert.deepEqual(new Set(verified.map(result => result.url)), urls)
+  assert.ok(verified.every(result => !result.platform.startsWith('linux-arm64')))
   assert.equal((await verify('0.5.1', previous.platforms)).filter(result => result.platform.startsWith('linux-arm64')).length, 4)
   await assert.rejects(verify('0.5.2', previous.platforms), /supported platform/)
 })

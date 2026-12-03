@@ -96,7 +96,7 @@ uv run scripts/release_patch.py --upload-staged-target ohos --staged-dir artifac
 
 ## 本地极速一键补丁发布
 
-从与当前基础版本一致的干净 Git 提交运行。准备对应平台的工具链与生产插件恢复公钥。本地构建支持显式目标，例如 `mac`（macOS ARM64）、`ios`、`ohos`、`android-large`。车机发布目标需要 `aarch64-linux-android` 和 `armv7-linux-androideabi` 两个 Rust target。Linux 的 `linux-x64` 同时构建 AppImage 和 DEB。Linux ARM64 停止构建。当前 0.5.1 的同版本补丁保留线上已有的 ARM64 下载，新基础版本的候选清单会自动移除这两条记录。可用逗号组合目标，也可使用上面的预设。iOS 和鸿蒙仍沿用各自的不签名设备安装包交付方式。
+从与当前基础版本一致的干净 Git 提交运行。准备对应平台的工具链与生产插件恢复公钥。本地构建支持显式目标，例如 `mac`（macOS ARM64）、`ios`、`ohos`、`android-large`。车机发布目标需要 `aarch64-linux-android` 和 `armv7-linux-androideabi` 两个 Rust target。Linux 的 `linux-x64` 同时构建 AppImage 和 DEB。Linux ARM64 停止构建。当前 0.5.1 的同版本补丁保留线上已有的 ARM64 下载，例如从 0.5.1 全量发布到 0.5.2 时，候选下载清单会自动移除这两条记录，发布历史仍可引用原有平台 ID。可用逗号组合目标，也可使用上面的预设。iOS 和鸿蒙仍沿用各自的不签名设备安装包交付方式。
 
 ```bash
 npm run release:patch -- --targets mac,ios,ohos --build auto --dry-run

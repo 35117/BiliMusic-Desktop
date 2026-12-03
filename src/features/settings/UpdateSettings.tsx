@@ -63,7 +63,7 @@ export function UpdateSettings({large = false}: {readonly large?: boolean}) {
           <strong>应用更新</strong>
           <small>当前版本 {currentDisplayVersion}</small>
         </div>
-        <button type="button" aria-disabled={busy || ready} onClick={() => void checkUpdates()}>
+        <button className="ui-btn ui-btn-secondary" type="button" aria-disabled={busy || ready} onClick={() => void checkUpdates()}>
           {phase === 'checking' ? <LoaderCircle className="spin" /> : <RefreshCw />}
           {phase === 'checking' ? '正在检查…' : '检查更新'}
         </button>
@@ -71,7 +71,7 @@ export function UpdateSettings({large = false}: {readonly large?: boolean}) {
           <div className="update-status" role="status" aria-live="polite">
             <span className={error ? 'update-error' : ''}>{error || notice || message}</span>
             {result?.status === 'available' && (
-              <button type="button" disabled={busy} onClick={requestUpdate}>
+              <button className="ui-btn ui-btn-primary" type="button" disabled={busy} onClick={requestUpdate}>
                 {busy ? <LoaderCircle className="spin" /> : result.installable ? <Download /> : <ExternalLink />}
                 {busy ? (phase === 'installing' ? '正在安装…' : '正在准备…') : ready ? (desktopInstaller ? '安装并重启' : '安装更新') : '下载更新'}
               </button>

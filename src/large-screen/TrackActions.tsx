@@ -6,7 +6,7 @@ import {useEffect, useRef, useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {Captions, Download, FileText, Heart, Link2, ListMusic, ListPlus, ListVideo, Pencil, RefreshCw, Trash2} from 'lucide-react'
 import type {Track} from '../domain/track'
-import {addTrackToPlaylist, changeLinkedVideo, getVideoParts, listPlaylists, saveLibraryTrack, commandErrorMessage} from '../services/desktopApi'
+import {FAVORITES_PLAYLIST_ID, removeTrackFromPlaylist, addTrackToPlaylist, changeLinkedVideo, getVideoParts, listPlaylists, saveLibraryTrack, commandErrorMessage} from '../services/desktopApi'
 import {offlineUnavailable, useOfflinePlayback} from '../features/player/offlinePlayback'
 import {usePlayerStore} from '../features/player/playerStore'
 import {playlistCapabilities} from '../features/library/playlistSelection'
@@ -62,6 +62,7 @@ export function DownloadListButton({tracks, visibilityScope}: {readonly tracks: 
 
 export function LargeTrackActions({
   track,
+  playlistId,
   onClose,
   onFavorite,
   queue = false,
@@ -73,6 +74,7 @@ export function LargeTrackActions({
   readonly onDeleteHistory?: () => void
   readonly replaceVideo?: () => void
   readonly visibilityScope?: string
+  readonly playlistId?: string
   readonly track: Track
   readonly onClose: () => void
   readonly onFavorite: (track: Track) => Promise<void>
@@ -105,9 +107,9 @@ export function LargeTrackActions({
       await fn()
       if (epoch === accountEpoch()) onClose()
     } catch (e) {
-      setError(commandErrorMessage(e))
+      if (epoch === accountEpoch()) setError(commandErrorMessage(e))
     } finally {
-      setBusy(false)
+      if (epoch === accountEpoch()) setBusy(false)
     }
   }
   const bvid = videoDescriptionBvid(track.source)
@@ -157,7 +159,7 @@ export function LargeTrackActions({
       <div className="large-action-list">
         {page === 'menu' ? (
           <>
-            {!track.resolveParts && (
+            {!track.resolveParts && playlistId !== FAVORITES_PLAYLIST_ID && (
               <button disabled={busy} onClick={() => void run(() => onFavorite(track))}>
                 <Heart />
                 {track.liked ? '取消喜欢' : '喜欢'}
@@ -173,7 +175,7 @@ export function LargeTrackActions({
               <ListMusic />
               下一首播放
             </button>
-            {bvid && (
+            {bvid && !playlistId && (
               <button onClick={() => setPage('description')}>
                 <FileText />
                 查看简介
@@ -244,6 +246,22 @@ export function LargeTrackActions({
                 }}
               >
                 <Trash2 />从 B 站收藏夹移除
+              </button>
+            )}
+            {playlistId && playlistId !== FAVORITES_PLAYLIST_ID && (
+              <button
+                className="action-danger"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    await removeTrackFromPlaylist(playlistId, track.id)
+                    if (epoch !== accountEpoch()) return
+                    await Promise.all(['library', 'playlists', 'home-recent'].map(key => client.invalidateQueries({queryKey: accountQueryKey(key)})))
+                  })
+                }
+              >
+                <Trash2 />
+                从当前歌单移除
               </button>
             )}
             {onDeleteHistory && (

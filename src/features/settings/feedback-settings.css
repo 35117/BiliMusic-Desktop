@@ -58,9 +58,7 @@
   font-weight: 600;
 }
 .feedback-form .feedback-field input,
-.feedback-field textarea,
-.feedback-field select,
-.feedback-select .select-menu-trigger {
+.feedback-field textarea {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -79,9 +77,7 @@
   resize: vertical;
 }
 .feedback-field input:focus,
-.feedback-field textarea:focus,
-.feedback-field select:focus,
-.feedback-select .select-menu-trigger:focus-visible {
+.feedback-field textarea:focus {
   outline: 1px solid var(--cyan);
   outline-offset: 0;
   border-color: var(--cyan);
@@ -178,13 +174,6 @@
 .feedback-select {
   position: relative;
 }
-.feedback-select .select-menu-trigger {
-  display: flex;
-  padding-right: 11px;
-}
-.feedback-select .select-menu-trigger > svg {
-  color: var(--muted);
-}
 .feedback-section-heading {
   display: flex;
   align-items: baseline;
@@ -280,7 +269,7 @@
   overflow-wrap: break-word;
 }
 .feedback-anonymous-notice {
-  color: var(--coral);
+  color: var(--brand-accent);
 }
 .feedback-uid strong {
   color: var(--ink);
@@ -535,7 +524,7 @@
 }
 .feedback-support-list > [data-channel="author"] .feedback-support-icon {
   background: rgba(238, 124, 137, .16);
-  color: var(--coral);
+  color: var(--brand-accent);
 }
 .feedback-support-list > [data-channel="group"] .feedback-support-icon {
   background: rgba(97, 152, 226, .16);
@@ -878,9 +867,8 @@
   color: var(--base);
 }
 .large-dialog.feedback-dialog .feedback-form .feedback-field input,
-.large-dialog.feedback-dialog .feedback-field select,
 .large-dialog.feedback-dialog .feedback-field textarea,
-.large-dialog.feedback-dialog .feedback-select .select-menu-trigger,
+.large-dialog.feedback-dialog .feedback-select .ui-select,
 .large-dialog.feedback-dialog .feedback-navigation > button,
 .large-dialog.feedback-dialog .feedback-check,
 .large-dialog.feedback-dialog .feedback-history-confirmation-actions > button,
@@ -893,8 +881,7 @@
 }
 .feedback-mobile-page .feedback-field input,
 .feedback-mobile-page .feedback-field textarea,
-.feedback-mobile-page .feedback-field select,
-.feedback-mobile-page .feedback-select .select-menu-trigger {
+.feedback-mobile-page .feedback-select .ui-select {
   font-size: 16px;
 }
 .feedback-mobile-page .feedback-navigation > button,

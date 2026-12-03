@@ -70,7 +70,7 @@ export function LargeScreenApp() {
   const pageDepth = pluginId ? 2 : extensionsDetail || ['creator', 'collection', 'folder', 'playlist', 'player'].includes(route.kind) ? 1 : 0
   usePageMotion(main, pageKey, pageDepth, false, pageMotion, !embeddedView)
   const [queueOpen, setQueueOpen] = useState(false),
-    [menu, setMenu] = useState<{track: Track; queue?: boolean; recent?: boolean; visibilityScope?: string; replaceVideo?: () => void; linked?: LinkedTrackActions}>(),
+    [menu, setMenu] = useState<{track: Track; playlistId?: string; queue?: boolean; recent?: boolean; visibilityScope?: string; replaceVideo?: () => void; linked?: LinkedTrackActions}>(),
     [sleep, setSleep] = useState(false)
   const [historyDelete, setHistoryDelete] = useState<Track[]>()
   const current = usePlayerStore(s => s.current),
@@ -307,7 +307,15 @@ export function LargeScreenApp() {
           {route.kind === 'folder' && <LargeLibrary filterState={filterState} key={route.id} tab={tab} setTab={setTab} navigate={navigate} folder={route} />}
           {activePlaylist && (
             <div hidden={route.kind === 'player'}>
-              <LargePlaylist filterState={filterState} key={activePlaylist.id} playlist={activePlaylist} previewing={route.kind === 'player'} onMore={(track, replaceVideo, linked) => setMenu({track, replaceVideo, linked})} navigate={navigate} />
+              <LargePlaylist
+                filterState={filterState}
+                key={activePlaylist.id}
+                playlist={activePlaylist}
+                previewing={route.kind === 'player'}
+                onFavorite={track => void favorite(track).catch(e => setActionError(commandErrorMessage(e)))}
+                onMore={(track, replaceVideo, linked) => setMenu({track, replaceVideo, linked, playlistId: activePlaylist.biliFolderId ? undefined : activePlaylist.id})}
+                navigate={navigate}
+              />
             </div>
           )}
           {route.kind === 'collection' && <LargeCollection filterState={filterState} key={route.item.bvid} item={route.item} resumeRequest={route.resume} parentRef={route.parentRef} onMore={showMenu} navigate={navigate} />}
@@ -368,6 +376,7 @@ export function LargeScreenApp() {
           <LargeTrackActions
             key={menu.track.id}
             track={menu.track}
+            playlistId={menu.playlistId}
             visibilityScope={menu.visibilityScope}
             replaceVideo={menu.replaceVideo}
             linked={menu.linked}

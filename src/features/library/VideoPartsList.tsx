@@ -35,6 +35,7 @@ export function VideoPartsList({
   managementTracks = tracks,
   savedContainer = false,
   toolbar,
+  listActions: extraListActions,
   listHeader,
   footer,
   loading = false,
@@ -43,6 +44,7 @@ export function VideoPartsList({
   readonly linkedFolderId?: number
   readonly loading?: boolean
   readonly toolbar?: {primary: ReactNode; actions: ReactNode}
+  readonly listActions?: ReactNode
   readonly listHeader?: ReactNode
   readonly footer?: ReactNode
   readonly savedContainer?: boolean
@@ -90,9 +92,10 @@ export function VideoPartsList({
   useLocateCurrentRow(root, locateCurrent, activeTrack?.id)
   const byId = useMemo(() => new Map(playbackTracks.map(track => [track.id, track])), [playbackTracks])
   const selection = useTrackSelection(videoCollection ? visibleTracks.map(track => byId.get(track.id) ?? track) : visibleTracks)
-  if (!toolbar && (!tracks.length || (!visibleTracks.length && !scope))) return null
+  if (!toolbar && !extraListActions && (!tracks.length || (!visibleTracks.length && !scope))) return null
   const listActions = (
     <div className="video-parts-actions">
+      {extraListActions}
       {scope && <VisibilityControls scope={scope} rules={rules} shown={manage} exitLabel={toolbar ? '完成' : undefined} onShow={shown => setShownScope(shown ? scope : undefined)} tracks={managementTracks} hiddenCount={tracks.filter(rowHidden).length} />}
       <button type="button" className="collection-flat-button" aria-label="多选" title="多选" disabled={!visibleTracks.length} onClick={selection.enter}>
         <ListChecks size={16} />

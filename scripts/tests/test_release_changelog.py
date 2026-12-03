@@ -201,7 +201,9 @@ class ReleaseChangelogTests(unittest.TestCase):
         ids = [key for target in targets for key in target_package_ids(target)]
         previous = dict(version=old_version, releaseNotes='https://example.test/v0.5.1',
                         history=[dict(version=old_version, changes=['旧版。'])],
-                        updateNotes=[note_group(old_version, {'android': 4}, 'old-fix')], platforms=[
+                        updateNotes=[note_group(old_version, {
+                            'android': 4, 'linux-arm64-appimage': 4, 'linux-arm64-deb': 4
+                        }, 'old-fix')], platforms=[
             dict(id=key, build=4, file=f'BiliMusic_{old_version}_{key}.apk', sourceCommit=self.base,
                  status='available', channels=[{'id': 'github'}, {'id': 'gitee'}]) for key in [*ids, "linux-arm64-appimage", "linux-arm64-deb"]
         ])
@@ -282,6 +284,9 @@ class ReleaseChangelogTests(unittest.TestCase):
         self.assertIn('ios-bridge-acl.json', {asset['name'] for asset in plan['assets']})
         self.assertEqual({p['build'] for p in plan['manifest']['platforms']}, {1})
         build = json.loads((bundle / 'build-info.json').read_text())
+        retired = [p for p in previous['platforms'] if p['id'].startswith('linux-arm64-')]
+        with self.assertRaisesRegex(ValueError, 'cannot include retired release platforms'):
+            validate_release_scope(build, {**plan['manifest'], 'platforms': [*plan['manifest']['platforms'], *retired]}, previous)
         build['platforms'] = [package for package in build['platforms'] if package['platform'] != 'HarmonyOS NEXT']
         with self.assertRaisesRegex(ValueError, 'all 11 release entries'):
             validate_release_scope(build, plan['manifest'], previous)

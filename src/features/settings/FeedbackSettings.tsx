@@ -12,7 +12,7 @@ import {commandErrorMessage} from '../../services/userErrors'
 import {CollectionDialog} from '../../shared/CollectionDialog'
 import {copyText} from '../../shared/copyText'
 import {MobilePage} from '../../shared/MobilePage'
-import {SelectMenu} from '../../shared/SelectMenu'
+import {Select} from '../../shared/Select'
 import {currentDisplayVersion} from '../../shared/version'
 import {FeedbackHistory} from './FeedbackHistory'
 import {FeedbackDiagnosticAttachment} from './FeedbackDiagnosticAttachment'
@@ -538,7 +538,7 @@ function FeedbackForm({draft, onClose, onLogin}: {readonly draft: FeedbackDraft;
               <div className="feedback-field">
                 <span>类型</span>
                 <span className="feedback-select">
-                  <SelectMenu label="类型" value={category} options={Object.entries(categories).map(([value, label]) => ({value, label}))} onChange={value => setCategory(value as FeedbackCategory)} />
+                  <Select label="类型" value={category} options={Object.entries(categories).map(([value, label]) => ({value, label}))} onChange={value => setCategory(value as FeedbackCategory)} />
                 </span>
               </div>
               <label className="feedback-field">

@@ -88,6 +88,6 @@
 .list-search-field > button:hover { background:var(--line);color:var(--ink); }
 .list-search-field:focus-within { border-color:var(--cyan);box-shadow:0 0 0 3px color-mix(in srgb,var(--cyan) 9%,transparent); }
 .list-search > small { flex:none;font-size:11px; }
-:root[data-theme="light"] .list-search-field { background:#fff;border-color:#dbe3eb; }
+:root[data-theme="light"] .list-search-field { background:var(--panel);border-color:var(--line); }
 @media(max-width:960px){.library-list-toolbar:has(.list-search.open) > .collection-actions > :not(.collection-primary){display:none}.library-list-toolbar > .list-search.open{flex:1;max-width:none}.library-list-toolbar:has(.list-search.open) > .collection-actions{flex:none}}
 @media(max-width:620px){.library-list-toolbar:has(.list-search.open) > .collection-actions{display:none}.library-list-toolbar > .list-search.open{width:100%}.list-search .list-search-field input{font-size:16px}.list-search .list-search-field{height:42px}.list-search .list-search-field input{height:38px}}

@@ -1,3 +1,4 @@
+import {Select} from '../../shared/Select'
 import {useEffect, useEffectEvent, useId, useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import type {SettingField, SettingsSnapshot, SettingValue} from '../../../packages/plugin-sdk/sdk.mjs'
@@ -119,13 +120,7 @@ function ConfigurationEditor({plugin, fields}: Readonly<{plugin: string; fields:
                     <span aria-hidden="true" />
                   </button>
                 ) : field.type === 'enum' ? (
-                  <select id={control} value={String(value)} disabled={saving || conflict} onChange={event => change(event.currentTarget.value)}>
-                    {field.values.map(option => (
-                      <option value={option} key={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
+                  <Select id={control} label={field.label} value={String(value)} disabled={saving || conflict} onChange={change} options={field.values.map(value => ({value, label: value}))} />
                 ) : (
                   <input
                     id={control}

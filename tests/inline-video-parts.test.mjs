@@ -6,7 +6,10 @@ import {renderToStaticMarkup} from 'react-dom/server'
 import {build} from 'esbuild'
 const {QueryClient, QueryClientProvider} = createRequire(import.meta.url)('@tanstack/react-query')
 const output = await build({
-  stdin: {contents: `export {VideoPartsList} from './src/features/library/VideoPartsList';export {accountQueryKey} from './src/services/queryKeys';export {useContentVisibility} from './src/services/contentVisibility'`, resolveDir: process.cwd()},
+  stdin: {
+    contents: `export {resetCreatorVideoPages} from './src/features/collections/CreatorVideoSort';export {VideoPartsList} from './src/features/library/VideoPartsList';export {accountQueryKey} from './src/services/queryKeys';export {useContentVisibility} from './src/services/contentVisibility'`,
+    resolveDir: process.cwd()
+  },
   bundle: true,
   write: false,
   format: 'cjs',
@@ -36,7 +39,7 @@ const output = await build({
 })
 const module = {exports: {}}
 new Function('require', 'module', 'exports', output.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports)
-const {VideoPartsList, accountQueryKey, useContentVisibility} = module.exports
+const {resetCreatorVideoPages, VideoPartsList, accountQueryKey, useContentVisibility} = module.exports
 const row = bvid => ({id: bvid, title: `VIDEO_${bvid}`, durationSeconds: 60, partCount: 2, source: {provider: 'bilibili', bvid, page: 1, cid: 1}})
 const tracks = ['A', 'B', 'C'].map(row)
 function render(props = {}) {
@@ -126,4 +129,25 @@ test('an empty text filter does not incorrectly say every result was hidden', ()
   const html = render({visibleTracks: [], queueSource: {kind: 'season', title: 'collection', collectionRef: 'season:7:9'}, saved: [{bvid: 'season:7:9'}], toolbar: {primary: null, actions: null}})
   assert.ok(html.includes('没有匹配的内容'))
   assert.equal(html.includes('内容已隐藏'), false)
+})
+
+test('creator sort shares the selection toolbar and stays available while a new page loads', () => {
+  const listActions = createElement('button', {type: 'button'}, '投稿排序')
+  const html = render({tracks: [], loading: true, listActions, listHeader: createElement('p', null, '正在读取投稿')})
+  assert.match(html, /class="video-parts-actions"><button[^>]*>投稿排序<\/button><button[^>]*aria-label="多选"[^>]*disabled/)
+  assert.ok(html.indexOf('多选') < html.indexOf('正在读取投稿'))
+  assert.doesNotMatch(render({listActions, selecting: true}), /投稿排序|aria-label="多选"/)
+})
+
+test('switching creator sort resets only the destination pagination for the current search', () => {
+  const client = new QueryClient()
+  const latest = accountQueryKey('creator-catalog', 42, 'videos', '海岸', 'pubdate')
+  const popular = accountQueryKey('creator-catalog', 42, 'videos', '海岸', 'click')
+  const otherSearch = accountQueryKey('creator-catalog', 42, 'videos', '晚风', 'click')
+  const cache = {pages: [{page: 1}, {page: 2}], pageParams: [1, 2]}
+  for (const key of [latest, popular, otherSearch]) client.setQueryData(key, cache)
+  resetCreatorVideoPages(client, popular)
+  assert.deepEqual(client.getQueryData(popular), {pages: [{page: 1}], pageParams: [1]})
+  assert.deepEqual(client.getQueryData(latest), cache)
+  assert.deepEqual(client.getQueryData(otherSearch), cache)
 })

@@ -243,6 +243,7 @@ test('appearance only renders a plugin theme picker when installed theme declara
     platform: 'node',
     packages: 'external',
     jsx: 'automatic',
+    loader: {'.css': 'empty'},
     external: ['../../services/pluginRegistry', '../plugins/host']
   })
   const module = {exports: {}}
@@ -261,9 +262,10 @@ test('appearance only renders a plugin theme picker when installed theme declara
   for (const large of [false, true]) {
     const html = renderToStaticMarkup(createElement(PluginThemeSetting, {large}))
     assert.match(html, /插件主题/)
-    assert.match(html, /<option value="">默认<\/option>/)
-    assert.ok(html.includes(`value="${manifest.id}:${declaration.id}" selected=""`))
-    assert.match(html, /另一款主题/)
+    assert.match(html, /role="combobox"/)
+    assert.match(html, /data-focus="settings-plugin-theme"/)
+    assert.ok(html.includes(declaration.title))
+    assert.doesNotMatch(html, /另一款主题|<select/)
   }
 })
 
@@ -282,10 +284,39 @@ test('extension palettes override component colors only while active and retain 
   }
   assert.match(palette, /\.settings-organized \.settings-icon,[\s\S]*\.settings-statistics-entry \.settings-icon/)
   assert.match(palette, /color: var\(--extension-accent-foreground, #ffffff\);\s+background: var\(--cyan\);/)
+  const themedRule = selector =>
+    fallback
+      .split('}')
+      .map(rule => rule.trim().split('{'))
+      .find(([selectors]) =>
+        selectors
+          .split(',')
+          .map(part => part.trim())
+          .includes(selector)
+      )?.[1] ?? ''
+  for (const selector of [
+    ':root[data-extension-theme] .collection-primary',
+    ':root[data-extension-theme] .collection-actions > button.collection-primary',
+    ':root[data-extension-theme][data-theme="light"] .collection-actions > button.collection-primary',
+    ':root[data-extension-theme][data-layout="large"] .large-primary',
+    ':root[data-extension-theme][data-layout="large"] .large-play',
+    ':root[data-extension-theme] .primary-action',
+    ':root[data-extension-theme] .recommendation-primary'
+  ]) {
+    const declarations = themedRule(selector)
+    assert.match(declarations, /background: var\(--cyan\);/, selector)
+    assert.match(declarations, /color: var\(--extension-accent-foreground, #ffffff\);/, selector)
+  }
+  assert.match(themedRule(':root[data-extension-theme]'), /--brand-accent: var\(--cyan\);/)
+  assert.match(themedRule(':root[data-extension-theme] .collection-filters > button[aria-pressed=true]'), /color: var\(--cyan\);/)
+  assert.match(themedRule(':root[data-extension-theme] input[type="checkbox"].track-select'), /--checkbox-accent: var\(--cyan\);/)
+  assert.doesNotMatch(palette, /var\(--coral\)/)
   for (const [token, base] of [
     ['blue', 'cyan'],
     ['faint', 'muted'],
-    ['range-track', 'panel-raised']
+    ['range-track', 'panel-raised'],
+    ['extension-accent-tint', 'panel-raised'],
+    ['extension-accent-hover', 'cyan']
   ]) {
     assert.ok(fallback.includes(`--${token}: var(--${base});`))
     assert.ok(mixed.includes(`--${token}: color-mix(`))
@@ -296,7 +327,10 @@ test('extension palettes override component colors only while active and retain 
     .filter(Boolean)) {
     const [selector, declarations] = block.split('{')
     const selectorKey = selector.trim().replaceAll('\n  ', '\n')
-    const legacy = fallback.split(`${selectorKey} {`)[1]?.split('}')[0]
+    const legacy = fallback
+      .split('}')
+      .map(rule => rule.trim().split('{'))
+      .find(([selectors]) => selectors.trim() === selectorKey)?.[1]
     assert.ok(legacy, selectorKey)
     for (const declaration of declarations.trim().split('\n')) {
       const property = declaration.trim().split(':')[0]

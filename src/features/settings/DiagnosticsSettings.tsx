@@ -127,7 +127,7 @@ export function DiagnosticsViewer({onClose, large = false, operation, initialAre
           <button type="button" disabled={busy} onClick={() => setConfirm(false)}>
             取消
           </button>
-          <button type="button" disabled={busy} onClick={() => void clear()}>
+          <button className="ui-btn ui-btn-danger" type="button" disabled={busy} onClick={() => void clear()}>
             清空
           </button>
         </div>
@@ -225,13 +225,13 @@ export function DiagnosticsSettings({large = false}: {readonly large?: boolean})
     <>
       <SettingsDisclosure icon={<Activity />} title="诊断记录" description="播放、下载、同步与启动">
         <div className="diagnostics-settings-actions">
-          <button type="button" onClick={() => setOpen(true)}>
+          <button className="ui-btn ui-btn-secondary" type="button" onClick={() => setOpen(true)}>
             查看记录
           </button>
-          <button type="button" disabled={!environment} onClick={() => void copyPlayback()}>
+          <button className="ui-btn ui-btn-secondary" type="button" disabled={!environment} onClick={() => void copyPlayback()}>
             复制播放诊断
           </button>
-          <button type="button" disabled={!environment} onClick={() => void copyEnvironment()}>
+          <button className="ui-btn ui-btn-secondary" type="button" disabled={!environment} onClick={() => void copyEnvironment()}>
             复制设备环境
           </button>
         </div>

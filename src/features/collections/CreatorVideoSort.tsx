@@ -2,7 +2,7 @@ import {type InfiniteData, type QueryClient, type QueryKey} from '@tanstack/reac
 import type {CreatorVideoOrder} from '../../domain/bilibili'
 
 const orders = [
-  ['pubdate', '最新'],
+  ['pubdate', '最新发布'],
   ['click', '最多播放']
 ] as const
 

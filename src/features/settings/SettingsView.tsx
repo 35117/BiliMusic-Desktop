@@ -142,7 +142,7 @@ export function SettingsView({embedded = false, onOpenExtensions}: {readonly emb
                   <strong>下载目录</strong>
                   <small>{loading ? '正在读取…' : downloadDirectory || '下载时选择保存位置'}</small>
                 </div>
-                <button type="button" onClick={() => void chooseDirectory()} disabled={loading}>
+                <button className="ui-btn ui-btn-secondary" type="button" onClick={() => void chooseDirectory()} disabled={loading}>
                   {loading ? <LoaderCircle className="spin" /> : <FolderOpen />}
                   更改
                 </button>

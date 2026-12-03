@@ -387,45 +387,52 @@ export function CreatorPage({item, onOpen, searchQuery, active = true}: {readonl
   )
   const renderVideosPane = () => (
     <>
-      {loadingVideos && <ListSkeleton label={inputQuery ? '正在搜索这位 UP 主的投稿' : '正在读取投稿'} />}
       {!loadingVideos && !videoResult.isPending && !videoResult.error && inputQuery && !videos.length && <p className="collection-empty">这位 UP 主暂无匹配的投稿，试试其他关键词。</p>}
       {videoResult.error && <p role="alert">{commandErrorMessage(videoResult.error)}</p>}
-      {!settling && (
-        <VideoPartsList
-          videoCollection
-          totalCount={totalVideos}
-          locateCurrent
-          tracks={queue}
-          queueSource={queueSource}
-          loading={loadingVideos}
-          footer={videoPagination}
-          onOpenParts={track => {
-            setPartsChoice(previous => (previous?.scope === partsScope && previous.bvid === track.source.bvid ? undefined : {scope: partsScope, bvid: track.source.bvid}))
-          }}
-          renderDetails={track =>
-            track.source.bvid === expandedBvid && (
-              <section className="collection-nested-parts creator-inline-parts" aria-label={`${track.title}的选集`} data-expanded-for={track.source.bvid}>
-                <header>
-                  <button type="button" className="collection-flat-button" onClick={() => setPartsChoice(undefined)}>
-                    <ChevronDown size={16} />
-                    收起选集
+      <VideoPartsList
+        videoCollection
+        totalCount={totalVideos}
+        locateCurrent
+        tracks={settling ? [] : queue}
+        queueSource={queueSource}
+        loading={loadingVideos}
+        footer={settling ? undefined : videoPagination}
+        listHeader={loadingVideos && <ListSkeleton label={inputQuery ? '正在搜索这位 UP 主的投稿' : '正在读取投稿'} />}
+        listActions={
+          <CreatorVideoSort
+            order={order}
+            onChange={sort => {
+              resetCreatorVideoPages(client, videoKey(sort))
+              setOrder(sort)
+            }}
+          />
+        }
+        onOpenParts={track => {
+          setPartsChoice(previous => (previous?.scope === partsScope && previous.bvid === track.source.bvid ? undefined : {scope: partsScope, bvid: track.source.bvid}))
+        }}
+        renderDetails={track =>
+          track.source.bvid === expandedBvid && (
+            <section className="collection-nested-parts creator-inline-parts" aria-label={`${track.title}的选集`} data-expanded-for={track.source.bvid}>
+              <header>
+                <button type="button" className="collection-flat-button" onClick={() => setPartsChoice(undefined)}>
+                  <ChevronDown size={16} />
+                  收起选集
+                </button>
+              </header>
+              {partsQuery.isPending && <ListSkeleton label="正在读取选集" />}
+              {partsQuery.isError && (
+                <p className="inline-error" role="alert">
+                  {commandErrorMessage(partsQuery.error)}
+                  <button type="button" className="collection-flat-button" onClick={() => void partsQuery.refetch()}>
+                    重试
                   </button>
-                </header>
-                {partsQuery.isPending && <ListSkeleton label="正在读取选集" />}
-                {partsQuery.isError && (
-                  <p className="inline-error" role="alert">
-                    {commandErrorMessage(partsQuery.error)}
-                    <button type="button" className="collection-flat-button" onClick={() => void partsQuery.refetch()}>
-                      重试
-                    </button>
-                  </p>
-                )}
-                {parts && (partTracks.length ? <VideoPartsList tracks={partTracks} playbackTracks={seasonPlaybackQueue(queue, partTracks[0], partTracks)} queueSource={queueSource} /> : <p className="batch-message">暂无可播放的分 P</p>)}
-              </section>
-            )
-          }
-        />
-      )}
+                </p>
+              )}
+              {parts && (partTracks.length ? <VideoPartsList tracks={partTracks} playbackTracks={seasonPlaybackQueue(queue, partTracks[0], partTracks)} queueSource={queueSource} /> : <p className="batch-message">暂无可播放的分 P</p>)}
+            </section>
+          )
+        }
+      />
     </>
   )
 
@@ -464,18 +471,11 @@ export function CreatorPage({item, onOpen, searchQuery, active = true}: {readonl
         </div>
       </header>
       {error && <p role="alert">{error}</p>}
-      <div className="creator-content-toolbar">
-        {searchQuery === undefined && <ScopedSearchField creator value={localSearch} onChange={setLocalSearch} className="creator-content-search" />}
-        {activeTab === 'videos' && (
-          <CreatorVideoSort
-            order={order}
-            onChange={sort => {
-              resetCreatorVideoPages(client, videoKey(sort))
-              setOrder(sort)
-            }}
-          />
-        )}
-      </div>
+      {searchQuery === undefined && (
+        <div className="creator-content-toolbar">
+          <ScopedSearchField creator value={localSearch} onChange={setLocalSearch} className="creator-content-search" />
+        </div>
+      )}
       {inputQuery ? (
         <>
           <p className="creator-search-summary" role="status">
