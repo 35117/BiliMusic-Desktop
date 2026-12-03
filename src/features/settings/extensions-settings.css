@@ -547,6 +547,7 @@
   justify-content: space-between;
   min-width: 0;
   min-height: 44px;
+  font-size: var(--text-14);
   text-align: left;
 }
 .plugin-appearance-options > .ui-btn[aria-pressed="true"] {
@@ -568,8 +569,20 @@
 }
 .settings-card.plugin-appearance-setting.large-setting-row > summary { min-height: var(--large-target); padding: 8px; }
 .plugin-appearance-setting.large-setting-row .settings-disclosure-heading > strong { font-size: var(--text-rem-1); }
+.plugin-appearance-setting.large-setting-row .settings-disclosure-heading > small { font-size: var(--text-rem-0-9); }
 .settings-card.settings-disclosure.plugin-appearance-setting.large-setting-row > .settings-disclosure-body { padding: 0 8px 14px; }
-.plugin-appearance-setting.large-setting-row .plugin-appearance-options > .ui-btn { min-height: var(--large-target); }
+.plugin-appearance-setting.large-setting-row .plugin-appearance-options > .ui-btn {
+  min-height: var(--large-target);
+  border: 1px solid var(--ui-button-border, var(--line));
+  background: var(--ui-button-surface, var(--panel));
+  color: var(--ui-button-ink, var(--ink));
+  font-size: var(--text-rem-1);
+}
+.plugin-appearance-setting.large-setting-row .plugin-appearance-options > .ui-btn:hover,
+.plugin-appearance-setting.large-setting-row .plugin-appearance-options > .ui-btn[aria-pressed="true"] {
+  border-color: var(--cyan);
+  background: var(--panel-raised);
+}
 
 .plugin-icon-theme-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .plugin-icon-theme-preview {
