@@ -218,7 +218,7 @@ export function createLyricSpringController() {
     if (scrollPath || rows.size) frame = requestAnimationFrame(tick)
   }
 
-  const animate = (scroll: HTMLDivElement, layer: HTMLDivElement, targetTop: number, lines: readonly (HTMLParagraphElement | null)[], activeIndex: number, previousIndex: number, instant: boolean, intervalMs = Infinity) => {
+  const animate = (scroll: HTMLDivElement, layer: HTMLDivElement, targetTop: number, lines: readonly (HTMLParagraphElement | null)[], activeIndex: number, previousIndex: number, instant: boolean, intervalMs = Infinity, reducedMotion = false) => {
     const target = Math.max(0, Math.min(scroll.scrollHeight - scroll.clientHeight, targetTop))
     if (instant || (previousIndex >= 0 && (activeIndex < previousIndex || activeIndex - previousIndex > 4))) {
       stop()
@@ -237,7 +237,11 @@ export function createLyricSpringController() {
     const nextPath = {from, to: target, start: now, speed}
     const previousPath = oldScroll ?? {...nextPath, to: from.value}
 
-    const consecutive = previousIndex >= 0 && activeIndex === previousIndex + 1 && Math.abs(target - from.value) < scroll.clientHeight * 0.85
+    // Reduced motion keeps the viewport spring (the view must follow the song)
+    // and only drops the decorative per-line cascade. Windows' "best
+    // performance" setting reports `reduce`, so treating it as a reset would
+    // snap every handoff — the regression reported in feedback 8f2fba6a.
+    const consecutive = !reducedMotion && previousIndex >= 0 && activeIndex === previousIndex + 1 && Math.abs(target - from.value) < scroll.clientHeight * 0.85
     if (consecutive) {
       // Keep the cascade near the visible lyric rows.
       for (let index = activeIndex + 1; index <= Math.min(lines.length - 1, activeIndex + 10); index++) {

@@ -96,6 +96,49 @@ test('natural handoffs retain fractional positions without scrolling the contain
   assert.equal(position(7), 320)
 })
 
+test('reduced motion keeps the viewport spring and drops only the per-line cascade', t => {
+  const {scroll, content, lines, motion, position, advance} = lyricMotionFixture(t)
+  // Windows "best performance" (VisualFXSetting=2) reports prefers-reduced-motion.
+  motion.animate(scroll, content, 320, lines, 7, 6, false, 1200, true)
+  advance()
+  const drawn = position(7)
+  assert.ok(drawn > 200 && drawn < 320, 'the active line must move towards its anchor instead of snapping')
+  assert.ok(!Number.isInteger(drawn), 'the viewport must animate fractionally, not jump')
+  assert.equal(scroll.scrollTop, 200, 'the native scroll commits only when the transition settles')
+  assert.ok(
+    lines.every(line => line.style.value === 0),
+    'reduced motion must not stage the decorative cascade'
+  )
+  for (let i = 0; i < 120; i++) advance()
+  assert.equal(scroll.scrollTop, 320)
+  assert.equal(content.style.transform, '')
+})
+
+test('reduced motion never turns lyric auto-scroll into a jump', () => {
+  const view = readFileSync(new URL('../src/features/lyrics/LyricsView.tsx', import.meta.url), 'utf8')
+  const gate = view.match(/const instant = ([^\n]+)/)
+  assert.ok(gate, 'the lyric scroll effect must keep an explicit instant gate')
+  assert.doesNotMatch(gate[1], /reduc/i, 'the viewport follows the song; reduced motion must not snap it (feedback 8f2fba6a)')
+  const car = readFileSync(new URL('../src/large-screen/Player.tsx', import.meta.url), 'utf8')
+  const behavior = car.match(/scrollTo\(\{top: next, behavior: ([^}]+)\}\)/)
+  assert.ok(behavior, 'the car lyric view must keep its centering call')
+  assert.doesNotMatch(behavior[1], /reduc/i, 'car lyric line changes must stay smooth as well')
+})
+
+test('reduced motion keeps the highlight crossfade so a smooth handoff does not flash', () => {
+  const css = readFileSync(new URL('../src/styles/components/lyrics.css', import.meta.url), 'utf8')
+  const media = css.indexOf('@media(prefers-reduced-motion:reduce)')
+  const ruleStart = css.indexOf('.lyrics-scroll p {', media)
+  const rule = css.slice(ruleStart, css.indexOf('}', ruleStart))
+  assert.ok(media >= 0 && ruleStart > media, 'lyrics.css must keep its reduced-motion lyric rule')
+  // The global reduced-motion rule truncates every transition to .01ms with
+  // !important; without this override the active line and dimmed lines change
+  // brightness in a single frame while the viewport keeps scrolling, which
+  // reads as a flash at every handoff. Motion stays off; only the fade stays.
+  assert.ok(rule.includes('transition:color 120ms ease,opacity 120ms ease!important'))
+  assert.ok(rule.includes('transform:none !important'))
+})
+
 test('stepSpring has the same trajectory with different frame rates and settles after suspension', () => {
   const initial = {value: 0, velocity: 0}
   const direct = stepSpring(initial, 240, 0.15)

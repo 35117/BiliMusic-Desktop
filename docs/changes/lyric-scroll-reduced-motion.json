@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "linux-x64-deb", "linux-x64-appimage", "android", "android-large", "android-large-armv7", "ios", "ohos"],
+  "summary": "修复系统开启“减少动画”后歌词换行直接跳转、没有向上滚动动画的问题。",
+  "detail": "歌词滚动跟随歌曲进度，属于内容而非装饰，因此在 prefers-reduced-motion 下仍保留平滑滚动，只关闭逐行的装饰动效。Windows 的“最佳性能”设置会报告减少动画，此前会让每句歌词瞬间跳到目标位置。"
+}

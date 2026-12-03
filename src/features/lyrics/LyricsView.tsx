@@ -631,7 +631,11 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     if (!scroll || !content) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const seekChangedLine = seekCenter.current && activeIndex !== prevActiveRef.current
-    const instant = instantCenter.current || seekChangedLine || biasOpen || reduced
+    // The viewport follows the song, so it must stay animated even when the
+    // platform asks for reduced motion (Windows "best performance" reports
+    // `reduce`; snapping there was feedback 8f2fba6a). Reduced motion only
+    // drops the decorative per-line cascade; lyrics.css drops the rest.
+    const instant = instantCenter.current || seekChangedLine || biasOpen
     if (seekChangedLine) seekCenter.current = false
     const line = lineRefs.current[activeIndex]
     if (line) {
@@ -640,7 +644,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
       const previousTime = displayLines[activeIndex - 1]?.timeMs ?? -Infinity
       const nextTime = displayLines[activeIndex + 1]?.timeMs ?? Infinity
       const intervalMs = Math.min(currentTime - previousTime, nextTime - currentTime) / usePlayerStore.getState().rate
-      springRef.current?.animate(scroll, content, target, lineRefs.current, activeIndex, prevActiveRef.current, instant, intervalMs)
+      springRef.current?.animate(scroll, content, target, lineRefs.current, activeIndex, prevActiveRef.current, instant, intervalMs, reduced)
       prevActiveRef.current = activeIndex
       instantCenter.current = false
     } else if (activeIndex < 0 && displayLines.length > 0 && (instant || prevActiveRef.current >= 0)) {

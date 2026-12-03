@@ -224,7 +224,11 @@
 .lyrics-toast > button { margin-left:12px;padding:3px 6px;border:0;border-radius:5px;background:var(--line);color:inherit;font:inherit;cursor:pointer; }
 .lyrics-scroll p.active,:root[data-theme="light"] .lyrics-scroll p.active { color:var(--lyric-active); }
 @media(prefers-reduced-motion:reduce) {
-  .lyrics-scroll p { --lyric-focus-blur:0px;filter:none !important;transform:none !important;transition:color 120ms ease,opacity 120ms ease; }
+  /* Motion stays off, but the active-line highlight needs its short fade:
+     the global reduced-motion rule truncates every transition to .01ms, so
+     without this override the whole list dims/brightens in one frame and the
+     handoff flashes now that the viewport keeps scrolling smoothly. */
+  .lyrics-scroll p { --lyric-focus-blur:0px;filter:none !important;transform:none !important;transition:color 120ms ease,opacity 120ms ease!important; }
   .lyrics-scroll .lyric-line-body,.lyrics-scroll p.active .lyric-line-body { transform:none;transition:none; }
   :root[data-platform="ios"] .lyrics-scroll :is(.lyric-original,.lyric-secondary) { transition:none; }
   .lyric-word { transform:none !important;transition:none !important; }

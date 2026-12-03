@@ -724,7 +724,10 @@ function LargeLyrics({track, toolsHost, density}: {readonly track: Track; readon
     const offset = line.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
     const next = centeredLyricScroll(offset, line.clientHeight, container.clientHeight, container.scrollHeight)
     const identity = `${track.id}:${supplementMode}:${viewportHeight}`
-    container.scrollTo({top: next, behavior: lastCentered.current === identity && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant'})
+    // Lyrics follow the song, so line changes stay smooth even under reduced
+    // motion (the car edition runs with "best performance" a lot). Only the
+    // first centering of a new track/lyric identity jumps.
+    container.scrollTo({top: next, behavior: lastCentered.current === identity ? 'smooth' : 'instant'})
     lastCentered.current = identity
   }, [timed, index, focusedIndex, lines, viewportHeight, rows, supplementMode, browseRevision, track.id])
   const tools = (
