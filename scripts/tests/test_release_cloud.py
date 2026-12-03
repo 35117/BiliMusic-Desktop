@@ -20,6 +20,26 @@ import release_ohos_toolchain
 
 
 class HarmonyCloudTests(unittest.TestCase):
+    def test_hvigor_uses_a_node_installation_with_npm(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            studio = root / 'deveco'
+            sdk = studio / 'sdk/default/openharmony'
+            clang = sdk / 'native/llvm/bin/clang'
+            clang.parent.mkdir(parents=True)
+            clang.touch()
+            bin_dir = studio / 'tools/node/bin'
+            bin_dir.mkdir(parents=True)
+            (bin_dir / 'node').touch()
+            configured = {'DEVECO_HOME': str(studio), 'JAVA_HOME': str(root / 'jdk'), 'PATH': '/usr/bin'}
+            with patch.object(ohos, 'BASE', root / 'build'), patch.dict(os.environ, configured, clear=True):
+                env, _ = ohos.sdk_env('aarch64')
+                self.assertNotIn(str(bin_dir.resolve()), env['PATH'].split(os.pathsep))
+                self.assertEqual(env['JAVA_HOME'], configured['JAVA_HOME'])
+                (bin_dir / 'npm').touch()
+                env, _ = ohos.sdk_env('aarch64')
+                self.assertIn(str(bin_dir.resolve()), env['PATH'].split(os.pathsep))
+
     def test_sftp_requires_pinned_filename_and_checksum(self):
         data = b'official archive'
         pin = {'filename': 'deveco-cli-macos-arm64-v26.0.0.105-arm64-sdk.tar.gz', 'apiVersion': '26', 'sdkVersion': 'v26.0.0.105',

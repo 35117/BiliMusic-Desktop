@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "鸿蒙云端构建支持 Hvigor 首次安装 pnpm。",
+  "detail": "精简 SDK 使用带 npm 的 Node 安装。工具链验证通过后立即保存加密缓存，供后续构建重试复用。"
+}
