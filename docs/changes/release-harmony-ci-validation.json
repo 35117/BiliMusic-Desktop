@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "发布验证在 GitHub Actions 中使用独立的鸿蒙暂存测试环境。",
+  "detail": "暂存测试显式绑定模拟源码提交。调整鸿蒙构建脚本或私有工具链 pin 时也触发发布回归测试。"
+}

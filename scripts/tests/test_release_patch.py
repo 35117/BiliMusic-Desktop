@@ -124,7 +124,8 @@ class ReleasePatchTests(unittest.TestCase):
             ssh = MagicMock()
             ssh.__enter__.return_value.open_sftp.return_value.__enter__.return_value = sftp
             sftp.lstat.return_value = Mock(st_mode=0o40700)
-            with patch('release_patch.deployment', return_value=('host', 'user', None)), \
+            with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true', 'GITHUB_SHA': source}), \
+                    patch('release_patch.deployment', return_value=('host', 'user', None)), \
                     patch('release_patch.publish_release.connect_release_ssh', return_value=ssh) as connect:
                 args = release_patch.parse_args(['--upload-staged-target', 'ohos', '--staged-dir', str(fragment)])
                 release_patch.transfer_staged_ohos(args, version, source)
@@ -166,7 +167,8 @@ class ReleasePatchTests(unittest.TestCase):
             ssh = MagicMock()
             ssh.__enter__.return_value.open_sftp.return_value.__enter__.return_value = sftp
             sftp.lstat.return_value = Mock(st_mode=0o120777)
-            with patch('release_patch.deployment', return_value=('host', 'user', None)), \
+            with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true', 'GITHUB_SHA': source}), \
+                    patch('release_patch.deployment', return_value=('host', 'user', None)), \
                     patch('release_patch.publish_release.connect_release_ssh', return_value=ssh):
                 args = release_patch.parse_args(['--fetch-staged-target', 'ohos', '--staged-dir', str(local)])
                 with self.assertRaisesRegex(ValueError, 'Unsafe release staging directory'):
