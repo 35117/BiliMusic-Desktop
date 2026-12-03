@@ -1,3 +1,4 @@
+import {ConfirmRemovalDialog} from '../../shared/ConfirmRemovalDialog'
 import {useEffect, useRef, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {Clock3, Search, X} from '../../shared/icons'
@@ -14,7 +15,7 @@ type Props = {
   readonly onBlur: () => void
   readonly onSearch: (value: string) => void
   readonly onClear: () => void
-  readonly onClearHistory: () => void
+  readonly onClearHistory: () => Promise<void>
   readonly inputRef?: React.RefObject<HTMLInputElement | null>
 }
 export function SearchField(props: Props) {
@@ -22,6 +23,7 @@ export function SearchField(props: Props) {
   const [composing, setComposing] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const [active, setActive] = useState(-1)
+  const [confirmClear, setConfirmClear] = useState(false)
   const ownInput = useRef<HTMLInputElement>(null)
   const input = props.inputRef ?? ownInput
   const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -126,7 +128,7 @@ export function SearchField(props: Props) {
           <header>
             <span>{isHistory ? '最近搜索' : '搜索建议'}</span>
             {isHistory && (
-              <button type="button" onMouseDown={event => event.preventDefault()} onClick={props.onClearHistory}>
+              <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setConfirmClear(true)}>
                 清除
               </button>
             )}
@@ -138,6 +140,11 @@ export function SearchField(props: Props) {
             </button>
           ))}
         </div>
+      )}
+      {confirmClear && (
+        <ConfirmRemovalDialog title="清空搜索记录" confirmLabel="清空记录" onClose={() => setConfirmClear(false)} onConfirm={props.onClearHistory}>
+          清空最近搜索记录？
+        </ConfirmRemovalDialog>
       )}
     </div>
   )

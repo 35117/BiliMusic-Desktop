@@ -1,3 +1,4 @@
+import {ConfirmRemovalDialog} from '../shared/ConfirmRemovalDialog'
 import {LocateCurrentButton} from '../shared/LocateCurrentButton'
 import {useLocateCurrentRow} from '../shared/useLocateCurrentRow'
 import {ThemeControlIcon} from '../shared/ThemeControlIcon'
@@ -563,19 +564,9 @@ function LargeQueue({onClose, onMore}: {readonly onClose: () => void; readonly o
       <TrackRows tracks={queue} source={source} onMore={onMore} listRef={list} currentRowId={currentId} />
       {!queue.length && <p className="large-empty">还没有歌曲</p>}
       {confirm && (
-        <LargeDialog title="清空播放队列？" onClose={() => setConfirm(false)}>
-          <div className="large-options">
-            <button onClick={() => setConfirm(false)}>取消</button>
-            <button
-              onClick={() => {
-                usePlayerStore.getState().clearQueue()
-                setConfirm(false)
-              }}
-            >
-              清空队列
-            </button>
-          </div>
-        </LargeDialog>
+        <ConfirmRemovalDialog title="清空播放队列" confirmLabel="清空队列" onClose={() => setConfirm(false)} onConfirm={() => usePlayerStore.getState().clearQueue()}>
+          清空当前播放队列？正在播放的歌曲会继续播放。
+        </ConfirmRemovalDialog>
       )}
     </LargeDialog>
   )

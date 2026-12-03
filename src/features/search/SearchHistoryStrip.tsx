@@ -1,10 +1,12 @@
+import {ConfirmRemovalDialog} from '../../shared/ConfirmRemovalDialog'
 import {useEffect, useRef, useState} from 'react'
 import {ChevronRight, Clock3} from '../../shared/icons'
 import {CollectionDialog} from '../../shared/CollectionDialog'
 import './search-history.css'
 
-export function SearchHistoryStrip({history, onSearch, onClear, clearing}: {readonly history: string[]; readonly onSearch: (keyword: string) => void; readonly onClear: () => void; readonly clearing: boolean}) {
+export function SearchHistoryStrip({history, onSearch, onClear, clearing}: {readonly history: string[]; readonly onSearch: (keyword: string) => void; readonly onClear: () => Promise<void>; readonly clearing: boolean}) {
   const [open, setOpen] = useState(false)
+  const [confirmClear, setConfirmClear] = useState(false)
   const pendingSearch = useRef<string | undefined>(undefined)
   useEffect(() => {
     // Let the dialog release its focus lock before the next page takes focus.
@@ -53,7 +55,7 @@ export function SearchHistoryStrip({history, onSearch, onClear, clearing}: {read
                 ))}
               </ul>
               <div className="search-history-actions">
-                <button type="button" className="collection-flat-button" onClick={onClear} disabled={clearing}>
+                <button type="button" className="collection-flat-button" onClick={() => setConfirmClear(true)} disabled={clearing}>
                   清空记录
                 </button>
               </div>
@@ -64,6 +66,11 @@ export function SearchHistoryStrip({history, onSearch, onClear, clearing}: {read
             </p>
           )}
         </CollectionDialog>
+      )}
+      {confirmClear && (
+        <ConfirmRemovalDialog title="清空搜索记录" confirmLabel="清空记录" onClose={() => setConfirmClear(false)} onConfirm={onClear}>
+          清空最近搜索记录？
+        </ConfirmRemovalDialog>
       )}
     </>
   )

@@ -1,3 +1,4 @@
+import {ConfirmRemovalDialog} from '../../shared/ConfirmRemovalDialog'
 import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {Check, ChevronDown, LoaderCircle, Music2, Pause, RefreshCw, Search, Trash2, X} from '../../shared/icons'
 import {useQueryClient} from '@tanstack/react-query'
@@ -31,6 +32,7 @@ export function ImportedPlaylistCompletionContent({playlist, onClose, renderRepl
     [error, setError] = useState('')
   const [replacement, setReplacement] = useState<ImportedEntry>()
   const [removing, setRemoving] = useState<string>()
+  const [removeTarget, setRemoveTarget] = useState<ImportedEntry>()
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -56,25 +58,20 @@ export function ImportedPlaylistCompletionContent({playlist, onClose, renderRepl
       }
     }
   }
-  const remove = async (entry: ImportedEntry) => {
-    if (running || removing || !query.data) return
-    const epoch = accountEpoch()
+  const remove = async (entry: ImportedEntry, current: () => boolean) => {
+    if (running || !query.data) throw new Error('暂时无法移除，请稍后重试')
     const key = accountQueryKey('imported-entries', playlist.id)
-    const active = () => mounted.current && epoch === accountEpoch()
-    setError('')
     setRemoving(entry.entryId)
     try {
       const snapshot = await removeUnmatchedImportedEntry(entry, query.data.session)
-      if (!active()) return
+      if (!current()) return
       await client.cancelQueries({queryKey: key, exact: true})
-      if (active()) client.setQueryData(key, snapshot)
+      if (current()) client.setQueryData(key, snapshot)
     } catch (cause) {
-      if (active()) {
-        setError(commandErrorMessage(cause))
-        void query.refetch()
-      }
+      if (current()) void query.refetch()
+      throw cause
     } finally {
-      if (active()) setRemoving(undefined)
+      if (current()) setRemoving(undefined)
     }
   }
   const saved = (snapshot: ImportedEntriesSnapshot) => {
@@ -157,7 +154,7 @@ export function ImportedPlaylistCompletionContent({playlist, onClose, renderRepl
               {entry.message && <small className="import-completion-message">{entry.message}</small>}
             </div>
             <div className="import-completion-actions">
-              <button type="button" data-focus={`completion-remove-${entry.entryId}`} className="import-match-use import-completion-remove" disabled={running || Boolean(removing)} aria-label={`移除 ${entry.song.title}`} title="从歌单移除" onClick={() => void remove(entry)}>
+              <button type="button" data-focus={`completion-remove-${entry.entryId}`} className="import-match-use import-completion-remove" disabled={running || Boolean(removing)} aria-label={`移除 ${entry.song.title}`} title="从歌单移除" onClick={() => setRemoveTarget(entry)}>
                 {removing === entry.entryId ? <LoaderCircle size={16} className="spin" /> : <Trash2 size={16} />}
                 <span>移除</span>
               </button>
@@ -195,6 +192,11 @@ export function ImportedPlaylistCompletionContent({playlist, onClose, renderRepl
           完成
         </button>
       </div>
+      {removeTarget && (
+        <ConfirmRemovalDialog title="移除待补全歌曲" confirmLabel="移除歌曲" onClose={() => setRemoveTarget(undefined)} onConfirm={current => remove(removeTarget, current)}>
+          从「{playlist.name}」移除待补全的歌曲「{removeTarget.song.title}」？
+        </ConfirmRemovalDialog>
+      )}
       {replacementProps && (renderReplacement ? renderReplacement(replacementProps) : <ReplacementDialog {...replacementProps} />)}
     </div>
   )

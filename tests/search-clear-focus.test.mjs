@@ -4,6 +4,7 @@ import {test} from 'node:test'
 import {build} from 'esbuild'
 
 const mocks = new Map([
+  ['../../shared/ConfirmRemovalDialog', 'export const ConfirmRemovalDialog = () => null'],
   ['react', 'export const useEffect = () => {}, useRef = current => ({ current }), useState = value => [value, () => {}]'],
   ['@tanstack/react-query', 'export const useQuery = () => ({})'],
   ['react-dom', 'export const flushSync = action => action()'],

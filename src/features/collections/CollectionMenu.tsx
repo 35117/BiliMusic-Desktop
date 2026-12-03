@@ -1,3 +1,4 @@
+import {CollectionRemovalDialog} from './CollectionRemovalDialog'
 import {accountQueryKey} from '../../services/queryKeys'
 import {useState, type ReactNode} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
@@ -13,10 +14,11 @@ export function CollectionMenu({item, contextPosition, onOpen, additionalActions
   const q = useCollections(),
     client = useQueryClient(),
     [picking, setPicking] = useState(false),
+    [removing, setRemoving] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const saved = q.data?.items.find(i => i.bvid === item.bvid)
-  const change = async (action: 'save' | 'move' | 'remove', folder = '') => {
+  const change = async (action: 'save' | 'move', folder = '') => {
     setBusy(true)
     setError('')
     try {
@@ -63,7 +65,7 @@ export function CollectionMenu({item, contextPosition, onOpen, additionalActions
                 disabled={busy}
                 onClick={() => {
                   close()
-                  void change('remove')
+                  setRemoving(true)
                 }}
               >
                 <Bookmark size={16} />
@@ -78,8 +80,9 @@ export function CollectionMenu({item, contextPosition, onOpen, additionalActions
           {error}
         </p>
       )}
+      {removing && <CollectionRemovalDialog item={item} onClose={() => setRemoving(false)} />}
       {picking && (
-        <CollectionDialog title="收藏到" onClose={() => setPicking(false)}>
+        <CollectionDialog title="收藏到" canClose={() => !busy} onClose={() => setPicking(false)}>
           <p>{item.title || item.bvid}</p>
           <div className="collection-folder-options">
             {[{id: '', name: '默认收藏夹'}, ...(q.data?.folders || []).filter(f => f.scope !== 'creators')].map(f => (

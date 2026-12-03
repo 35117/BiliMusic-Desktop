@@ -1,3 +1,4 @@
+import {ConfirmRemovalDialog} from '../../shared/ConfirmRemovalDialog'
 import {useEffect, useRef, useState} from 'react'
 import {Download, FolderPlus, ListPlus, Sparkles} from '../../shared/icons'
 import {ActionMenu} from '../../shared/ActionMenu'
@@ -19,7 +20,6 @@ export function LinkedSelectionActions({
   selection,
   total,
   onFolderChanged,
-  confirmDialog,
   onChoosePlaylist = chooseTrackPlaylist,
   toolbarClass = 'collection-actions batch-actions',
   compact = false
@@ -28,7 +28,6 @@ export function LinkedSelectionActions({
   readonly selection: ReturnType<typeof useTrackSelection>
   readonly total: number
   readonly onFolderChanged: (folder: LinkedFolder) => void
-  readonly confirmDialog: (children: React.ReactNode, close: () => void) => React.ReactNode
   readonly onChoosePlaylist?: (tracks: Track[]) => void
   readonly toolbarClass?: string
   readonly compact?: boolean
@@ -75,15 +74,17 @@ export function LinkedSelectionActions({
       if (failed) setMessage(`${failed} 个视频未能读取可用分 P。`)
       else if (target === 'queue') setMessage(`已将 ${tracks.length} 首设为下一首播放`)
     })
-  const remove = (ids: string[]) =>
-    run(async () => {
-      const epoch = accountEpoch()
-      const result = await removeLinkedVideos(folderId, ids)
-      if (epoch !== accountEpoch() || !alive.current) return
-      onFolderChanged(result.folder)
-      selection.forget(result.removed)
-      setMessage(result.failed.length ? `已移除 ${result.removed.length} 个，失败 ${result.failed.length} 个：${result.failed[0].message}` : `已从 B 站收藏夹移除 ${result.removed.length} 个视频`)
-    })
+  const remove = async (ids: string[], current: () => boolean) => {
+    const result = await removeLinkedVideos(folderId, ids)
+    if (!current()) return
+    onFolderChanged(result.folder)
+    selection.forget(result.removed)
+    if (result.failed.length) {
+      setConfirmed(result.failed.map(item => item.bvid))
+      throw new Error(`已移除 ${result.removed.length} 个，失败 ${result.failed.length} 个：${result.failed[0].message}`)
+    }
+    setMessage(`已从 B 站收藏夹移除 ${result.removed.length} 个视频`)
+  }
   const selectedCount = selection.selected.length
   const actions = (close?: () => void) =>
     [
@@ -145,28 +146,11 @@ export function LinkedSelectionActions({
           {feedback}
         </p>
       )}
-      {confirmed &&
-        confirmDialog(
-          <>
-            <p>从 B 站收藏夹移除已选的 {confirmed.length} 个完整视频及其全部分 P？</p>
-            <footer className={toolbarClass}>
-              <button type="button" className="collection-flat-button" onClick={() => setConfirmed(undefined)}>
-                取消
-              </button>
-              <button
-                type="button"
-                className="collection-flat-button action-danger"
-                onClick={() => {
-                  setConfirmed(undefined)
-                  void remove(confirmed)
-                }}
-              >
-                确认移除
-              </button>
-            </footer>
-          </>,
-          () => setConfirmed(undefined)
-        )}
+      {confirmed && (
+        <ConfirmRemovalDialog title="从 B 站收藏夹移除" confirmLabel="移除视频" onClose={() => setConfirmed(undefined)} onConfirm={current => remove(confirmed, current)}>
+          移除已选的 {confirmed.length} 个视频及其全部分 P？所选视频也会从对应的 B 站收藏夹移除。
+        </ConfirmRemovalDialog>
+      )}
     </>
   )
 }

@@ -382,3 +382,7 @@
   margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);
 }
 .dialog-scroll-footer > button { min-height:44px;margin-left:8px; }
+
+.confirm-removal-dialog { overflow-wrap:break-word; }
+:root[data-layout="large"] .confirm-removal-dialog { width:460px;max-width:100%;max-height:80vh; }
+.confirm-removal-dialog .ui-btn { min-height:44px; }

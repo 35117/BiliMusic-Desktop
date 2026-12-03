@@ -1,3 +1,4 @@
+import {ConfirmRemovalDialog} from '../../shared/ConfirmRemovalDialog'
 import {BatchMatchButton} from './BatchMatchButton'
 import {LinkedMatchButton} from './LinkedMatchControls'
 import {accountEpoch} from '../../services/accountScope'
@@ -68,7 +69,7 @@ export function BatchTrackActions({
   const downloading = useDownloadBatch(state => state.busy)
   const [message, setMessage] = useState('')
   const [removing, setRemoving] = useState(false)
-  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useState<Track[]>()
   const alive = useRef(false)
   useEffect(() => {
     alive.current = true
@@ -152,7 +153,7 @@ export function BatchTrackActions({
           </button>
         )}
         {onRemove && (
-          <button disabled={!selected.length || removing} onClick={() => setConfirmRemove(true)}>
+          <button disabled={!selected.length || removing} onClick={() => setConfirmRemove(selected)}>
             移除所选
           </button>
         )}
@@ -167,27 +168,17 @@ export function BatchTrackActions({
         </button>
       </div>
       {confirmRemove && onRemove && (
-        <div className="collection-actions batch-actions">
-          <span>从当前歌单移除已选的 {selected.length} 首歌曲？</span>
-          <button
-            disabled={removing || !selected.length}
-            onClick={() => {
-              setRemoving(true)
-              void onRemove(selected)
-                .then(() => exit())
-                .catch(cause => setMessage(commandErrorMessage(cause)))
-                .finally(() => {
-                  setRemoving(false)
-                  setConfirmRemove(false)
-                })
-            }}
-          >
-            确认移除
-          </button>
-          <button disabled={removing} onClick={() => setConfirmRemove(false)}>
-            取消
-          </button>
-        </div>
+        <ConfirmRemovalDialog
+          title="从当前歌单移除"
+          confirmLabel="移除所选"
+          onClose={() => setConfirmRemove(undefined)}
+          onConfirm={async current => {
+            await onRemove(confirmRemove)
+            if (current()) exit()
+          }}
+        >
+          从当前歌单移除已选的 {confirmRemove.length} 首歌曲？
+        </ConfirmRemovalDialog>
       )}
       {message && (
         <p role="status" className="batch-message">

@@ -19,5 +19,5 @@ export function useSearchHistory() {
       if (epoch === accountEpoch()) client.setQueryData(key, empty)
     }
   })
-  return {history: data, onClear: () => clear.mutate(accountEpoch()), clearing: clear.isPending}
+  return {history: data, onClear: () => clear.mutateAsync(accountEpoch()), clearing: clear.isPending}
 }

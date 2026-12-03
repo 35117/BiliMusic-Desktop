@@ -114,7 +114,7 @@ export function ChapterDirectory({model, mobile, open, fullscreen = false}: {rea
         </aside>
       )}
       {open && editor && (
-        <CollectionDialog title="编辑章节" className="chapter-editor-dialog" mobileSheet={mobile} onClose={closeEditor}>
+        <CollectionDialog title="编辑章节" className="chapter-editor-dialog" mobileSheet={mobile} canClose={() => !busy} onClose={closeEditor}>
           <ChapterEditor
             initialChapters={editor.rows}
             durationSeconds={model.duration}

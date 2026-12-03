@@ -1,3 +1,4 @@
+import {ConfirmRemovalDialog} from '../../shared/ConfirmRemovalDialog'
 import {createPortal} from 'react-dom'
 import {LocateCurrentButton} from '../../shared/LocateCurrentButton'
 import {trackSubtitle, hasSeriesHeading, knownArtist, withoutSeriesPrefix} from '../../domain/sourceTitle'
@@ -199,6 +200,7 @@ function QueueActions({
   readonly canDown: boolean
   readonly startDrag?: StartDrag
 }) {
+  const [confirmRemove, setConfirmRemove] = useState(false)
   const move = (direction: -1 | 1) => {
     const state = usePlayerStore.getState()
     if (flat) state.moveInQueue(ids[0], direction)
@@ -224,58 +226,66 @@ function QueueActions({
       </button>
     )
   return (
-    <ActionMenu sheet={isMobile} contextPosition={contextPosition} label={`队列操作：${title}`}>
-      {close => (
-        <>
-          <button
-            onClick={() => {
-              close()
-              onPlay()
-            }}
-          >
-            <Play size={16} />
-            播放
-          </button>
-          <button
-            onClick={() => {
-              close()
-              chooseTrackPlaylist(tracks)
-            }}
-          >
-            <ListMusic size={16} />
-            加入歌单…
-          </button>
-          <button
-            disabled={!canUp}
-            onClick={() => {
-              close()
-              move(-1)
-            }}
-          >
-            <ArrowUp size={16} />
-            上移
-          </button>
-          <button
-            disabled={!canDown}
-            onClick={() => {
-              close()
-              move(1)
-            }}
-          >
-            <ArrowDown size={16} />
-            下移
-          </button>
-          <button
-            onClick={() => {
-              close()
-              usePlayerStore.getState().removeQueueRows(ids)
-            }}
-          >
-            <Trash2 size={16} />
-            {ids.length > 1 ? '移出这一组' : '移出队列'}
-          </button>
-        </>
+    <>
+      <ActionMenu sheet={isMobile} contextPosition={contextPosition} label={`队列操作：${title}`}>
+        {close => (
+          <>
+            <button
+              onClick={() => {
+                close()
+                onPlay()
+              }}
+            >
+              <Play size={16} />
+              播放
+            </button>
+            <button
+              onClick={() => {
+                close()
+                chooseTrackPlaylist(tracks)
+              }}
+            >
+              <ListMusic size={16} />
+              加入歌单…
+            </button>
+            <button
+              disabled={!canUp}
+              onClick={() => {
+                close()
+                move(-1)
+              }}
+            >
+              <ArrowUp size={16} />
+              上移
+            </button>
+            <button
+              disabled={!canDown}
+              onClick={() => {
+                close()
+                move(1)
+              }}
+            >
+              <ArrowDown size={16} />
+              下移
+            </button>
+            <button
+              onClick={() => {
+                close()
+                if (ids.length > 1) setConfirmRemove(true)
+                else usePlayerStore.getState().removeQueueRows(ids)
+              }}
+            >
+              <Trash2 size={16} />
+              {ids.length > 1 ? '移出这一组' : '移出队列'}
+            </button>
+          </>
+        )}
+      </ActionMenu>
+      {confirmRemove && (
+        <ConfirmRemovalDialog title="移出队列分组" confirmLabel="移出这一组" onClose={() => setConfirmRemove(false)} onConfirm={() => usePlayerStore.getState().removeQueueRows(ids)}>
+          从播放队列移出「{title}」及其全部 {ids.length} 首歌曲？
+        </ConfirmRemovalDialog>
       )}
-    </ActionMenu>
+    </>
   )
 }

@@ -1,3 +1,4 @@
+import {ConfirmRemovalDialog} from '../shared/ConfirmRemovalDialog'
 import {VideoDescriptionBody, videoDescriptionBvid} from '../features/video/VideoDescription'
 import {HideAction} from '../shared/VisibilityControls'
 import {useVisibilityRules} from '../services/contentVisibility'
@@ -86,6 +87,7 @@ export function LargeTrackActions({
   const [page, setPage] = useState<'menu' | 'playlists' | 'description'>('menu'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
+  const [removing, setRemoving] = useState(false)
   const [editor, setEditor] = useState<{track: Track; lyrics: boolean}>()
   const editRequest = useRef(0)
   useEffect(
@@ -156,6 +158,21 @@ export function LargeTrackActions({
     )
   return (
     <LargeDialog title={page === 'menu' ? track.displayTitle || track.title : '收藏到歌单'} onClose={onClose}>
+      {removing && playlistId && (
+        <ConfirmRemovalDialog
+          title="从当前歌单移除"
+          confirmLabel="移除歌曲"
+          onClose={() => setRemoving(false)}
+          onConfirm={async current => {
+            await removeTrackFromPlaylist(playlistId, track.id)
+            if (!current()) return
+            await Promise.all(['library', 'playlists', 'home-recent'].map(key => client.invalidateQueries({queryKey: accountQueryKey(key)})))
+            if (current()) onClose()
+          }}
+        >
+          从当前歌单移除「{track.displayTitle || track.title}」？歌曲仍会保留在其他歌单和音乐库中。
+        </ConfirmRemovalDialog>
+      )}
       <div className="large-action-list">
         {page === 'menu' ? (
           <>
@@ -249,17 +266,7 @@ export function LargeTrackActions({
               </button>
             )}
             {playlistId && playlistId !== FAVORITES_PLAYLIST_ID && (
-              <button
-                className="action-danger"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await removeTrackFromPlaylist(playlistId, track.id)
-                    if (epoch !== accountEpoch()) return
-                    await Promise.all(['library', 'playlists', 'home-recent'].map(key => client.invalidateQueries({queryKey: accountQueryKey(key)})))
-                  })
-                }
-              >
+              <button className="action-danger" disabled={busy} onClick={() => setRemoving(true)}>
                 <Trash2 />
                 从当前歌单移除
               </button>

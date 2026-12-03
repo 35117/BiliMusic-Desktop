@@ -1,3 +1,4 @@
+import {CollectionRemovalDialog} from './CollectionRemovalDialog'
 import {accountQueryKey} from '../../services/queryKeys'
 import type {MenuPosition} from '../../shared/useRowContextMenu'
 import {FolderEditor} from './CollectionFolderControls'
@@ -17,8 +18,9 @@ export function CreatorActions({item, folders, contextPosition}: {readonly item:
     [note, setNote] = useState(item.note || ''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
+  const [unfollowing, setUnfollowing] = useState(false)
   const [context, setContext] = useState<{left: number; top: number; nonce: number}>()
-  const save = async (action: 'note' | 'move' | 'remove', value: string) => {
+  const save = async (action: 'note' | 'move', value: string) => {
     setBusy(true)
     setError('')
     try {
@@ -70,7 +72,7 @@ export function CreatorActions({item, folders, contextPosition}: {readonly item:
               disabled={busy}
               onClick={() => {
                 close()
-                void save('remove', '')
+                setUnfollowing(true)
               }}
             >
               <UserRoundMinus size={16} />
@@ -79,8 +81,9 @@ export function CreatorActions({item, folders, contextPosition}: {readonly item:
           </>
         )}
       </ActionMenu>
+      {unfollowing && <CollectionRemovalDialog item={item} onClose={() => setUnfollowing(false)} />}
       {editing && (
-        <CollectionDialog title="UP 主备注" onClose={() => setEditing(false)}>
+        <CollectionDialog title="UP 主备注" canClose={() => !busy} onClose={() => setEditing(false)}>
           <form
             className="creator-note-form"
             onSubmit={event => {
@@ -214,6 +217,7 @@ export function CreatorManager({items, sidebar = false, expanded = true, actions
         <CollectionDialog
           mobileSheet
           title="导入 B 站关注"
+          canClose={() => !busy}
           onClose={() => {
             setImportOpen(false)
             setBusy(false)

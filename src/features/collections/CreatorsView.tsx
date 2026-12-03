@@ -1,3 +1,4 @@
+import {CollectionRemovalDialog} from './CollectionRemovalDialog'
 import type {CreatorVideoOrder} from '../../domain/bilibili'
 import {getCreatorCatalog} from '../../services/desktopApi'
 import {CreatorVideoSort, resetCreatorVideoPages} from './CreatorVideoSort'
@@ -79,24 +80,27 @@ export function CreatorFollow({item}: {readonly item: Collection}) {
   const followed = saved.data?.items.some(value => value.bvid === item.bvid)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [unfollowing, setUnfollowing] = useState(false)
   const follow = async () => {
+    const epoch = accountEpoch()
     setBusy(true)
     setError('')
     try {
-      await changeCollection(followed ? 'remove' : 'save', item.bvid, '', item)
-      await client.invalidateQueries({queryKey: accountQueryKey('collections')})
+      await changeCollection('save', item.bvid, '', item)
+      if (epoch === accountEpoch()) await client.invalidateQueries({queryKey: accountQueryKey('collections')})
     } catch (cause) {
-      setError(commandErrorMessage(cause))
+      if (epoch === accountEpoch()) setError(commandErrorMessage(cause))
     } finally {
-      setBusy(false)
+      if (epoch === accountEpoch()) setBusy(false)
     }
   }
   return (
     <>
-      <button className="collection-flat-button" disabled={busy} aria-label={followed ? '取消关注 UP 主' : '关注 UP 主'} onClick={() => void follow()}>
+      <button className="collection-flat-button" disabled={busy} aria-label={followed ? '取消关注 UP 主' : '关注 UP 主'} onClick={() => (followed ? setUnfollowing(true) : void follow())}>
         {followed ? <Check size={18} /> : <Bookmark size={18} />}
         <span>{followed ? '已关注' : '关注'}</span>
       </button>
+      {unfollowing && <CollectionRemovalDialog item={item} onClose={() => setUnfollowing(false)} />}
       {error && <p role="alert">{error}</p>}
     </>
   )

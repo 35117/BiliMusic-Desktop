@@ -1,3 +1,4 @@
+import {ConfirmRemovalDialog} from '../shared/ConfirmRemovalDialog'
 import {ThemeControlIcon} from '../shared/ThemeControlIcon'
 import {isTopOverlay} from '../shared/overlayStack'
 import {useOverlayDismiss} from '../shared/useOverlayDismiss'
@@ -512,6 +513,7 @@ export function App() {
   const volume = usePlayerStore(state => state.volume)
   const setVolume = usePlayerStore(state => state.setVolume)
   const updatePlayerTrack = usePlayerStore(state => state.updateTrack)
+  const [confirmQueueClear, setConfirmQueueClear] = useState(false)
   const clearQueue = usePlayerStore(state => state.clearQueue)
   const playbackError = usePlayerStore(state => state.error)
   useEffect(() => {
@@ -1415,7 +1417,7 @@ export function App() {
               <button type="button" className="queue-reverse" disabled={queueSorting || queue.length < 2} onClick={reverseQueue} aria-pressed={queueReversed} aria-label={queueReversed ? '恢复原序' : '倒序播放'} title={queueReversed ? '恢复原序' : '倒序播放'}>
                 <ArrowDownUp size={16} />
               </button>
-              <button disabled={queueSorting || !queue.length} onClick={clearQueue} aria-label="清空队列">
+              <button disabled={queueSorting || !queue.length} onClick={() => setConfirmQueueClear(true)} aria-label="清空队列">
                 <Trash2 size={16} />
               </button>
               <button onClick={toggleQueue} aria-label="收起队列">
@@ -1438,6 +1440,11 @@ export function App() {
           <QueueList open={queueOpen} visible={queuePresent} sorting={queueSorting} locateHost={queueLocateHost} />
         </aside>
 
+        {confirmQueueClear && (
+          <ConfirmRemovalDialog title="清空播放队列" confirmLabel="清空队列" onClose={() => setConfirmQueueClear(false)} onConfirm={clearQueue}>
+            清空当前播放队列？正在播放的歌曲会继续播放。
+          </ConfirmRemovalDialog>
+        )}
         {renderDock()}
         {desktopLyrics && (
           <div ref={desktopLyricsSurface} className="desktop-lyrics-surface lyrics-immersive" inert={!lyricsOpen}>

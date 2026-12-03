@@ -1,3 +1,5 @@
+import {useState} from 'react'
+import {ConfirmRemovalDialog} from '../../shared/ConfirmRemovalDialog'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 import {invoke} from '@tauri-apps/api/core'
 import {HardDrive, LoaderCircle, Trash2} from '../../shared/icons'
@@ -16,6 +18,7 @@ const limits = [
 ]
 export function PlaybackCacheSettings({embedded = false}: {embedded?: boolean} = {}) {
   const client = useQueryClient()
+  const [confirmClear, setConfirmClear] = useState(false)
   const status = useQuery({queryKey: ['playback-cache'], queryFn: () => invoke<CacheStatus>('playback_cache_status'), enabled: inDesktopShell, networkMode: 'always', refetchInterval: 10000, staleTime: 0})
   const refreshed = (data: CacheStatus) => {
     client.setQueryData(['playback-cache'], data)
@@ -25,7 +28,7 @@ export function PlaybackCacheSettings({embedded = false}: {embedded?: boolean} =
   const clear = useMutation({mutationFn: () => invoke<CacheStatus>('playback_cache_clear'), onSuccess: refreshed})
   const busy = update.isPending || clear.isPending
   const data = status.data,
-    error = update.error || clear.error || status.error
+    error = update.error || status.error
   const selected = data ? Math.round(data.limitBytes / 1024 ** 2) : null
   const capacity = limits.find(option => option.value === selected)?.label || size(data?.limitBytes || 0)
   return (
@@ -49,7 +52,7 @@ export function PlaybackCacheSettings({embedded = false}: {embedded?: boolean} =
         )}
       </div>
       <div className="playback-cache-actions">
-        <button type="button" className="cache-clear-button" disabled={!data || !data.usedBytes || busy} onClick={() => clear.mutate()} title="清理播放缓存，不影响下载和歌单">
+        <button type="button" className="cache-clear-button" disabled={!data || !data.usedBytes || busy} onClick={() => setConfirmClear(true)} title="清理播放缓存，不影响下载和歌单">
           {clear.isPending ? <LoaderCircle size={16} className="spin" /> : <Trash2 size={16} />}清理
         </button>
       </div>
@@ -81,6 +84,18 @@ export function PlaybackCacheSettings({embedded = false}: {embedded?: boolean} =
         <p className="inline-error" role="alert">
           {commandErrorMessage(error)}
         </p>
+      )}
+      {confirmClear && (
+        <ConfirmRemovalDialog
+          title="清理播放缓存"
+          confirmLabel="清理缓存"
+          onClose={() => setConfirmClear(false)}
+          onConfirm={async () => {
+            await clear.mutateAsync()
+          }}
+        >
+          清理本机播放缓存？已下载歌曲和歌单会保留。
+        </ConfirmRemovalDialog>
       )}
     </div>
   )

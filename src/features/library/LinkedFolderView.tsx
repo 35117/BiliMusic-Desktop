@@ -27,7 +27,7 @@ import {Artwork} from '../../shared/Artwork'
 import {useLocateCurrentRow} from '../../shared/useLocateCurrentRow'
 import {TrackMenuButton} from './TrackMenuButton'
 import {showTrackMenu} from './trackActionStore'
-import {CollectionDialog} from '../../shared/CollectionDialog'
+import {ConfirmRemovalDialog} from '../../shared/ConfirmRemovalDialog'
 import {linkedFolderKey} from '../../services/linkedFolders'
 import {openBiliVerification} from '../../services/biliRequestStatus'
 import {applyLinkedTrackOverrides, useLinkedMatchedCovers, type LinkedTrackOverrides} from '../../services/linkedMatchedCovers'
@@ -101,11 +101,10 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
       setBusy(false)
     }
   }
-  const change = async (videoId: string, add: boolean) => {
+  const addVideo = async (videoId: string) => {
     const epoch = accountEpoch()
-    const updated = await changeLinkedVideo(folderId, videoId, add)
+    const updated = await changeLinkedVideo(folderId, videoId, true)
     if (epoch !== accountEpoch()) return
-    setConfirm(undefined)
     setBvid('')
     setAdding(false)
     client.setQueryData(linkedFolderKey(folderId), updated)
@@ -134,20 +133,7 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
         </div>
       </header>
       <div ref={toolbar} className="linked-folder-tools playlist-sticky-toolbar" data-selection={selection.selecting ? selectionLayout : undefined}>
-        {selection.selecting && (
-          <LinkedSelectionActions
-            compact={selectionLayout === 'compact'}
-            folderId={folderId}
-            total={queue.length}
-            selection={selection}
-            onFolderChanged={folderChanged}
-            confirmDialog={(body, close) => (
-              <CollectionDialog title="从 B 站收藏夹移除" onClose={close}>
-                {body}
-              </CollectionDialog>
-            )}
-          />
-        )}
+        {selection.selecting && <LinkedSelectionActions compact={selectionLayout === 'compact'} folderId={folderId} total={queue.length} selection={selection} onFolderChanged={folderChanged} />}
         <div className="library-list-toolbar">
           {!selection.selecting && (
             <div className="collection-actions">
@@ -181,7 +167,7 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
             className="playlist-management"
             onSubmit={event => {
               event.preventDefault()
-              if (!busy && bvid.trim()) void run(() => change(bvid.trim(), true))
+              if (!busy && bvid.trim()) void run(() => addVideo(bvid.trim()))
             }}
           >
             {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the add-video form focuses its input when it opens */}
@@ -212,28 +198,17 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
         </div>
       )}
       {confirm && (
-        <CollectionDialog
+        <ConfirmRemovalDialog
           title="从 B 站收藏夹移除"
-          canClose={() => !busy}
-          onClose={() => {
-            if (!busy) setConfirm(undefined)
+          confirmLabel="移除视频"
+          onClose={() => setConfirm(undefined)}
+          onConfirm={async current => {
+            const updated = await changeLinkedVideo(folderId, confirm.bvid, false)
+            if (current()) folderChanged(updated)
           }}
         >
-          <p>从 B 站收藏夹移除整个视频「{confirm.title || confirm.bvid}」及其全部分 P？</p>
-          {error && (
-            <p role="alert" className="inline-error">
-              {error}
-            </p>
-          )}
-          <footer>
-            <button type="button" className="collection-flat-button" disabled={busy} onClick={() => setConfirm(undefined)}>
-              取消
-            </button>
-            <button type="button" className="collection-flat-button action-danger" disabled={busy} onClick={() => void run(() => change(confirm.bvid, false))}>
-              确认移除视频
-            </button>
-          </footer>
-        </CollectionDialog>
+          移除「{confirm.title || confirm.bvid}」及其全部分 P？该视频也会从对应的 B 站收藏夹移除。
+        </ConfirmRemovalDialog>
       )}
       {error && !confirm && (
         <p role="alert" className="inline-error">

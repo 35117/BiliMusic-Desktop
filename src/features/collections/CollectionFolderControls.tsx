@@ -96,7 +96,7 @@ export function FolderEditor({
         </button>
       )}
       {visible && (
-        <CollectionDialog className="folder-editor-dialog" title={title} onClose={close}>
+        <CollectionDialog className="folder-editor-dialog" title={title} canClose={() => !busy} onClose={close}>
           <form className="folder-editor-form" onSubmit={event => void submit(event)}>
             {action === 'delete' ? (
               <p>{creator ? '里面的 UP 主会移回未分组，不会取消关注。' : '里面的合集会移回默认收藏夹，不会取消收藏。'}</p>
@@ -113,7 +113,7 @@ export function FolderEditor({
               </p>
             )}
             <footer>
-              <button type="button" className="collection-flat-button" onClick={close}>
+              <button type="button" className="collection-flat-button" disabled={busy} onClick={close}>
                 取消
               </button>
               <button className="collection-primary" type="submit" disabled={busy || (action !== 'delete' && !name.trim())}>

@@ -1,3 +1,4 @@
+import {ConfirmRemovalDialog} from '../shared/ConfirmRemovalDialog'
 import {LocateCurrentButton} from '../shared/LocateCurrentButton'
 import {useLocateCurrentRow} from '../shared/useLocateCurrentRow'
 import type {CreatorVideoOrder} from '../domain/bilibili'
@@ -470,8 +471,7 @@ export function LargePlaylist({
     [completion, setCompletion] = useState(false),
     [matching, setMatching] = useState(false)
   const [replaceTrack, setReplaceTrack] = useState<Track>()
-  const [removing, setRemoving] = useState<Track>(),
-    [removeBusy, setRemoveBusy] = useState(false)
+  const [removing, setRemoving] = useState<Track>()
   const opener = useVideoEntry(navigate, playlist.id)
   const linkedItem = (track: Track): Collection => ({
     bvid: track.source.bvid,
@@ -481,23 +481,6 @@ export function LargePlaylist({
     uploaderName: track.source.uploaderName || ''
   })
   const openLinkedVideo = (track: Track) => navigate({kind: 'collection', item: linkedItem(track)})
-  const removeLinked = async () => {
-    if (!linked || !removing || removeBusy) return
-    const epoch = accountEpoch()
-    setRemoveBusy(true)
-    setOpenerError(undefined)
-    try {
-      const folder = await changeLinkedVideo(linked, removing.source.bvid, false)
-      if (epoch !== accountEpoch()) return
-      client.setQueryData(linkedFolderKey(linked), folder)
-      void client.invalidateQueries({queryKey: accountQueryKey('playlists')})
-      setRemoving(undefined)
-    } catch (cause) {
-      if (epoch === accountEpoch()) setOpenerError(cause)
-    } finally {
-      setRemoveBusy(false)
-    }
-  }
   const query = useQuery<Track[] | LinkedFolder | null>({queryKey: linked ? linkedFolderKey(linked) : accountQueryKey('library', playlist.id), queryFn: () => (linked ? getLinkedFolder(linked) : listPlaylistTracks(playlist.id))})
   const [filter, setFilter] = useFilter(filterState),
     [openerError, setOpenerError] = useState<unknown>()
@@ -688,11 +671,6 @@ export function LargePlaylist({
               client.setQueryData(linkedFolderKey(linked), folder)
               void client.invalidateQueries({queryKey: accountQueryKey('playlists')})
             }}
-            confirmDialog={(body, close) => (
-              <LargeDialog title="从 B 站收藏夹移除" onClose={close}>
-                {body}
-              </LargeDialog>
-            )}
           />
           <div className="large-tracks">
             {tracks.map(track => (
@@ -742,24 +720,20 @@ export function LargePlaylist({
           onOpen={linked ? track => void opener.open(linkedItem(track), {row: track, queue: tracks, source, applyOverrides: resolved => applyLinkedTrackOverrides(resolved, byVideo.get(track.source.bvid))}) : undefined}
         />
       )}
-      {removing && (
-        <LargeDialog
+      {removing && linked && (
+        <ConfirmRemovalDialog
           title="从 B 站收藏夹移除"
-          onClose={() => {
-            if (!removeBusy) setRemoving(undefined)
+          confirmLabel="移除视频"
+          onClose={() => setRemoving(undefined)}
+          onConfirm={async current => {
+            const folder = await changeLinkedVideo(linked, removing.source.bvid, false)
+            if (!current()) return
+            client.setQueryData(linkedFolderKey(linked), folder)
+            void client.invalidateQueries({queryKey: accountQueryKey('playlists')})
           }}
         >
-          <p>从 B 站收藏夹移除「{removing.title}」及其全部分 P？</p>
-          <Failure error={openerError} />
-          <div className="large-options">
-            <button type="button" disabled={removeBusy} onClick={() => setRemoving(undefined)}>
-              取消
-            </button>
-            <button type="button" className="action-danger" disabled={removeBusy} onClick={() => void removeLinked()}>
-              确认移除
-            </button>
-          </div>
-        </LargeDialog>
+          移除「{removing.title}」及其全部分 P？该视频也会从对应的 B 站收藏夹移除。
+        </ConfirmRemovalDialog>
       )}
       {!query.isPending && !tracks.length && (!linked || refreshedAt) && <Empty>{filter ? '没有匹配的歌曲' : '这个歌单还没有歌曲'}</Empty>}
       {addingSelected.length > 0 && (

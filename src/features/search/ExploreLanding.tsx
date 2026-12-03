@@ -6,7 +6,7 @@ import './explore.css'
 type Props = {
   readonly active?: boolean
   readonly history: string[]
-  readonly onClearHistory: () => void
+  readonly onClearHistory: () => Promise<void>
   readonly clearingHistory: boolean
   readonly onSearch: (keyword: string) => void
 }

@@ -217,10 +217,12 @@ export function LibraryView({
             onRemove={
               playlist
                 ? async selected => {
+                    const epoch = accountEpoch()
                     await removeTracksFromPlaylist(
                       playlist.id,
                       selected.map(track => track.id)
                     )
+                    if (epoch !== accountEpoch()) return
                     if (isFavorites) selected.forEach(track => updatePlayerTrack({...track, liked: false}))
                     await refresh()
                   }
