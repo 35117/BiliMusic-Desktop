@@ -1,31 +1,30 @@
-.settings-card.text-size-setting {
-  grid-template-columns: 42px minmax(0, 1fr);
+.settings-card.text-size-setting:not([open]) > .settings-disclosure-body {
+  display: none;
 }
 
-.text-size-label {
-  min-width: 0;
-  font-size: var(--text-12);
-  font-weight: 600;
+.text-size-setting > summary:focus {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
 }
 
 .text-size-controls {
-  grid-column: 2;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  display: flex;
   align-items: center;
-  grid-gap: 8px;
   min-width: 0;
   font-size: var(--text-12);
 }
 
-.text-size-controls output,
+.text-size-controls > * + * {
+  margin-left: 8px;
+}
+
 .text-size-custom {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
 .text-size-controls .text-size-slider {
-  width: 100%;
+  flex: 1 1 0;
   min-width: 0;
   height: 40px;
   margin: 0;
@@ -52,6 +51,7 @@
 
 .text-size-custom {
   display: flex;
+  flex: none;
   align-items: center;
 }
 
@@ -73,59 +73,73 @@
 }
 
 .text-size-hint {
-  grid-column: 2;
-  margin: 0;
+  margin: 8px 0 0;
   color: var(--muted);
   font-size: var(--text-11);
   line-height: 1.5;
   overflow-wrap: break-word;
 }
 
-.large-setting-row.text-size-setting {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  grid-gap: 8px 16px;
+.settings-card.settings-disclosure.text-size-setting-large {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-.large-setting-row .text-size-label,
-.large-setting-row .text-size-controls {
+.text-size-setting-large > summary {
+  min-height: var(--large-target);
+  padding: 8px;
+}
+
+.text-size-setting-large .settings-disclosure-heading > strong {
   font-size: var(--text-rem-1);
 }
 
-.large-setting-row .text-size-controls .ui-btn {
+.text-size-setting-large .settings-disclosure-heading > small {
+  font-size: var(--text-rem-0-9);
+}
+
+.text-size-setting-large .settings-disclosure-chevron {
+  width: 20px;
+  height: 20px;
+}
+
+.settings-card.settings-disclosure.text-size-setting-large > .settings-disclosure-body {
+  padding: 0 8px 14px;
+}
+
+.text-size-setting-large .text-size-controls {
+  font-size: var(--text-rem-1);
+}
+
+.text-size-setting-large .text-size-controls .ui-btn {
   border: 1px solid var(--ui-button-border, var(--line));
   color: var(--ui-button-ink, var(--ink));
   background: var(--ui-button-surface, var(--panel));
 }
 
-.large-setting-row .text-size-controls .ui-btn:hover {
+.text-size-setting-large .text-size-controls .ui-btn:hover {
   border-color: var(--cyan);
 }
 
-.large-setting-row .text-size-slider,
-.large-setting-row .text-size-custom input {
+.text-size-setting-large .text-size-slider,
+.text-size-setting-large .text-size-custom input {
   min-height: var(--large-target);
 }
 
-.text-size-setting[data-enlarged] .text-size-label,
+.text-size-setting[data-enlarged] .settings-disclosure-heading > strong,
+.text-size-setting[data-enlarged] .settings-disclosure-heading > small,
 .text-size-setting[data-enlarged] .text-size-controls,
 .text-size-setting[data-enlarged] .text-size-hint {
   font-size: var(--text-size-editor-limit);
 }
 
-.large-setting-row.text-size-setting[data-enlarged] .text-size-label,
-.large-setting-row.text-size-setting[data-enlarged] .text-size-controls,
-.large-setting-row.text-size-setting[data-enlarged] .text-size-hint {
+.text-size-setting-large[data-enlarged] .settings-disclosure-heading > strong,
+.text-size-setting-large[data-enlarged] .settings-disclosure-heading > small,
+.text-size-setting-large[data-enlarged] .text-size-controls,
+.text-size-setting-large[data-enlarged] .text-size-hint {
   font-size: var(--text-size-editor-limit-large);
-}
-
-@media (max-width: 620px) {
-  .text-size-setting .text-size-controls,
-  .text-size-setting .text-size-hint {
-    grid-column: 1 / -1;
-  }
-
-  .large-setting-row.text-size-setting {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

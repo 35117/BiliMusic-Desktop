@@ -297,6 +297,35 @@ try {
   check('nothing overflows horizontally', shell.scrollWidth <= shell.width + 1, `${shell.scrollWidth} > ${shell.width}`)
   check('the page has content', shell.elements > 100, `${shell.elements} elements`)
 
+  await page.evaluate(`localStorage.setItem('bilimusic-text-scale', '1000')`)
+  await page.call('Page.reload')
+  const settingsReady = `document.documentElement.style.getPropertyValue('--text-scale') === '10' && Boolean(document.querySelector('[data-focus="nav-settings"]'))`
+  if (!(await waitFor(page, settingsReady))) throw new Error('car settings navigation was not rendered')
+  await page.evaluate(`document.querySelector('[data-focus="nav-settings"]').click()`)
+  const textSetting = `document.querySelector('.text-size-setting-large')`
+  if (!(await waitFor(page, `Boolean(${textSetting})`))) throw new Error('car text size settings were not rendered')
+  check(
+    'car text size starts collapsed at the saved percentage',
+    await page.evaluate(`(() => {
+    const setting = ${textSetting}
+    return !setting.open && setting.querySelector('summary small').textContent === '当前 1000%' && !setting.querySelector('input')
+  })()`)
+  )
+  await page.evaluate(`(${textSetting}).querySelector('summary').click()`)
+  check('car text size opens its editor on Chromium 66', await waitFor(page, `Boolean((${textSetting}).querySelector('.text-size-custom input'))`))
+  check(
+    'car text size caps the summary and editor at 1000%',
+    await page.evaluate(`(() => {
+    const setting = ${textSetting}
+    const limit = 1.5 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+    return ['summary strong', 'summary small', '.text-size-custom input', '.text-size-controls button'].every(selector =>
+      parseFloat(getComputedStyle(setting.querySelector(selector)).fontSize) <= limit
+    )
+  })()`)
+  )
+  await page.evaluate(`(${textSetting}).querySelector('[data-focus="settings-text-scale-reset"]').click()`)
+  check('car text size can reset to 100%', await waitFor(page, `(${textSetting}).querySelector('summary small').textContent === '当前 100%'`))
+
   const exceptions = page.events.filter(event => event.method === 'Runtime.exceptionThrown')
   check('no uncaught exceptions', exceptions.length === 0, exceptions.map(event => event.params?.exceptionDetails?.exception?.description || event.params?.exceptionDetails?.text).join(' | '))
 

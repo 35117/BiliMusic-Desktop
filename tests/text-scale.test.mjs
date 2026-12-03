@@ -3,6 +3,7 @@ import {globSync, readFileSync} from 'node:fs'
 import test from 'node:test'
 import {runInNewContext} from 'node:vm'
 import {transformSync} from 'esbuild'
+import postcss from 'postcss'
 
 const read = file => readFileSync(file, 'utf8')
 const domain = transformSync(read('src/domain/textScale.ts'), {loader: 'ts', format: 'esm'}).code
@@ -58,6 +59,44 @@ test('both first-paint scripts agree with the domain parser and tolerate blocked
         }
       })
       assert.equal(properties.get('--text-scale'), expected === undefined ? undefined : String(expected / 100), String(stored))
+    }
+  }
+})
+
+test('both settings layouts show the scale in a collapsed disclosure before mounting the editor', () => {
+  const settings = read('src/features/settings/TextSizeSettings.tsx')
+  const disclosure = read('src/features/settings/SettingsDisclosure.tsx')
+  assert.match(read('src/features/settings/SettingsView.tsx'), /<TextSizeSettings \/>/)
+  assert.match(read('src/large-screen/Settings.tsx'), /<TextSizeSettings large \/>/)
+  assert.doesNotMatch(disclosure.match(/<details[\s\S]*?\n +>/)[0], /\b(?:open|defaultOpen)=/)
+  assert.match(disclosure, /const \[mounted, setMounted\] = useState\(false\)/)
+  assert.match(disclosure, /if \(open\) setMounted\(true\)/)
+  assert.match(disclosure, /\{mounted && <div className="settings-disclosure-body">\{children\}<\/div>\}/)
+  assert.match(disclosure, /<summary data-focus=\{summaryFocus\}>[\s\S]*\{description\}[\s\S]*<ChevronDown/)
+  assert.match(settings, /summaryFocus=\{large \? 'settings-text-scale-disclosure' : undefined\}/)
+  assert.match(settings, /description=\{`当前 \$\{percent\}%`\}/)
+  assert.match(settings, /<SettingsDisclosure[\s\S]*type="range"[\s\S]*percent >= TEXT_SCALE_SLIDER_MAX[\s\S]*inputMode="numeric"[\s\S]*setTextScale\(TEXT_SCALE_DEFAULT\)[\s\S]*<\/SettingsDisclosure>/)
+  assert.match(read('src/features/settings/text-size-settings.css'), /\.text-size-setting:not\(\[open\]\) > \.settings-disclosure-body\s*\{\s*display: none;/)
+})
+
+test('oversized text is capped in the disclosure summary and editor on both layouts', () => {
+  const settings = read('src/features/settings/TextSizeSettings.tsx')
+  const disclosure = read('src/features/settings/SettingsDisclosure.tsx')
+  assert.match(settings, /const enlarged = percent > TEXT_SCALE_SLIDER_MAX/)
+  assert.match(settings, /enlarged=\{enlarged\}/)
+  assert.match(disclosure, /data-enlarged=\{enlarged \|\| undefined\}/)
+
+  const sizes = new Map()
+  const css = postcss.parse(read('src/features/settings/text-size-settings.css'))
+  css.walkDecls('font-size', declaration => {
+    for (const selector of declaration.parent.selectors) sizes.set(selector, declaration.value)
+  })
+  for (const [layout, limit] of [
+    ['.text-size-setting', '--text-size-editor-limit'],
+    ['.text-size-setting-large', '--text-size-editor-limit-large']
+  ]) {
+    for (const selector of ['.settings-disclosure-heading > strong', '.settings-disclosure-heading > small', '.text-size-controls', '.text-size-hint']) {
+      assert.equal(sizes.get(`${layout}[data-enlarged] ${selector}`), `var(${limit})`)
     }
   }
 })
