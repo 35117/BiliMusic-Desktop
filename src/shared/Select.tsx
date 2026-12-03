@@ -133,7 +133,7 @@ export function Select({
         role="combobox"
         className={className ? `ui-select ${className}` : 'ui-select'}
         data-focus={focusKey}
-        data-wrap-labels={wrapLabels || undefined}
+        title={options[selected]?.label}
         disabled={disabled || !enabled.length}
         aria-label={label}
         aria-haspopup="listbox"

@@ -20,7 +20,7 @@ button.ui-select > span, .ui-select-list button[role="option"] > span {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-button.ui-select[data-wrap-labels] > span, .ui-select-list[data-wrap-labels] button[role="option"] > span {
+.ui-select-list[data-wrap-labels] button[role="option"] > span {
   overflow: visible;
   white-space: normal;
   overflow-wrap: break-word;

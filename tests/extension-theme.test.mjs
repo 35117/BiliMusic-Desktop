@@ -262,7 +262,9 @@ test('appearance only renders a plugin theme picker when installed theme declara
   for (const large of [false, true]) {
     const html = renderToStaticMarkup(createElement(PluginThemeSetting, {large}))
     assert.match(html, /插件主题/)
-    assert.match(html, /role="combobox"/)
+    assert.match(html, /^<details class="[^"]+">(<summary )/)
+    assert.equal(html.includes('large-setting-row'), large)
+    assert.doesNotMatch(html, /<button|role="combobox"/)
     assert.match(html, /data-focus="settings-plugin-theme"/)
     assert.ok(html.includes(declaration.title))
     assert.doesNotMatch(html, /另一款主题|<select/)
