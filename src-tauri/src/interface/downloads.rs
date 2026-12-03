@@ -265,7 +265,7 @@ pub async fn download_track(
         .playback_source_with_quality(&bvid, cid, requested_audio)
         .await
         .map_err(CommandError::bilibili)?;
-    let format = download_media_format(&source, requested_audio, &export_format)?;
+    let format = download_media_format(&source, requested_audio, export_format)?;
     let loudness = provider.cached_loudness(&bvid, cid).await;
     trace.event.actual_quality = Some(source.quality_id);
     trace.event.codec = Some(source.codecs.clone());

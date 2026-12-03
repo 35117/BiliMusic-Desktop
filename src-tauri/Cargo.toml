@@ -110,6 +110,11 @@ windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[profile.dev]
+# Dev/test builds only need symbols for logs and panics; DWARF is the largest
+# part of target/debug, so leave it out of local tooling builds.
+debug = 0
+
 [profile.release]
 strip = true
 lto = "thin"

@@ -1,0 +1,7 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "支持用 release 配置运行本地 Rust 测试，减少开发配置生成的调试数据。",
+  "detail": "保留默认测试配置，支持通过命令行或环境变量选用 release 配置，并修正 Clippy 检查和插件链接测试数据。",
+  "pr": 77
+}

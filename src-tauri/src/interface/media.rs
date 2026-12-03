@@ -366,6 +366,7 @@ pub async fn listening_hydrate_tags(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn bili_creator_catalog(
     provider: State<'_, BilibiliProvider>,
     database: State<'_, Database>,
