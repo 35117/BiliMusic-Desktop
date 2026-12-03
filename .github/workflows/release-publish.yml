@@ -7,14 +7,14 @@ on:
       targets:
         description: Installer targets
         type: choice
-        options: [car, android-phone, android-all, windows, linux, mac, mac-intel, ios, cloud-all, all]
+        options: [car, android-phone, android-all, windows, linux, mac, mac-intel, ios, ohos, cloud-all, all]
         default: car
       build_number:
         description: Platform build number (auto or 1–50)
         type: string
         default: auto
       prebuilt_ohos:
-        description: Staged HarmonyOS source (40-character commit SHA or head, required for all)
+        description: Optional staged HarmonyOS override (40-character checkout SHA or head)
         type: string
         default: ''
       feedback_id:
@@ -48,6 +48,7 @@ jobs:
       android: ${{ steps.plan.outputs.android }}
       desktop: ${{ steps.plan.outputs.desktop }}
       ios: ${{ steps.plan.outputs.ios }}
+      ohos: ${{ steps.plan.outputs.ohos }}
       prebuilt_ohos: ${{ steps.plan.outputs.prebuilt_ohos }}
       build: ${{ steps.plan.outputs.build }}
       baseline: ${{ steps.plan.outputs.baseline }}
@@ -232,15 +233,93 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  build-ohos:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' && needs.plan.outputs.ohos == 'true'
+    environment: release-production
+    runs-on: macos-15
+    timeout-minutes: 65
+    env:
+      BILIMUSIC_BUILD_NUMBER: ${{ needs.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set DevEco CLI paths and cache key
+        id: toolchain
+        shell: bash
+        run: |
+          echo "DEVECO_HOME=$RUNNER_TEMP/bilimusic-deveco" >> "$GITHUB_ENV"
+          echo "OHOS_HOME=$RUNNER_TEMP/bilimusic-deveco/sdk/default/openharmony" >> "$GITHUB_ENV"
+          python -c 'import sys; sys.path.insert(0, "scripts"); from release_ohos_toolchain import toolchain_pin; print("sha256=" + toolchain_pin()["sha256"])' >> "$GITHUB_OUTPUT"
+      # Cache entries are readable from fork PRs. Only the encrypted archive is cached.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/bilimusic-deveco.tar.gz.enc
+          key: deveco-cli-cache-v1-macos-arm64-${{ steps.toolchain.outputs.sha256 }}
+      - run: python -m pip install 'paramiko>=3.5,<5'
+      - name: Fetch or restore and verify private DevEco CLI
+        env:
+          RELEASE_SSH_PRIVATE_KEY: ${{ secrets.RELEASE_SSH_PRIVATE_KEY }}
+          RELEASE_SSH_HOST: ${{ secrets.RELEASE_SSH_HOST }}
+          RELEASE_SSH_USER: ${{ secrets.RELEASE_SSH_USER }}
+          RELEASE_SSH_KNOWN_HOSTS: ${{ secrets.RELEASE_SSH_KNOWN_HOSTS }}
+        run: python scripts/release_patch.py --install-ohos-toolchain "$RUNNER_TEMP/bilimusic-deveco.tar.gz.enc" "$DEVECO_HOME"
+      - run: rustup target add aarch64-unknown-linux-ohos
+      - uses: actions/cache@v4
+        with:
+          path: artifacts/ohos/sources
+          key: ohos-sources-v1-${{ hashFiles('platforms/ohos/toolchain-pins.json', 'scripts/ohos.py') }}
+      - uses: actions/cache@v4
+        id: rust-tools
+        with:
+          path: artifacts/ohos/tools
+          key: ohos-rust-tools-v1-macos-arm64-${{ hashFiles('platforms/ohos/toolchain-pins.json', 'scripts/ohos.py') }}
+      - run: npm ci
+      - run: python scripts/ohos.py prepare
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: artifacts/ohos/workspace/src-tauri -> ../../target
+          key: ohos-${{ steps.toolchain.outputs.sha256 }}
+          cache-on-failure: true
+      - if: steps.rust-tools.outputs.cache-hit != 'true'
+        run: python scripts/ohos.py tools
+      - run: python scripts/ohos.py init
+      - name: Build and verify HarmonyOS HAP
+        run: python scripts/release_patch.py --build-target ohos --build "$BILIMUSIC_BUILD_NUMBER" --output patch
+      - name: Generate dependency notices and package HAP
+        run: |
+          node scripts/release-notices.mjs aarch64-unknown-linux-ohos "$RUNNER_TEMP/release-notices.json" artifacts/ohos/workspace/src-tauri/Cargo.toml
+          python scripts/release_patch.py --package-target ohos --build "$BILIMUSIC_BUILD_NUMBER" --output patch --notice "$RUNNER_TEMP/release-notices.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-ohos
+          path: patch/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   publish:
-    needs: [plan, build-android, build-desktop, build-ios]
+    needs: [plan, build-android, build-desktop, build-ios, build-ohos]
     if: >-
       always() && !cancelled() && github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' &&
       needs.plan.result == 'success' &&
       (needs.build-android.result == 'success' || needs.build-android.result == 'skipped') &&
       (needs.build-desktop.result == 'success' || needs.build-desktop.result == 'skipped') &&
-      (needs.build-ios.result == 'success' || needs.build-ios.result == 'skipped')
+      (needs.build-ios.result == 'success' || needs.build-ios.result == 'skipped') &&
+      (needs.build-ohos.result == 'success' || needs.build-ohos.result == 'skipped')
     environment: release-production
     runs-on: ${{ needs.plan.outputs.macos_verify == 'true' && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 45

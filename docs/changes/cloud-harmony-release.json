@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "云端发布支持全部 10 个构建目标，包括 HarmonyOS NEXT。",
+  "detail": "鸿蒙构建使用经 SHA-256 固定的私有 DevEco CLI 工具链。新版本发布自动同步缺失的 Gitee 源码提交，官网 APK 通过并发 HTTPS 分片读取并校验整包摘要。"
+}

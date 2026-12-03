@@ -40,7 +40,8 @@ class ReleasePatchTests(unittest.TestCase):
         self.assertIn({'id': 'mac', 'arch': 'arm64', 'rust': 'aarch64-apple-darwin', 'os': 'macos-15', 'bundle': 'dmg'}, desktop)
         self.assertEqual(release_patch.target_ids('ios'), ('ios',))
         self.assertEqual(release_patch.matrices(('ios', 'ohos')), ([], []))
-        self.assertEqual(len(release_patch.target_ids('cloud-all')), 9)
+        self.assertEqual(release_patch.target_ids('ohos'), ('ohos',))
+        self.assertEqual(release_patch.target_ids('cloud-all'), release_patch.target_ids('all'))
         self.assertEqual(set(release_patch.target_ids('all')), set(release_patch.TARGETS))
         self.assertEqual(len(release_patch.package_id_set(release_patch.target_ids('all'))), 13)
         self.assertEqual(release_patch.package_id_set(release_patch.target_ids('linux')), {
@@ -57,7 +58,7 @@ class ReleasePatchTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release_patch.build_number('auto', self.manifest, all_targets, version)
         with self.assertRaisesRegex(ValueError, 'all 10 targets'):
-            release_patch.build_number('auto', self.manifest, release_patch.target_ids('cloud-all'), '0.5.1')
+            release_patch.build_number('auto', self.manifest, release_patch.target_ids('ohos'), '0.5.1')
         with self.assertRaisesRegex(ValueError, 'auto or 1'):
             release_patch.build_number('2', self.manifest, all_targets, '0.5.1')
 
@@ -71,18 +72,28 @@ class ReleasePatchTests(unittest.TestCase):
             output = Path(directory) / 'output'
             with patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}):
                 args = ['--targets', 'all', '--plan-only']
-                for staged in ('', 'b' * 40, '../head', 'HEAD'):
+                for staged in ('b' * 40, '../head', 'HEAD'):
                     with self.subTest(staged=staged), self.assertRaises(ValueError):
                         release_patch.main(release_patch.parse_args([*args, '--prebuilt-ohos', staged]))
                 manifest.assert_not_called()
+                release_patch.main(release_patch.parse_args(['--targets', 'cloud-all', '--plan-only']))
+                values = dict(line.split('=', 1) for line in output.read_text().splitlines())
+                self.assertEqual((values['ohos'], values['prebuilt_ohos']), ('true', ''))
                 release_patch.main(release_patch.parse_args([*args, '--prebuilt-ohos', 'head']))
                 values = dict(line.split('=', 1) for line in output.read_text().splitlines())
                 self.assertEqual(values['prebuilt_ohos'], source)
+                self.assertEqual(values['ohos'], 'false')
                 self.assertEqual((values['ios'], values['macos_verify'], values['build'], values['current']),
                                  ('true', 'true', '1', '0'))
                 self.assertEqual((values['target_count'], values['entries']), ('10', '13'))
                 jobs = json.loads(values['android']) + json.loads(values['desktop'])
                 self.assertNotIn('ohos', {job['id'] for job in jobs})
+                current = {'version': '0.5.1', 'platforms': [{'id': 'ohos', 'build': 1}]}
+                manifest.return_value = current
+                release_patch.main(release_patch.parse_args(['--targets', 'ohos', '--plan-only']))
+                values = dict(line.split('=', 1) for line in output.read_text().splitlines())
+                self.assertEqual((values['ohos'], values['build'], values['android'], values['desktop']),
+                                 ('true', '2', '[]', '[]'))
 
     def test_staging_path_and_files_are_validated_without_ssh(self):
         source = 'a' * 40

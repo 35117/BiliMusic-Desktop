@@ -20,8 +20,9 @@ from collections import Counter
 from pathlib import Path, PurePosixPath
 
 import publish_release
+import release_ohos_toolchain
 from prepare_release import prepare
-from release_build import ANDROID, DESKTOP, TARGETS, build_target, checked_android_signature, local_plugin_roots, package_target, target_package_ids
+from release_build import ANDROID, TARGETS, build_target, checked_android_signature, local_plugin_roots, package_target, target_package_ids
 from release_changelog import ROOT
 from release_packages import ANDROID_CERTIFICATE, ANDROID_LARGE_IDS, digest, license_name, package_ids, require, stable_version, validate_ios_acl, verify_native
 
@@ -34,8 +35,9 @@ PRESETS = {
     'mac': ('mac',),
     'mac-intel': ('mac-intel',),
     'ios': ('ios',),
-    'cloud-all': (*ANDROID, *DESKTOP, 'ios'),
-    'all': (*ANDROID, *DESKTOP, 'ios', 'ohos'),
+    'ohos': ('ohos',),
+    'cloud-all': tuple(TARGETS),
+    'all': tuple(TARGETS),
 }
 ALIASES = {'windows-x64': 'windows', 'mac-arm64': 'mac', 'harmony': 'ohos'}
 DESKTOP_RUNNERS = {'mac': ('macos-15', 'dmg'), 'mac-intel': ('macos-15-intel', 'dmg'),
@@ -435,6 +437,14 @@ def publish_patch(args, bundle):
 
 
 def main(args):
+    if args.fetch_ohos_toolchain or args.install_ohos_toolchain:
+        host, user, _ = deployment(os.environ)
+        if args.fetch_ohos_toolchain:
+            release_ohos_toolchain.fetch_toolchain(args.fetch_ohos_toolchain, host, user)
+        else:
+            cache, destination = args.install_ohos_toolchain
+            release_ohos_toolchain.install_toolchain(cache, destination, host, user)
+        return
     version = read_json(ROOT / 'package.json')['version']
     source = source_commit()
     if args.upload_staged_target or args.fetch_staged_target:
@@ -457,8 +467,6 @@ def main(args):
     staged_source = resolve_staged_source(args.prebuilt_ohos, source)
     require(not staged_source or 'ohos' in targets, '--prebuilt-ohos requires the ohos target')
     cloud = os.getenv('GITHUB_ACTIONS') == 'true'
-    if cloud or (args.plan_only and args.targets == 'all'):
-        require('ohos' not in targets or staged_source, 'The cloud ohos target requires --prebuilt-ohos')
     if cloud:
         require(source == os.getenv('GITHUB_SHA'), 'Checkout does not match the workflow source')
     local_fallback = os.getenv('GITHUB_ACTIONS') != 'true' and (args.dry_run or args.plan_only)
@@ -470,7 +478,8 @@ def main(args):
                    'build': build, 'current': before, 'version': version, 'source': source,
                    'target_count': len(targets), 'entries': len(package_id_set(targets)),
                    'macos_verify': bool({'mac', 'mac-intel'} & set(targets)),
-                   'ios': 'ios' in targets, 'prebuilt_ohos': staged_source, 'baseline': publish_release.fingerprint(previous)}
+                   'ios': 'ios' in targets, 'ohos': 'ohos' in targets and not staged_source,
+                   'prebuilt_ohos': staged_source, 'baseline': publish_release.fingerprint(previous)}
         if output := os.getenv('GITHUB_OUTPUT'):
             with Path(output).open('a', encoding='utf-8') as handle:
                 for key, value in details.items():
@@ -549,6 +558,8 @@ def parse_args(argv=None):
     target.add_argument('--fetch-staged-target', choices=['ohos'])
     target.add_argument('--upload-staged-target', choices=['ohos'])
     target.add_argument('--package-target', choices=TARGETS, help=argparse.SUPPRESS)
+    target.add_argument('--fetch-ohos-toolchain', type=Path, metavar='ARCHIVE')
+    target.add_argument('--install-ohos-toolchain', nargs=2, type=Path, metavar=('CACHE', 'DESTINATION'))
     parser.add_argument('--notice', type=Path, help=argparse.SUPPRESS)
     publish_release.add_verification_arguments(parser)
     return parser.parse_args(argv)

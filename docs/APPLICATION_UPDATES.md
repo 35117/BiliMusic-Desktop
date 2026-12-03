@@ -50,7 +50,7 @@ npm run build:updater
 
 ## 云端一键发布（GitHub Actions）
 
-在 [Publish BiliMusic release](https://github.com/licpp/BiliMusic-Desktop/actions/workflows/release-publish.yml) 点击 **Run workflow**，选择 **main**。`targets` 支持 `car`、`android-phone`、`android-all`、`windows`、`linux`、`mac`（ARM64）、`mac-intel`、`ios`、`cloud-all` 和 `all`。同版本补丁的 `auto` 取所选条目线上最大构建号加一，也可指定高于这些条目且不超过 50 的整数。`cloud-all` 包含可在云端构建的 9 个目标。iOS 在 Apple Silicon runner 上打包为自签用 IPA，校验真机架构、Bundle ID、版本、构建号及编译后的桥接权限。
+在 [Publish BiliMusic release](https://github.com/licpp/BiliMusic-Desktop/actions/workflows/release-publish.yml) 点击 **Run workflow**，选择 **main**。`targets` 支持 `car`、`android-phone`、`android-all`、`windows`、`linux`、`mac`（ARM64）、`mac-intel`、`ios`、`ohos`、`cloud-all` 和 `all`。`cloud-all` 和 `all` 均在云端构建全部 10 个目标，对应 13 个下载条目。同版本补丁的 `auto` 取所选条目线上最大构建号加一，也可指定高于这些条目且不超过 50 的整数。iOS 在 Apple Silicon runner 上打包为自签用 IPA，校验真机架构、Bundle ID、版本、构建号及编译后的桥接权限。
 
 `car` 构建一个 `BiliMusic_<version>_<rev>_Android_LargeScreen_universal.apk`，包含 ARM64 和 ARMv7，包名为 `app.bilimusic.large`。`android-all` 同时构建手机／平板 APK 和车机通用 APK。车机的 `android-large` 与 `android-large-armv7` 更新条目共享附件、构建号、SHA-256 和字节数，官网显示一个「车机 / TV · ARM64 / ARMv7」入口。构建号必须高于两个车机条目现有的构建号，签名沿用生产证书，旧通用包和分架构包都可覆盖更新。
 
@@ -69,9 +69,20 @@ gh workflow run release-publish.yml --ref main -f targets=car -f build_number=au
 
 ### 全端发布新基础版本
 
-项目版本高于线上版本时，第一次发布必须选 `all`，覆盖 10 个构建目标和 13 个下载条目，并使用 `build_number=auto` 或 `1`。车机两条架构记录共用同一个 APK。候选自动生成新版发布历史、应用内更新说明和 4 个桌面签名更新条目。正式发布按新版 tag 创建 GitHub 和 Gitee Release。发布前确认 Gitee 已同步同一个源码提交，并为全量资产预留 Gitee 附件容量。
+项目版本高于线上版本时，第一次发布选择 `all` 或 `cloud-all`，并使用 `build_number=auto` 或 `1`。车机两条架构记录共用同一个 APK。候选自动生成新版发布历史、应用内更新说明和 4 个桌面签名更新条目。正式发布按新版 tag 创建 GitHub 和 Gitee Release。若 Gitee 还没有候选源码提交，发布脚本会同步 Gitee `main` 并等待提交 API 确认。若 Gitee 分支仅有独有的下载或更新清单提交，脚本会保留历史后合并。Gitee 分支规则需允许发布账号推送。
 
-鸿蒙包先在配有鸿蒙工具链的机器上构建并暂存。以下命令在即将用于工作流的干净源码提交上执行，构建号与工作流计划一致。
+```bash
+gh workflow run release-publish.yml --ref main -f targets=all -f build_number=auto -f dry_run=true
+gh workflow run release-publish.yml --ref main -f targets=ohos -f build_number=auto -f dry_run=true
+```
+
+### 鸿蒙工具链与预构建覆盖
+
+鸿蒙在 Apple Silicon `macos-15` 上构建 API 26 ARM64 未签名 HAP。官方 DevEco CLI 归档包含 OpenHarmony CLI SDK、HMS ArkTS 与工具链组件、Hvigor、ohpm 和 DevEco 自带的 Node。Previewer 只保留组件元数据和资源编译依赖的动态库，Java 使用 Temurin 17。
+
+归档只存放在发布服务器的 `/opt/bilimusic-ci-toolchains/ohos/`，两级工具链目录权限为 `0700`，归档权限为 `0600`。runner 使用发布 SSH 凭据经 SFTP 取包，按 `platforms/ohos/cli-toolchain-pin.json` 校验字节数和 SHA-256。Actions 缓存存放用发布 SSH 私钥派生密钥加密的归档，每次恢复都验证并解压到 runner 的临时目录。更换 SDK 时先在隔离环境验包，再上传新文件并提交对应 pin。
+
+如需使用预构建 HAP，可在干净的候选源码提交上执行以下命令，构建号与工作流计划一致。
 
 ```bash
 uv run scripts/release_patch.py --build-target ohos --build 1 --output artifacts/patch-ohos
@@ -81,11 +92,7 @@ uv run scripts/release_patch.py --upload-staged-target ohos --staged-dir artifac
 
 上传复用发布 SSH 配置。发布 SSH 用户需能写入 `/opt/bilimusic-release-staging`。如果该用户无法在 `/opt` 创建目录，由服务器管理员预建暂存根目录并交给发布用户，权限设为 `0700`。上传完成后，产物位于 `/opt/bilimusic-release-staging/<version>/<sha>/patch-ohos/`。发布端按提交和版本取包，核对构建号、SHA-256、依赖清单和 HAP 本身，再合并云端产物。
 
-在 GitHub Actions 选择 `all` 时，`prebuilt_ohos` 填暂存包的完整 40 位提交 SHA，或填 `head` 解析为此次工作流的源码 SHA。已暂存的目录可供 dry run 和正式发布共用。正式发布完成后清理对应暂存目录。
-
-```bash
-gh workflow run release-publish.yml --ref main -f targets=all -f build_number=auto -f prebuilt_ohos=head -f dry_run=true
-```
+在包含 `ohos` 的工作流中，可选填 `prebuilt_ohos` 为暂存包的完整 40 位提交 SHA，或填 `head` 解析为此次工作流的源码 SHA。已暂存的目录可供 dry run 和正式发布共用。正式发布完成后清理对应暂存目录。
 
 ## 本地极速一键补丁发布
 
@@ -102,7 +109,7 @@ npm run release:patch -- --targets mac,ios,ohos --build auto
 
 ### 下载核验与清理
 
-本轮变更包从 Gitee 公开链接和官网实际提供的 APK 直链完整下载并核验 SHA-256。GitHub 使用 Release API 的官方摘要和大小，并检查公开链接 HTTP HEAD 或 Range。未变更包默认只做 HEAD 存活和大小校验，GitHub 仍核对官方摘要。按需加 `--verify-all-unchanged` 全量复核旧包，或加 `--strict-github-full-download` 下载并散列 GitHub 上的所有包。传统 `--full-download-audit` 仍可一次启用两类下载校验。
+本轮变更包从 Gitee 公开链接和官网实际提供的 APK 直链完整下载并核验 SHA-256。官网 APK 通过 HTTPS 并发读取 2 MiB 分片，核对各片位置、总字节数和整包摘要。服务器忽略 Range 时使用流式下载，并在中断后尝试续传。GitHub 使用 Release API 的官方摘要和大小，并检查公开链接 HTTP HEAD 或 Range。未变更包默认只做 HEAD 存活和大小校验，GitHub 仍核对官方摘要。按需加 `--verify-all-unchanged` 全量复核旧包，或加 `--strict-github-full-download` 下载并散列 GitHub 上的所有包。传统 `--full-download-audit` 仍可一次启用两类下载校验。
 
 使用底层 `publish_release.py` 时，可显式加 `--prune-gitee-stale` 清理已无引用的 Gitee 安装包。此操作要求三处验证全部通过。Gitee 容量预检在任何上传之前执行，按发布前可用容量计算。
 

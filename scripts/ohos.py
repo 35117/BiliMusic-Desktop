@@ -27,6 +27,7 @@ APP = BASE / 'workspace/src-tauri'
 # DevEco scales launcher images above 512 px. Reuse the shared 512 px icon.
 HAP_ICON = ROOT / 'src-tauri/icons/icon.png'
 PINS = json.loads((ROOT / 'platforms/ohos/toolchain-pins.json').read_text())
+DEFAULT_STUDIO = Path('/Applications/DevEco-Studio.app/Contents')
 
 
 def write_text(path, value):
@@ -79,7 +80,7 @@ def patch_sources():
                 path = json.dumps(str(SOURCES / 'ability/crates' / directory))
                 text = re.sub(
                     rf'^{package} = .*$',
-                    lambda m: re.sub(r'git = "[^"]+"(?:, (?:rev|branch|tag) = "[^"]+")?',
+                    lambda m: re.sub(r'(?:git = "[^"]+"(?:, (?:rev|branch|tag) = "[^"]+")?|path = "[^"]+/ability/crates/(?:ability|derive)")',
                                      lambda _: f'path = {path}', m[0]),
                     text, flags=re.M)
             write_text(manifest, text)
@@ -88,6 +89,15 @@ def patch_sources():
     for name in ('wry', 'tao', 'cargo-mobile2'):
         text = re.sub(rf'^{name} = .*$', lambda _: f'{name} = {{ path = {json.dumps(str(SOURCES / name))} }}', text, flags=re.M)
     write_text(manifest, text)
+    # cargo-mobile2 otherwise tries the IDE path first and invokes ohpm by a
+    # relative name on a miss. Use the explicitly selected install instead.
+    ohpm = SOURCES / 'cargo-mobile2/src/open_harmony/ohpm.rs'
+    text = ohpm.read_text().replace(
+        'PathBuf::from("/Applications/DevEco-Studio.app/Contents/tools/ohpm/bin/ohpm")',
+        'PathBuf::from(std::env::var_os("DEVECO_HOME").unwrap_or_else(|| '
+        '"/Applications/DevEco-Studio.app/Contents".into())).join("tools/ohpm/bin/ohpm")',
+    )
+    write_text(ohpm, text)
 
 
 def link(source, dest):
@@ -190,7 +200,7 @@ def prepare_hap():
         '@ohos-rs/ability': 'file:../vendor/ability.har',
     }}, indent=2))
     env, _ = sdk_env('aarch64')
-    studio = Path(env.get('DEVECO_HOME', '/Applications/DevEco-Studio.app/Contents'))
+    studio = Path(env['DEVECO_HOME'])
     sdk = Path(env['OHOS_HOME'])
     metadata = json.loads((sdk / 'native/oh-uni-package.json').read_text())
     api = metadata['apiVersion']
@@ -207,12 +217,13 @@ def prepare_hap():
 
 def sdk_env(target):
     env = os.environ.copy()
-    sdk = Path(env.get('OHOS_HOME', '/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony'))
-    studio = Path(env.get('DEVECO_HOME', '/Applications/DevEco-Studio.app/Contents'))
+    studio = Path(env.get('DEVECO_HOME') or DEFAULT_STUDIO).resolve()
+    sdk = Path(env.get('OHOS_HOME') or studio / 'sdk/default/openharmony').resolve()
     if not (sdk / 'native/llvm/bin/clang').exists():
         raise RuntimeError('Set OHOS_HOME to the SDK containing native, ets and toolchains')
-    env.update(OHOS_HOME=str(sdk), OHOS_NDK_HOME=str(sdk), OHOS_NATIVE_HOME=str(sdk / 'native'), DEVECO_SDK_HOME=str(sdk.parent.parent),
-               JAVA_HOME=str(studio / 'jbr/Contents/Home'),
+    env.update(DEVECO_HOME=str(studio), OHOS_HOME=str(sdk), OHOS_NDK_HOME=str(sdk), OHOS_NATIVE_HOME=str(sdk / 'native'),
+               DEVECO_SDK_HOME=env.get('DEVECO_SDK_HOME') or str(sdk.parent.parent),
+               JAVA_HOME=env.get('JAVA_HOME') or str(studio / 'jbr/Contents/Home'),
                VITE_BILIMUSIC_PLATFORM='ohos', CARGO_TARGET_DIR=str(BASE / 'target'))
     env['PATH'] = os.pathsep.join(str(x) for x in [BASE / 'tools/bin', studio / 'tools/node/bin', studio / 'tools/ohpm/bin', studio / 'tools/hvigor/bin', sdk / 'toolchains']) + os.pathsep + env['PATH']
     arch = {'aarch64': 'aarch64', 'x86_64': 'x86_64'}[target]
@@ -261,6 +272,11 @@ def mobile_version(version):
     ], cwd=ROOT, text=True))
 
 
+def hap_filename(version, target):
+    architecture = {'aarch64': 'arm64', 'x86_64': 'x86_64'}[target]
+    return f'BiliMusic_{version}_HarmonyOS_NEXT_{architecture}-unsigned.hap'
+
+
 def verify_hap(target):
     abi = {'aarch64': 'arm64-v8a', 'x86_64': 'x86_64'}[target]
     machine = {'aarch64': 183, 'x86_64': 62}[target]
@@ -292,7 +308,7 @@ def verify_hap(target):
                 raise RuntimeError(f'Native bridge export missing: {symbol}')
         if len(package.read('ets/modules.abc')) < 1000:
             raise RuntimeError('ArkTS bytecode is missing')
-    output = BASE / f'BiliMusic_{version}_HarmonyOS_NEXT_{abi}-unsigned.hap'
+    output = BASE / hap_filename(version, target)
     shutil.copy2(hap, output)
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     dirty = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip())
@@ -328,6 +344,7 @@ def main():
     run(['rustup', 'target', 'add', triple], env=env)
     if args.action == 'tools':
         # Isolated prefix: leaves the installed stable Tauri CLI untouched.
+        env['CARGO_TARGET_DIR'] = str(BASE / 'tools-build')
         run(['cargo', 'install', '--path', SOURCES / 'tauri/crates/tauri-cli', '--root', BASE / 'tools', '--locked', '--no-default-features', '--features', 'native-tls'], env=env)
         run(['cargo', 'install', 'ohrs', '--version', '=1.5.0', '--locked', '--root', BASE / 'tools'], env=env)
     elif args.action == 'check':
@@ -341,7 +358,9 @@ def main():
     elif args.action == 'build':
         prepare_hap()
         run(['npm', 'run', 'build', '--', '--outDir', BASE / 'frontend'], cwd=ROOT, env={**os.environ, 'VITE_BILIMUSIC_PLATFORM': 'ohos'})
-        run(['cargo', 'tauri', 'ohos', 'build', '--ci', '--target', args.target, '--', '--locked'], cwd=APP, env=env)
+        # The pinned Harmony fork and the shared frontend use different Tauri minor versions.
+        run(['cargo', 'tauri', 'ohos', 'build', '--ci', '--ignore-version-mismatches',
+             '--target', args.target, '--', '--locked'], cwd=APP, env=env)
         verify_hap(args.target)
 
 

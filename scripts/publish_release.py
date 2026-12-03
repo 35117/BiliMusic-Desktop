@@ -8,6 +8,7 @@ import base64
 import contextlib
 import getpass
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -32,6 +33,10 @@ from pathlib import Path
 GITEE_ATTACHMENT_LIMIT = 100_000_000
 GITEE_REPOSITORY_ATTACHMENT_LIMIT = 1_000_000_000
 RELEASE_INDEX_FILES = ('SHA256SUMS.txt', 'build-info.json', 'updater.json')
+MIRROR_FILES = {'website/releases.json', 'website/updater.json'}
+WEBSITE_RANGE_BYTES = 2 * 1024 * 1024
+WEBSITE_DOWNLOAD_ATTEMPTS = 4
+WEBSITE_TRANSFER_ERRORS = (OSError, http.client.HTTPException)
 
 
 def require(value, message):
@@ -101,6 +106,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None  # Never forward API authorization to an asset CDN.
 
 
+WEBSITE_OPENER = urllib.request.build_opener(NoRedirect)
+
+
 class ApiError(RuntimeError):
     def __init__(self, channel, method, path, status):
         self.status = status
@@ -109,6 +117,73 @@ class ApiError(RuntimeError):
 
 class GiteeUploadRejected(RuntimeError):
     pass
+
+
+def push_gitee_source(repository, source, login, token, checkout):
+    require(re.fullmatch(r'[\w.-]+/[\w.-]+', repository) and re.fullmatch(r'[0-9a-f]{40}', source),
+            'Invalid Gitee repository or source')
+    remote = f'https://gitee.com/{repository}.git'
+    with tempfile.TemporaryDirectory(prefix='bilimusic-gitee-') as directory:
+        askpass = Path(directory) / 'askpass'
+        askpass.write_text(
+            '#!/bin/sh\ncase "$1" in\n'
+            '  "Username for "*) printf "%s\\n" "$BILIMUSIC_GITEE_LOGIN" ;;\n'
+            '  "Password for "*) printf "%s\\n" "$BILIMUSIC_GITEE_PASSWORD" ;;\n'
+            '  *) exit 1 ;;\nesac\n'
+        )
+        askpass.chmod(0o700)
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith('GIT_TRACE') and key not in ('GIT_CURL_VERBOSE', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT')}
+        env.update(GIT_ASKPASS=str(askpass), GIT_TERMINAL_PROMPT='0', LC_ALL='C',
+                   BILIMUSIC_GITEE_LOGIN=login, BILIMUSIC_GITEE_PASSWORD=token)
+
+        def git(*args, allow_failure=False):
+            result = subprocess.run(
+                ['git', '-c', 'credential.helper=', '-c', 'http.followRedirects=false',
+                 '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=BiliMusic Release',
+                 '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com', *args],
+                cwd=directory, env=env, text=True, capture_output=True, timeout=300,
+            )
+            require(allow_failure or result.returncode == 0, f'Gitee source synchronization failed at git {args[0]}')
+            return result
+
+        git('init', '--quiet')
+        git('fetch', '--no-tags', str(checkout), source)
+        git('update-ref', 'refs/heads/release-source', source)
+        for attempt in range(3):
+            git('fetch', '--no-tags', remote, '+refs/heads/main:refs/remotes/gitee/main')
+            main = 'refs/remotes/gitee/main'
+            if git('merge-base', '--is-ancestor', source, main, allow_failure=True).returncode == 0:
+                return
+            tip = source
+            if git('merge-base', '--is-ancestor', main, source, allow_failure=True).returncode != 0:
+                git('merge-base', source, main)
+                history = git('rev-list', '--parents', f'{source}..{main}').stdout.splitlines()
+                for line in history:
+                    commit, *parents = line.split()
+                    require(1 <= len(parents) <= 2, 'Gitee main has unexpected commit ancestry')
+                    if len(parents) == 2:
+                        # A previous synchronization merged a GitHub source that is now in this source's history.
+                        require(git('merge-base', '--is-ancestor', parents[1], source, allow_failure=True).returncode == 0,
+                                'Gitee main has divergent merge commits')
+                    paths = set(git('diff', '--name-only', '-z', parents[-1], commit).stdout.split('\0')) - {''}
+                    require(paths <= MIRROR_FILES, 'Gitee main has commits outside the release manifests')
+                git('checkout', '--detach', main)
+                merged = git('merge', '--no-commit', '--no-ff', source, allow_failure=True)
+                conflicts = set(git('diff', '--name-only', '--diff-filter=U', '-z').stdout.split('\0')) - {''}
+                require(merged.returncode == 0 or (conflicts and conflicts <= MIRROR_FILES),
+                        'Cannot merge the release source into Gitee main')
+                # Leave Gitee's live manifests at its current baseline until publication activates the new ones.
+                mirrors = git('ls-files', '-z', '--', *sorted(MIRROR_FILES)).stdout.rstrip('\0').split('\0')
+                if mirrors != ['']:
+                    git('restore', '--source=HEAD', '--staged', '--worktree', '--', *mirrors)
+                git('commit', '--no-gpg-sign', '-m', 'Sync BiliMusic source for release [skip ci]')
+                tip = git('rev-parse', 'HEAD').stdout.strip()
+            result = git('push', remote, f'{tip}:refs/heads/main', allow_failure=True)
+            if result.returncode == 0:
+                return
+            if attempt == 2:
+                raise RuntimeError('Gitee main push failed. Check repository write access and branch rules.')
 
 
 def public_download(url, expected=None, destination=None):
@@ -250,16 +325,107 @@ def website_downloads(plan):
             and any(c['id'] == 'gitee' for c in p['channels'])}
 
 
+def website_response(url, start, end):
+    request = urllib.request.Request(url, headers={
+        'User-Agent': 'BiliMusic-release-verification', 'Accept-Encoding': 'identity',
+        'Range': f'bytes={start}-{end}',
+    })
+    return WEBSITE_OPENER.open(request, timeout=30)
+
+
+def check_website_response(response, url, start, end, size):
+    require(response.url == url and response.headers.get('Content-Encoding', 'identity') == 'identity',
+            'Unexpected website APK URL or content encoding')
+    width = end - start + 1
+    if response.status == 206:
+        require(response.headers.get('Content-Range') == f'bytes {start}-{end}/{size}',
+                'Website APK Content-Range mismatch')
+    else:
+        require(response.status == 200 and response.headers.get('Content-Range') is None,
+                'Unexpected website APK HTTP response')
+        width = size
+    length = response.headers.get('Content-Length')
+    require(length is None or length == str(width), 'Website APK Content-Length mismatch')
+
+
+def retry_website_transfer(attempt, error):
+    if isinstance(error, urllib.error.HTTPError) and error.code not in (408, 429, 500, 502, 503, 504):
+        raise RuntimeError(f'Website APK HTTP {error.code}') from None
+    if attempt == WEBSITE_DOWNLOAD_ATTEMPTS - 1:
+        raise RuntimeError('Website APK transfer retries exhausted') from None
+    time.sleep(2 ** attempt)
+
+
+def stream_website_apk(url, size, first_response):
+    hasher, offset = hashlib.sha256(), 0
+    for attempt in range(WEBSITE_DOWNLOAD_ATTEMPTS):
+        try:
+            with (first_response if attempt == 0 else website_response(url, offset, size - 1)) as response:
+                check_website_response(response, url, offset, size - 1, size)
+                if response.status == 200:
+                    hasher, offset = hashlib.sha256(), 0
+                deadline = time.monotonic() + 240
+                while chunk := response.read1(min(128 * 1024, size - offset + 1)):
+                    if time.monotonic() > deadline:
+                        raise TimeoutError()
+                    offset += len(chunk)
+                    require(offset <= size, 'Website APK size mismatch')
+                    hasher.update(chunk)
+                if offset == size:
+                    return hasher.hexdigest()
+                raise http.client.IncompleteRead(b'')
+        except WEBSITE_TRANSFER_ERRORS as error:
+            retry_website_transfer(attempt, error)
+
+
+def website_range(url, start, end, size, *, allow_stream=False):
+    for attempt in range(WEBSITE_DOWNLOAD_ATTEMPTS):
+        try:
+            with website_response(url, start, end) as response:
+                check_website_response(response, url, start, end, size)
+                if response.status == 200 and allow_stream:
+                    return stream_website_apk(url, size, response)
+                require(response.status == 206, 'Website APK server stopped honoring Range')
+                width = end - start + 1
+                deadline = time.monotonic() + 90
+                data = bytearray()
+                while chunk := response.read1(min(128 * 1024, width - len(data) + 1)):
+                    if time.monotonic() > deadline:
+                        raise TimeoutError()
+                    data.extend(chunk)
+                    require(len(data) <= width, 'Website APK range size mismatch')
+                if len(data) != width:
+                    raise http.client.IncompleteRead(b'')
+                return data
+        except WEBSITE_TRANSFER_ERRORS as error:
+            retry_website_transfer(attempt, error)
+
+
+def download_website_apk(url, package):
+    size = package['size']
+    require(url.startswith('https://') and type(size) is int and size > 0, 'Invalid website APK URL or size')
+    first = website_range(url, 0, min(size, WEBSITE_RANGE_BYTES) - 1, size, allow_stream=True)
+    if isinstance(first, str):
+        sha256 = first
+    else:
+        hasher = hashlib.sha256(first)
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            offsets = range(WEBSITE_RANGE_BYTES, size, WEBSITE_RANGE_BYTES)
+            for chunk in pool.map(lambda start: website_range(url, start, min(start + WEBSITE_RANGE_BYTES, size) - 1, size), offsets):
+                hasher.update(chunk)
+        sha256 = hasher.hexdigest()
+    require(sha256 == package['sha256'], 'Website APK SHA-256 mismatch: ' + package['file'])
+    return {'url': url, 'size': size, 'sha256': sha256, 'verification': 'full-download'}
+
+
 def verify_website_downloads(plan, **policy):
-    from dataclasses import replace
-    del replace
     changed = set(plan['changedPlatforms'])
     changed_files = {p['file'] for p in plan['manifest']['platforms'] if p['id'] in changed}
     def check(item):
         url, package = item
         full = policy.get('full_audit') or policy.get('verify_all_unchanged') or package['file'] in changed_files
         if full:
-            return public_download(url, package) | {'verification': 'full-download'}
+            return download_website_apk(url, package)
         request = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'BiliMusic-release-verification'})
         try:
             with urllib.request.urlopen(request, timeout=20) as response:
@@ -389,6 +555,31 @@ class Publisher:
         if release.get('prerelease'):
             require(self.api(channel, '/commits/' + self.plan['tag'])['sha'] == self.plan['source'], 'Prerelease source mismatch')
         return release
+
+    def ensure_gitee_source(self, checkout):
+        source = self.plan['source']
+        path = '/commits/' + source
+        try:
+            commit = self.api('gitee', path)
+        except ApiError as error:
+            if error.status != 404:
+                raise
+        else:
+            require(commit and commit.get('sha') == source, 'Gitee source commit mismatch')
+            return
+        account = self.api('gitee', 'https://gitee.com/api/v5/user')
+        require(account and account.get('login'), 'Cannot identify the Gitee release account')
+        push_gitee_source(self.plan['repos']['gitee'], source, account['login'], self.secrets['gitee'], checkout)
+        for attempt in range(6):
+            try:
+                commit = self.api('gitee', path)
+            except ApiError as error:
+                if error.status != 404 or attempt == 5:
+                    raise
+                time.sleep(2 ** attempt)
+                continue
+            require(commit and commit.get('sha') == source, 'Gitee source commit mismatch after synchronization')
+            return
 
     def list_assets(self, channel, release):
         if channel == 'github':
@@ -962,6 +1153,8 @@ def local_main(args):
     if args.preflight_only:
         return inspector.report['giteeCapacity']
     secrets = {'github': release_token('github'), 'gitee': token}
+    with timed_stage('giteeSource'):
+        inspector.ensure_gitee_source(Path(__file__).resolve().parents[1])
     ssh = connect_release_ssh(args.ssh_host, args.ssh_user)
     work = args.site_root + '/.release-' + plan['version'] + '-' + fingerprint(plan)[:12]
     try:
