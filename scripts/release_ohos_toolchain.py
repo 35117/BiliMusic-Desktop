@@ -19,14 +19,14 @@ from release_changelog import ROOT
 REMOTE_DIRECTORY = PurePosixPath('/opt/bilimusic-ci-toolchains/ohos')
 PIN_FILE = ROOT / 'platforms/ohos/cli-toolchain-pin.json'
 TRANSFER_CHUNK = 1024 * 1024
-SFTP_PART_BYTES = 64 * TRANSFER_CHUNK
+SFTP_PART_BYTES = 32 * TRANSFER_CHUNK
 SFTP_WORKERS = 16
 
 
 def toolchain_pin():
     pin = json.loads(PIN_FILE.read_text())
     require(re.fullmatch(r'v\d+(?:\.\d+){3}', pin['sdkVersion'])
-            and pin['filename'] == f"deveco-cli-macos-arm64-{pin['sdkVersion']}.tar.gz"
+            and pin['filename'] == f"deveco-cli-macos-arm64-{pin['sdkVersion']}-arm64-sdk.tar.gz"
             and pin['apiVersion'] == pin['sdkVersion'][1:].split('.')[0]
             and re.fullmatch(r'[0-9a-f]{64}', pin['sha256'])
             and type(pin['bytes']) is int and pin['bytes'] > 0, 'Invalid HarmonyOS CLI toolchain pin')

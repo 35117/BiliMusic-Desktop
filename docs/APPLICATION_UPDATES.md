@@ -78,7 +78,7 @@ gh workflow run release-publish.yml --ref main -f targets=ohos -f build_number=a
 
 ### 鸿蒙工具链与预构建覆盖
 
-鸿蒙在 Apple Silicon `macos-15` 上构建 API 26 ARM64 未签名 HAP。官方 DevEco CLI 归档包含 OpenHarmony CLI SDK、HMS ArkTS 与工具链组件、Hvigor、ohpm 和 DevEco 自带的 Node。Previewer 只保留组件元数据和资源编译依赖的动态库，Java 使用 Temurin 17。
+鸿蒙在 Apple Silicon `macos-15` 上构建 API 26 ARM64 未签名 HAP。官方 DevEco CLI 归档包含 ARM64 原生编译工具和 sysroot、ArkTS 与资源打包组件、Hvigor、ohpm 和 DevEco 自带的 Node。Previewer 只保留组件元数据和资源编译依赖的动态库，Java 使用 Temurin 17。
 
 归档只存放在发布服务器的 `/opt/bilimusic-ci-toolchains/ohos/`，两级工具链目录权限为 `0700`，归档权限为 `0600`。runner 使用发布 SSH 凭据经并发 SFTP 分段取包，按 `platforms/ohos/cli-toolchain-pin.json` 校验整包字节数和 SHA-256。Actions 缓存存放用发布 SSH 私钥派生密钥加密的归档，每次恢复都验证并解压到 runner 的临时目录。更换 SDK 时先在隔离环境验包，再上传新文件并提交对应 pin。
 

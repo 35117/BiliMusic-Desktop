@@ -22,7 +22,7 @@ import release_ohos_toolchain
 class HarmonyCloudTests(unittest.TestCase):
     def test_sftp_requires_pinned_filename_and_checksum(self):
         data = b'official archive'
-        pin = {'filename': 'deveco-cli-macos-arm64-v26.0.0.105.tar.gz', 'apiVersion': '26', 'sdkVersion': 'v26.0.0.105',
+        pin = {'filename': 'deveco-cli-macos-arm64-v26.0.0.105-arm64-sdk.tar.gz', 'apiVersion': '26', 'sdkVersion': 'v26.0.0.105',
                'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
         with tempfile.TemporaryDirectory() as folder:
             pin_path = Path(folder) / 'pin.json'

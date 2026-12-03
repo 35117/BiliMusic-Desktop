@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "精简云端鸿蒙 CLI 归档以缩短首次取包时间。",
+  "detail": "保留 ARM64、ArkTS 与资源打包所需文件，移除其他架构的编译器运行库、调试工具和 JS 构建工具。"
+}
