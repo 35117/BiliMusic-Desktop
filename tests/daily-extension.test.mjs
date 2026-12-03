@@ -121,17 +121,7 @@ test('daily cover thumbnails parse the documented host and path grammar', () => 
   assert.equal(coverThumbnailUrl('HTTP://P3.MUSIC.126.NET/Art.JPEG?param=1'), 'https://P3.MUSIC.126.NET/Art.JPEG?param=160y160')
   assert.equal(coverThumbnailUrl('https://p4.music.126.net/x.webp#frag'), 'https://p4.music.126.net/x.webp?param=160y160')
   assert.equal(coverThumbnailUrl('https://p1.music.126.net/a.jpg?'), thumb('a.jpg'))
-  for (const value of [
-    'https://p5.music.126.net/art.jpg',
-    'https://p1.music.126.net/art.gif',
-    'https://p1.music.126.net/.jpg',
-    'https://p1.music.126.net/art.jpg?a b',
-    'ftp://p1.music.126.net/art.jpg',
-    'https:/p1.music.126.net/art.jpg',
-    'p1.music.126.net/art.jpg',
-    undefined,
-    null
-  ]) {
+  for (const value of ['https://p5.music.126.net/art.jpg', 'https://p1.music.126.net/art.gif', 'https://p1.music.126.net/.jpg', 'https://p1.music.126.net/art.jpg?a b', 'ftp://p1.music.126.net/art.jpg', 'https:/p1.music.126.net/art.jpg', 'p1.music.126.net/art.jpg', undefined, null]) {
     assert.equal(coverThumbnailUrl(value), undefined, String(value))
   }
   const longName = `${'a'.repeat(100000)}.jpg`

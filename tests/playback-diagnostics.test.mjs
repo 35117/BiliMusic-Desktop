@@ -169,10 +169,8 @@ test('Android and HarmonyOS versions keep the legacy bounded dotted shape withou
 
 test('engine version accepts only 2-7 numeric parts with an optional channel suffix', () => {
   const webview = version => describeDiagnosticEnvironment('Android', '', {webviewVersion: version}).webview
-  for (const version of ['1.2', '113.0.5672.136', '1.2.3.4.5.6.7', '1.2 beta', '1.2 dev', '1.2 canary', '1.2.3 beta'])
-    assert.equal(webview(version), `Android WebView ${version}`, version)
-  for (const version of ['1', '1.2.3.4.5.6.7.8', '1234567.1', '1.1234567', '1..2', '1.2beta', '1.2 beta extra', '1.2 BETA', '1.2  beta', '1.2.3-'])
-    assert.equal(webview(version), 'Android WebView', version)
+  for (const version of ['1.2', '113.0.5672.136', '1.2.3.4.5.6.7', '1.2 beta', '1.2 dev', '1.2 canary', '1.2.3 beta']) assert.equal(webview(version), `Android WebView ${version}`, version)
+  for (const version of ['1', '1.2.3.4.5.6.7.8', '1234567.1', '1.1234567', '1..2', '1.2beta', '1.2 beta extra', '1.2 BETA', '1.2  beta', '1.2.3-']) assert.equal(webview(version), 'Android WebView', version)
   assert.equal(webview('1.2 '), 'Android WebView 1.2')
   assert.equal(webview(' 1.2 '), 'Android WebView 1.2')
 })

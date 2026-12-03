@@ -160,7 +160,10 @@ test('LRC timestamp scanning preserves fraction forms, rejects malformed tokens 
     ]
   )
   for (const invalid of ['[01:02.]x', '[01:02.3456]y', '[1234:56]z', '[12:345]w']) assert.deepEqual(parseLrc(invalid), [])
-  assert.deepEqual(parseLrc('[[01:02]]q').map(line => [line.timeMs, line.text]), [[62000, '[]q']])
+  assert.deepEqual(
+    parseLrc('[[01:02]]q').map(line => [line.timeMs, line.text]),
+    [[62000, '[]q']]
+  )
   assert.deepEqual(parseLrc('[00:01.000]<00:01.000>你<00:02.000>好<00:03.000>')[0].words, [
     {text: '你', startTimeMs: 1000, endTimeMs: 2000},
     {text: '好', startTimeMs: 2000, endTimeMs: 3000}

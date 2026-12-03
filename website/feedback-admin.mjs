@@ -22,15 +22,7 @@ const utcTimestamp = `YYYY-MM-DD"T"HH24:MI:SS.US"Z"`
 function isUuid(value) {
   if (typeof value !== 'string' || value.length !== 36) return false
   const parts = value.split('-')
-  return (
-    parts.length === 5 &&
-    parts[0].length === 8 &&
-    parts[1].length === 4 &&
-    parts[2].length === 4 &&
-    parts[3].length === 4 &&
-    parts[4].length === 12 &&
-    parts.every(part => /^[0-9a-f]+$/i.test(part))
-  )
+  return parts.length === 5 && parts[0].length === 8 && parts[1].length === 4 && parts[2].length === 4 && parts[3].length === 4 && parts[4].length === 12 && parts.every(part => /^[0-9a-f]+$/i.test(part))
 }
 
 export async function hashFeedbackAdminPassword(password) {

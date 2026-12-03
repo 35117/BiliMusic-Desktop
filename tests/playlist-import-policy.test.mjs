@@ -50,7 +50,6 @@ test('restrictions extend cooldown, slow subsequent searches and restore across 
 })
 
 test('rate-limit detection keeps HTTP spacing and embedded-ID boundaries', () => {
-  for (const error of ['HTTP412', 'HTTP  429', 'HTTP 412', 'Bilibili 接口返回错误 -352', '-799', 'x-509', 'HTTP' + ' '.repeat(100000) + '429'])
-    assert.equal(isImportRateLimit(error), true, String(error).slice(0, 20))
+  for (const error of ['HTTP412', 'HTTP  429', 'HTTP 412', 'Bilibili 接口返回错误 -352', '-799', 'x-509', 'HTTP' + ' '.repeat(100000) + '429']) assert.equal(isImportRateLimit(error), true, String(error).slice(0, 20))
   for (const error of ['HTTP 4120', 'HTTP 4291', 'HTTP 404', 'track 123412789', '-3520', 'x-5099']) assert.equal(isImportRateLimit(error), false, error)
 })

@@ -206,16 +206,7 @@ test('feed cover URLs accept only the documented image hosts and paths', () => {
   assert.equal(cover('//i0.hdslb.com/bfs/archive/cover.jpg'), 'https://i0.hdslb.com/bfs/archive/cover.jpg@320w_180h_1c.jpg')
   assert.equal(cover('HTTP://I2.HDSLB.COM/BFS/COVER.PNG'), 'https://i2.hdslb.com/BFS/COVER.PNG@320w_180h_1c.jpg')
   assert.equal(cover('https://i1.hdslb.com/bfs/a_b-c/d.jpeg'), 'https://i1.hdslb.com/bfs/a_b-c/d.jpeg@320w_180h_1c.jpg')
-  for (const pic of [
-    'https://i3.hdslb.com/bfs/cover.jpg',
-    'https://i0.hdslb.com/bfs/a.b.jpg',
-    'https://i0.hdslb.com/bfs/cover.jpg?x',
-    'https://i0.hdslb.com/other/cover.jpg',
-    'https://i0.hdslb.com/bfs/.jpg',
-    'https://i0.hdslb.com/bfs/cover.gif',
-    'ftp://i0.hdslb.com/bfs/cover.jpg',
-    'i0.hdslb.com/bfs/cover.jpg'
-  ]) {
+  for (const pic of ['https://i3.hdslb.com/bfs/cover.jpg', 'https://i0.hdslb.com/bfs/a.b.jpg', 'https://i0.hdslb.com/bfs/cover.jpg?x', 'https://i0.hdslb.com/other/cover.jpg', 'https://i0.hdslb.com/bfs/.jpg', 'https://i0.hdslb.com/bfs/cover.gif', 'ftp://i0.hdslb.com/bfs/cover.jpg', 'i0.hdslb.com/bfs/cover.jpg']) {
     assert.equal(cover(pic), '', pic)
   }
   const longName = `${'a'.repeat(100000)}.jpg`

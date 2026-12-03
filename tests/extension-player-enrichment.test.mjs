@@ -167,6 +167,5 @@ test('catalog.resolve accepts the same bare IDs and Bilibili link shapes', async
     assert.equal(result.tracks.length, url.endsWith('p=2') ? 1 : 2, url)
     assert.equal(result.tracks[0].source.videoId, 'BV1234567890', url)
   }
-  for (const url of ['BV123456789', 'https://bilibili.com/video/BV1234567890 extra', '//bilibili.com/video/BV1234567890', 'https://evil.test/bilibili.com/video/BV1234567890', 'HTTPS://bilibili.com/video/BV1234567890'])
-    await assert.rejects(resolve(url), {code: 'invalid_argument'}, url)
+  for (const url of ['BV123456789', 'https://bilibili.com/video/BV1234567890 extra', '//bilibili.com/video/BV1234567890', 'https://evil.test/bilibili.com/video/BV1234567890', 'HTTPS://bilibili.com/video/BV1234567890']) await assert.rejects(resolve(url), {code: 'invalid_argument'}, url)
 })

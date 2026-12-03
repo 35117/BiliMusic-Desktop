@@ -235,8 +235,6 @@ test('one repeated phrase is insufficient even when both time axes contain many 
 })
 
 test('credit prefixes keep the same matches for abbreviated and full labels', () => {
-  for (const value of ['演唱：王菲', '弦乐：', '弦乐编写：某人', '弦乐监制：某人', '弦乐录音：某人', '弦乐录音师：某人', '弦乐录音棚：某人', 'lyrics：', 'lyric：', 'lyrics by：', 'lyricsby：', 'lyric by：', 'music by：'])
-    assert.equal(isLyricCredit(value), true, value)
-  for (const value of ['弦乐编曲：某人', '弦乐录音室：某人', 'lyrics song：', 'music：', '演唱者：王菲', '弦乐' + '录音'.repeat(10000) + '：'])
-    assert.equal(isLyricCredit(value), false, value.slice(0, 12))
+  for (const value of ['演唱：王菲', '弦乐：', '弦乐编写：某人', '弦乐监制：某人', '弦乐录音：某人', '弦乐录音师：某人', '弦乐录音棚：某人', 'lyrics：', 'lyric：', 'lyrics by：', 'lyricsby：', 'lyric by：', 'music by：']) assert.equal(isLyricCredit(value), true, value)
+  for (const value of ['弦乐编曲：某人', '弦乐录音室：某人', 'lyrics song：', 'music：', '演唱者：王菲', '弦乐' + '录音'.repeat(10000) + '：']) assert.equal(isLyricCredit(value), false, value.slice(0, 12))
 })
