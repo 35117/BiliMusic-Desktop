@@ -161,6 +161,7 @@ export type PluginInstallPlan = {
 export type InstallPlanConsent = {id: string; target: string; version: string; omitted: string[]; grants: Record<string, PluginGrant[]>}
 type PluginState = {
   snapshot?: PluginSnapshot
+  lastUninstalled?: {id: string}
   stats?: PluginStats
   display?: ReturnType<typeof readPluginDisplayIndex>
   busy?: string
@@ -353,7 +354,9 @@ async function run(command: string, busy: string, args?: Record<string, unknown>
     if (command !== 'plugin_market_refresh' && previous?.status === 'online' && result.status === 'cached') {
       result.status = 'online'
     }
-    usePluginStore.setState({snapshot: result})
+    const id = args?.id
+    const uninstalled = command === 'plugin_uninstall' && typeof id === 'string' && !result.installed.some(row => row.package.id === id)
+    usePluginStore.setState({snapshot: result, ...(uninstalled && {lastUninstalled: {id}})})
     return true
   } catch (error) {
     const message = typeof error === 'object' && error && 'message' in error && typeof error.message === 'string' ? error.message : '插件操作失败，请重试'

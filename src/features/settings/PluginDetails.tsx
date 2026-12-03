@@ -8,6 +8,7 @@ import {ArrowDownToLine, Flame, Music2, Palette, Puzzle, Star} from 'lucide-reac
 import {formatPlayCount} from '../../shared/count'
 import {pluginPermissionLabel, pluginPlatformLabels, type PluginEntry, type PluginPlatform, type PluginRelease, type PluginStats} from '../../services/pluginRegistry'
 import {useDesktopExtensions} from '../plugins/host'
+import {SafeAreaControls} from '../plugins/SafeAreaControls'
 import {themeDeclarations, requestExtensionTheme} from '../plugins/theme'
 import {PluginConfiguration} from './PluginConfiguration'
 
@@ -79,6 +80,7 @@ export function PluginDetails({entry, release, platform, display}: Readonly<{ent
     <>
       <PluginThemeChoices plugin={entry.id} />
       <PluginConfiguration plugin={entry.id} />
+      <SafeAreaControls plugin={entry.id} />
       {entry.screenshots.length > 0 && <PluginScreenshots entry={entry} />}
       {display && <PluginContacts display={display} />}
       {release && release.changelog.length > 0 && (

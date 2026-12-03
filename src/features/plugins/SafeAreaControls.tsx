@@ -1,10 +1,13 @@
 import {useLayoutEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
-import {Crop, GripHorizontal, GripVertical, RotateCcw} from 'lucide-react'
+import {GripHorizontal, GripVertical, RotateCcw} from 'lucide-react'
 import {isTopOverlay, lockAppForPortal} from '../../shared/overlayStack'
 import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
-import {applySafeAreaTweak, readSafeAreaInsets, readSafeAreaTweak, SAFE_AREA_LIMIT, safeAreaDistance, safeAreaKeyDelta, safeAreaSides, safeAreaTweakForDistance, writeSafeAreaTweak, zeroSafeAreaTweak, type SafeAreaSide, type SafeAreaTweak} from '../../services/safeArea'
-import './safe-area-settings.css'
+import {readSafeAreaInsets, SAFE_AREA_LIMIT, safeAreaDistance, safeAreaKeyDelta, safeAreaSides, safeAreaTweakForDistance, zeroSafeAreaTweak, type SafeAreaSide, type SafeAreaTweak} from '../../services/safeArea'
+import {usePluginStore} from '../../services/pluginRegistry'
+import {useDesktopExtensions} from './host'
+import {activeSafeAreaContribution, editSafeArea, restoreSafeArea, savedSafeAreaTweak} from './safeAreaRuntime'
+import './safe-area-controls.css'
 
 const sideLabels: Record<SafeAreaSide, string> = {top: '上', right: '右', bottom: '下', left: '左'}
 const inwardHint: Record<SafeAreaSide, string> = {top: '向下拖', right: '向左拖', bottom: '向上拖', left: '向右拖'}
@@ -21,34 +24,34 @@ function useSafeAreaInsets() {
   return insets
 }
 
-export function SafeAreaSettings() {
-  const [saved, setSaved] = useState<SafeAreaTweak>(() => readSafeAreaTweak())
+export function SafeAreaControls({plugin}: Readonly<{plugin: string}>) {
+  const snapshot = usePluginStore(state => state.snapshot)
+  const contribution = useDesktopExtensions(state => activeSafeAreaContribution(plugin, state.extensions, snapshot))
+  return contribution ? <SafeAreaControl key={plugin} plugin={plugin} title={contribution.title} /> : null
+}
+
+function SafeAreaControl({plugin, title}: Readonly<{plugin: string; title: string}>) {
+  const [saved, setSaved] = useState(savedSafeAreaTweak)
   const [open, setOpen] = useState(false)
   const insets = useSafeAreaInsets()
-  const adjusted = safeAreaSides.some(side => saved[side] !== 0)
-  // The card talks in distances from the screen edge, like the editor, so a
-  // saved offset reads as the real gap instead of a bare delta.
   const summary = safeAreaSides.map(side => `${sideLabels[side]} ${safeAreaDistance(insets[side], saved[side])}`).join(' · ')
   return (
     <>
-      <div className="settings-card safe-area-entry">
-        <div className="settings-icon">
-          <Crop />
-        </div>
-        <div>
-          <strong>异形屏适配</strong>
-          <small>{adjusted ? `距屏幕边缘：${summary}` : '拖动边缘把手，避开刘海、挖孔和圆角'}</small>
-        </div>
-        <button type="button" aria-haspopup="dialog" data-focus="safe-area-adjust" onClick={() => setOpen(true)}>
-          调整
+      <section className="plugin-section safe-area-entry">
+        <h3>安全距离</h3>
+        <p className="safe-area-summary">距屏幕边缘 {summary} px</p>
+        <button className="ui-btn ui-btn-secondary" type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          调整边缘距离
         </button>
-      </div>
+      </section>
       {open && (
         <SafeAreaEditor
+          plugin={plugin}
+          title={title}
           initial={saved}
           onClose={() => setOpen(false)}
           onSave={next => {
-            setSaved(writeSafeAreaTweak(next))
+            setSaved(next)
             setOpen(false)
           }}
         />
@@ -57,22 +60,22 @@ export function SafeAreaSettings() {
   )
 }
 
-function SafeAreaEditor({initial, onClose, onSave}: {initial: SafeAreaTweak; onClose: () => void; onSave: (next: SafeAreaTweak) => void}) {
+function SafeAreaEditor({plugin, title, initial, onClose, onSave}: {plugin: string; title: string; initial: SafeAreaTweak; onClose: () => void; onSave: (next: SafeAreaTweak) => void}) {
   const [tweak, setTweak] = useState(initial)
   const insets = useSafeAreaInsets()
   const tweakRef = useRef(initial)
-  const savedTweak = useRef(initial)
   const layer = useRef<HTMLDivElement>(null)
   const drag = useRef<{side: SafeAreaSide; pointer: number; x: number; y: number; value: number} | null>(null)
 
   const update = (next: SafeAreaTweak) => {
-    const applied = applySafeAreaTweak(next)
+    const applied = editSafeArea(plugin, next)
+    if (!applied) return
     tweakRef.current = applied
     setTweak(applied)
   }
   const save = () => {
-    savedTweak.current = tweakRef.current
-    onSave(savedTweak.current)
+    const saved = editSafeArea(plugin, tweakRef.current, true)
+    if (saved) onSave(saved)
   }
 
   useOverlayDismiss(layer, true, onClose, true)
@@ -93,7 +96,7 @@ function SafeAreaEditor({initial, onClose, onSave}: {initial: SafeAreaTweak; onC
     editor?.querySelector<HTMLElement>('[role="slider"]')?.focus({preventScroll: true})
     return () => {
       document.removeEventListener('keydown', keepFocus, true)
-      applySafeAreaTweak(savedTweak.current)
+      restoreSafeArea()
       unlock()
       if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({preventScroll: true})
     }
@@ -168,18 +171,18 @@ function SafeAreaEditor({initial, onClose, onSave}: {initial: SafeAreaTweak; onC
       })}
       <div className="safe-area-panel">
         <div className="safe-area-heading">
-          <strong id="safe-area-title">异形屏适配</strong>
+          <strong id="safe-area-title">{title}</strong>
           <small>拖动把手，设置内容到屏幕边缘的距离。重置回到系统安全区。</small>
         </div>
         <div className="safe-area-actions">
-          <button type="button" onClick={() => update(zeroSafeAreaTweak())}>
-            <RotateCcw />
+          <button className="ui-btn ui-btn-secondary" type="button" onClick={() => update(zeroSafeAreaTweak())}>
+            <RotateCcw aria-hidden="true" />
             重置
           </button>
-          <button type="button" onClick={onClose}>
+          <button className="ui-btn" type="button" onClick={onClose}>
             取消
           </button>
-          <button type="button" className="primary" onClick={save}>
+          <button type="button" className="ui-btn ui-btn-primary" onClick={save}>
             完成
           </button>
         </div>

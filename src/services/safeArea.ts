@@ -115,6 +115,15 @@ export function writeSafeAreaTweak(tweak: SafeAreaTweak, storage?: WritableStora
   return normalized
 }
 
+export function clearSafeAreaTweak(storage?: Pick<Storage, 'removeItem'>): void {
+  try {
+    const store = storage ?? globalThis.localStorage
+    store?.removeItem(SAFE_AREA_STORAGE_KEY)
+  } catch {
+    // Storage may be unavailable in private mode.
+  }
+}
+
 /**
  * Resolves the platform inset per side by measuring the same fallback
  * expression the stylesheet composes. Reading `--native-safe-*` directly is not

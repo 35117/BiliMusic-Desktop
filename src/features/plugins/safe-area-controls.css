@@ -1,6 +1,7 @@
-/* 异形屏适配：设置卡片与全屏把手编辑器。 */
+/* 异形屏适配：插件详情与全屏把手编辑器。 */
 
-.safe-area-entry small { font-variant-numeric: tabular-nums; }
+.safe-area-summary { margin: 0 0 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.safe-area-entry .ui-btn { min-height: 44px; }
 
 .safe-area-editor {
   --safe-area-vertical-space: calc(100% - var(--safe-area-top) - var(--safe-area-bottom));
@@ -81,23 +82,13 @@
 .safe-area-heading small { color: var(--muted); font-size: var(--text-11); line-height: 1.5; }
 
 .safe-area-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.safe-area-actions button {
-  display: flex;
-  align-items: center;
+.safe-area-actions .ui-btn {
   gap: 6px;
+  min-width: 44px;
   min-height: 44px;
-  padding: 0 14px;
-  color: var(--ink);
-  background: var(--panel-raised);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  font: inherit;
   font-size: var(--text-12);
-  cursor: pointer;
 }
-.safe-area-actions button:first-child { margin-right: auto; color: var(--muted); }
-.safe-area-actions button:hover { border-color: color-mix(in srgb, var(--cyan) 40%, var(--line)); }
-.safe-area-actions button.primary { color: #04131a; background: var(--cyan); border-color: transparent; font-weight: 600; }
+.safe-area-actions button:first-child { margin-right: auto; }
 .safe-area-actions svg { width: 14px; height: 14px; }
 
 :root[data-theme="light"] .safe-area-editor { background: rgba(28, 42, 58, .28); }

@@ -21,6 +21,7 @@ export type PluginManifest = Pick<SdkManifest, 'minWebView'> & {
     settings?: {id: string; title: string; type: string; default: unknown; options?: string[]; min?: number; max?: number; maxLength?: number}[]
     slots?: ({id: string; title: string; command?: string} & ({placement: 'explore.cards'; template: 'card'} | {placement: 'explore.rankings'; template: 'rankedList'; tabLabel?: string}))[]
     configuration?: PluginConfiguration
+    deviceLayout?: NonNullable<NonNullable<SdkManifest['contributes']>['deviceLayout']>
     providers?: ProviderDeclaration[]
     themes?: {id: string; title: string; entry: string}[]
     activationEvents?: string[]

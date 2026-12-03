@@ -4,7 +4,7 @@
 
 ## 包格式
 
-可执行插件和纯资源主题均使用 `.bmplugin`，容器为确定性 ZIP。包格式版本、目录版本、SDK 版本和插件自己的版本分别表示文件解析方式、目录传输协议、运行接口和插件发布记录。
+可执行插件和声明式插件均使用 `.bmplugin`，容器为确定性 ZIP。包格式版本、目录版本、SDK 版本和插件自己的版本分别表示文件解析方式、目录传输协议、运行接口和插件发布记录。
 
 ```text
 manifest.json
@@ -24,7 +24,7 @@ assets/icon.png
 | `minAppVersion` | 验证可运行的最低客户端版本。API 主版本相同的新增能力仍须校验能力及最低宿主版本。 |
 | `platforms` | 作者支持的平台集合，可选 `macos`、`windows`、`linux`、`ios`、`android`、`car` 和 `harmony`。 |
 | `minWebView` | 可选的页面引擎要求，类型为 `Partial<Record<Platform, string>>`。仅在插件声明自定义页面及对应平台的 `views.open` 时使用，省略的平台沿用宿主基线。 |
-| `entry` | 包内 JS 入口路径。纯资源主题填 `null`，无运行实例。 |
+| `entry` | 包内 JS 入口路径。纯声明式插件填 `null`，无运行实例。 |
 | `permissions` | 按 SDK 声明操作名、范围、必需性和可选的平台子集。相同操作合并为单项。本机授权单独存储。具体判定见 [权限与平台](PERMISSIONS.md)。 |
 | `contributes` | 按 SDK 声明命令、页面、设置、主题和界面位置。声明使用插件内 ID，宿主组合插件 ID 形成全局引用。执行中的资源归属于该实例。 |
 
@@ -36,6 +36,10 @@ assets/icon.png
 | --- | --- |
 | 插件包 | `packages/<id>/<version>/<sha256>.bmplugin` |
 | 市场公共资源 | `assets/<id>/<filename>`，遵循现有图片和大小校验 |
+
+### 安全区编辑器
+
+SDK v2 插件可用 `contributes.deviceLayout.safeArea: {"title": "编辑器标题"}` 在插件详情提供宿主的四边安全区编辑器。此声明要求客户端 0.5.2 或以上，支持 Android 手机／平板和鸿蒙。仅提供此声明的插件可将 `entry` 设为 `null`，`permissions` 设为 `[]`。用户在编辑器中预览并保存本机安全区偏移。设备上的所有此类声明共享安全区偏好，停用全部声明后恢复系统间距，卸载最后一个提供该声明的插件后清除偏移。
 
 ## 签名目录与兼容
 

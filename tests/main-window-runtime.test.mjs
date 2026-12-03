@@ -7,6 +7,7 @@ const installers = {
   localPlayback: 'installLocalPlayback',
   updates: 'startUpdateChecks',
   feedbackUpdates: 'startFeedbackUpdateChecks',
+  safeAreaRuntime: 'installSafeAreaPlugins',
   pluginRegistry: 'installPluginMaintenance',
   host: 'installExtensionHost',
   librarySync: 'startCloudSync',

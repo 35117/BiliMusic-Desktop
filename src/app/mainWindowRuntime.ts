@@ -10,6 +10,7 @@ import {startUpdateChecks} from '../services/updates'
 import {startFeedbackUpdateChecks} from '../services/feedbackUpdates'
 import {installPluginMaintenance} from '../services/pluginRegistry'
 import {installExtensionHost} from '../features/plugins/host'
+import {installSafeAreaPlugins} from '../features/plugins/safeAreaRuntime'
 import {installLocalPlayback} from './localPlayback'
 
 export function installMainWindowRuntime(client: QueryClient) {
@@ -18,6 +19,7 @@ export function installMainWindowRuntime(client: QueryClient) {
     installLocalPlayback(client),
     startUpdateChecks(),
     startFeedbackUpdateChecks(),
+    installSafeAreaPlugins(),
     installPluginMaintenance(),
     installExtensionHost(),
     startCloudSync(client),

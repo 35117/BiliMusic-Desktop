@@ -638,6 +638,7 @@ pub(super) fn verify_executable(
                     | "themes"
                     | "activationEvents"
                     | "providers"
+                    | "deviceLayout"
             )
         })
         || !manifest
@@ -646,6 +647,18 @@ pub(super) fn verify_executable(
             .is_none_or(|config| {
                 manifest.host_api_version == 2
                     && super::settings::Configuration::parse(config).is_ok()
+            })
+        || !manifest
+            .contributes
+            .get("deviceLayout")
+            .is_none_or(|layout| {
+                manifest.host_api_version == 2
+                    && manifest.min_app_version >= Version::new(0, 5, 2)
+                    && manifest
+                        .platforms
+                        .iter()
+                        .any(|platform| matches!(platform, Platform::Android | Platform::Harmony))
+                    && valid_device_layout(layout)
             })
         || !manifest
             .contributes
@@ -686,6 +699,21 @@ pub(super) fn verify_executable(
         grants: Vec::new(),
         resources: Arc::new(resources),
     })
+}
+
+fn valid_device_layout(layout: &Value) -> bool {
+    layout.as_object().is_some_and(|fields| fields.len() == 1)
+        && layout
+            .get("safeArea")
+            .and_then(Value::as_object)
+            .filter(|fields| fields.len() == 1)
+            .and_then(|fields| fields.get("title"))
+            .and_then(Value::as_str)
+            .is_some_and(|title| {
+                !title.trim().is_empty()
+                    && title.encode_utf16().count() <= 160
+                    && !title.contains('\0')
+            })
 }
 
 fn valid_slot_labels(slots: &Value) -> bool {
@@ -733,7 +761,10 @@ fn package_path(path: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{DesktopRelease, Platform, platform_permission, valid_slot_labels};
+    use super::{
+        DesktopRelease, Platform, platform_permission, schema, valid_device_layout,
+        valid_slot_labels, verify_executable,
+    };
     use semver::Version;
     use serde_json::json;
 
@@ -788,6 +819,47 @@ mod tests {
         input["permissions"][0]["platforms"] = json!(["car"]);
         let release: DesktopRelease = serde_json::from_value(input).unwrap();
         assert!(!release.valid());
+    }
+
+    #[test]
+    fn safe_area_package_is_declarative_and_requires_a_supported_app_and_platform() {
+        use std::io::{Cursor, Write};
+
+        let id = "fixture.device-layout";
+        let mut metadata = json!({
+            "format": "bmplugin/1", "hostApiVersion": 2, "version": "1.0.0",
+            "minAppVersion": "0.5.2", "platforms": ["android", "harmony"], "permissions": []
+        });
+        let mut manifest = metadata.clone();
+        manifest["id"] = json!(id);
+        manifest["entry"] = json!(null);
+        manifest["contributes"] = json!({"deviceLayout": {"safeArea": {"title": "安全区"}}});
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        writer
+            .start_file("manifest.json", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer
+            .write_all(&serde_json::to_vec(&manifest).unwrap())
+            .unwrap();
+        let archive = writer.finish().unwrap().into_inner();
+        metadata["changelog"] = json!(["Test release"]);
+        metadata["sha256"] = json!(schema::sha256(&archive));
+        metadata["size"] = json!(archive.len());
+        let release: DesktopRelease = serde_json::from_value(metadata).unwrap();
+        assert!(release.valid());
+        for platform in [Platform::Android, Platform::Harmony] {
+            assert!(!release.compatible(platform, &Version::new(0, 5, 0), None));
+            assert!(!release.compatible(platform, &Version::new(0, 5, 1), None));
+            assert!(release.compatible(platform, &Version::new(0, 5, 2), None));
+        }
+        assert!(!release.compatible(Platform::Car, &Version::new(0, 5, 2), None));
+        let plugin = verify_executable(&archive, id, &release).unwrap();
+        assert!(plugin.manifest.entry.is_none());
+        assert!(plugin.manifest.permissions.is_empty());
+        assert!(!valid_device_layout(&json!({"safeArea": {"title": " "}})));
+        assert!(!valid_device_layout(
+            &json!({"safeArea": {"title": "有效", "extra": true}})
+        ));
     }
 
     #[test]

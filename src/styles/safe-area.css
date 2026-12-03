@@ -8,8 +8,8 @@
  * is floored at zero instead of producing an invalid negative padding.
  *
  * `max()` arrived in Chromium 79, above the car edition's Chromium 66
- * baseline. Old engines keep the plain sum: the car edition has no odd-screen
- * card, so its tweaks are zero and the sum cannot go negative there.
+ * baseline. Old engines keep the plain sum: the car edition has no safe-area
+ * plugin, so its tweaks are zero and the sum cannot go negative there.
  *
  * Everything else in the app should read `--safe-area-*` so the adjustment is
  * applied once, in one place. Keep the fallback chain here: when no platform

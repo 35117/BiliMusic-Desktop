@@ -1,0 +1,15 @@
+{
+  "format": "bmplugin/1",
+  "id": "bilimusic.safe-area",
+  "version": "1.0.0",
+  "hostApiVersion": 2,
+  "minAppVersion": "0.5.2",
+  "platforms": ["android", "harmony"],
+  "entry": null,
+  "permissions": [],
+  "contributes": {
+    "deviceLayout": {
+      "safeArea": {"title": "异形屏适配"}
+    }
+  }
+}

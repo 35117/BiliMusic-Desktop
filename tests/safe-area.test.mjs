@@ -142,3 +142,122 @@ test('the car entry keeps native inset fallbacks in shared styles', () => {
     assert.doesNotMatch(source(path), /var\(--safe-area-(?:top|right|bottom|left)\)/, path)
   }
 })
+
+const runtime = await build({
+  entryPoints: ['src/features/plugins/safeAreaRuntime.ts'],
+  bundle: true,
+  write: false,
+  format: 'cjs',
+  platform: 'node',
+  external: ['../../services/platform', '../../services/pluginRegistry', './host']
+})
+const manifest = JSON.parse(readFileSync(new URL('../plugins/desktop/bilimusic.safe-area/manifest.json', import.meta.url), 'utf8'))
+
+function stateStore(initial) {
+  let state = initial
+  const subscriptions = new Set()
+  return {
+    getState: () => state,
+    set(next) {
+      const previous = state
+      state = next
+      for (const listener of subscriptions) listener(state, previous)
+    },
+    subscribe(listener) {
+      subscriptions.add(listener)
+      return () => subscriptions.delete(listener)
+    }
+  }
+}
+
+function bootSafeArea(supported, row, active, previousStorage) {
+  const registry = stateStore({snapshot: row && {installed: [row]}})
+  const host = stateStore({extensions: active ? [{manifest}] : []})
+  const properties = new Map()
+  const offsets = JSON.stringify({top: 20, right: -2, bottom: 8, left: 4})
+  const storage = previousStorage ?? new Map([[SAFE_AREA_STORAGE_KEY, offsets]])
+  const imports = {
+    '../../services/platform': {supportsSafeAreaTweak: supported},
+    '../../services/pluginRegistry': {usePluginStore: registry, isPluginActive: item => item?.enabled && item?.trusted && item?.compatible && !item?.revoked},
+    './host': {useDesktopExtensions: host}
+  }
+  const compiled = {exports: {}}
+  const document = {documentElement: {style: {setProperty: (key, value) => properties.set(key, value)}}}
+  const browser = {localStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)}}
+  new Function('require', 'module', 'exports', 'document', 'globalThis', 'localStorage', runtime.outputFiles[0].text)(name => imports[name], compiled, compiled.exports, document, browser, browser.localStorage)
+  const {installSafeAreaPlugins, editSafeArea, restoreSafeArea, activeSafeAreaContribution} = compiled.exports
+  const stop = installSafeAreaPlugins()
+  return {
+    registry,
+    host,
+    storage,
+    stop,
+    restoreSafeArea,
+    edit: (...args) => editSafeArea(manifest.id, ...args),
+    available: () => activeSafeAreaContribution(manifest.id, host.getState().extensions, registry.getState().snapshot),
+    offsets: () => [...properties.values()]
+  }
+}
+
+const installed = {manifest, package: {id: manifest.id, version: manifest.version}, enabled: true, trusted: true, compatible: true}
+
+test('main settings leaves the four-edge editor to the contribution in plugin details', () => {
+  const source = path => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
+  assert.doesNotMatch(source('features/settings/SettingsView.tsx'), /SafeArea|异形屏适配/)
+  assert.doesNotMatch(source('main.tsx'), /readSafeAreaTweak/)
+  assert.match(source('app/mainWindowRuntime.ts'), /installSafeAreaPlugins\(\)/)
+  assert.match(source('features/settings/PluginDetails.tsx'), /<SafeAreaControls plugin={entry.id}/)
+})
+
+test('startup applies a saved tweak only after an enabled, supported contribution is active', () => {
+  const zero = ['0px', '0px', '0px', '0px']
+  const booting = bootSafeArea(true, undefined, true)
+  assert.deepEqual(booting.offsets(), zero)
+  booting.registry.set({snapshot: {installed: [{...installed, enabled: false}]}})
+  assert.deepEqual(booting.offsets(), zero)
+  assert.equal(booting.available(), undefined)
+  booting.registry.set({snapshot: {installed: [installed]}})
+  assert.deepEqual(booting.offsets(), ['20px', '-2px', '8px', '4px'])
+  assert.equal(booting.available().title, '异形屏适配')
+  booting.host.set({extensions: []})
+  assert.deepEqual(booting.offsets(), zero)
+  assert.deepEqual(bootSafeArea(true, installed, true).offsets(), ['20px', '-2px', '8px', '4px'])
+  assert.equal(bootSafeArea(false, installed, true).available(), undefined)
+  booting.stop()
+})
+
+test('the detail editor previews, cancels, saves and resets the tweak, and disable and uninstall take effect immediately', () => {
+  const app = bootSafeArea(true, installed, true)
+  const zero = ['0px', '0px', '0px', '0px']
+  const preview = {top: 10, right: 12, bottom: 14, left: 16}
+  app.edit(preview)
+  assert.deepEqual(app.offsets(), ['10px', '12px', '14px', '16px'])
+  app.restoreSafeArea()
+  assert.deepEqual(app.offsets(), ['20px', '-2px', '8px', '4px'])
+  app.edit(preview, true)
+  assert.deepEqual(JSON.parse(app.storage.get(SAFE_AREA_STORAGE_KEY)), preview)
+  app.edit(zeroSafeAreaTweak())
+  assert.deepEqual(app.offsets(), zero)
+  app.edit(zeroSafeAreaTweak(), true)
+  assert.deepEqual(JSON.parse(app.storage.get(SAFE_AREA_STORAGE_KEY)), zeroSafeAreaTweak())
+
+  app.edit(preview, true)
+  app.registry.set({snapshot: {installed: [{...installed, enabled: false}]}})
+  app.restoreSafeArea()
+  assert.deepEqual(app.offsets(), zero)
+  assert.equal(app.edit(preview, true), undefined)
+  assert.deepEqual(JSON.parse(app.storage.get(SAFE_AREA_STORAGE_KEY)), preview)
+  app.registry.set({snapshot: {installed: [installed]}})
+  assert.deepEqual(app.offsets(), ['10px', '12px', '14px', '16px'])
+  app.registry.set({snapshot: {installed: [{...installed, enabled: false}]}})
+  app.registry.set({snapshot: {installed: []}})
+  assert.deepEqual(app.offsets(), zero)
+  assert.equal(app.storage.has(SAFE_AREA_STORAGE_KEY), true)
+  app.stop()
+
+  const restarted = bootSafeArea(true, {...installed, enabled: false, trusted: false, manifest: null}, false, app.storage)
+  restarted.registry.set({snapshot: {installed: []}, lastUninstalled: {id: manifest.id}})
+  assert.deepEqual(restarted.offsets(), zero)
+  assert.equal(restarted.storage.has(SAFE_AREA_STORAGE_KEY), false)
+  restarted.stop()
+})

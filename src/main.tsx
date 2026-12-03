@@ -12,9 +12,8 @@ import {installStartupDiagnostics} from './services/diagnostics'
 import {createRoot} from 'react-dom/client'
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query'
 import {App} from './app/App'
-import {isAndroid, isIOS, isOHOS, isMobile, supportsSafeAreaTweak} from './services/platform'
+import {isAndroid, isIOS, isOHOS, isMobile} from './services/platform'
 import {installOHOSWindowInsets} from './services/immersiveWindow'
-import {applySafeAreaTweak, readSafeAreaTweak} from './services/safeArea'
 import {installOverlayBack} from './shared/overlayStack'
 import {installMobileKeyboard} from './shared/mobileKeyboard'
 import {installMobileGestures} from './shared/mobileGestures'
@@ -29,9 +28,6 @@ import './features/video/video-description.css'
 
 document.documentElement.dataset.platform = isOHOS ? 'ohos' : isIOS ? 'ios' : isAndroid ? 'android' : 'desktop'
 document.documentElement.dataset.layout = isMobile ? 'mobile' : 'desktop'
-// Apply the saved odd-screen offsets before the first paint so the shell does
-// not jump after mount.
-if (supportsSafeAreaTweak) applySafeAreaTweak(readSafeAreaTweak())
 installMobileGestures()
 installMobileKeyboard()
 installOverlayBack()

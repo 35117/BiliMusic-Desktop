@@ -287,6 +287,7 @@ export interface PluginManifest {
     ))[]
     settings?: {id: string; title: string; type: 'boolean' | 'number' | 'string' | 'enum'; default: Json; description?: string; min?: number; max?: number; maxLength?: number; options?: string[]}[]
     configuration?: PluginConfiguration
+    deviceLayout?: {safeArea: {title: string}}
     providers?: ProviderDeclaration[]
     themes?: {id: string; title: string; entry: string}[]
     activationEvents?: ActivationEvent[]

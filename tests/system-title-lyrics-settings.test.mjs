@@ -60,7 +60,7 @@ test('iOS settings omit system title lyrics even when the old preference is enab
       new Function('require', 'module', 'exports', output.outputFiles[0].text)(createRequire(import.meta.url), m, m.exports)
       const html = renderToStaticMarkup(React.createElement(m.exports.SettingsView))
       assert.equal(html.includes('系统标题歌词'), platform === 'android' || platform === 'ohos', platform)
-      assert.equal(html.includes('异形屏适配'), platform === 'android' || platform === 'ohos', platform)
+      assert.doesNotMatch(html, /异形屏适配/, platform)
       if (platform === 'android' || platform === 'ohos') assert.match(html, /aria-checked="true"/)
     }
   } finally {

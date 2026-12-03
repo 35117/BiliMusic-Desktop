@@ -16,11 +16,10 @@ import {UpdateSettings} from './UpdateSettings'
 import {PlaybackCacheSettings} from './PlaybackCacheSettings'
 import {ResumeSettings} from './ResumeSettings'
 import {SyncSettings} from '../sync/SyncSettings'
-import {isMobile, isIOS, isOHOS, isAndroid, supportsSafeAreaTweak} from '../../services/platform'
+import {isMobile, isIOS, isOHOS, isAndroid} from '../../services/platform'
 import {AndroidDownloadDestinationField} from '../downloads/AndroidDownloadDestination'
 import {Cloud, Download, FolderOpen, HardDrive, LoaderCircle, Moon, Sun} from 'lucide-react'
 import {SettingsDisclosure} from './SettingsDisclosure'
-import {SafeAreaSettings} from './SafeAreaSettings'
 import {systemThemeSupported, useThemeStore} from '../../services/theme'
 import {ThemeSystemIcon} from '../../shared/ThemeSystemIcon'
 import {useEffect, useState} from 'react'
@@ -95,7 +94,6 @@ export function SettingsView({embedded = false, onOpenExtensions}: {readonly emb
           </div>
           <TextSizeSettings />
           <PluginThemeSetting />
-          {supportsSafeAreaTweak && <SafeAreaSettings />}
         </div>
       </section>
       <section className="settings-group" aria-labelledby="settings-features">

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {generateKeyPairSync, sign} from 'node:crypto'
-import {chmod, cp, mkdir, mkdtemp, readFile, readlink, rm, stat, symlink, writeFile} from 'node:fs/promises'
+import {chmod, cp, mkdir, mkdtemp, readFile, readdir, readlink, rm, stat, symlink, writeFile} from 'node:fs/promises'
 import {createServer} from 'node:http'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -16,12 +16,21 @@ import {PLUGIN_PLATFORMS} from '../../packages/plugin-sdk/contract.mjs'
 
 const fixtures = fileURLToPath(new URL('../../plugins/', import.meta.url))
 
-async function workspace(t, copySource = false) {
+async function workspace(t) {
   const root = await mkdtemp(join(tmpdir(), 'bilimusic-plugin-test-'))
   t.after(() => rm(root, {recursive: true, force: true}))
   const {privatePath, publicPath} = await testKeys(root, 'legacy')
-  const source = copySource ? join(root, 'source') : fixtures
-  if (copySource) await cp(fixtures, source, {recursive: true})
+  // This fixture is the legacy registry before tests add their own executable releases.
+  const source = join(root, 'source')
+  await cp(fixtures, source, {recursive: true})
+  for (const id of await readdir(join(source, 'packages'))) {
+    const packageDir = join(source, 'packages', id)
+    const file = join(packageDir, 'plugin.json')
+    const entry = JSON.parse(await readFile(file, 'utf8'))
+    const legacy = entry.releases.filter(release => release.format !== 'bmplugin/1')
+    if (!legacy.length) await rm(packageDir, {recursive: true})
+    else if (legacy.length !== entry.releases.length) await writeFile(file, JSON.stringify({...entry, releases: legacy}))
+  }
   const output = join(root, 'primary', 'plugin-registry')
   const expiresAt = Math.floor(Date.now() / 1000) + 600
   const options = {source, output, privateKey: privatePath, revision: 1, expiresAt, firstRelease: true}
@@ -83,9 +92,9 @@ test('scheduled v4 renewal verifies both live mirrors and resumes after an inter
   const rejectedOutput = join(root, 'short-renewal')
   await assert.rejects(renewDesktopV4({...signing, previous: shortAuthorization, output: rejectedOutput}), /cannot authorize a full 90-day catalog/)
   await assert.rejects(stat(rejectedOutput), {code: 'ENOENT'})
-  assert.equal(original.plugins.length, 9)
+  assert.equal(original.plugins.length, 10)
   for (const entry of original.plugins) {
-    const declared = ['bilimusic-examples.file-converter', 'bilimusic-examples.audio-waveform'].includes(entry.id) ? ['macos'] : PLUGIN_PLATFORMS
+    const declared = entry.id === 'bilimusic.safe-area' ? ['android', 'harmony'] : ['bilimusic-examples.file-converter', 'bilimusic-examples.audio-waveform'].includes(entry.id) ? ['macos'] : PLUGIN_PLATFORMS
     for (const release of entry.releases) {
       assert.equal(release.format, 'bmplugin/1')
       assert.deepEqual(release.platforms, declared)
@@ -170,7 +179,7 @@ test('scheduled v4 renewal verifies both live mirrors and resumes after an inter
 })
 
 test('hosted release bytes are mirrored and source extensions stay outside the signed v4 payload', async t => {
-  const {root, source} = await workspace(t, true)
+  const {root, source} = await workspace(t)
   const recovery = await testKeys(root, 'hosted-root')
   const signer = await testKeys(root, 'hosted-online')
   const now = Math.floor(Date.now() / 1000)
@@ -291,7 +300,7 @@ test('opting into epoch-zero v2 leaves the legacy distribution bytes and catalog
 })
 
 test('v3 publishes desktop archives while preserving the signed legacy projection', async t => {
-  const {options, output, publicPath, root, source} = await workspace(t, true)
+  const {options, output, publicPath, root, source} = await workspace(t)
   const id = 'bilimusic.daily'
   const folder = join(source, 'packages', id)
   const metadataPath = join(folder, 'plugin.json')
@@ -334,7 +343,7 @@ test('v3 publishes desktop archives while preserving the signed legacy projectio
 })
 
 test('desktop-only publication uses an independent key and keeps prior executable releases immutable', async t => {
-  const {options, output, publicPath, root, source} = await workspace(t, true)
+  const {options, output, publicPath, root, source} = await workspace(t)
   const legacy = await buildCatalog(options)
   const desktopKey = await testKeys(root, 'desktop')
   const id = 'bilimusic.daily'
@@ -388,7 +397,7 @@ test('desktop-only publication uses an independent key and keeps prior executabl
 })
 
 test('third-party services are signed in v3 and reject unapproved references and route destinations', async t => {
-  const {options, source, output, publicPath} = await workspace(t, true)
+  const {options, source, output, publicPath} = await workspace(t)
   const id = 'bilimusic-examples.editor'
   const folder = join(source, 'packages', id)
   const sourceRegistry = join(source, 'registry.json')
@@ -443,7 +452,7 @@ test('third-party services are signed in v3 and reject unapproved references and
 })
 
 test('publication verifies WebView requirements against the executable package manifest', async t => {
-  const {options, root, source} = await workspace(t, true)
+  const {options, root, source} = await workspace(t)
   const id = 'bilimusic-examples.webview'
   const folder = join(source, 'packages', id)
   await mkdir(folder)
@@ -494,7 +503,7 @@ test('publication verifies WebView requirements against the executable package m
 })
 
 test('desktop v4 rotates independently across two mirrors and keeps unchanged v1, v2, and v3 projections', async t => {
-  const {options, output, publicPath, root, source} = await workspace(t, true)
+  const {options, output, publicPath, root, source} = await workspace(t)
   const recovery = await testKeys(root, 'desktop-root')
   const previousOnline = await testKeys(root, 'desktop-online')
   const online = await testKeys(root, 'desktop-rotated')
@@ -631,7 +640,7 @@ test('a root-authorized rotation keeps serving clients with the original v1 publ
 })
 
 test('recovery without the old private key preserves exact legacy files until their original expiry', async t => {
-  const {root, source, options, output, publicPath} = await workspace(t, true)
+  const {root, source, options, output, publicPath} = await workspace(t)
   const recovery = await testKeys(root, 'recovery')
   const replacement = await testKeys(root, 'replacement')
   const trust = join(root, 'trust.json')
@@ -719,7 +728,7 @@ test('a bad trust envelope, epoch or host API declaration cannot be published or
 })
 
 test('updates require increasing revisions, preserve published versions, and keep revocations', async t => {
-  const {options, output, root, source} = await workspace(t, true)
+  const {options, output, root, source} = await workspace(t)
   await buildCatalog(options)
   const nextOutput = join(root, 'candidate', 'plugin-registry')
   const next = {...options, firstRelease: false, previous: output, output: nextOutput}
@@ -765,7 +774,7 @@ test('manifests are declarative and provider permissions are reserved for offici
 })
 
 test('registry asset validation rejects symlinks, mislabeled files and foreign asset paths', async t => {
-  const {options, source} = await workspace(t, true)
+  const {options, source} = await workspace(t)
   const id = 'bilimusic-examples.lantern'
   const metadataPath = join(source, 'packages', id, 'plugin.json')
   const metadata = JSON.parse(await readFile(metadataPath))
