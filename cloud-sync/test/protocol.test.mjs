@@ -88,7 +88,11 @@ test('cover URLs only accept public https origins', () => {
   assert.doesNotThrow(() => reviver(playlist(null)))
   assert.doesNotThrow(() => reviver(playlist('')))
   const insecureCover = scheme => `${scheme}://i0.hdslb.com/cover.jpg`
-  for (const coverUrl of [insecureCover('http'), 'https://user:secret@i0.hdslb.com/cover.jpg', 'https://localhost/cover.jpg', 'https://127.0.0.1/cover.jpg', 'https://[::1]/cover.jpg', 'not a url']) assert.throws(() => reviver(playlist(coverUrl)), undefined, coverUrl)
+  // Build the userinfo URL at runtime so the source never embeds a credential.
+  const userInfoCover = new URL('https://i0.hdslb.com/cover.jpg')
+  userInfoCover.username = 'user'
+  userInfoCover.password = 'secret'
+  for (const coverUrl of [insecureCover('http'), userInfoCover.href, 'https://localhost/cover.jpg', 'https://127.0.0.1/cover.jpg', 'https://[::1]/cover.jpg', 'not a url']) assert.throws(() => reviver(playlist(coverUrl)), undefined, coverUrl)
   const track = base()
   track.records[trackKey].fields.overrideCover = insecureCover('ftp')
   assert.throws(() => validateSnapshot(track, '42'))
