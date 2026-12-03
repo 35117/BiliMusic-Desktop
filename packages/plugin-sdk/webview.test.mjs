@@ -1,5 +1,5 @@
 import {equal} from 'node:assert/strict'
-import {test} from 'vitest'
+import test from 'node:test'
 import {meetsWebViewMinimum, validMinimumWebView} from './webview.mjs'
 
 const acceptsVersion = version => validMinimumWebView({macos: version}, ['macos'], [{name: 'views.open'}])
