@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["mac", "mac-intel", "windows", "windows-arm64", "android", "android-large", "android-large-armv7", "ios", "linux-x64-appimage", "linux-x64-deb", "linux-arm64-appimage", "linux-arm64-deb"],
+  "summary": "插件 SDK 新增 notifications.send，并接入系统通知权限申请。",
+  "detail": "插件获得 notifications.send 授权后，还需用户在系统中允许 BiliMusic 发送通知。HarmonyOS 暂不支持该能力。"
+}

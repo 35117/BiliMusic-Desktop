@@ -20,7 +20,7 @@ test('capabilities are limited to reviewed permission namespaces', () => {
     identifier: 'main-window',
     description: 'main window',
     windows: ['main'],
-    permissions: ['core:default', 'dialog:allow-open', 'android-player:default']
+    permissions: ['core:default', 'dialog:allow-open', 'notification:default', 'android-player:default']
   }
   assert.deepEqual(capabilityIssues(capability), [])
   assert.match(capabilityIssues({...capability, remote: {urls: ['https://example.com']}}).join('\n'), /remote content/)

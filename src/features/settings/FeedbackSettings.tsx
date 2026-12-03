@@ -6,6 +6,7 @@ import {accountEpoch} from '../../services/accountScope'
 import {formatDiagnosticEnvironment, readDiagnosticEnvironment, type DiagnosticEnvironment} from '../../services/diagnosticEnvironment'
 import {openFeedbackLink, previewFeedbackDiagnostic, readFeedbackAccount, readFeedbackPolicy, sendFeedback, type FeedbackAccount, type FeedbackCategory, type FeedbackDiagnostic, type FeedbackPolicy} from '../../services/feedback'
 import {reportFeedbackStatus, useFeedbackUpdates} from '../../services/feedbackUpdates'
+import {feedbackNotificationsEnabled, feedbackNotificationsSupported, setFeedbackNotificationsEnabled} from '../../services/feedbackNotifications'
 import {FEEDBACK_IMAGE_MAX_COUNT, feedbackClipboardImages, readFeedbackImages, type FeedbackImage} from '../../services/feedbackImages'
 import {isLargeScreen, isMobile} from '../../services/platform'
 import {commandErrorMessage} from '../../services/userErrors'
@@ -165,7 +166,27 @@ function FeedbackForm({draft, onClose, onLogin}: {readonly draft: FeedbackDraft;
   const [receipt, setReceipt] = useState<{id: string; anonymous: boolean}>()
   const [openInHistory, setOpenInHistory] = useState<string>()
   const [copyStatus, setCopyStatus] = useState('')
+  const [notificationsEnabled, setNotificationsEnabledState] = useState(feedbackNotificationsEnabled)
+  const [notificationsBusy, setNotificationsBusy] = useState(false)
+  const [notificationsNotice, setNotificationsNotice] = useState('')
   const attachEnvironment = category === 'bug' && includeEnvironment
+  const toggleNotifications = async () => {
+    if (notificationsBusy) return
+    setNotificationsBusy(true)
+    setNotificationsNotice('')
+    try {
+      if (notificationsEnabled) {
+        await setFeedbackNotificationsEnabled(false)
+        setNotificationsEnabledState(false)
+        return
+      }
+      const result = await setFeedbackNotificationsEnabled(true)
+      setNotificationsEnabledState(result.enabled)
+      if (!result.enabled) setNotificationsNotice(result.reason === 'denied' ? '系统未允许通知，请在系统设置中允许 BiliMusic 发送通知后重试。' : '当前平台暂不支持应用通知。')
+    } finally {
+      setNotificationsBusy(false)
+    }
+  }
 
   useEffect(() => {
     let generation = 0
@@ -474,11 +495,20 @@ function FeedbackForm({draft, onClose, onLogin}: {readonly draft: FeedbackDraft;
       </button>
     </nav>
   )
+  const notificationPreference = feedbackNotificationsSupported() ? (
+    <div className="feedback-notification-preference">
+      <FeedbackCheck checked={notificationsEnabled} onToggle={() => void toggleNotifications()}>
+        反馈有新进展时发送应用通知
+      </FeedbackCheck>
+      {notificationsNotice && <small role="status">{notificationsNotice}</small>}
+    </div>
+  ) : null
 
   if (view === 'history')
     return (
       <div className="feedback-page-content">
         {navigation}
+        {notificationPreference}
         <FeedbackHistory key={account.accountSession} accountSession={account.accountSession} initiallyExpanded={openInHistory} unreadIds={unreadIds} updateRevisions={updateRevisions} pasteHint={!isMobile} onStatusLoaded={onStatusLoaded} onStatusSeen={onStatusSeen} />
       </div>
     )
@@ -531,6 +561,7 @@ function FeedbackForm({draft, onClose, onLogin}: {readonly draft: FeedbackDraft;
   return (
     <div className="feedback-page-content">
       {navigation}
+      {notificationPreference}
       <form ref={form} className="feedback-form" noValidate onSubmit={event => void submit(event)}>
         <fieldset disabled={sending} className="feedback-fieldset">
           <div className="feedback-fields">

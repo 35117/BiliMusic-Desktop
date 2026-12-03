@@ -2,6 +2,7 @@ import {isTauri} from '@tauri-apps/api/core'
 import {create} from 'zustand'
 import {accountEpoch} from './accountScope'
 import {readFeedbackAccount, readTrackedFeedbackUpdates} from './feedback'
+import {feedbackNotificationsEnabled, notifyFeedbackUpdateProgress, recordFeedbackUpdateRevisions} from './feedbackNotifications'
 
 const storageKey = 'bilimusic:feedback-read-revisions'
 const revisionFormat = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/
@@ -41,6 +42,7 @@ function publishUpdates(updates: ReadonlyMap<string, string>) {
   }
   const previous = useFeedbackUpdates.getState().unreadIds
   useFeedbackUpdates.setState({updates, unreadIds: unreadIds.size === previous.size && [...unreadIds].every(id => previous.has(id)) ? previous : unreadIds})
+  return recordFeedbackUpdateRevisions(updates)
 }
 
 export function reportFeedbackStatus(accountSession: string, localId: string, revision: string, seen = false) {
@@ -67,8 +69,12 @@ export function startFeedbackUpdateChecks() {
   let running: symbol | undefined
   let lastAttempt = -Infinity
 
+  // Keep polling while hidden only when notifications can surface the result;
+  // otherwise background checks would cost network traffic for a badge no one sees.
+  const shouldCheck = () => active && !switching && !running && (!document.hidden || feedbackNotificationsEnabled()) && navigator.onLine !== false && Date.now() - lastAttempt >= foregroundInterval
+
   const check = async () => {
-    if (!active || switching || running || document.hidden || navigator.onLine === false || Date.now() - lastAttempt < foregroundInterval) return
+    if (!shouldCheck()) return
     const request = Symbol()
     const epoch = accountEpoch()
     const current = () => active && running === request && epoch === accountEpoch()
@@ -93,7 +99,8 @@ export function startFeedbackUpdateChecks() {
       for (const [id, revision] of useFeedbackUpdates.getState().updates) {
         if ((updates.has(id) || revision !== before.get(id)) && revision > (updates.get(id) ?? '')) updates.set(id, revision)
       }
-      publishUpdates(updates)
+      const fresh = publishUpdates(updates)
+      if (fresh) void notifyFeedbackUpdateProgress(fresh)
     } catch {
       // Retry on the next foreground check or interval. Keep existing unread updates.
     } finally {

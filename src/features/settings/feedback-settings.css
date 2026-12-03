@@ -289,7 +289,8 @@
   flex-wrap: wrap;
   align-items: center;
 }
-.feedback-form .feedback-check {
+.feedback-form .feedback-check,
+.feedback-notification-preference .feedback-check {
   min-height: 36px;
   padding: 0;
   border: 0;
@@ -578,6 +579,19 @@
   background: var(--panel);
   color: var(--ink);
   font-weight: 650;
+}
+.feedback-notification-preference {
+  display: grid;
+  grid-gap: 4px;
+  justify-items: start;
+  margin: -6px 0 14px;
+  color: var(--muted);
+  font-size: var(--text-rem-0-875);
+}
+.feedback-notification-preference .feedback-check { color: var(--ink); }
+.feedback-notification-preference small {
+  margin-left: 26px;
+  overflow-wrap: break-word;
 }
 .feedback-history-tools,
 .feedback-history-pages {

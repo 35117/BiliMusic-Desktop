@@ -21,6 +21,7 @@ const PERMISSIONS: &[&str] = &[
     "views.open",
     "views.contribute",
     "workspace.notify",
+    "notifications.send",
     "workspace.external",
     "player.read",
     "player.control",
@@ -64,6 +65,9 @@ pub(super) fn platform_permissions(platform: Platform) -> Vec<&'static str> {
 pub(super) fn platform_permission(name: &str, platform: Platform) -> bool {
     #[cfg(target_os = "android")]
     if name == "views.open" && !crate::plugin_runtime::android_pages_supported() {
+        return false;
+    }
+    if name == "notifications.send" && platform == Platform::Harmony {
         return false;
     }
     PERMISSIONS.contains(&name)
@@ -793,6 +797,10 @@ mod tests {
             assert_eq!(
                 platform_permission("files.write", platform),
                 platform.is_desktop()
+            );
+            assert_eq!(
+                platform_permission("notifications.send", platform),
+                platform != Platform::Harmony
             );
             for permission in ["clipboard.read", "clipboard.write"] {
                 assert_eq!(

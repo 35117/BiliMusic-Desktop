@@ -21,7 +21,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 // Permission namespaces the app is allowed to expose to a WebView. Anything
 // else (shell, fs, http, process, opener, ...) has no reason to reach page
 // JavaScript and must be a deliberate addition, not an accident.
-export const ALLOWED_PERMISSION_PREFIXES = ['core:', 'dialog:', 'store:', 'android-player:', 'ios-player:', 'ohos-player:']
+export const ALLOWED_PERMISSION_PREFIXES = ['core:', 'dialog:', 'notification:', 'store:', 'android-player:', 'ios-player:', 'ohos-player:']
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'ipc.localhost'])
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.mjs', '.jsx']

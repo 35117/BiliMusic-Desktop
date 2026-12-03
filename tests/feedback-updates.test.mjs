@@ -9,12 +9,13 @@ const bundle = await build({
   write: false,
   format: 'cjs',
   platform: 'node',
+  define: {'import.meta.env': '{}'},
   plugins: [
     {
       name: 'feedback-updates-ipc',
       setup(builder) {
         builder.onResolve({filter: /^@tauri-apps\/api\/core$/}, () => ({path: 'ipc', namespace: 'mock'}))
-        builder.onLoad({filter: /.*/, namespace: 'mock'}, () => ({contents: `export const isTauri=()=>true;export const invoke=(...args)=>globalThis.feedbackUpdateTest(...args);`}))
+        builder.onLoad({filter: /.*/, namespace: 'mock'}, () => ({contents: `export const isTauri=()=>true;export const invoke=(...args)=>globalThis.feedbackUpdateTest(...args);export const addPluginListener=()=>Promise.resolve(()=>({}));`}))
       }
     }
   ]
