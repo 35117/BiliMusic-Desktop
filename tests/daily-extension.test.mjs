@@ -114,6 +114,22 @@ test('album cover references normalize the CDN URL and can be requested after pe
   assert.equal(coverThumbnailUrl('https://p2.music.126.net:443/art.jpg'), undefined)
 })
 
+test('daily cover thumbnails parse the documented host and path grammar', () => {
+  const thumb = name => `https://p1.music.126.net/${name}?param=160y160`
+  assert.equal(coverThumbnailUrl('https://p1.music.126.net/art.jpg'), thumb('art.jpg'))
+  assert.equal(coverThumbnailUrl('//p2.music.126.net/a/b=c-d.jpg'), 'https://p2.music.126.net/a/b=c-d.jpg?param=160y160')
+  assert.equal(coverThumbnailUrl('HTTP://P3.MUSIC.126.NET/Art.JPEG?param=1'), 'https://P3.MUSIC.126.NET/Art.JPEG?param=160y160')
+  assert.equal(coverThumbnailUrl('https://p4.music.126.net/x.webp#frag'), 'https://p4.music.126.net/x.webp?param=160y160')
+  assert.equal(coverThumbnailUrl('https://p1.music.126.net/a.jpg?'), thumb('a.jpg'))
+  for (const value of ['https://p5.music.126.net/art.jpg', 'https://p1.music.126.net/art.gif', 'https://p1.music.126.net/.jpg', 'https://p1.music.126.net/art.jpg?a b', 'ftp://p1.music.126.net/art.jpg', 'https:/p1.music.126.net/art.jpg', 'p1.music.126.net/art.jpg', undefined, null]) {
+    assert.equal(coverThumbnailUrl(value), undefined, String(value))
+  }
+  const longName = `${'a'.repeat(100000)}.jpg`
+  assert.equal(coverThumbnailUrl(`https://p1.music.126.net/${longName}`), thumb(longName))
+  assert.equal(coverThumbnailUrl(`https://p1.music.126.net/${'a'.repeat(100000)}.gif`), undefined)
+  assert.equal(coverThumbnailUrl(`https://p1.music.126.net/${'.'.repeat(100000)}.gif`), undefined)
+})
+
 test('the daily page receives the album reference before the video fallback without another video lookup', async () => {
   const track = {ref: 'video-ref', source: {videoId: 'BV1example01', partId: '123'}, title: '歌曲 MV', artwork: 'video-artwork-ref'}
   const {handlers} = setup({

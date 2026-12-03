@@ -52,7 +52,7 @@ function bluetoothMedia() {
   const bluetooth = dump('bluetooth_manager')
   const target = bluetooth.split(/^Profile: AvrcpTargetService:\s*$/m)[1]?.split(/^Profile:/m)[0]
   const controllers = target?.split('List of Browsers:')[0] ?? ''
-  const players = controllers.split(/\n(?= *(?:<Active> *)?Media Player \d+:)/)
+  const players = controllers.split(/\n(?=(?: *<Active> *| *)Media Player \d+:)/)
   const controller = players.find(player =>
     player
       .split('\n')[0]

@@ -135,3 +135,17 @@ test('personal progress replies cannot add a competing chapter to an existing in
     ['张廷秀', '炼金术', '错占凤凰']
   )
 })
+
+test('numbered prefixes, dash separators and reply mentions strip the same spans as before', () => {
+  const rows = message => parseCommentChapters(message, 60)
+  assert.deepEqual(rows('12 标题 0:01'), [{startMs: 1000, title: '标题'}])
+  assert.deepEqual(rows('12 - 标题 0:01'), [{startMs: 1000, title: '标题'}])
+  assert.deepEqual(rows('12 -标题 0:01'), [{startMs: 1000, title: '标题'}])
+  assert.deepEqual(rows('12标题 0:01'), [{startMs: 1000, title: '12标题'}])
+  assert.deepEqual(rows('1234 标题 0:01'), [{startMs: 1000, title: '1234 标题'}])
+  assert.deepEqual(rows('@楼主：0:01 标题'), [{startMs: 1000, title: '标题'}])
+  assert.deepEqual(rows('回复 @楼主:0:01 标题'), [{startMs: 1000, title: '标题'}])
+  assert.deepEqual(rows('回复@楼主：0:01 标题'), [{startMs: 1000, title: '标题'}])
+  assert.deepEqual(rows('回复 楼主：0:01 标题'), [])
+  assert.deepEqual(rows('@' + 'a'.repeat(100000) + '：0:01 标题'), [{startMs: 1000, title: '标题'}])
+})

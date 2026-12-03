@@ -39,3 +39,14 @@ test('disabled and empty selects cannot open and unknown selections use the plac
   assert.match(render({options: options.slice(-1)}), /<button[^>]*disabled=""/)
   assert.match(render({value: 'missing', placeholder: '请选择'}), /请选择/)
 })
+
+test('the option matcher accepts bare and span-wrapped labels without overmatching', () => {
+  const pattern = /role="option"(?=[^>]*aria-selected="false")[^>]*>(?:<span[^>]*>|)问题反馈/
+  const option = label => `<div role="option" aria-selected="false">${label}</div>`
+  assert.match(option('问题反馈'), pattern)
+  assert.match(option('<span class="icon">问题反馈</span>'), pattern)
+  assert.doesNotMatch(option('功能建议'), pattern)
+  assert.doesNotMatch('<div role="option" aria-selected="true">问题反馈</div>', pattern)
+  // A long run of tag characters must stay linear instead of backtracking.
+  assert.match(option(`<span ${'a'.repeat(20000)}>问题反馈</span>`), pattern)
+})

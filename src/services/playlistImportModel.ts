@@ -111,7 +111,7 @@ export function isSpotifyPlaylistLink(input: string) {
   return (input.match(/https?:\/\/[^\s]+/g) ?? []).some(link => {
     try {
       const url = new URL(link)
-      return url.hostname === 'spotify.link' || (url.hostname === 'open.spotify.com' && /^\/(?:intl-[a-z-]+\/)?playlist\/[A-Za-z0-9]{22}\/?$/.test(stripTrailingPunctuation(url.pathname)))
+      return url.hostname === 'spotify.link' || (url.hostname === 'open.spotify.com' && /^\/(?:intl-[a-z-]+\/|)playlist\/[A-Za-z0-9]{22}\/?$/.test(stripTrailingPunctuation(url.pathname)))
     } catch {
       return false
     }

@@ -180,3 +180,16 @@ test('account changes discard late results and never launch another orientation'
       assert.equal(calls, 1)
     }
 })
+
+test('official markers and numbered prefixes keep the same matches without nested optional groups', () => {
+  for (const title of ['红豆【Official MV】', '红豆【officialmv】', '红豆【Official  Audio】', '红豆【Official Video】']) assert.equal(api.coreSongTitle(title), '红豆', title)
+  assert.equal(api.coreSongTitle('红豆【Official Song】'), '红豆【official song】')
+  for (const [title, expected] of [
+    ['P1. 红豆', '红豆'],
+    ['P 1、红豆', '红豆'],
+    ['1. 红豆', '红豆']
+  ])
+    assert.equal(api.firstSongQuery({title}).title, expected, title)
+  assert.equal(api.firstSongQuery({title: 'P1 红豆'}).title, 'P1 红豆')
+  assert.ok(api.coreSongTitle('【' + 'official '.repeat(3000) + 'mv】x').endsWith('x'))
+})

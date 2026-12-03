@@ -106,3 +106,15 @@ test('single-part queue displays BV title even when P1 title differs', async () 
   await f.hydrate()
   assert.equal(f.state.queue[0].displayTitle, 'BV 标题')
 })
+
+test('cover matching treats http, https and protocol-relative URLs as the same image', async () => {
+  const f = setup(async command => (command === 'sync_hydrate_sources' ? 0 : null))
+  f.state.queue[0].coverUrl = 'https://i0.hdslb.com/bfs/archive/x.jpg'
+  f.detail = {
+    bvid: 'BVtest',
+    title: 'BV 标题',
+    parts: [{cid: 1, page: 1, title: '分P一', durationSeconds: 100, coverUrl: 'https://i0.hdslb.com/bfs/archive/y.jpg', firstFrameUrl: '//i0.hdslb.com/bfs/archive/x.jpg'}]
+  }
+  await f.hydrate()
+  assert.equal(f.state.queue[0].coverUrl, 'https://i0.hdslb.com/bfs/archive/y.jpg')
+})

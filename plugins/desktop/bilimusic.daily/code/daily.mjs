@@ -6,8 +6,22 @@ function label(value) {
 }
 
 export function coverThumbnailUrl(cover) {
-  const image = /^(?:https?:)?\/\/(p[1-4]\.music\.126\.net\/[\w/=.-]+\.(?:jpe?g|png|webp))(?:[?#]\S*)?$/i.exec(cover ?? '')
-  return image ? `https://${image[1]}?param=160y160` : undefined
+  const text = String(cover ?? '')
+  const marker = text.search(/[?#]/)
+  const base = marker === -1 ? text : text.slice(0, marker)
+  if (marker !== -1 && /\s/.test(text.slice(marker + 1))) return undefined
+  let path = base
+  if (/^https?:\/\//i.test(path)) path = path.slice(path.indexOf('//') + 2)
+  else if (path.startsWith('//')) path = path.slice(2)
+  else return undefined
+  const host = /^p[1-4]\.music\.126\.net\//i.exec(path)
+  if (!host) return undefined
+  const tail = path.slice(host[0].length)
+  const separator = tail.lastIndexOf('.')
+  if (separator <= 0) return undefined
+  const extension = tail.slice(separator + 1).toLowerCase()
+  if (!/^[\w/=.-]+$/.test(tail.slice(0, separator)) || !['jpg', 'jpeg', 'png', 'webp'].includes(extension)) return undefined
+  return `https://${path}?param=160y160`
 }
 
 export function parseSongs(response) {

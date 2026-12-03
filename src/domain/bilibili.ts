@@ -13,9 +13,30 @@ export type BiliSearchItem = {publishedAt?: number; bvid: string; title: string;
 export type BiliSearchPage = {items: BiliSearchItem[]; page: number; pageSize: number; total: number}
 export type BiliFeedPage = {items: BiliSearchItem[]; nextPage: number | null}
 
+const bilibiliVideoPattern = /^(?:www\.|m\.)?bilibili\.com\/video\/BV[0-9a-z]{8,14}\/?$/i
+const b23Pattern = /^b23\.tv\/\S+$/i
+
+function withoutScheme(value: string) {
+  const scheme = /^https?:\/\//i.exec(value)
+  return scheme ? value.slice(scheme[0].length) : value
+}
+
+function isBilibiliVideoUrl(value: string) {
+  let rest = withoutScheme(value)
+  // `(?:[?#]\S*)?$` only accepts a query/fragment made entirely of non-space
+  // characters; reject the whole link otherwise, exactly like the anchored
+  // pattern did.
+  const suffix = rest.search(/[?#]/)
+  if (suffix >= 0) {
+    if (/\s/.test(rest.slice(suffix))) return false
+    rest = rest.slice(0, suffix)
+  }
+  return bilibiliVideoPattern.test(rest)
+}
+
 export function isVideoSearchInput(input: string): boolean {
   const value = input.trim()
-  return bvidPattern.test(value) || /^(?:https?:\/\/)?(?:(?:www|m)\.)?bilibili\.com\/video\/BV[0-9a-z]{8,14}\/?(?:[?#]\S*)?$/i.test(value) || /^(?:https?:\/\/)?b23\.tv\/\S+$/i.test(value)
+  return bvidPattern.test(value) || isBilibiliVideoUrl(value) || b23Pattern.test(withoutScheme(value))
 }
 
 export type BiliVideoPart = {cid: number; page: number; title: string; durationSeconds: number; coverUrl: string; firstFrameUrl?: string}

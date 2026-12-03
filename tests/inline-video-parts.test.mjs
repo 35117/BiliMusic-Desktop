@@ -57,12 +57,21 @@ test('standalone video collections use the shared result row without inline part
   assert.match(html, /class="video-result-duration">1:00/)
   assert.match(html, /aria-label="1\.1万 次播放"/)
   assert.match(html, /class="published-date"/)
-  assert.doesNotMatch(html, /class="(?:[^"]* )?parts-list[ "]"/)
+  assert.doesNotMatch(html, /class="(?:[^"]* |)parts-list[ "]"/)
   assert.doesNotMatch(html, /FIRST_PART/)
   assert.match(render({tracks: [row], selecting: true}), /aria-label="选择 VIDEO_A"/)
   const parts = render({tracks: [row], videoCollection: false})
   assert.match(parts, /class="video-parts-list parts-list"/)
   assert.match(parts, /class="video-part-play"[^>]*aria-label="播放 FIRST_PART"/)
+})
+test('the parts-list matcher accepts a trailing-space class and rejects a bare parts-list', () => {
+  const pattern = /class="(?:[^"]* |)parts-list[ "]"/
+  assert.match('class="parts-list "', pattern)
+  assert.match('class="video-result-list parts-list "', pattern)
+  assert.doesNotMatch('class="parts-list"', pattern)
+  assert.doesNotMatch('class="video-result-list video-parts-list"', pattern)
+  // Long class prefixes must stay linear instead of backtracking.
+  assert.match(`class="${'item '.repeat(20000)}parts-list "`, pattern)
 })
 test('expanded parts render immediately after their own video, before the next result', () => {
   const html = render()

@@ -34,10 +34,34 @@ const engines: Record<Platform, {name: string; marker?: RegExp}> = {
   浏览器: {name: '浏览器'}
 }
 
+const androidVersionToken = /\bAndroid ([\d.]+)/
+const harmonyVersionToken = /\b(?:OpenHarmony|HarmonyOS) ([\d.]+)/
+
+/** Read the leading dotted version and trim it to the same shape that
+ * `\d+(?:\.\d+){0,3}` matched, without nesting quantifiers. */
+function versionAfter(text: string, pattern: RegExp): string | undefined {
+  const match = pattern.exec(text)
+  if (!match) return undefined
+  const raw = match[1]
+  const segments = raw.split('.')
+  if (!segments[0]) return undefined
+  let count = 1
+  while (count < 4 && count < segments.length && segments[count] !== '') count++
+  const start = match.index + match[0].length - raw.length
+  const end = start + segments.slice(0, count).join('.').length
+  // The original trailing `\b` rejected a word character directly after the
+  // version; dropping one segment moves the boundary in front of the dot.
+  if (end < text.length && /\w/.test(text[end])) {
+    if (count === 1) return undefined
+    count--
+  }
+  return segments.slice(0, count).join('.')
+}
+
 function systemFromUserAgent(platform: Platform, ua: string): [string, string | undefined] {
   switch (platform) {
     case 'Android':
-      return [platform, /\bAndroid (\d+(?:\.\d+){0,3})\b/.exec(ua)?.[1]]
+      return [platform, versionAfter(ua, androidVersionToken)]
     case 'iOS':
       return [platform, /\b(?:CPU (?:iPhone )?|iPhone )OS ([\d_]+)\b/.exec(ua)?.[1]?.replace(/_/g, '.')]
     case 'macOS':
@@ -45,7 +69,7 @@ function systemFromUserAgent(platform: Platform, ua: string): [string, string | 
     case 'Windows':
       return ['Windows NT', /\bWindows NT ([\d.]+)\b/.exec(ua)?.[1]]
     case 'HarmonyOS':
-      return [platform, /\b(?:OpenHarmony|HarmonyOS) (\d+(?:\.\d+){0,3})\b/.exec(ua)?.[1]]
+      return [platform, versionAfter(ua, harmonyVersionToken)]
     default:
       return [platform, undefined]
   }
@@ -57,7 +81,15 @@ function safeValue(value?: string) {
   return trimmed && trimmed.length <= 96 && !/[:\\=\u0000-\u001f\u007f\u2028\u2029]/.test(trimmed) ? trimmed : undefined
 }
 
-const engineVersion = /^\d{1,6}(?:\.\d{1,6}){1,6}(?: (?:beta|dev|canary))?$/
+// Accept the same shape as `^\d{1,6}(?:\.\d{1,6}){1,6}(?: (?:beta|dev|canary))?$`
+// without nesting quantifiers: 2-7 dot-separated numeric parts and an optional
+// channel suffix.
+function isEngineVersion(value: string) {
+  const suffix = / (?:beta|dev|canary)$/.exec(value)
+  const core = suffix ? value.slice(0, value.length - suffix[0].length) : value
+  const parts = core.split('.')
+  return parts.length >= 2 && parts.length <= 7 && parts.every(part => /^\d{1,6}$/.test(part))
+}
 
 export function describeDiagnosticEnvironment(platform: Platform, ua: string, native?: NativeEnvironment, largeScreen = false): DiagnosticEnvironment {
   const [uaSystem, uaVersion] = systemFromUserAgent(platform, ua)
@@ -68,7 +100,7 @@ export function describeDiagnosticEnvironment(platform: Platform, ua: string, na
   const engine = engines[platform]
   const reportedVersion = native?.webviewVersion?.trim() || ''
   const uaEngineVersion = (engine.marker && engine.marker.exec(ua)?.[1]) || ''
-  const version = engineVersion.test(reportedVersion) ? reportedVersion : engineVersion.test(uaEngineVersion) ? `${uaEngineVersion}（UA）` : undefined
+  const version = isEngineVersion(reportedVersion) ? reportedVersion : isEngineVersion(uaEngineVersion) ? `${uaEngineVersion}（UA）` : undefined
   return {
     system,
     systemBuild,

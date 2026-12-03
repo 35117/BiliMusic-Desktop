@@ -12,12 +12,18 @@ export function isBilibiliUid(value) {
   return typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value) && (value.length < 19 || value <= '9223372036854775807')
 }
 
+function isHostnameLabel(label) {
+  if (label.length < 1 || label.length > 63) return false
+  if (!/[a-z0-9]/i.test(label[0]) || !/[a-z0-9]/i.test(label.at(-1))) return false
+  return /^[a-z0-9-]+$/i.test(label)
+}
+
 export function isFeedbackEmail(value) {
   if (typeof value !== 'string' || value.length > 254) return false
   const [mailbox, domain, extra] = value.split('@')
   if (!domain || extra !== undefined || mailbox.length > 64 || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(mailbox) || mailbox.startsWith('.') || mailbox.endsWith('.') || mailbox.includes('..')) return false
   const labels = domain.split('.')
-  return labels.length > 1 && labels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
+  return labels.length > 1 && labels.every(isHostnameLabel)
 }
 
 function feedbackEnvironment(input) {
@@ -175,6 +181,57 @@ function diagnosticCode(value) {
 
 const safeInteger = (value, min, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && value >= min && value <= max
 const matchesText = (value, pattern, max) => typeof value === 'string' && value.length <= max && pattern.exec(value)?.[0] === value
+const codecNames = new Set(['mp4a', 'flac', 'fLaC', 'opus', 'ac-3', 'ec-3', 'avc1', 'avc3', 'hev1', 'hvc1', 'av01', 'vp09'])
+
+function isCodec(value) {
+  if (typeof value !== 'string' || value.length > 32) return false
+  const separator = value.indexOf('.')
+  if (separator === -1) return codecNames.has(value)
+  return codecNames.has(value.slice(0, separator)) && /^[a-zA-Z0-9.-]*$/.test(value.slice(separator + 1))
+}
+
+function isPluginLabel(label) {
+  if (label.length < 1 || label.length > 48) return false
+  if (!/^[a-z]$/.test(label[0]) || !/^[a-z0-9]$/.test(label.at(-1))) return false
+  return /^[a-z0-9-]+$/.test(label)
+}
+
+function isPluginId(value) {
+  if (typeof value !== 'string' || value.length > 97) return false
+  const labels = value.split('.')
+  return labels.length === 2 && isPluginLabel(labels[0]) && isPluginLabel(labels[1])
+}
+
+function isPluginVersion(value) {
+  if (typeof value !== 'string' || value.length > 29) return false
+  const parts = value.split('.')
+  return parts.length === 3 && parts.every(part => /^(?:0|[1-9]\d{0,8})$/.test(part))
+}
+
+function isNumericSegment(value) {
+  return /^\d+$/.test(value)
+}
+
+function isBuild(value) {
+  if (typeof value !== 'string' || value.length > 64) return false
+  const finalSeparator = value.lastIndexOf('.')
+  if (finalSeparator <= 0) return false
+  if (!isNumericSegment(value.slice(finalSeparator + 1))) return false
+  const prefix = value.slice(0, finalSeparator)
+  const first = prefix.indexOf('.')
+  const second = prefix.indexOf('.', first + 1)
+  if (first <= 0 || second <= first + 1) return false
+  if (!isNumericSegment(prefix.slice(0, first)) || !isNumericSegment(prefix.slice(first + 1, second))) return false
+  const third = prefix.slice(second + 1)
+  const digits = /^\d+/.exec(third)
+  if (!digits) return false
+  const rest = third.slice(digits[0].length)
+  if (rest === '') return true
+  if (rest[0] !== '-' && rest[0] !== '+') return false
+  const suffix = rest.slice(1)
+  return suffix.length > 0 && /^[a-zA-Z0-9.-]+$/.test(suffix)
+}
+
 const optionalDiagnosticFields = {
   code: diagnosticCode,
   initialCode: diagnosticCode,
@@ -185,13 +242,13 @@ const optionalDiagnosticFields = {
   http: value => safeInteger(value, 100, 599),
   requestedQuality: value => safeInteger(value, 0, 40_000),
   actualQuality: value => safeInteger(value, 0, 40_000),
-  codec: value => matchesText(value, /^(?:mp4a|flac|fLaC|opus|ac-3|ec-3|avc1|avc3|hev1|hvc1|av01|vp09)(?:\.[a-zA-Z0-9.-]*)?$/, 32),
+  codec: isCodec,
   bvid: value => matchesText(value, /^BV[a-zA-Z0-9]{10}$/, 12),
   cid: value => safeInteger(value, 1),
   bytes: value => safeInteger(value, 0),
   domain: value => diagnosticDomains.has(value),
-  pluginId: value => matchesText(value, /^[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?\.[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?$/, 97),
-  pluginVersion: value => matchesText(value, /^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/, 29)
+  pluginId: isPluginId,
+  pluginVersion: isPluginVersion
 }
 
 const pluginDiagnosticFields = new Set(['pluginId', 'pluginVersion', 'code', 'elapsedMs'])
@@ -206,7 +263,7 @@ export function feedbackDiagnostic(diagnostic) {
   for (const record of records) {
     if (!isObject(record) || Object.keys(record).some(key => !['at', 'build', 'event'].includes(key))) throw error
     const {at, build, event} = record
-    if (!safeInteger(at, 1, previous) || !matchesText(build, /^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?\.\d+$/, 64) || !isObject(event)) throw error
+    if (!safeInteger(at, 1, previous) || !isBuild(build) || !isObject(event)) throw error
     const {operation: eventOperation, area, step, outcome, ...details} = event
     if (
       eventOperation !== operation ||

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
 const output = await build({
-  stdin: {contents: `export {ScrollingTrackTitle} from './src/features/lyrics/ScrollingTrackTitle';export {marqueeMotion,marqueeOffset,animateMarquee} from './src/shared/marquee';export {bilibiliVideoLink} from './src/domain/bilibili'`, resolveDir: process.cwd()},
+  stdin: {contents: `export {ScrollingTrackTitle} from './src/features/lyrics/ScrollingTrackTitle';export {marqueeMotion,marqueeOffset,animateMarquee} from './src/shared/marquee';export {bilibiliVideoLink, isVideoSearchInput} from './src/domain/bilibili'`, resolveDir: process.cwd()},
   bundle: true,
   write: false,
   format: 'cjs',
@@ -31,7 +31,7 @@ const output = await build({
 })
 const m = {exports: {}}
 new Function('require', 'module', 'exports', output.outputFiles[0].text)(createRequire(import.meta.url), m, m.exports)
-const {marqueeMotion, marqueeOffset, animateMarquee, ScrollingTrackTitle, bilibiliVideoLink} = m.exports
+const {marqueeMotion, marqueeOffset, animateMarquee, ScrollingTrackTitle, bilibiliVideoLink, isVideoSearchInput} = m.exports
 
 test('loop preserves first/last word holds, constant speed and the seamless copy boundary', () => {
   for (const viewport of [80, 120, 200, 358])
@@ -407,4 +407,10 @@ test('mini-player hover pauses the shared frame clock and foregrounding reconcil
     stop()
     f.finish()
   }
+})
+
+test('video search input accepts the same Bilibili links and rejects whitespace inside a query', () => {
+  for (const value of ['BV1JX73ztEEo', 'https://www.bilibili.com/video/BV1JX73ztEEo', 'HTTP://M.BILIBILI.COM/VIDEO/BV1JX73ZTEEO/?p=2', 'bilibili.com/video/BV1JX73ztEEo#reply', 'https://bilibili.com/video/BV1JX73ztEEo?p=2', 'https://b23.tv/abc']) assert.equal(isVideoSearchInput(value), true, value)
+  for (const value of ['BV1JX73z', 'https://www.bilibili.com/video/BV1JX73ztEEo ?p=2', 'https://www.bilibili.com/video/BV1JX73ztEEo?p=2 x', 'https://evil.test/bilibili.com/video/BV1JX73ztEEo', 'https://b23.tv', 'https://b23.tv/a b', 'https://bilibili.com/video/BV' + 'a'.repeat(100000)])
+    assert.equal(isVideoSearchInput(value), false, value)
 })

@@ -12,6 +12,7 @@ import {buildPluginArchive, readPluginArchive} from './archive.mjs'
 import {desktopDevelopmentCommands, initializeProject, runCli} from './cli.mjs'
 import {startDevelopment} from './dev.mjs'
 import {buildProject} from './project.mjs'
+import {readEditedChapters as readUpdatedChapters} from './examples/chapters-update/timeline.js'
 
 async function independentProject(t) {
   const working = await mkdtemp(join(tmpdir(), 'bilimusic-sdk-author-'))
@@ -168,6 +169,20 @@ test('the separately built chapter update owns the changed parsing behavior', as
   notEqual(next.bundle.sha256, original.bundle.sha256)
   equal(await next.dispatch('view', view), true)
   deepStrictEqual(requests, [['chapters.commit', [{editToken: 'edit', entries: [{startMs: 1250, title: '序曲'}]}]]])
+})
+
+test('the chapter update example parses milliseconds and pipe separators without ambiguous backtracking', () => {
+  deepStrictEqual(readUpdatedChapters('0:01.250|序曲'), [{startMs: 1250, title: '序曲'}])
+  deepStrictEqual(readUpdatedChapters('1:02:03.5 标题'), [{startMs: 3_723_500, title: '标题'}])
+  deepStrictEqual(readUpdatedChapters('12:34 标题'), [{startMs: 754_000, title: '标题'}])
+  deepStrictEqual(readUpdatedChapters('1:23 |标题'), [{startMs: 83_000, title: '标题'}])
+  deepStrictEqual(readUpdatedChapters(`1:23 ${'标'.repeat(160)}`), [{startMs: 83_000, title: '标'.repeat(160)}])
+  for (const timeline of ['1:23', '1:23 ', '1:23.4567 标题', '1:60 标题', '1234:56 标题', '1:23.4.5 标题', '-1:23 标题']) {
+    throws(() => readUpdatedChapters(timeline), /需要时间和标题/, timeline)
+  }
+  throws(() => readUpdatedChapters('1:60:00 标题'), /需要时间和标题/)
+  throws(() => readUpdatedChapters(`1:23 ${'标'.repeat(161)}`), /标题过长/)
+  throws(() => readUpdatedChapters(`${'9'.repeat(100000)}:00 标题`), /需要时间和标题/)
 })
 
 test('external file and waveform examples exercise only the documented SDK', async () => {

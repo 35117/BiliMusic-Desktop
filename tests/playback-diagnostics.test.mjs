@@ -151,3 +151,26 @@ test('the playback report keeps the original track even when another track is di
   assert.match(report, /BV BV1JX73ztEEo\nCID 9/)
   assert.doesNotMatch(report, /BV17J411z74y|CID 888/)
 })
+
+test('Android and HarmonyOS versions keep the legacy bounded dotted shape without regex backtracking', () => {
+  const system = (platform, ua) => describeDiagnosticEnvironment(platform, ua).system
+  assert.equal(system('Android', 'Android 10.0.0.1'), 'Android 10.0.0.1（UA）')
+  assert.equal(system('Android', 'Android 10.0.0.1.2'), 'Android 10.0.0.1（UA）')
+  assert.equal(system('Android', 'Android 13..2'), 'Android 13（UA）')
+  assert.equal(system('Android', 'Android 13.0.'), 'Android 13.0（UA）')
+  assert.equal(system('Android', 'Android 10.0.0.1x'), 'Android 10.0.0（UA）')
+  assert.equal(system('Android', 'Android 13x'), 'Android')
+  assert.equal(system('Android', 'XAndroid 13'), 'Android')
+  assert.equal(system('Android', 'Android .5'), 'Android')
+  assert.equal(system('HarmonyOS', 'OpenHarmony 4.1.0'), 'HarmonyOS 4.1.0（UA）')
+  assert.equal(system('HarmonyOS', 'HarmonyOS 4.1.0.0.9'), 'HarmonyOS 4.1.0.0（UA）')
+  assert.equal(system('Android', 'Android ' + '10.'.repeat(50000) + '!'), 'Android 10.10.10.10（UA）')
+})
+
+test('engine version accepts only 2-7 numeric parts with an optional channel suffix', () => {
+  const webview = version => describeDiagnosticEnvironment('Android', '', {webviewVersion: version}).webview
+  for (const version of ['1.2', '113.0.5672.136', '1.2.3.4.5.6.7', '1.2 beta', '1.2 dev', '1.2 canary', '1.2.3 beta']) assert.equal(webview(version), `Android WebView ${version}`, version)
+  for (const version of ['1', '1.2.3.4.5.6.7.8', '1234567.1', '1.1234567', '1..2', '1.2beta', '1.2 beta extra', '1.2 BETA', '1.2  beta', '1.2.3-']) assert.equal(webview(version), 'Android WebView', version)
+  assert.equal(webview('1.2 '), 'Android WebView 1.2')
+  assert.equal(webview(' 1.2 '), 'Android WebView 1.2')
+})

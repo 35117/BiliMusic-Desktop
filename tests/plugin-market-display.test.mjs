@@ -45,3 +45,14 @@ test('the shared updater progress fill uses the theme accent and both shells loa
   for (const shell of [client, car]) assert.match(shell, /styles\/theme\.css/)
   assert.match(update, /<progress[^>]+value=\{percent\}/)
 })
+
+test('GitHub handles keep the legacy 39-character and hyphen rules', () => {
+  const handle = name => {
+    const index = readPluginDisplayIndex({schemaVersion: 4, authors: [{id: 'demo'}], plugins: [{id: 'demo.theme', author: 'demo', maintainers: [{name: 'x', github: name}]}]})
+    return pluginDisplayFor(index, {id: 'demo.theme', author: 'demo'})?.maintainers[0]?.url
+  }
+  assert.equal(handle('a'), 'https://github.com/a')
+  assert.equal(handle('a-b'), 'https://github.com/a-b')
+  assert.equal(handle('a'.repeat(39)), 'https://github.com/' + 'a'.repeat(39))
+  for (const name of ['a'.repeat(40), '-a', 'a-', 'a'.repeat(100000)]) assert.equal(handle(name), undefined, String(name).slice(0, 10))
+})

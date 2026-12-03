@@ -206,6 +206,45 @@ test('edit preconditions distinguish stale updates and deleted feedback', async 
   assert.equal((await request(`/${id}`, {...edit, body: {...body, expected_updated_at: '2026-02-30T15:20:30.123456Z'}})).status, 400)
 })
 
+test('admin edit versions accept exactly three or six fractional digits', async t => {
+  const {request, login} = await exercise(t, {
+    pool: {
+      async query() {
+        return {rows: [], rowCount: 0}
+      }
+    }
+  })
+  const cookie = (await login()).headers.get('set-cookie').split(';', 1)[0]
+  const edit = expected_updated_at => ({method: 'PATCH', body: {category: 'bug', title: 'New title', message: 'Detailed error description.', status: 'resolved', expected_updated_at}, cookie})
+  for (const value of ['2026-11-28T15:20:30.123Z', '2026-11-28T15:20:30.123456Z']) {
+    assert.equal((await request(`/${id}`, edit(value))).status, 404, value)
+  }
+  for (const value of [
+    '2026-11-28T15:20:30.1234Z',
+    '2026-11-28T15:20:30.12345Z',
+    '2026-11-28T15:20:30.1234567Z',
+    '2026-11-28T15:20:30.123',
+    '2026-11-28T15:20:30Z',
+    '2026-11-28 15:20:30.123Z',
+    '2026-11-28T15:20:30.123z',
+    '2026-11-28T15:20:30.123Z ',
+    '0000-11-28T15:20:30.123Z',
+    `2026-11-28T15:20:30.${'1'.repeat(10000)}Z`
+  ]) {
+    assert.equal((await request(`/${id}`, edit(value))).status, 400, value)
+  }
+})
+
+test('admin routes accept only canonical UUID path segments', async t => {
+  const {request, login} = await exercise(t)
+  const cookie = (await login()).headers.get('set-cookie').split(';', 1)[0]
+  const notes = value => request(`/${value}/notes`, {method: 'POST', body: {body: 'A note'}, cookie})
+  for (const value of [id, id.toUpperCase()]) assert.equal((await notes(value)).status, 201, value)
+  for (const value of [id.slice(0, -1), `${id}0`, id.replace('-', '_'), id.replaceAll('-', ''), 'not-a-uuid', `${id}/x`]) {
+    assert.equal((await notes(value)).status, 404, value)
+  }
+})
+
 test('login is rate limited per address and also across rotating addresses', async t => {
   let timestamp = Date.now()
   t.mock.method(Date, 'now', () => timestamp)

@@ -8,7 +8,7 @@ export function formatReleaseVersion(release: string, build?: number): string {
 
 export const currentDisplayVersion = formatReleaseVersion(version, typeof __BILIMUSIC_BUILD_NUMBER__ === 'number' ? __BILIMUSIC_BUILD_NUMBER__ : undefined)
 
-const versionPattern = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/
+const versionPattern = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+)|)(?:\+([0-9A-Za-z.-]+)|)$/
 const identifierPattern = /^[0-9A-Za-z-]+$/
 
 function parseVersion(value: string) {

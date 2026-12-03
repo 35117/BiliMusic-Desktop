@@ -6,7 +6,16 @@ export const MAX_COMMENT_CHAPTERS = 200
 export const MAX_COMMENT_CHAPTER_TITLE = 160
 
 const listPrefix = /^(?:[•·*+▶▷◆]\s*|[-–—]\s+|\d{1,3}[.．、)]\s*|[（(]\d{1,3}[）)]\s*)/u
-const spacedNumberPrefix = /^\d{1,3}\s+(?:[-–—]\s*)?/u
+const spacedNumberPrefix = /^\d{1,3}\s+/u
+const spacedNumberDash = /^[-–—]\s*/u
+// `^\d{1,3}\s+(?:[-–—]\s*)?` without nesting the whitespace quantifiers.
+function stripSpacedNumberPrefix(text: string) {
+  const number = spacedNumberPrefix.exec(text)
+  if (!number) return text
+  const rest = text.slice(number[0].length)
+  const dash = spacedNumberDash.exec(rest)
+  return dash ? rest.slice(dash[0].length) : rest
+}
 const timelineHeading = /^[【[]?\s*(?:时间[轴线表]|播放列表|曲目|曲目表|曲目清单|歌单|目录|章节)\s*(?:[:：]|[】\]]\s*[:：]?)/u
 const personalBookmark = /^(?:自留\s*(?:看到|听到|进度)?|[记留存]个进度|(?:看到|听到)(?:这里|这儿))$/u
 const timeFields = '[0-9]{1,5}:[0-5][0-9](?::[0-5][0-9])?'
@@ -17,6 +26,16 @@ type TimeMark = {start: number; end: number; startMs: number}
 
 function normalizeTime(text: string) {
   return text.replace(/[０-９：．]/gu, char => char.normalize('NFKC'))
+}
+
+const replyPrefix = /^回复\s*/u
+const replyMention = /^@[^\s:：]+\s*[:：]\s*/u
+// `^(?:回复\s*)?@[^\s:：]+\s*[:：]\s*` without nesting the optional whitespace.
+function stripReplyMention(message: string) {
+  const reply = replyPrefix.exec(message)
+  const start = reply ? reply[0].length : 0
+  const mention = replyMention.exec(message.slice(start))
+  return mention ? message.slice(start + mention[0].length) : message
 }
 
 export function parseChapterTime(value: string): number | undefined {
@@ -64,7 +83,7 @@ function trimChapterEdges(text: string) {
 function cleanChapterTitle(raw: string, timeAtEnd: boolean) {
   const trimmed = raw.trim()
   const text = trimmed.replace(listPrefix, '')
-  return trimChapterEdges(timeAtEnd && text === trimmed ? text.replace(spacedNumberPrefix, '') : text)
+  return trimChapterEdges(timeAtEnd && text === trimmed ? stripSpacedNumberPrefix(text) : text)
     .replace(/^《([^《》]+)》$/u, '$1')
     .replace(/&#(?:0*39|x0*27);|&apos;/giu, "'")
     .replace(/&quot;/gu, '"')
@@ -93,7 +112,7 @@ function titlesBeforeNumberedTimes(line: string, marks: readonly TimeMark[]) {
 export function parseCommentChapters(message: string, durationSeconds: number): CommentChapter[] {
   if (!(durationSeconds > 0 && Number.isFinite(durationSeconds))) return []
   const rows: CommentChapter[] = []
-  const body = message.replace(/^(?:回复\s*)?@[^\s:：]+\s*[:：]\s*/u, '')
+  const body = stripReplyMention(message)
   for (const rawLine of body.split(/\r?\n/u)) {
     const line = rawLine.trim().replace(timelineHeading, '').trimStart()
     if (/https?:\/\//iu.test(line)) continue
