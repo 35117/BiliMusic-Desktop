@@ -15,6 +15,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -25,7 +26,7 @@ import urllib.request
 import uuid
 import threading
 import tarfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import zipfile
 from pathlib import Path
 
@@ -37,6 +38,11 @@ MIRROR_FILES = {'website/releases.json', 'website/updater.json'}
 WEBSITE_RANGE_BYTES = 2 * 1024 * 1024
 WEBSITE_DOWNLOAD_ATTEMPTS = 4
 WEBSITE_TRANSFER_ERRORS = (OSError, http.client.HTTPException)
+SFTP_PART_BYTES = 8 * 1024 * 1024
+SFTP_WORKERS = 8
+SFTP_ATTEMPTS = 4
+SFTP_IDLE_TIMEOUT = 35
+SFTP_PART_TIMEOUT = 150
 
 
 def require(value, message):
@@ -1094,7 +1100,7 @@ def release_token(channel):
     return token
 
 
-def connect_release_ssh(host, user):
+def connect_release_ssh(host, user, *, password_prompt=None):
     import paramiko
     ssh = paramiko.SSHClient()
     key = os.environ.get('RELEASE_SSH_PRIVATE_KEY')
@@ -1108,7 +1114,7 @@ def connect_release_ssh(host, user):
                 ssh.load_host_keys(str(path))
         else:
             ssh.load_system_host_keys()
-        options = dict(username=user, timeout=15, auth_timeout=15)
+        options = dict(username=user, timeout=15, banner_timeout=15, auth_timeout=15, channel_timeout=15)
         if key:
             options.update(pkey=paramiko.Ed25519Key.from_private_key(io.StringIO(key)), allow_agent=False, look_for_keys=False)
         try:
@@ -1117,11 +1123,172 @@ def connect_release_ssh(host, user):
             if key or not sys.stdin.isatty() or (not isinstance(error, paramiko.AuthenticationException)
                                                     and 'No authentication methods available' not in str(error)):
                 raise
-            ssh.connect(host, **options, password=getpass.getpass('SSH password: '), allow_agent=False, look_for_keys=False)
+            ssh.connect(host, **options, password=(password_prompt or getpass.getpass)('SSH password: '),
+                        allow_agent=False, look_for_keys=False)
     except Exception:
         ssh.close()
         raise RuntimeError('Release SSH connection failed. Check host, user, pinned host key and authentication.') from None
     return ssh
+
+
+def release_input_parts(asset):
+    return [(offset, min(SFTP_PART_BYTES, asset['size'] - offset))
+            for offset in range(0, asset['size'], SFTP_PART_BYTES)]
+
+
+def remote_release_inputs(work, phase, assets):
+    work = Path(work)
+    if phase == 'inspect':
+        ready, checkpoints = [], {}
+        for asset in assets:
+            name = asset['name']
+            path = work / 'assets' / name
+            if path.is_file() and path.stat().st_size == asset['size']:
+                digest = hashlib.sha256()
+                with path.open('rb') as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                        digest.update(chunk)
+                if digest.hexdigest() == asset['sha256']:
+                    ready.append(name)
+                    continue
+            parts = work / 'parts' / name
+            parts.mkdir(mode=0o700, parents=True, exist_ok=True)
+            checkpoints[name] = [offset for offset, size in release_input_parts(asset)
+                                 if (part := parts / str(offset)).is_file() and part.stat().st_size == size]
+        return {'ready': ready, 'checkpoints': checkpoints}
+
+    for asset in assets:
+        name = asset['name']
+        parts = work / 'parts' / name
+        digest = hashlib.sha256()
+        with tempfile.NamedTemporaryFile(dir=work / 'assets', delete=False) as stream:
+            temporary = Path(stream.name)
+            try:
+                for offset, size in release_input_parts(asset):
+                    with (parts / str(offset)).open('rb') as part:
+                        data = part.read(size + 1)
+                    require(len(data) == size, 'Invalid release SFTP part size: ' + name)
+                    stream.write(data)
+                    digest.update(data)
+                if digest.hexdigest() != asset['sha256']:
+                    # A future run will repair this asset while keeping other checkpoints.
+                    shutil.rmtree(parts)
+                    raise ValueError('Release SFTP SHA-256 mismatch: ' + name)
+                stream.close()
+                temporary.replace(work / 'assets' / name)
+                shutil.rmtree(parts)
+            finally:
+                temporary.unlink(missing_ok=True)
+    return {'assembled': len(assets)}
+
+
+def upload_release_part(connect, source, destination, offset, size):
+    from paramiko import SSHException
+
+    with source.open('rb') as stream:
+        stream.seek(offset)
+        data = stream.read(size)
+    require(len(data) == size, 'Local release asset changed during upload')
+
+    for attempt in range(SFTP_ATTEMPTS):
+        try:
+            with connect() as ssh:
+                # Bound the lifetime even if an SFTP subsystem or channel window stops responding.
+                transport_socket = ssh.get_transport().sock
+
+                def abort_part():
+                    with contextlib.suppress(OSError):
+                        transport_socket.shutdown(socket.SHUT_RDWR)
+
+                deadline = threading.Timer(SFTP_PART_TIMEOUT, abort_part)
+                deadline.start()
+                try:
+                    with ssh.open_sftp() as sftp:
+                        sftp.get_channel().settimeout(SFTP_IDLE_TIMEOUT)
+                        temporary = destination + '.upload-' + uuid.uuid4().hex
+                        sftp.putfo(io.BytesIO(data), temporary, file_size=size)
+                        sftp.posix_rename(temporary, destination)
+                    return
+                finally:
+                    deadline.cancel()
+        except (OSError, EOFError, SSHException, RuntimeError):
+            if attempt == SFTP_ATTEMPTS - 1:
+                raise RuntimeError('Release SFTP part retries exhausted: ' + source.name
+                                   + ' at byte ' + str(offset)) from None
+            time.sleep(2 ** attempt)
+
+
+@contextlib.contextmanager
+def release_input_lock(ssh, work):
+    command = shlex.join(['flock', '-n', work + '/.stage-inputs.lock', 'sh', '-c',
+                          "printf 'locked\\n'; cat >/dev/null"])
+    stdin, stdout, _ = ssh.exec_command(command, timeout=SFTP_IDLE_TIMEOUT)
+    try:
+        require(stdout.readline().strip() == 'locked', 'Another uploader owns these staged release inputs')
+        yield
+    finally:
+        stdin.channel.close()
+
+
+def stage_inputs(ssh, connect, work, bundle, plan, site_filing_pending):
+    started = time.monotonic()
+    mkdir = shlex.join(['mkdir', '-m', '700', '-p', work + '/assets'])
+    require(ssh.exec_command(mkdir, timeout=SFTP_IDLE_TIMEOUT)[1].channel.recv_exit_status() == 0,
+            'Cannot stage release directory')
+    with release_input_lock(ssh, work):
+        script = work + '/publish_release.py'
+        with ssh.open_sftp() as sftp:
+            sftp.get_channel().settimeout(SFTP_IDLE_TIMEOUT)
+            sftp.put(str(Path(__file__).resolve()), script + '.tmp')
+            sftp.posix_rename(script + '.tmp', script)
+
+        def remote(phase, assets):
+            command = shlex.join(['python3', script, '--remote-work', work, '--remote-input-phase', phase])
+            stdin, stdout, stderr = ssh.exec_command(command, timeout=120)
+            stdin.write(json.dumps(assets) + '\n')
+            stdin.channel.shutdown_write()
+            output = stdout.read()
+            error = stderr.read()
+            if stdout.channel.recv_exit_status():
+                if b'Release SFTP SHA-256 mismatch' in error:
+                    raise ValueError('Release SFTP SHA-256 mismatch while assembling assets')
+                raise RuntimeError('Cannot ' + phase + ' staged release inputs')
+            return json.loads(output)
+
+        state = remote('inspect', plan['assets'])
+        pending = [asset for asset in plan['assets'] if asset['name'] not in state['ready']]
+        jobs = []
+        reused_parts = 0
+        for asset in pending:
+            name = asset['name']
+            checkpoints = set(state['checkpoints'][name])
+            for offset, size in release_input_parts(asset):
+                if offset in checkpoints:
+                    reused_parts += 1
+                else:
+                    jobs.append((bundle / name, f'{work}/parts/{name}/{offset}', offset, size))
+
+        with ThreadPoolExecutor(max_workers=SFTP_WORKERS) as pool:
+            parts = [pool.submit(upload_release_part, connect, *job) for job in jobs]
+            for completed, part in enumerate(as_completed(parts), 1):
+                try:
+                    part.result()
+                except Exception:
+                    for queued in parts:
+                        queued.cancel()
+                    raise
+                print(json.dumps({'stagedParts': completed, 'totalParts': len(parts)}), flush=True)
+        remote('assemble', pending)
+        with ssh.open_sftp() as sftp:
+            sftp.get_channel().settimeout(SFTP_IDLE_TIMEOUT)
+            sftp.put(str(bundle / 'release-plan.json'), work + '/plan.json.tmp')
+            sftp.posix_rename(work + '/plan.json.tmp', work + '/plan.json')
+            if site_filing_pending:
+                with sftp.open(work + '/site-filing-pending.json', 'w') as acknowledgement:
+                    acknowledgement.write(json.dumps({'planDigest': fingerprint(plan), 'status': 'pending-icp-filing'}))
+    print(json.dumps({'stagedInputs': len(plan['assets']), 'uploaded': len(pending),
+                      'reused': len(state['ready']), 'resumedParts': reused_parts,
+                      'seconds': round(time.monotonic() - started, 1)}), flush=True)
 
 
 def download_policy(args):
@@ -1157,28 +1324,24 @@ def local_main(args):
     secrets = {'github': release_token('github'), 'gitee': token}
     with timed_stage('giteeSource'):
         inspector.ensure_gitee_source(Path(__file__).resolve().parents[1])
-    ssh = connect_release_ssh(args.ssh_host, args.ssh_user)
+    password = None
+    password_lock = threading.Lock()
+
+    def prompt_password(prompt):
+        nonlocal password
+        with password_lock:
+            if password is None:
+                password = getpass.getpass(prompt)
+            return password
+
+    def connect():
+        return connect_release_ssh(args.ssh_host, args.ssh_user, password_prompt=prompt_password)
+
+    ssh = connect()
     work = args.site_root + '/.release-' + plan['version'] + '-' + fingerprint(plan)[:12]
     try:
-        require(ssh.exec_command('mkdir -m 700 -p ' + shlex.quote(work + '/assets'))[1].channel.recv_exit_status() == 0, 'Cannot stage release directory')
-        inspect = "from pathlib import Path\nimport hashlib,json\nroot=Path(" + repr(work + '/assets') + ")\nresult={}\nfor path in root.iterdir():\n if path.is_file():\n  h=hashlib.sha256()\n  with path.open('rb') as f:\n   for chunk in iter(lambda:f.read(131072),b''):h.update(chunk)\n  result[path.name]={'size':path.stat().st_size,'sha256':h.hexdigest()}\nprint(json.dumps(result))\n"
-        _, index_out, index_error = ssh.exec_command("python3 - <<'PY'\n" + inspect + 'PY', timeout=60)
-        staged = json.loads(index_out.read().decode())
-        require(index_out.channel.recv_exit_status() == 0, 'Cannot inspect existing staged files')
-        uploaded = 0
-        transfer_started = time.monotonic()
-        with ssh.open_sftp() as sftp:
-            for asset in plan['assets']:
-                if staged.get(asset['name']) != {'size': asset['size'], 'sha256': asset['sha256']}:
-                    sftp.put(str(bundle / asset['name']), work + '/assets/' + asset['name'])
-                    uploaded += 1
-            sftp.put(str(bundle / 'release-plan.json'), work + '/plan.json')
-            sftp.put(str(Path(__file__).resolve()), work + '/publish_release.py')
-            if args.site_filing_pending:
-                with sftp.open(work + '/site-filing-pending.json', 'w') as acknowledgement:
-                    acknowledgement.write(json.dumps({'planDigest': fingerprint(plan), 'status': 'pending-icp-filing'}))
-        print(json.dumps({'stagedInputs': len(plan['assets']), 'uploaded': uploaded, 'reused': len(plan['assets']) - uploaded,
-                          'seconds': round(time.monotonic() - transfer_started, 1)}), flush=True)
+        stage_inputs(ssh, connect, work, bundle, plan, args.site_filing_pending)
+
         def run_phase(phase):
             cmd = shlex.join(['python3', work + '/publish_release.py', '--remote-work', work, '--remote-phase', phase, *[
                 '--' + name.replace('_', '-') for name in (
@@ -1293,6 +1456,7 @@ def parse_args(argv=None):
     parser.add_argument('--prune-gitee-stale', action='store_true', help='Remove unreferenced Gitee installers after verifying all public sources')
     parser.add_argument('--github-upload-local', action='store_true', help='Upload GitHub binaries from the current machine after acquiring the publishing lease')
     parser.add_argument('--remote-work', help=argparse.SUPPRESS)
+    parser.add_argument('--remote-input-phase', choices=['inspect', 'assemble'], help=argparse.SUPPRESS)
     parser.add_argument('--remote-phase', choices=['reserve', 'stage', 'activate', 'mirrors', 'finalize'], help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
@@ -1300,7 +1464,9 @@ def parse_args(argv=None):
 if __name__ == '__main__':
     args = parse_args()
     try:
-        if args.remote_work:
+        if args.remote_work and args.remote_input_phase:
+            print(json.dumps(remote_release_inputs(args.remote_work, args.remote_input_phase, json.loads(sys.stdin.readline()))))
+        elif args.remote_work:
             require(args.remote_phase, 'Remote phase is required')
             remote_main(args.remote_work, args.remote_phase, args.site_filing_pending, args.keep_superseded,
                         args.prune_gitee_stale, **download_policy(args))

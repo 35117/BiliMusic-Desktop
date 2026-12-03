@@ -339,7 +339,7 @@ jobs:
       (needs.build-ohos.result == 'success' || needs.build-ohos.result == 'skipped')
     environment: release-production
     runs-on: ${{ needs.plan.outputs.macos_verify == 'true' && 'macos-15' || 'ubuntu-latest' }}
-    timeout-minutes: 45
+    timeout-minutes: 65
     permissions:
       contents: write
     steps:

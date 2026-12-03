@@ -37,6 +37,46 @@ MANIFESTS = {'/api/v1/releases': 'releases.json', '/api/v1/updater': 'updater.js
 ENDPOINTS = ('/', '/plugins', *MANIFESTS, '/api/v1/plugin-stats', '/plugin-registry/index-v4.json')
 REQUIRED = {'Dockerfile', 'package.json', 'package-lock.json', 'server.mjs',
             'public/index.html', 'public/plugins.html'}
+HOST_CONFIG_FIELDS = (
+    'NetworkMode', 'ReadonlyRootfs', 'CapDrop', 'SecurityOpt', 'CgroupnsMode', 'IpcMode',
+    'Runtime', 'RestartPolicy', 'Memory', 'MemorySwap', 'ShmSize', 'LogConfig', 'Binds',
+)
+ENGINE_MANAGED_HOST_FIELDS = {'ConsoleSize', 'MaskedPaths', 'ReadonlyPaths'}
+SAFE_REMOTE_ERRORS = {
+    'Unsafe website root',
+    'Configured root does not match the live website mount',
+    'Unsafe website fingerprint file',
+    'Invalid deployed website fingerprint',
+    'Unexpected live website mount',
+    'Website container is not running',
+    'Website runtime files are missing or misplaced',
+    'Unexpected live website network or bind options',
+    'Live container settings differ from the supported website configuration',
+    'Live container environment cannot be represented by an env file',
+    'Live container changed during inspection',
+    'Unexpected website archive member',
+    'Website archive failed integrity verification',
+    'Update the deployment adapter for the website Dockerfile',
+    'An earlier cutover left a reserved container; inspect it before retrying',
+    'Live container changed before cutover',
+    'Invalid candidate container ID',
+    'Candidate container has unsupported host settings',
+    'Candidate container security or resource settings differ from the live container',
+    'Website cutover failed; rollback verified',
+    'Website cutover failed and rollback could not be verified',
+    'Invalid deployment lock',
+    'A website deployment or manifest publication is already running',
+    'Invalid deployment request',
+    'Website runtime root changed',
+    'Website archive exceeds the upload limit',
+    'Website archive transfer was interrupted',
+    'Website deployment interrupted',
+    *(f'Docker {command} failed' for command in
+      ('container', 'image', 'stop', 'rename', 'start', 'tag', 'rm', 'build', 'create')),
+    *(f'{scope} health check failed for {endpoint}' for scope in ('local', 'public')
+      for endpoint in ENDPOINTS),
+}
+REMOTE_FAILURE = 'Website server verification or deployment failed'
 
 
 class DeploymentError(RuntimeError):
@@ -159,21 +199,38 @@ def runtime_root(configured, mount):
     return root
 
 
+def normalized_host_config(config, error):
+    allowed = set(HOST_CONFIG_FIELDS) | ENGINE_MANAGED_HOST_FIELDS | {'OomKillDisable'}
+    # Docker represents the default OOM killer behavior as either null or false.
+    oom_kill_disabled = config.get('OomKillDisable')
+    require((oom_kill_disabled is None or oom_kill_disabled is False)
+            and all(key in allowed or not value for key, value in config.items()), error)
+    return {key: config.get(key) for key in HOST_CONFIG_FIELDS}
+
+
+def validate_candidate_host_config(root, live, candidate):
+    expected = normalized_host_config(live, 'Live container settings differ from the supported website configuration')
+    actual = normalized_host_config(candidate, 'Candidate container has unsupported host settings')
+    # The runtime bind is relocated so the candidate serves its image's code.
+    expected['Binds'] = [f'{root}:/runtime:ro']
+    require(expected == actual, 'Candidate container security or resource settings differ from the live container')
+
+
 def runtime_options(root, config, container):
+    error = 'Live container settings differ from the supported website configuration'
+    config = normalized_host_config(config, error)
     expected = {
         'NetworkMode': 'host', 'ReadonlyRootfs': True, 'CapDrop': ['ALL'],
         'SecurityOpt': ['no-new-privileges'], 'CgroupnsMode': 'private', 'IpcMode': 'private',
         'Runtime': 'runc',
     }
-    allowed = {*expected, 'Binds', 'ConsoleSize', 'LogConfig', 'MaskedPaths', 'Memory',
-               'MemorySwap', 'ReadonlyPaths', 'RestartPolicy', 'ShmSize'}
     require(all(config.get(key) == value for key, value in expected.items())
-            and not any(value for key, value in config.items() if key not in allowed)
             and config.get('RestartPolicy') == {'Name': 'unless-stopped', 'MaximumRetryCount': 0}
-            and config.get('Memory', 0) > 0 and config.get('MemorySwap', 0) >= config['Memory']
+            and isinstance(config['Memory'], int) and config['Memory'] > 0
+            and isinstance(config['MemorySwap'], int) and config['MemorySwap'] >= config['Memory']
             and container == {'User': '1000:1000', 'WorkingDir': '/site',
                               'Labels': None, 'Healthcheck': None},
-            'Live container settings differ from the supported website configuration')
+            error)
     options = ['--network', 'host', '--restart', 'unless-stopped', '--read-only',
                '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--user', '1000:1000',
                '--cgroupns', 'private', '--ipc', 'private', '--runtime', 'runc',
@@ -390,9 +447,7 @@ def deploy(root, previous, image, options, environment, fingerprint, files):
         try:
             old_config = inspect('container', previous, 'HostConfig')
             new_config = inspect('container', candidate, 'HostConfig')
-            # The runtime bind is relocated so the candidate serves its image's code.
-            old_config['Binds'] = [f'{root}:/runtime:ro']
-            require(old_config == new_config, 'Candidate container security settings differ from the live container')
+            validate_candidate_host_config(root, old_config, new_config)
         except BaseException:
             docker('rm', candidate)
             raise
@@ -453,6 +508,10 @@ def remote(configured, fingerprint, changed, dry, size):
     return status
 
 
+def safe_remote_error(message):
+    return message if message in SAFE_REMOTE_ERRORS else REMOTE_FAILURE
+
+
 def cli():
     import logging
 
@@ -501,13 +560,8 @@ def cli():
         'deployed': 'Website deployed. Local and public health checks passed.',
         'deployed with cleanup pending': 'Website deployed and healthy. Old image or container cleanup needs attention.',
     }
-    errors = {
-        'failure: Website cutover failed; rollback verified': 'Website cutover failed; rollback verified',
-        'failure: Website cutover failed and rollback could not be verified':
-            'Website cutover failed and rollback could not be verified',
-    }
     if exit_code != 0 or status not in messages:
-        raise DeploymentError(errors.get(status, 'Website server verification or deployment failed'))
+        raise DeploymentError(safe_remote_error(status.removeprefix('failure: ')))
     title = 'Website dry run' if args.dry_run else 'Website deployment'
     summary = f'{title} · {messages[status]}\n\nCode fingerprint `{fingerprint}`'
     print(summary, flush=True)
@@ -530,7 +584,8 @@ if __name__ == '__main__':
         else:
             cli()
     except DeploymentError as error:
-        message = f'failure: {error}'
+        details = safe_remote_error(str(error)) if is_remote else str(error)
+        message = f'failure: {details}'
         print(message, flush=True)
         if not is_remote and (path := os.getenv('GITHUB_STEP_SUMMARY')):
             with Path(path).open('a') as handle:

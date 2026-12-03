@@ -60,6 +60,39 @@ class WebsiteCodeTests(unittest.TestCase):
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_created_candidate_can_differ_in_engine_managed_host_fields(self):
+        root = Path('/opt/site')
+        live = {
+            'NetworkMode': 'host', 'ReadonlyRootfs': True, 'CapDrop': ['ALL'],
+            'SecurityOpt': ['no-new-privileges'], 'CgroupnsMode': 'private', 'IpcMode': 'private',
+            'Runtime': 'runc', 'RestartPolicy': {'Name': 'unless-stopped', 'MaximumRetryCount': 0},
+            'Memory': 512 * 1024**2, 'MemorySwap': 1024**3, 'ShmSize': 64 * 1024**2,
+            'LogConfig': {'Type': 'json-file', 'Config': {'max-size': '10m'}},
+            'Binds': ['/opt/site:/site:ro'], 'OomKillDisable': None, 'Privileged': False,
+            'MaskedPaths': ['/proc/kcore'], 'ReadonlyPaths': ['/proc/sys'], 'ConsoleSize': [24, 80],
+        }
+        candidate = {
+            **live, 'Binds': ['/opt/site:/runtime:ro'], 'OomKillDisable': False,
+            'MaskedPaths': None, 'ReadonlyPaths': None, 'ConsoleSize': [0, 0],
+        }
+        website.validate_candidate_host_config(root, live, candidate)
+        self.assertEqual(live['Binds'], ['/opt/site:/site:ro'])
+        for field, value in {
+            'ReadonlyRootfs': False, 'CapDrop': [], 'SecurityOpt': [],
+            'Privileged': True, 'CapAdd': ['SYS_ADMIN'], 'Devices': [{'PathOnHost': '/dev/fixture'}],
+            'OomKillDisable': True, 'Memory': 0, 'Binds': ['/opt/site:/runtime:rw'],
+        }.items():
+            with self.subTest(field=field), self.assertRaises(website.DeploymentError):
+                website.validate_candidate_host_config(root, live, {**candidate, field: value})
+
+    def test_remote_error_summary_uses_only_known_safe_messages(self):
+        for message in ('Candidate container has unsupported host settings',
+                        'public health check failed for /api/v1/updater',
+                        'Website cutover failed; rollback verified'):
+            self.assertEqual(website.safe_remote_error(message), message)
+            self.assertEqual(website.safe_remote_error(message + ' /opt/private'), website.REMOTE_FAILURE)
+        self.assertEqual(website.safe_remote_error('unexpected remote output'), website.REMOTE_FAILURE)
+
     def test_unsafe_roots_are_rejected(self):
         for value in ('', '/tmp/site', '/opt', '/opt/../temp', '/opt/site/..',
                       '/opt/site//nested', '/opt/site;command', '/opt/site\n'):
