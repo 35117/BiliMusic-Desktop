@@ -114,6 +114,7 @@ type RankedListModel = {
 | `workspace.open(target)` | `{kind:'search', query}`、`{kind:'track', track: TrackRef}`、`{kind:'video', source: SourceId}`、`{kind:'playlist', playlist: PlaylistRef}`、`{kind:'collection', collection: CollectionRef}`、`{kind:'settings', section:'account'}` 或 `{kind:'external', url}` | 应用内操作解析经过授权的引用。外链另需 `workspace.external`，由宿主显示目的地址 |
 | `workspace.showActions({target, actions?})` | 用宿主菜单展示当前内容允许的动作。视频可包含打开视频、打开合集、播放、下一首播放、加入歌单、收藏合集及下载。返回用户操作结果或取消 | 复用各动作的权限检查、参数校验、确认和后端入口。视频下载由用户选择分 P 和目标目录 |
 | `workspace.notify({severity, message, command?})` | 在应用内发送通知，命令必须是自己的声明 | `workspace.notify`，限制频次 |
+| `notifications.send({title, body?})` | 通过系统通知中心显示通知。系统尚未授权时返回 `permission_denied`，可先调用 `host.requestPermission('notifications.send')` 由用户授权 | `notifications.send`。首次使用需用户在系统中允许通知；HarmonyOS 不提供此能力 |
 | `workspace.prompt({kind, title, detail, options?})` | 由宿主展示确认、选项、输入或进度提示，返回用户选择或交互句柄 | 用户动作触发。宿主标注发起插件。敏感写入仍由对应能力完成授权 |
 | `workspace.updateProgress(handle, {completed?, total?, message?, done?})` | 更新或完成由本插件发起的进度提示 | 用户取消时触发操作的取消信号 |
 | `workspace.getAppearance()` | 返回当前主题标识、浅深色、减少动效和公开主题变量 | 系统外观只读；用户在主题设置里选择全局主题 |
@@ -299,6 +300,7 @@ B 站关联收藏夹遵循远程视频级规则，按 BV 去重，在 `applied[]
 | 权限组 | `name` 值 | `scope` |
 | --- | --- | --- |
 | 界面 | `views.open`、`views.contribute`、`workspace.notify`、`workspace.external` | 分别用于自定义页面、应用内槽位、消息和外链。外链可限定到 HTTPS 来源 |
+| 系统 | `notifications.send` | 发送系统通知。插件授权之外，还要求用户在操作系统中允许 BiliMusic 发送通知 |
 | 播放 | `player.read`、`player.control`、`player.queue.write` | 控制和队列支持按上文动作白名单声明。宿主控制时效和上下文 |
 | 音乐数据 | `catalog.search`、`library.read`、`library.write`、`metadata.read`、`metadata.write`、`lyrics.read`、`lyrics.write`、`chapters.read`、`chapters.write`、`statistics.read` | 曲库查询和写入可限定对象类型、目标和动作。章节能力固定为当前分 P，实际目标由令牌约束 |
 | 下载 | `downloads.read`、`downloads.request`、`downloads.manage` | 管理按动作授权，宿主按账号和任务句柄限制范围 |

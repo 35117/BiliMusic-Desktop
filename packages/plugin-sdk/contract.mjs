@@ -175,6 +175,7 @@ export const METHODS = Object.freeze({
   'workspace.open': owned([target]),
   'workspace.showActions': owned([object({target}, {actions: array(one('open', 'openCollection', 'play', 'queue', 'playlist', 'bookmark', 'download'), 7)})]),
   'workspace.notify': define('workspace.notify', [object({severity: one('info', 'warning', 'error', 'success'), message: text(1_024)}, {command: localId})]),
+  'notifications.send': define('notifications.send', [object({title: text(160)}, {body: text(1_024, 0)})]),
   'workspace.prompt': owned([object({kind: one('confirm', 'select', 'input', 'progress'), title: text(160), detail: text(2_048, 0)}, {options: record(json)})]),
   'workspace.updateProgress': owned([handle, object({}, {completed: integer(), total: integer(), message: text(1_024, 0), done: bool})]),
   'workspace.getAppearance': owned(),

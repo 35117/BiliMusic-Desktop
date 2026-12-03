@@ -6,7 +6,7 @@ export type Cursor = string
 export type Platform = 'macos' | 'windows' | 'linux' | 'ios' | 'android' | 'car' | 'harmony'
 export type ErrorCode = 'invalid_argument' | 'unsupported' | 'not_found' | 'permission_denied' | 'user_cancelled' | 'cancelled' | 'stale_context' | 'conflict' | 'read_only' | 'auth_required' | 'verification_required' | 'offline' | 'upstream_error' | 'rate_limited' | 'busy' | 'limit_exceeded' | 'timeout' | 'internal'
 export type CapabilityReason = 'platform_excluded' | 'implementation_missing' | 'webview_incompatible' | 'permission_required' | 'system_permission_required' | 'device_missing' | 'session_required'
-export type PermissionName = 'views.open' | 'views.contribute' | 'workspace.notify' | 'workspace.external' | 'player.read' | 'player.control' | 'player.queue.write' | 'catalog.search' | 'library.read' | 'library.write' | 'metadata.read' | 'metadata.write' | 'lyrics.read' | 'lyrics.write' | 'chapters.read' | 'chapters.write' | 'statistics.read' | 'downloads.read' | 'downloads.request' | 'downloads.manage' | 'files.read' | 'files.write' | 'clipboard.read' | 'clipboard.write' | 'audio.capture' | 'audio.current' | 'audio.decode' | 'http.request' | 'accounts.connect' | 'accounts.request' | 'tasks.background' | 'extensions.provide' | 'extensions.call'
+export type PermissionName = 'views.open' | 'views.contribute' | 'workspace.notify' | 'notifications.send' | 'workspace.external' | 'player.read' | 'player.control' | 'player.queue.write' | 'catalog.search' | 'library.read' | 'library.write' | 'metadata.read' | 'metadata.write' | 'lyrics.read' | 'lyrics.write' | 'chapters.read' | 'chapters.write' | 'statistics.read' | 'downloads.read' | 'downloads.request' | 'downloads.manage' | 'files.read' | 'files.write' | 'clipboard.read' | 'clipboard.write' | 'audio.capture' | 'audio.current' | 'audio.decode' | 'http.request' | 'accounts.connect' | 'accounts.request' | 'tasks.background' | 'extensions.provide' | 'extensions.call'
 export const HOST_API_VERSION: 2
 
 export class PluginError extends Error {
@@ -177,6 +177,9 @@ export interface Sdk {
     updateProgress: Async<[handle: Handle, state: {completed?: number; total?: number; message?: string; done?: boolean}], void>
     getAppearance: Async<[], Appearance>
     on: EventSubscriber<{appearanceChanged: Appearance; visibilityChanged: {visible: boolean}}>
+  }
+  readonly notifications: {
+    send: Async<[input: {title: string; body?: string}], void>
   }
   readonly settings: {
     read: Async<[], SettingsSnapshot>

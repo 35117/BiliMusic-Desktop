@@ -13,6 +13,8 @@ import {musicHandlers, playerSnapshot, trackInfo, type Handler} from './music'
 import {downloadInfo, libraryHandlers} from './library'
 import {audioCaptureAvailable, disconnectedAccountView, ioHandlers} from './io'
 import {appearance, createApplicationHandlers, disposeHostedState, reconcileScheduledTasks, suspendScheduledTasks} from './workspace'
+import {notificationHandlers} from './notifications'
+import {requestSystemNotificationPermission, systemNotificationPermission} from '../../services/systemNotifications'
 import {checkCall, failure, PluginCallError, PluginSession, record, requireAction, string, type Call, type Data, type Grant, type PluginManifest} from './context'
 import {installExtensionAppearance} from './appearanceRuntime'
 import {isPureTheme, themeDeclarations} from './theme'
@@ -88,19 +90,21 @@ const platformHandlers: Record<string, Handler> = {
     const snapshot = usePluginStore.getState().snapshot ?? (await readPluginSnapshot())
     session.check()
     checkCall(call)
+    const capabilities = await Promise.all(
+      session.manifest.permissions.map(async permission => {
+        const granted = session.grants.some(grant => grant.name === permission.name)
+        const audio = ['audio.current', 'audio.decode'].includes(permission.name)
+        const unavailable = permission.name === 'audio.capture' ? !audioCaptureAvailable() : audio && typeof AudioContext !== 'function'
+        const systemIssue = permission.name === 'notifications.send' && granted && (await systemNotificationPermission()) !== 'granted' ? ('system_permission_required' as const) : undefined
+        return [permission.name, pluginCapability(snapshot, permission, session.manifest, granted, unavailable ? 'implementation_missing' : systemIssue)] as const
+      })
+    )
     return {
       platform: snapshot.platform,
       appVersion: snapshot.appVersion,
       hostApiVersion: HOST_API_VERSION,
       locale: navigator.language,
-      capabilities: Object.fromEntries(
-        session.manifest.permissions.map(permission => {
-          const granted = session.grants.some(grant => grant.name === permission.name)
-          const audio = ['audio.current', 'audio.decode'].includes(permission.name)
-          const unavailable = permission.name === 'audio.capture' ? !audioCaptureAvailable() : audio && typeof AudioContext !== 'function'
-          return [permission.name, pluginCapability(snapshot, permission, session.manifest, granted, unavailable ? 'implementation_missing' : undefined)]
-        })
-      ),
+      capabilities: Object.fromEntries(capabilities),
       limits: {fileChunkBytes: FILE_CHUNK_BYTES, audioDurationMs: 15000}
     }
   },
@@ -112,10 +116,12 @@ const platformHandlers: Record<string, Handler> = {
     const platform = snapshot?.platform
     if (!permission || (permission.platforms && (!platform || !permission.platforms.includes(platform)))) return 'denied'
     if (!supportsPluginPermission(snapshot, name, session.manifest)) return 'denied'
-    if (session.grants.some(entry => entry.name === name)) return 'granted'
+    const systemGranted = async () => name !== 'notifications.send' || (await requestSystemNotificationPermission()) === 'granted'
+    if (session.grants.some(entry => entry.name === name)) return (await systemGranted()) ? 'granted' : 'denied'
     await invoke('extension_focus_main', {request: call.request})
     checkCall(call)
-    return (await usePluginStore.getState().grantPermission(session.manifest.id, permission, call.signal)) ? 'granted' : 'denied'
+    const granted = await usePluginStore.getState().grantPermission(session.manifest.id, permission, call.signal)
+    return granted && (await systemGranted()) ? 'granted' : 'denied'
   },
   'views.publishSlot'(session, call) {
     const id = string(call.args[0], 64)
@@ -190,7 +196,7 @@ export function notifyPluginSettingsChanged(plugin: string, snapshot: unknown) {
 }
 
 const applicationHandlers = createApplicationHandlers(ports)
-const handlers: Record<string, Handler> = {...musicHandlers, ...libraryHandlers, ...ioHandlers, ...applicationHandlers, ...platformHandlers}
+const handlers: Record<string, Handler> = {...musicHandlers, ...libraryHandlers, ...ioHandlers, ...applicationHandlers, ...notificationHandlers, ...platformHandlers}
 
 async function request(call: Call) {
   checkCall(call)

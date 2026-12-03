@@ -196,6 +196,7 @@ const permissionLabels: Record<string, string> = {
   'views.open': '打开插件页面',
   'views.contribute': '更新插件提供的界面内容',
   'workspace.notify': '显示插件消息',
+  'notifications.send': '发送系统通知',
   'workspace.external': '打开外部网站',
   'player.read': '读取播放状态和队列',
   'player.control': '控制播放',

@@ -17,6 +17,7 @@ const requests = {
   'views.publishSlot': ['ranking', {status: 'ready', rows: [{id: 'song', title: 'Title'}], layout: {span: 'full', maxColumns: 1}}],
   'workspace.open': [{kind: 'video', source}], 'workspace.showActions': [{target: {kind: 'video', source}, actions: ['download']}],
   'workspace.notify': [{severity: 'success', message: 'Saved'}],
+  'notifications.send': [{title: 'BiliMusic', body: 'Saved'}],
   'workspace.prompt': [{kind: 'progress', title: 'Request', detail: ''}], 'workspace.updateProgress': ['task', {completed: 1}],
   'workspace.getAppearance': [], 'settings.get': [], 'settings.read': [], 'settings.update': [{enabled: true}],
   'diagnostics.log': ['info', 'ready', {count: 1}], 'diagnostics.readOwn': [],
