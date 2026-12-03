@@ -63,6 +63,6 @@ test('the low-specificity global button reset keeps browser chrome off bare butt
 test('application glyphs import Lucide only through the shared icon layer', async () => {
   for (const [path, text] of await sources('src', /\.[cm]?[jt]sx?$/)) {
     if (path === 'src/shared/icons.tsx') continue
-    assert.doesNotMatch(text, /(?:\bfrom\s*|\bimport\s*|\b(?:import|require)\s*\(\s*)['"`]lucide-react(?:\/[^'"`]+)?['"`]/, path)
+    assert.ok(!text.includes('lucide-react'), `${path} imports Lucide outside the shared icon layer`)
   }
 })
