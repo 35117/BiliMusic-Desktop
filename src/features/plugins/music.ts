@@ -53,16 +53,28 @@ function videoReference(raw: unknown): VideoReference {
   return {bvid: source.videoId as string, cid: source.partId === undefined ? undefined : integer(Number(string(source.partId)), 1), page: source.part === undefined ? undefined : integer(source.part, 1)}
 }
 
+const bareVideoPath = /^(BV[\da-zA-Z]{10})\/?$/
+const schemePath = /^https?:\/\//
+const videoHostPath = /^(?:www\.|m\.)?bilibili\.com\/video\//
+function bvidFromPath(path: string): string | undefined {
+  const bare = bareVideoPath.exec(path)
+  if (bare) return bare[1]
+  const scheme = schemePath.exec(path)
+  const rest = scheme ? path.slice(scheme[0].length) : path
+  const host = videoHostPath.exec(rest)
+  return host ? bareVideoPath.exec(rest.slice(host[0].length))?.[1] : undefined
+}
+
 function resolveReference(session: PluginSession, raw: unknown): VideoReference {
   const input = record(raw)
   if (input.candidate) return session.read<VideoReference>('video', input.candidate)
   if (input.source) return videoReference(input.source)
   const url = string(input.url)
   const path = url.split(/[?#]/, 1)[0]
-  const match = /^(?:(?:https?:\/\/)?(?:www\.|m\.)?bilibili\.com\/video\/)?(BV[\da-zA-Z]{10})\/?$/.exec(path)
-  if (!match || /[\r\n]/.test(url)) failure('invalid_argument', '请输入有效的 B 站视频链接或 BV 号')
+  const bvid = bvidFromPath(path)
+  if (!bvid || /[\r\n]/.test(url)) failure('invalid_argument', '请输入有效的 B 站视频链接或 BV 号')
   const page = /[?&]p=([1-9]\d*)/.exec(url)?.[1]
-  return {bvid: match[1], page: page ? integer(Number(page), 1) : undefined}
+  return {bvid, page: page ? integer(Number(page), 1) : undefined}
 }
 
 function song(raw: unknown): SongOrigin {

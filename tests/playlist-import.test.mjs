@@ -85,3 +85,13 @@ test('搜索词保留共用版本标记，Inst/Orch 的简化只影响召回不�
     assert.match(importKeyword(song), new RegExp(edition, 'i'))
   }
 })
+
+test('Spotify playlist paths keep the optional intl prefix and trailing punctuation rules', async () => {
+  const {outputFiles} = await build({entryPoints: ['src/services/playlistImportModel.ts'], bundle: true, write: false, format: 'esm', platform: 'node'})
+  const {isSpotifyPlaylistLink} = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
+  const id = '37i9dQZF1DZ06evO3eIivx'
+  for (const url of [`https://open.spotify.com/playlist/${id})`, `https://open.spotify.com/intl-pt-br/playlist/${id}`, `https://open.spotify.com/intl-${'a'.repeat(100000)}/playlist/${id}`])
+    assert.equal(isSpotifyPlaylistLink(url), true, url)
+  for (const url of [`https://open.spotify.com/intl-zh/playlist/${id.slice(1)}`, `https://open.spotify.com/playlist/${id.slice(1)}`, `https://open.spotify.com/intl-zh-hans/track/${id}`])
+    assert.equal(isSpotifyPlaylistLink(url), false, url)
+})

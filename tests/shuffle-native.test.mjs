@@ -83,9 +83,18 @@ test('autonomous native drivers route foreground next and previous into the same
   assert.match(swift, /case "previous": advance\(-1\)/)
   const android = await readFile('native/android-player/android/src/main/java/PlaybackService.kt', 'utf8')
   // ktlint may wrap a single-statement `when` branch into a block body.
-  assert.match(android, /"next" ->\s*(?:\{\s*)?advance\(1\)/)
-  assert.match(android, /"previous" ->\s*(?:\{\s*)?advance\(-1\)/)
+  assert.match(android, /"next" ->\s*(?:\{\s*|)advance\(1\)/)
+  assert.match(android, /"previous" ->\s*(?:\{\s*|)advance\(-1\)/)
   const harmony = await readFile('native/ohos-player/ohos/PlayerPlugin.ets', 'utf8')
   assert.match(harmony, /case 'next': await this.advance\(1\)/)
   assert.match(harmony, /case 'previous': await this.advance\(-1\)/)
+})
+test('native driver assertions accept an optional block body and reject other calls', () => {
+  const pattern = /"next" ->\s*(?:\{\s*|)advance\(1\)/
+  assert.match('"next" -> advance(1)', pattern)
+  assert.match('"next" -> {\n    advance(1)', pattern)
+  assert.doesNotMatch('"next" -> advance(2)', pattern)
+  assert.doesNotMatch('"next" -> other(1)', pattern)
+  // Long whitespace between the branch and the call must not backtrack.
+  assert.match(`"next" -> ${' '.repeat(50000)}advance(1)`, pattern)
 })

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 const code = await build({entryPoints: ['src/domain/lyricAlignment.ts'], bundle: true, write: false, format: 'esm', platform: 'node'})
 const {alignLyricTiming} = await import(`data:text/javascript;base64,${Buffer.from(code.outputFiles[0].text).toString('base64')}`)
+const lyricText = await build({entryPoints: ['src/domain/lyricText.ts'], bundle: true, write: false, format: 'esm', platform: 'node'})
+const {isLyricCredit} = await import(`data:text/javascript;base64,${Buffer.from(lyricText.outputFiles[0].text).toString('base64')}`)
 const phrases = ['风吹过树梢轻轻哼着旋律', '当熟悉的歌再次响起', '把每段旅程写进音符里', '沿着星光找到你的方向', '愿所有等待都有回响', '让远方的灯火照亮归途', '我在四季的尽头等你', '请把心事交给晚风']
 const lyrics = phrases.map((text, i) => ({text, timeMs: 10_000 + i * 8_000}))
 const shifted = (offset, lines = lyrics) => lines.map(l => ({...l, timeMs: l.timeMs + offset}))
@@ -230,4 +232,11 @@ test('one repeated phrase is insufficient even when both time axes contain many 
   const song = Array.from({length: 600}, (_, i) => ({text: phrases[0], timeMs: 10000 + i * 5000}))
   const captions = Array.from({length: 2000}, (_, i) => ({text: phrases[0], timeMs: 12500 + i * 5000}))
   assert.deepEqual(alignLyricTiming(song, captions), {ok: false, reason: 'insufficient'})
+})
+
+test('credit prefixes keep the same matches for abbreviated and full labels', () => {
+  for (const value of ['演唱：王菲', '弦乐：', '弦乐编写：某人', '弦乐监制：某人', '弦乐录音：某人', '弦乐录音师：某人', '弦乐录音棚：某人', 'lyrics：', 'lyric：', 'lyrics by：', 'lyricsby：', 'lyric by：', 'music by：'])
+    assert.equal(isLyricCredit(value), true, value)
+  for (const value of ['弦乐编曲：某人', '弦乐录音室：某人', 'lyrics song：', 'music：', '演唱者：王菲', '弦乐' + '录音'.repeat(10000) + '：'])
+    assert.equal(isLyricCredit(value), false, value.slice(0, 12))
 })

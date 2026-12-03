@@ -49,6 +49,12 @@ function validatePattern(value, pattern, field) {
   requireValue(typeof value === 'string' && value === value.trim() && pattern.test(value), field)
 }
 
+// Equivalent to `^[a-z]+(?:\.[a-z]+)+$`: lowercase segments joined by single
+// dots with at least two segments. Checked without a nested quantifier.
+function validatePermissionName(value) {
+  requireValue(typeof value === 'string' && value === value.trim() && /^[a-z.]+$/u.test(value) && value.includes('.') && !value.startsWith('.') && !value.endsWith('.') && !value.includes('..'), 'release permission name')
+}
+
 function validateList(value, field, limit, validateItem, min = 0) {
   requireValue(Array.isArray(value) && value.length >= min && value.length <= limit, field)
   requireValue(new Set(value).size === value.length, `duplicate ${field}`)
@@ -107,7 +113,7 @@ function validateMaintainers(value) {
       validateFields(person, 'maintainer', ['name'], ['github', 'url'])
       validateText(person.name, 'maintainer name', 120)
       requireValue(!/@|(?:^|\D)\d{5,}(?:\D|$)|\bQQ\b/iu.test(person.name), 'maintainer contact')
-      if (person.github !== undefined) validatePattern(person.github, /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/iu, 'maintainer GitHub account')
+      if (person.github !== undefined) validatePattern(person.github, /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9]|)$/iu, 'maintainer GitHub account')
       if (person.url !== undefined) validateHttps(person.url, 'maintainer URL')
     },
     1
@@ -218,7 +224,7 @@ function validateRelease(value, published, executable = false, source = false) {
     }
     validateList(value.permissions, 'release permissions', 64, entry => {
       validateFields(entry, 'release permission', ['name'], ['required', 'platforms', 'scope'])
-      validatePattern(entry.name, /^[a-z]+(?:\.[a-z]+)+$/u, 'release permission name')
+      validatePermissionName(entry.name)
       requireValue(entry.required === undefined || typeof entry.required === 'boolean', 'required permission')
       if (entry.platforms !== undefined) validateList(entry.platforms, 'permission platforms', platforms.length, platform => requireValue(value.platforms.includes(platform), 'permission platform'), 1)
     })

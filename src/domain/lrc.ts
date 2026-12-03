@@ -1,24 +1,76 @@
 import type {LyricCandidate, LyricLine, LyricWord} from './lyrics'
 
-const timestamp = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]/g
+type TimestampToken = {index: number; text: string; minute: string; second: string; fraction?: string}
 
-const wordTimestamp = /<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>/g
-const stampMs = (match: RegExpMatchArray) => Number(match[1]) * 60_000 + Number(match[2]) * 1000 + Number((match[3] || '').padEnd(3, '0').slice(0, 3))
+function readDigits(text: string, start: number, max: number) {
+  let end = start
+  while (end < text.length && end - start < max && text.charCodeAt(end) >= 48 && text.charCodeAt(end) <= 57) end++
+  return end
+}
+
+/** Scan one `\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]` (or `<...>`) token.
+ * The optional fraction is read manually so no quantifier nests another. */
+function readTimestampToken(text: string, start: number, closing: string): TimestampToken | undefined {
+  const minuteEnd = readDigits(text, start + 1, 3)
+  if (minuteEnd === start + 1 || text[minuteEnd] !== ':') return undefined
+  const secondEnd = readDigits(text, minuteEnd + 1, 2)
+  if (secondEnd === minuteEnd + 1) return undefined
+  let end = secondEnd
+  let fraction: string | undefined
+  const separator = text[end]
+  if (separator === '.' || separator === ':') {
+    const fractionEnd = readDigits(text, end + 1, 3)
+    if (fractionEnd > end + 1) {
+      fraction = text.slice(end + 1, fractionEnd)
+      end = fractionEnd
+    }
+  }
+  if (text[end] !== closing) return undefined
+  return {index: start, text: text.slice(start, end + 1), minute: text.slice(start + 1, minuteEnd), second: text.slice(minuteEnd + 1, secondEnd), fraction}
+}
+
+function timestampTokens(text: string, opening: string, closing: string) {
+  const tokens: TimestampToken[] = []
+  let cursor = 0
+  while (cursor < text.length) {
+    const start = text.indexOf(opening, cursor)
+    if (start < 0) break
+    const token = readTimestampToken(text, start, closing)
+    if (token) {
+      tokens.push(token)
+      cursor = token.index + token.text.length
+    } else cursor = start + 1
+  }
+  return tokens
+}
+
+function withoutTimestamps(text: string, tokens: readonly TimestampToken[]) {
+  let result = ''
+  let cursor = 0
+  for (const token of tokens) {
+    result += text.slice(cursor, token.index)
+    cursor = token.index + token.text.length
+  }
+  return result + text.slice(cursor)
+}
+
+const stampMs = (token: TimestampToken) => Number(token.minute) * 60_000 + Number(token.second) * 1000 + Number((token.fraction || '').padEnd(3, '0').slice(0, 3))
 export function parseLrc(source: string): LyricLine[] {
   const lines: LyricLine[] = []
   for (const rawLine of source.split(/\r?\n/)) {
-    const body = rawLine.replace(timestamp, '').trim()
-    const text = body.replace(wordTimestamp, '')
-    const marks = [...body.matchAll(wordTimestamp)]
+    const lineTokens = timestampTokens(rawLine, '[', ']')
+    const body = withoutTimestamps(rawLine, lineTokens).trim()
+    const marks = timestampTokens(body, '<', '>')
+    const text = withoutTimestamps(body, marks)
     const words: LyricWord[] = []
     for (let i = 0; i + 1 < marks.length; i++) {
-      const word = body.slice(marks[i].index + marks[i][0].length, marks[i + 1].index)
+      const word = body.slice(marks[i].index + marks[i].text.length, marks[i + 1].index)
       const startTimeMs = stampMs(marks[i]),
         endTimeMs = stampMs(marks[i + 1])
       if (word && endTimeMs > startTimeMs && endTimeMs - startTimeMs <= 60_000) words.push({text: word, startTimeMs, endTimeMs})
       else if (word && endTimeMs === startTimeMs && /^[\s\p{P}\p{S}]+$/u.test(word) && words.length) words[words.length - 1].text += word
     }
-    for (const match of rawLine.matchAll(timestamp)) {
+    for (const match of lineTokens) {
       const timeMs = stampMs(match)
       // Use word timing only if it covers the complete, unchanged sentence.
       const validWords = words.length > 0 && words.map(word => word.text).join('') === text && words.every((word, index) => word.startTimeMs >= timeMs && (!index || word.startTimeMs >= words[index - 1].endTimeMs))

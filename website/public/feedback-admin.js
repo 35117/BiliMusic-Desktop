@@ -25,7 +25,11 @@ const largeImage = $('#admin-large-image')
 const compactView = matchMedia('(max-width: 720px)')
 const dates = new Intl.DateTimeFormat('zh-CN', {dateStyle: 'short', timeStyle: 'short'})
 const editable = ['title', 'category', 'message', 'status']
-const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
+function isUuid(value) {
+  if (typeof value !== 'string' || value.length !== 36) return false
+  const parts = value.split('-')
+  return parts.length === 5 && parts[0].length === 8 && parts[1].length === 4 && parts[2].length === 4 && parts[3].length === 4 && parts[4].length === 12 && parts.every(part => /^[a-f0-9]+$/i.test(part))
+}
 const detailPanels = ['#admin-record', '#admin-editor', '#admin-detail-actions', '#admin-collaboration']
 const byStatus = ['all', ...Object.keys(statuses)]
 let selectedId = ''
@@ -157,7 +161,7 @@ function showWorkspace() {
   }
   loadFeedbackPage(wasHidden ? 1 : currentPage)
   const id = new URL(location.href).searchParams.get('id')
-  if (wasHidden && id && uuid.test(id)) loadDetail(id)
+  if (wasHidden && id && isUuid(id)) loadDetail(id)
 }
 
 function dateText(value) {

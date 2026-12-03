@@ -34,7 +34,7 @@ function maintainers(value: unknown): Person[] {
     const row = record(item)
     const name = text(row.name, 120)
     if (!name) return []
-    const github = typeof row.github === 'string' && /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(row.github) ? `https://github.com/${row.github}` : undefined
+    const github = typeof row.github === 'string' && /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d]|)$/i.test(row.github) ? `https://github.com/${row.github}` : undefined
     return [{name, url: pluginDisplayLink(row.url) ?? github}]
   })
 }

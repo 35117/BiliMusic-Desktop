@@ -7,7 +7,6 @@ const deriveKey = promisify(scrypt)
 const scryptOptions = {N: 2 ** 14, r: 8, p: 5}
 const prefix = '/api/admin/feedback'
 const hashFormat = /^scrypt-v1:([0-9a-f]{32}):([0-9a-f]{64})$/
-const uuidFormat = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const sessionFormat = /^[A-Za-z0-9_-]{43}$/
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp']
 const listOrders = new Map([
@@ -19,6 +18,20 @@ const pageSize = 25
 const sessionSeconds = 8 * 60 * 60
 const loginWindowMs = 15 * 60 * 1000
 const utcTimestamp = `YYYY-MM-DD"T"HH24:MI:SS.US"Z"`
+
+function isUuid(value) {
+  if (typeof value !== 'string' || value.length !== 36) return false
+  const parts = value.split('-')
+  return (
+    parts.length === 5 &&
+    parts[0].length === 8 &&
+    parts[1].length === 4 &&
+    parts[2].length === 4 &&
+    parts[3].length === 4 &&
+    parts[4].length === 12 &&
+    parts.every(part => /^[0-9a-f]+$/i.test(part))
+  )
+}
 
 export async function hashFeedbackAdminPassword(password) {
   if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 1024) {
@@ -82,7 +95,7 @@ function validateEdit(body) {
     throw new HttpError(400, '存在无法修改的反馈字段。')
   }
   if (expectedUpdatedAt != null) {
-    if (typeof expectedUpdatedAt !== 'string' || expectedUpdatedAt.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}(?:\d{3})?Z$/.test(expectedUpdatedAt)) {
+    if (typeof expectedUpdatedAt !== 'string' || expectedUpdatedAt.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.(?:\d{3}|\d{6})Z$/.test(expectedUpdatedAt)) {
       throw new HttpError(400, '反馈版本不正确，请刷新后重试。')
     }
     const time = new Date(expectedUpdatedAt)
@@ -400,7 +413,7 @@ export function createFeedbackAdmin({pool, origin, env = process.env, clientAddr
       return true
     }
     const [id, resource, imageId, ...extra] = path.slice(prefix.length + 1).split('/')
-    if (!uuidFormat.test(id) || extra.length) {
+    if (!isUuid(id) || extra.length) {
       throw new HttpError(404, '没有找到这条反馈。')
     }
     if (resource === 'notes' && imageId === undefined) {
@@ -415,7 +428,7 @@ export function createFeedbackAdmin({pool, origin, env = process.env, clientAddr
       json(201, {reply: await appendReply(pool, id, validateReply(input.body))})
       return true
     }
-    if (resource === 'images' && uuidFormat.test(imageId || '')) {
+    if (resource === 'images' && isUuid(imageId || '')) {
       if (req.method !== 'GET') throw new HttpError(405, '不支持此操作。')
       const {
         rows: [image]

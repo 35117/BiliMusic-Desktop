@@ -13,7 +13,37 @@ const protectedFiles = ['organizations.json', 'registry.json']
 const tauriGlobals = new Set(['__TAURI__', '__TAURI_INTERNALS__'])
 const sdkPermissions = new Map(Object.entries(METHODS).map(([method, definition]) => [method, definition.permission]))
 const token = /\b(?:gh[pousr]|npm|github_pat)_[a-z0-9_]{20,}\b/iu
-const keyMaterial = /\b(?:AKIA[A-Z0-9]{16}|BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY)\b/iu
+const awsKey = /\bAKIA[A-Z0-9]{16}\b/iu
+const beginToken = /\bbegin /giu
+const wordCharacter = /\w/
+const keyCharacter = /[A-Za-z0-9]/
+// `\bBEGIN (?:[A-Z0-9]+ )*PRIVATE KEY\b` has nested quantifiers. Scan the
+// space-separated words instead: every word before PRIVATE must be non-empty
+// and followed by a single space, which is exactly what the repetition means.
+// Skipping to the end of a failed run keeps the scan linear: a later BEGIN
+// inside that run would have been reached by the same word walk.
+function hasPrivateKeyMaterial(source) {
+  beginToken.lastIndex = 0
+  let match = beginToken.exec(source)
+  while (match) {
+    let cursor = match.index + match[0].length
+    let found = false
+    for (;;) {
+      if (source.slice(cursor, cursor + 'private key'.length).toLowerCase() === 'private key' && !wordCharacter.test(source[cursor + 'private key'.length] ?? '')) {
+        found = true
+        break
+      }
+      const start = cursor
+      while (keyCharacter.test(source[cursor] ?? '')) cursor++
+      if (cursor === start || source[cursor] !== ' ') break
+      cursor++
+    }
+    if (found) return true
+    beginToken.lastIndex = Math.max(match.index + 1, cursor)
+    match = beginToken.exec(source)
+  }
+  return false
+}
 const includesScope = (older, newer) => Array.isArray(newer) && newer.every(value => older.includes(value))
 const coversPath = (older, newer) => (older.endsWith('/') ? newer.startsWith(older) : newer === older || newer.startsWith(older + '/'))
 
@@ -187,13 +217,13 @@ export function scanArchive({manifest, files}) {
       continue
     }
     const add = message => failures.add(`${path}: ${message}`)
-    if (token.test(source) || keyMaterial.test(source)) add('Potential hardcoded credential')
+    if (token.test(source) || awsKey.test(source) || hasPrivateKeyMaterial(source)) add('Potential hardcoded credential')
     if (/\.(?:[cm]?js)$/iu.test(path)) {
       scanJs(source, declared, add)
       if ((source.match(/\\x[0-9a-f]{2}/giu)?.length ?? 0) >= 25 || /[^\n\r]{30000}/u.test(source)) warnings.push(`${path}: possible obfuscation or very long bundled lines. Compare with the source repository.`)
     } else if (/\.html?$/iu.test(path)) {
       scanHtml(source, add)
-    } else if (/url\(\s*(?:['"]\s*)?javascript:/iu.test(source)) {
+    } else if (/url\(\s*(?:['"]\s*|)javascript:/iu.test(source)) {
       add('Inline executable CSS URL')
     }
   }

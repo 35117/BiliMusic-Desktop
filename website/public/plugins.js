@@ -94,6 +94,12 @@ function httpsLink(value) {
   }
 }
 
+function isGitHubUsername(value) {
+  if (typeof value !== 'string' || value.length < 1 || value.length > 39) return false
+  if (!/[a-z0-9]/i.test(value[0]) || !/[a-z0-9]/i.test(value.at(-1))) return false
+  return /^[a-z0-9-]+$/i.test(value)
+}
+
 function pluginContacts(plugin, community) {
   const maintainers = plugin.maintainers ?? plugin.publisher.maintainers ?? []
   const repository = httpsLink(plugin.repository)
@@ -105,7 +111,7 @@ function pluginContacts(plugin, community) {
   if (maintainers.length) {
     const people = element('ul', 'plugin-maintainers')
     for (const person of maintainers) {
-      const github = typeof person.github === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(person.github) && `https://github.com/${person.github}`
+      const github = isGitHubUsername(person.github) && `https://github.com/${person.github}`
       const href = github || httpsLink(person.url)
       const row = element('li')
       row.append(href ? link(person.name, href, 'plugin-link') : element('span', '', person.name))

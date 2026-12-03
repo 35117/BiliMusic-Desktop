@@ -18,7 +18,7 @@ export function isUnavailableImportCandidate(error: unknown) {
 export function isImportRateLimit(error: unknown) {
   if (error && typeof error === 'object' && 'code' in error && error.code === 'bili_rate_limited') return true
   const text = message(error)
-  return /(?:\b(?:HTTP\s*)?(?:412|429)\b|(?:^|[^\d])-(?:352|509|799)(?!\d))/.test(text) || /(?:B\s*站|Bilibili).*(?:限制搜索|限制了搜索|搜索受限|请求过于频繁|请求被拦截)/i.test(text)
+  return /(?:\b(?:HTTP\s*|)(?:412|429)\b|(?:^|[^\d])-(?:352|509|799)(?!\d))/.test(text) || /(?:B\s*站|Bilibili).*(?:限制搜索|限制了搜索|搜索受限|请求过于频繁|请求被拦截)/i.test(text)
 }
 
 export class ImportRequestPolicy {

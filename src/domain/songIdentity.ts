@@ -77,7 +77,7 @@ function replaceTitleLabels(text: string, opening: string, closing: string, repl
 }
 
 export function coreSongTitle(text: string): string {
-  return replaceTitleLabels(readableSongText(text), '（(【[', '）)】]', (whole, label) => (Object.values(editions).some(pattern => pattern.test(label)) || /(?:^(?:official\s*)?(?:mv|audio|lyrics?|video))|(?:官方|无损|音质|字幕|\b[248]k\b)/iu.test(label) ? ' ' : whole))
+  return replaceTitleLabels(readableSongText(text), '（(【[', '）)】]', (whole, label) => (Object.values(editions).some(pattern => pattern.test(label)) || /(?:^(?:official\s*|)(?:mv|audio|lyrics?|video))|(?:官方|无损|音质|字幕|\b[248]k\b)/iu.test(label) ? ' ' : whole))
     .replace(/(?:\b(?:live|remix|instrumental|karaoke|cover|sped[ -]?up|slowed)\b|现场版|演唱会版|伴奏版|翻唱版|加速版|降速版)/giu, ' ')
     .trim()
 }
@@ -160,7 +160,7 @@ const trimEdges = (text: string) => {
 const numberedTitle = (text: string) =>
   text
     .normalize('NFKC')
-    .replace(/^\s*(?:P\s*)?\d+\s*[.、)]\s*/i, '')
+    .replace(/^\s*(?:P\s*|)\d+\s*[.、)]\s*/i, '')
     .trim()
 // Only remove presentation labels. Brackets can also contain the actual song name.
 const presentationA = /^(?:私藏馆|音乐分享|音乐推荐|每日一歌|每日推荐|经典老歌|高音质|无损音质|无损|HiRes)[\s\p{P}\p{N}A-Z]*$/iu

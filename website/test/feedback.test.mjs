@@ -125,6 +125,44 @@ test('app feedback accepts the current structured device environment only', () =
   })
 })
 
+test('feedback email labels accept 63 characters and reject longer or ambiguous labels', () => {
+  const accepted = `one@${'a'.repeat(63)}.com`
+  assert.equal(validateFeedback({...input, email: accepted}, input.policyVersion).email, accepted)
+  for (const email of [`one@${'a'.repeat(64)}.com`, `one@-${'a'.repeat(10)}.com`, `one@${'a'.repeat(10)}-.com`, `one@${'a'.repeat(100000)}.com`]) {
+    assert.throws(() => validateFeedback({...input, email}, input.policyVersion), {status: 400})
+  }
+})
+
+test('diagnostic field parsers reject ambiguous or oversized values', () => {
+  const operation = '4a19e123-ae8c-417a-b49c-e91f550d6dc3'
+  const base = {operation, area: 'playback', step: 'decode', outcome: 'failed'}
+  const report = (build, fields, area = 'playback', step = 'decode') => ({schemaVersion: 1, operation, records: [{at: 1, build, event: {...base, area, step, ...fields}}]})
+  const accepts = diagnostic => {
+    try {
+      validateFeedback({...input, diagnostic}, input.policyVersion)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const codec = value => accepts(report('0.4.8.50', {codec: value}))
+  const plugin = fields => accepts(report('0.4.8.50', fields, 'plugin', 'plugin-execute'))
+  for (const value of ['mp4a', 'mp4a.40.2', 'fLaC', 'ac-3', 'av01.0.05M.08', 'vp09.']) assert.equal(codec(value), true, value)
+  for (const value of ['MP4A', 'mp4a/40', `mp4a.${'a'.repeat(28)}`, 123, '']) assert.equal(codec(value), false, String(value))
+  for (const value of ['a.b', 'outside.chapter-editor', `a.${'b'.repeat(48)}`]) assert.equal(plugin({pluginId: value, pluginVersion: '1.0.0'}), true, value)
+  for (const value of ['outside/injected', '1a.b', 'a-.b', 'a.b.c', `a.${'b'.repeat(49)}`, `${'a'.repeat(100000)}.b`]) {
+    assert.equal(plugin({pluginId: value, pluginVersion: '1.0.0'}), false, value)
+  }
+  for (const value of ['0.0.0', '2.0.1', '999999999.0.0']) assert.equal(plugin({pluginId: 'a.b', pluginVersion: value}), true, value)
+  for (const value of ['02.1.0', '1.2.3.4.5', '1.2', '1000000000.0.0', `${'1'.repeat(100000)}.0.0`]) {
+    assert.equal(plugin({pluginId: 'a.b', pluginVersion: value}), false, value)
+  }
+  for (const build of ['0.4.8.50', '1.2.3-abc.4', '1.2.3+foo.bar.4', '01.02.03-rc.04']) assert.equal(accepts(report(build, {})), true, build)
+  for (const build of ['1.2.3', '1.2.3-abc', '1.2.3.4.5', '1.2.3-.4', `1.2.3-${'a'.repeat(100000)}.4`]) {
+    assert.equal(accepts(report(build, {})), false, build)
+  }
+})
+
 test('feedback diagnostic attachment accepts one trace and only shareable fields', () => {
   const operation = '4a19e123-ae8c-417a-b49c-e91f550d6dc3'
   const event = {operation, area: 'playback', step: 'decode', outcome: 'failed', source: 'cache', engine: 'android-media-player', code: 'android_media:100:1', bvid: 'BV1EAHyeKEkG', cid: 25704793303}

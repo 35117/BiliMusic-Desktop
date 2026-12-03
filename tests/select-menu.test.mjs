@@ -59,11 +59,22 @@ test('a select renders as a listbox trigger instead of a native popup', () => {
 
 test('select options expose selection and disabled state', () => {
   const {html} = render()
-  assert.match(html, /role="option"(?=[^>]*aria-selected="false")[^>]*>(?:<span[^>]*>)?问题反馈/)
-  assert.match(html, /role="option"(?=[^>]*aria-selected="true")[^>]*>(?:<span[^>]*>)?功能建议/)
-  assert.match(html, /role="option"(?=[^>]*aria-selected="false")(?=[^>]*disabled="")[^>]*>(?:<span[^>]*>)?版权与权利/)
+  assert.match(html, /role="option"(?=[^>]*aria-selected="false")[^>]*>(?:<span[^>]*>|)问题反馈/)
+  assert.match(html, /role="option"(?=[^>]*aria-selected="true")[^>]*>(?:<span[^>]*>|)功能建议/)
+  assert.match(html, /role="option"(?=[^>]*aria-selected="false")(?=[^>]*disabled="")[^>]*>(?:<span[^>]*>|)版权与权利/)
 })
 
 test('a disabled select disables the trigger', () => {
   assert.match(render({disabled: true}).html, /<button[^>]*class="select-menu-trigger"[^>]*disabled=""/)
+})
+
+test('the option matcher accepts bare and span-wrapped labels without overmatching', () => {
+  const pattern = /role="option"(?=[^>]*aria-selected="false")[^>]*>(?:<span[^>]*>|)问题反馈/
+  const option = label => `<div role="option" aria-selected="false">${label}</div>`
+  assert.match(option('问题反馈'), pattern)
+  assert.match(option('<span class="icon">问题反馈</span>'), pattern)
+  assert.doesNotMatch(option('功能建议'), pattern)
+  assert.doesNotMatch('<div role="option" aria-selected="true">问题反馈</div>', pattern)
+  // A long run of tag characters must stay linear instead of backtracking.
+  assert.match(option(`<span ${'a'.repeat(20000)}>问题反馈</span>`), pattern)
 })

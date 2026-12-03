@@ -1,11 +1,27 @@
 import {readFile, writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 
+// Equivalent to `^(\d+)\.(\d+)\.(\d+)(?:-preview(?:\.(\d+))?)?$` without the
+// nested optional groups: split the numeric core from the preview suffix and
+// validate each part with a single anchored quantifier.
+function parseMobileVersion(version) {
+  // `RegExp.exec` coerces its argument with ToString; a template literal has
+  // the same semantics (including throwing for symbols).
+  const text = `${version}`
+  const previewAt = text.indexOf('-preview')
+  const core = previewAt === -1 ? text : text.slice(0, previewAt)
+  const parts = core.split('.')
+  if (parts.length !== 3 || !parts.every(part => /^\d+$/.test(part))) return null
+  const suffix = previewAt === -1 ? '' : text.slice(previewAt + '-preview'.length)
+  if (suffix !== '' && !(suffix.startsWith('.') && /^\d+$/.test(suffix.slice(1)))) return null
+  return [core, ...parts, suffix === '' ? undefined : suffix.slice(1)]
+}
+
 // Preview builds reserve the integer immediately before the next stable release.
 // iOS requires numeric build components: previews use iteration 1–98, stable 99.
 // The visible app version retains SemVer; CFBundleShortVersionString stays numeric.
 export function mobileVersion(version, build = Number(process.env.BILIMUSIC_BUILD_NUMBER ?? '1')) {
-  const match = /^(\d+)\.(\d+)\.(\d+)(?:-preview(?:\.(\d+))?)?$/.exec(version)
+  const match = parseMobileVersion(version)
   if (!match) throw new Error('Mobile builds support stable versions or -preview[.N] versions.')
   const [major, minor, patch] = match.slice(1, 4).map(Number)
   const preview = version.includes('-preview'),

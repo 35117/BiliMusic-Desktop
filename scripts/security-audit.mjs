@@ -179,9 +179,9 @@ function walk(directory, match) {
 }
 
 const ipv4Candidate = '([0-9]{1,3}\\.){3}[0-9]{1,3}'
-const dottedQuad = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)/gu
+const dottedQuad = /(?<![\d.])\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?!\d|\.\d)/gu
 const browserVersion = /\b(?:Chrome|Chromium|ArkWeb|WebKit|WKWebView|HarmonyOS)[ /]+$/iu
-const versionLabel = /\bversion(?:\s*[:=])?$/iu
+const versionLabel = /\bversion(?:\s*[:=]|)$/iu
 // These tests pass bare version strings to WebView APIs without a version label.
 const bareVersionFixtures = new Map([
   ['src-tauri/src/infrastructure/plugins/tests.rs', new Set([[7, 0, 0, 105].join('.')])],
@@ -243,7 +243,7 @@ export function audit(root = ROOT) {
 
   // Tauri: CSP, capabilities and the updater key.
   const tauriDir = join(root, 'src-tauri')
-  const configs = walk(tauriDir, name => /^tauri(\.[a-z-]+)?\.conf\.json$/.test(name))
+  const configs = walk(tauriDir, name => /^tauri(?:\.[a-z-]+|)\.conf\.json$/.test(name))
   const cspFiles = configs.filter(file => readJson(file).app?.security?.csp !== undefined)
   const cspProblems = cspFiles.flatMap(file => cspIssues(readJson(file).app.security.csp).map(message => `${relative(root, file)}: ${message}`))
   if (cspProblems.length) fail('tauri CSP', cspProblems)

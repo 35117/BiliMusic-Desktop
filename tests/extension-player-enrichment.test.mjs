@@ -10,7 +10,7 @@ const stubs = {
     export const toTrackInput = track => track
     export const fromStoredTrack = track => track
     export const lyricMatchVersion = async () => 'first'
-    export const getVideoParts = () => null
+    export const getVideoParts = () => Promise.resolve(globalThis.extensionPlayerFixture.detail ?? null)
     export const searchLyrics = () => null
     export const searchMetadataCatalog = () => null
   `,
@@ -148,4 +148,25 @@ test('the SDK default add still appends to the end of an existing queue', async 
     env.player.queue.map(track => track.id),
     ['current', 'existing-tail', env.track.id]
   )
+})
+
+test('catalog.resolve accepts the same bare IDs and Bilibili link shapes', async () => {
+  const session = new PluginSession('test', {id: 'test.extension'}, [{name: 'catalog.search', scope: {kinds: ['video'], providers: ['bilibili']}}])
+  const detail = {
+    bvid: 'BV1234567890',
+    title: '视频',
+    parts: [
+      {cid: 1, page: 1, title: '分P一', durationSeconds: 60, coverUrl: 'https://example.org/a.jpg'},
+      {cid: 2, page: 2, title: '分P二', durationSeconds: 60, coverUrl: 'https://example.org/b.jpg'}
+    ]
+  }
+  globalThis.extensionPlayerFixture = {detail}
+  const resolve = url => musicHandlers['catalog.resolve'](session, {args: [{url}], context: {}, signal: new AbortController().signal})
+  for (const url of ['BV1234567890', 'https://www.bilibili.com/video/BV1234567890', 'm.bilibili.com/video/BV1234567890/', 'https://bilibili.com/video/BV1234567890/?p=2']) {
+    const result = await resolve(url)
+    assert.equal(result.tracks.length, url.endsWith('p=2') ? 1 : 2, url)
+    assert.equal(result.tracks[0].source.videoId, 'BV1234567890', url)
+  }
+  for (const url of ['BV123456789', 'https://bilibili.com/video/BV1234567890 extra', '//bilibili.com/video/BV1234567890', 'https://evil.test/bilibili.com/video/BV1234567890', 'HTTPS://bilibili.com/video/BV1234567890'])
+    await assert.rejects(resolve(url), {code: 'invalid_argument'}, url)
 })

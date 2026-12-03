@@ -45,3 +45,10 @@ test('Android upgrade code matches the release version', async () => {
   const ios = JSON.parse(await readFile('src-tauri/tauri.ios.conf.json', 'utf8'))
   assert.equal(ios.bundle.iOS.bundleVersion, mobileVersion(pkg.version, 1).iosBundleVersion)
 })
+
+test('preview and build metadata are parsed without nested optional groups', () => {
+  assert.equal(compareVersions('1.2.3-alpha.1+build.9', '1.2.3-alpha.1'), 0)
+  assert.equal(compareVersions('1.2.3+build.9', '1.2.3+build.10'), 0)
+  for (const value of ['1.2.3-', '1.2.3+', '1.2.3-alpha..1', '1.2.3-01']) assert.throws(() => compareVersions(value, '1.2.3'), /版本信息格式异常/, value)
+  assert.throws(() => compareVersions('1.2.3-' + 'a'.repeat(100000), '1.2.3'), /版本信息格式异常/)
+})

@@ -148,3 +148,25 @@ test('built-in comment emotes remain available when the API uses purchase flags;
   )
   assert.equal(packs[0].emotes[0].text, '[笑哭]')
 })
+
+test('LRC timestamp scanning preserves fraction forms, rejects malformed tokens and stays linear', () => {
+  assert.deepEqual(
+    parseLrc('[01:02.345]a\n[01:02:34]b\n[01:02]c\n[1:2.3]d').map(line => [line.timeMs, line.text]),
+    [
+      [62000, 'c'],
+      [62300, 'd'],
+      [62340, 'b'],
+      [62345, 'a']
+    ]
+  )
+  for (const invalid of ['[01:02.]x', '[01:02.3456]y', '[1234:56]z', '[12:345]w']) assert.deepEqual(parseLrc(invalid), [])
+  assert.deepEqual(parseLrc('[[01:02]]q').map(line => [line.timeMs, line.text]), [[62000, '[]q']])
+  assert.deepEqual(parseLrc('[00:01.000]<00:01.000>你<00:02.000>好<00:03.000>')[0].words, [
+    {text: '你', startTimeMs: 1000, endTimeMs: 2000},
+    {text: '好', startTimeMs: 2000, endTimeMs: 3000}
+  ])
+  const long = parseLrc('['.repeat(100000) + '[00:01]x')
+  assert.equal(long.length, 1)
+  assert.equal(long[0].timeMs, 1000)
+  assert.equal(long[0].text.length, 100001)
+})
