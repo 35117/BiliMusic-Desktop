@@ -35,7 +35,8 @@ class HarmonyCloudTests(unittest.TestCase):
             ssh = MagicMock()
             ssh.__enter__.return_value = ssh
             ssh.open_sftp.return_value.__enter__.return_value = sftp
-            with patch.object(release_ohos_toolchain, 'PIN_FILE', pin_path), \
+            with patch.dict(sys.modules, {'paramiko': Mock(SSHException=type('SSHException', (Exception,), {}))}), \
+                    patch.object(release_ohos_toolchain, 'PIN_FILE', pin_path), \
                     patch.object(release_ohos_toolchain, 'connect_release_ssh', return_value=ssh) as connect:
                 pin_path.write_text(json.dumps(pin | {'filename': '../' + pin['filename']}))
                 with self.assertRaisesRegex(ValueError, 'Invalid HarmonyOS CLI toolchain pin'):
@@ -50,6 +51,23 @@ class HarmonyCloudTests(unittest.TestCase):
                 release_ohos_toolchain.fetch_toolchain(destination, 'host', 'user')
                 self.assertEqual(destination.read_bytes(), data)
                 sftp.open.assert_called_with('/opt/bilimusic-ci-toolchains/ohos/' + pin['filename'], 'rb')
+
+    def test_sftp_retries_from_the_last_written_offset(self):
+        ssh = MagicMock()
+        sftp = ssh.__enter__.return_value.open_sftp.return_value.__enter__.return_value
+        first, second = MagicMock(), MagicMock()
+        sftp.open.side_effect = [first, second]
+        first.__enter__.return_value.read.side_effect = [b'c', TimeoutError()]
+        second.__enter__.return_value.read.side_effect = [b'de']
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.dict(sys.modules, {'paramiko': Mock(SSHException=type('SSHException', (Exception,), {}))}), \
+                patch.object(release_ohos_toolchain, 'connect_release_ssh', return_value=ssh), \
+                patch.object(release_ohos_toolchain.time, 'sleep'):
+            target = Path(folder) / 'archive'
+            target.write_bytes(b'ab...f')
+            release_ohos_toolchain.fetch_part('host', 'user', Path('/protected/archive'), target, 2, 5, 6)
+            self.assertEqual(target.read_bytes(), b'abcdef')
+            second.__enter__.return_value.seek.assert_called_once_with(3)
 
     def test_verified_arm64_filename_can_be_packaged_without_rename(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -8,6 +8,8 @@ import secrets
 import stat
 import tarfile
 import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path, PurePosixPath
 
 from publish_release import connect_release_ssh, require
@@ -17,6 +19,8 @@ from release_changelog import ROOT
 REMOTE_DIRECTORY = PurePosixPath('/opt/bilimusic-ci-toolchains/ohos')
 PIN_FILE = ROOT / 'platforms/ohos/cli-toolchain-pin.json'
 TRANSFER_CHUNK = 1024 * 1024
+SFTP_PART_BYTES = 64 * TRANSFER_CHUNK
+SFTP_WORKERS = 16
 
 
 def toolchain_pin():
@@ -46,27 +50,64 @@ def verify_archive(path, pin):
     require(sha256 == pin['sha256'], 'HarmonyOS toolchain archive SHA-256 mismatch')
 
 
+def check_remote_archive(sftp, remote, size):
+    for directory in (REMOTE_DIRECTORY.parent, REMOTE_DIRECTORY):
+        info = sftp.lstat(str(directory))
+        require(stat.S_ISDIR(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o700,
+                'Insecure HarmonyOS toolchain directory')
+    info = sftp.lstat(str(remote))
+    require(stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o600
+            and info.st_size == size, 'Invalid remote HarmonyOS toolchain archive')
+
+
+def fetch_part(host, user, remote, temporary, start, end, size):
+    from paramiko import SSHException
+
+    # Stagger new connections to stay below the server's SSH handshake limit.
+    time.sleep((start // SFTP_PART_BYTES % SFTP_WORKERS) * 0.25)
+    offset = start
+    for attempt in range(4):
+        try:
+            with connect_release_ssh(host, user) as ssh, ssh.open_sftp() as sftp:
+                sftp.get_channel().settimeout(45)
+                with sftp.open(str(remote), 'rb') as source, temporary.open('r+b') as target:
+                    source.seek(offset)
+                    target.seek(offset)
+                    source.prefetch(file_size=end, max_concurrent_requests=64)
+                    while offset < end:
+                        chunk = source.read(min(TRANSFER_CHUNK, end - offset))
+                        if not chunk:
+                            raise EOFError()
+                        target.write(chunk)
+                        offset += len(chunk)
+                    if end == size:
+                        require(not source.read(1), 'Oversized HarmonyOS toolchain archive')
+            return
+        except (OSError, EOFError, SSHException, RuntimeError):
+            if attempt == 3:
+                raise RuntimeError('HarmonyOS toolchain SFTP transfer retries exhausted') from None
+            time.sleep(2 ** attempt)
+
+
 def fetch_toolchain(destination, host, user):
     pin = toolchain_pin()
     remote = REMOTE_DIRECTORY / pin['filename']
+    size = pin['bytes']
     require(host and user, 'Configure release SSH host and user')
-    with atomic_file(destination) as temporary, connect_release_ssh(host, user) as ssh, ssh.open_sftp() as sftp:
-        sftp.get_channel().settimeout(60)
-        for directory in (REMOTE_DIRECTORY.parent, REMOTE_DIRECTORY):
-            info = sftp.lstat(str(directory))
-            require(stat.S_ISDIR(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o700,
-                    'Insecure HarmonyOS toolchain directory')
-        info = sftp.lstat(str(remote))
-        require(stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o600
-                and info.st_size == pin['bytes'], 'Invalid remote HarmonyOS toolchain archive')
-        with sftp.open(str(remote), 'rb') as source, temporary.open('wb') as target:
-            source.prefetch(file_size=pin['bytes'], max_concurrent_requests=64)
-            for offset in range(0, pin['bytes'], TRANSFER_CHUNK):
-                size = min(TRANSFER_CHUNK, pin['bytes'] - offset)
-                chunk = source.read(size)
-                require(len(chunk) == size, 'Truncated HarmonyOS toolchain archive')
-                target.write(chunk)
-            require(not source.read(1), 'Oversized HarmonyOS toolchain archive')
+    with connect_release_ssh(host, user) as ssh, ssh.open_sftp() as sftp:
+        sftp.get_channel().settimeout(45)
+        check_remote_archive(sftp, remote, size)
+    with atomic_file(destination) as temporary:
+        with temporary.open('r+b') as target:
+            target.truncate(size)
+        with ThreadPoolExecutor(max_workers=SFTP_WORKERS) as pool:
+            parts = [pool.submit(fetch_part, host, user, remote, temporary, start,
+                                 min(start + SFTP_PART_BYTES, size), size)
+                     for start in range(0, size, SFTP_PART_BYTES)]
+            for completed, part in enumerate(as_completed(parts), 1):
+                part.result()
+                if len(parts) > 1:
+                    print(f'HarmonyOS toolchain SFTP parts received: {completed}/{len(parts)}', flush=True)
         verify_archive(temporary, pin)
 
 

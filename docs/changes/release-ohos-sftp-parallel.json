@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "鸿蒙云端构建通过并发 SFTP 分段下载工具链。",
+  "detail": "单段中断后从已写入位置重试。下载完成后按固定字节数和 SHA-256 校验完整归档。"
+}
