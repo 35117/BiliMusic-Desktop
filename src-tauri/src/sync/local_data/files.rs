@@ -228,7 +228,12 @@ pub fn write_bundle(path: &Path, bundle: &Bundle) -> Result<PathBuf, String> {
             _ => format!("{}-{i}", bundle.timestamp_with_seconds),
         };
         let dest = root.join(name);
+        // `DirBuilderExt::mode` needs a mutable builder; Windows has no mode
+        // call, so keep the binding immutable there and avoid unused_mut.
+        #[cfg(unix)]
         let mut builder = fs::DirBuilder::new();
+        #[cfg(not(unix))]
+        let builder = fs::DirBuilder::new();
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt;

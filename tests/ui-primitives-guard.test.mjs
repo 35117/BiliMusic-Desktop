@@ -2,11 +2,10 @@ import assert from 'node:assert/strict'
 import {readdir, readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import test from 'node:test'
-import ts from 'typescript'
 
 async function sources(root, extensions) {
   const files = await readdir(root, {recursive: true})
-  return Promise.all(files.filter(file => extensions.test(file)).map(async file => [join(root, file), await readFile(join(root, file), 'utf8')]))
+  return Promise.all(files.filter(file => extensions.test(file)).map(async file => [join(root, file).replaceAll('\\', '/'), await readFile(join(root, file), 'utf8')]))
 }
 
 test('all application selects use the shared primitive', async () => {
@@ -63,8 +62,7 @@ test('the low-specificity global button reset keeps browser chrome off bare butt
 
 test('application glyphs import Lucide only through the shared icon layer', async () => {
   for (const [path, text] of await sources('src', /\.[cm]?[jt]sx?$/)) {
-    if (path === join('src', 'shared', 'icons.tsx')) continue
-    const imports = ts.preProcessFile(text, true, true).importedFiles
-    assert.ok(!imports.some(({fileName}) => fileName === 'lucide-react' || fileName.startsWith('lucide-react/')), path)
+    if (path === 'src/shared/icons.tsx') continue
+    assert.doesNotMatch(text, /(?:\bfrom\s*|\bimport\s*|\b(?:import|require)\s*\(\s*)['"`]lucide-react(?:\/[^'"`]+)?['"`]/, path)
   }
 })
