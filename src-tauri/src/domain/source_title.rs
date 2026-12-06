@@ -24,6 +24,8 @@ pub struct SourceTitleContext {
     pub video_title: String,
     pub part_title: String,
     pub part_count: usize,
+    #[serde(default)]
+    pub part_page: Option<u32>,
     pub season: Option<SeasonSummary>,
     #[serde(default)]
     pub chapter_context: bool,
@@ -59,6 +61,7 @@ impl SourceTitleContext {
             self.part_count,
             self.season.is_some() || self.chapter_context,
             self.season.as_ref().map(|s| s.title.as_str()).unwrap_or(""),
+            self.part_page,
         )
     }
 }
@@ -124,18 +127,52 @@ fn without_series_prefix(title: &str, series: &str) -> String {
         title.trim().to_owned()
     }
 }
+/// "02 22" is part 2: a leading number is a track number only when it is the
+/// part's own page, so titles such as "22" or "2002 年的第一场雪" keep their digits.
+fn without_track_number(part: &str, page: Option<u32>) -> Option<String> {
+    let page = page?;
+    let text = part.trim_start();
+    let lower = text.to_ascii_lowercase();
+    let offset = ["part", "第", "p"]
+        .iter()
+        .find(|prefix| lower.starts_with(**prefix))
+        .map_or(0, |prefix| prefix.len());
+    let rest = &text[offset..];
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    if digits.is_empty() || digits.parse::<u32>().ok()? != page {
+        return None;
+    }
+    let rest = &rest[digits.len()..];
+    let separator = match rest.chars().next() {
+        Some(letter) if letter.is_whitespace() => rest.len() - rest.trim_start().len(),
+        Some(letter) if ".:：、)）]】·-—集话期".contains(letter) => {
+            let after = &rest[letter.len_utf8()..];
+            letter.len_utf8() + after.len() - after.trim_start().len()
+        }
+        _ => 0,
+    };
+    let stripped = rest[separator..].trim();
+    (separator > 0 && !stripped.is_empty() && !generic(stripped)).then(|| stripped.to_owned())
+}
 /// Original BV titles and user choices stay separate from this derived name.
-pub fn source_title(video: &str, part: &str, count: usize, chapter: bool, series: &str) -> String {
+pub fn source_title(
+    video: &str,
+    part: &str,
+    count: usize,
+    chapter: bool,
+    series: &str,
+    page: Option<u32>,
+) -> String {
     let part = part.trim();
     let base = if !part.is_empty() && !generic(part) && (count > 1 || chapter) {
-        part
+        without_track_number(part, page).unwrap_or_else(|| part.to_owned())
     } else {
-        video.trim()
+        video.trim().to_owned()
     };
     if chapter || count > 1 {
-        without_series_prefix(base, series)
+        without_series_prefix(&base, series)
     } else {
-        base.to_owned()
+        base
     }
 }
 #[cfg(test)]
@@ -152,7 +189,8 @@ mod tests {
                     case["part"].as_str().unwrap(),
                     case["count"].as_u64().unwrap() as usize,
                     case["chapter"].as_bool().unwrap(),
-                    case["series"].as_str().unwrap_or("")
+                    case["series"].as_str().unwrap_or(""),
+                    case["page"].as_u64().map(|page| page as u32)
                 ),
                 case["expected"].as_str().unwrap(),
                 "{case}"

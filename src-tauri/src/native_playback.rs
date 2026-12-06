@@ -332,6 +332,7 @@ async fn resolve_inner(
                             video_title: video.title.clone(),
                             part_title: part.title.clone(),
                             part_count: video.parts.len(),
+                            part_page: Some(part.page),
                             season: video.season.clone(),
                             chapter_context: chapter,
                         };
