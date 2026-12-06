@@ -10,7 +10,6 @@ import {CopyPlaybackDiagnostics, PlaybackErrorText} from '../player/PlaybackErro
 import {playbackIssue, type PlaybackIssue} from '../player/playbackIssue'
 
 const waitForCompositor = isAndroid && isLargeScreen
-const startupAlignment = {waitForDecodedFrame: needsDecodedFrameBeforeVideoSeek}
 
 export const SyncedVideo = memo(function SyncedVideo({
   src,
@@ -75,6 +74,8 @@ export const SyncedVideo = memo(function SyncedVideo({
     setSlowIssue(null)
     let firstFrameShown = false
     let pendingAlignment = true
+    const startupAlignment = {waitForDecodedFrame: needsDecodedFrameBeforeVideoSeek}
+    const seekCooldown: {now: number; lastUnbufferedSeek?: number} = {now: 0}
     let startupRequested = false
     let disposed = false
     let previousTime = playbackClock()
@@ -137,7 +138,8 @@ export const SyncedVideo = memo(function SyncedVideo({
           }
         })
       } else if (player.status === 'paused') startupRequested = false
-      pendingAlignment = synchronizeVideo(video, time, player.status === 'playing', previousTime, force || pendingAlignment, (now - previousCheck) / 1000, player.rate, firstFrameShown ? undefined : startupAlignment)
+      seekCooldown.now = now
+      pendingAlignment = synchronizeVideo(video, time, player.status === 'playing', previousTime, force || pendingAlignment, (now - previousCheck) / 1000, player.rate, firstFrameShown ? undefined : startupAlignment, seekCooldown)
       previousTime = time
       previousCheck = now
       if (player.status !== 'playing') bufferedFrames?.reset()
@@ -170,7 +172,7 @@ export const SyncedVideo = memo(function SyncedVideo({
     syncRef.current = sync
     const visibility = () => sync(true)
     const ready = () => sync()
-    const events = ['loadedmetadata', 'loadeddata', 'canplay', 'seeked']
+    const events = ['loadedmetadata', 'loadeddata', 'canplay', 'playing', 'seeked']
     const failed = () => {
       if (disposed || video.error?.code === 1) return
       const code = video.error?.code

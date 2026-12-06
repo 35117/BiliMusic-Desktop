@@ -321,14 +321,14 @@ class PlaybackService : MediaSessionService() {
     private fun advance(
         direction: Int,
         ended: Boolean = false,
-        restartCurrent: Boolean = true,
     ) {
         if (expireSleepIfNeeded()) return
-        if (direction < 0 && restartCurrent && lastPosition > 4) {
-            control("seek", 0.0)
+        val target = queue.target(id, direction, ended)
+        if (direction < 0 && (target == null || target.optString("id") == id)) {
+            samplePlaybackPosition()
+            if (lastPosition > 0) control("seek", 0.0)
             return
         }
-        val target = queue.target(id, direction, ended)
         if (target == null) {
             control("pause")
             return
@@ -356,7 +356,7 @@ class PlaybackService : MediaSessionService() {
         }
         mediaButtons.cancel()
         when (action) {
-            "previous" -> if (hasOtherTracks()) advance(-1, restartCurrent = false)
+            "previous" -> if (hasOtherTracks()) advance(-1)
             "next" -> if (hasOtherTracks()) advance(1)
             "resume" -> if (status != "playing" && status != "buffering") control("resume-user")
             else -> control(action)

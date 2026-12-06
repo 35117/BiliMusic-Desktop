@@ -25,7 +25,7 @@ export function storedLyricLines(stored: StoredLyrics): LyricLine[] {
     return []
   }
 }
-export function lyricAt(lines: LyricLine[], timeMs: number, holdUntilNext = true) {
+export function lyricAt(lines: readonly LyricLine[], timeMs: number, holdUntilNext = true) {
   let low = 0,
     high = lines.length
   while (low < high) {

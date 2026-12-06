@@ -6,7 +6,7 @@ use axum::{
     Router,
     body::Body,
     extract::{OriginalUri, Path, State},
-    http::{HeaderMap, HeaderValue, Response, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, Response, StatusCode, header},
     routing::get,
 };
 use futures_util::StreamExt;
@@ -33,6 +33,7 @@ use uuid::Uuid;
 
 const ENTRY_LIFETIME: Duration = Duration::from_secs(6 * 3600);
 const MAX_ENTRIES: usize = 24;
+const LOCAL_READ_CAPACITY: usize = 64 * 1024;
 const PREFIX_LIMIT: usize = 256 * 1024;
 const MEDIA_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 #[cfg(test)]
@@ -352,8 +353,11 @@ impl MediaProxy {
             .ok_or_else(|| "播放缓存暂不可用".into())
     }
     pub async fn cached_audio(&self, track_id: &str, quality: u32) -> Option<String> {
-        let cache = self.state.cache.as_ref()?;
-        let variant = cache.find(track_id, quality)?;
+        let cache = self.state.cache.as_ref()?.clone();
+        let id = track_id.to_owned();
+        let variant = tokio::task::spawn_blocking(move || cache.find(&id, quality))
+            .await
+            .ok()??;
         Some(self.register_cached(variant, vec![], None).await)
     }
     pub async fn complete_cached_audio(&self, track_id: &str, quality: u32) -> Option<String> {
@@ -578,7 +582,15 @@ impl MediaProxy {
         account_session: Option<&str>,
     ) -> String {
         let cache = self.state.cache.as_ref().unwrap().clone();
-        variant.total = cache.total(&variant.key).unwrap_or(variant.total);
+        if variant.total == 0 {
+            let cache = cache.clone();
+            let key = variant.key.clone();
+            variant.total = tokio::task::spawn_blocking(move || cache.total(&key))
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+        }
         let audio = CachedAudio {
             preferred: std::sync::atomic::AtomicUsize::new(usize::MAX),
             total: std::sync::atomic::AtomicU64::new(variant.total),
@@ -755,8 +767,13 @@ struct CachedAudio {
     active: tokio::sync::Mutex<HashMap<u64, BlockReceiver>>,
 }
 impl CachedAudio {
-    fn invalidate(&self, state: &ProxyState) {
-        if self.cache.invalidate(&self.variant.key, self.generation)
+    async fn invalidate(self: &Arc<Self>, state: &ProxyState) {
+        let audio = self.clone();
+        if tokio::task::spawn_blocking(move || {
+            audio.cache.invalidate(&audio.variant.key, audio.generation)
+        })
+        .await
+        .unwrap_or(false)
             && let Some(app) = &state.app
         {
             super::offline_subtitles::prune_in_background(app);
@@ -792,12 +809,19 @@ impl CachedAudio {
             .map(|v| v.to_vec())
             .map_err(std::io::Error::other)
     }
+    async fn read_block(self: &Arc<Self>, index: u64) -> Result<Option<Vec<u8>>, std::io::Error> {
+        let audio = self.clone();
+        tokio::task::spawn_blocking(move || audio.cache.read(&audio.variant.key, index))
+            .await
+            .map_err(std::io::Error::other)
+    }
+
     async fn stream_block(
         self: &Arc<Self>,
         state: &ProxyState,
         index: u64,
     ) -> Result<BlockStream, std::io::Error> {
-        if let Some(bytes) = self.cache.read(&self.variant.key, index) {
+        if let Some(bytes) = self.read_block(index).await? {
             self.schedule_companions(state.app.as_ref());
             return Ok(Box::pin(futures_util::stream::once(async move {
                 Ok(bytes.into())
@@ -817,7 +841,7 @@ impl CachedAudio {
             gate
         };
         let guard = gate.lock_owned().await;
-        if let Some(bytes) = self.cache.read(&self.variant.key, index) {
+        if let Some(bytes) = self.read_block(index).await? {
             self.schedule_companions(state.app.as_ref());
             return Ok(Box::pin(futures_util::stream::once(async move {
                 Ok(bytes.into())
@@ -850,7 +874,7 @@ impl CachedAudio {
                     &source,
                 );
                 if variant.fingerprint != self.variant.fingerprint {
-                    self.invalidate(state);
+                    self.invalidate(state).await;
                     return Err(std::io::Error::other("音源已更新，请重新播放"));
                 }
                 *urls = std::iter::once(source.audio_url)
@@ -892,7 +916,7 @@ impl CachedAudio {
             || span.1 != (start + CHUNK_SIZE - 1).min(span.2 - 1)
             || (total > 0 && total != span.2)
         {
-            self.invalidate(state);
+            self.invalidate(state).await;
             return Err(std::io::Error::other("音频片段发生变化，请重新播放"));
         }
         self.total
@@ -1110,6 +1134,7 @@ async fn proxy_media(
     State(state): State<ProxyState>,
     Path((token, media_id)): Path<(String, String)>,
     OriginalUri(uri): OriginalUri,
+    method: Method,
     request_headers: HeaderMap,
 ) -> Response<Body> {
     if token != state.access_token {
@@ -1128,6 +1153,11 @@ async fn proxy_media(
     };
     if entry.expires_at <= Instant::now() {
         return status_response(StatusCode::GONE);
+    }
+    if method == Method::HEAD
+        && let Some(path) = &entry.local_path
+    {
+        return serve_local(path, &entry.content_type, &request_headers, true).await;
     }
     if let Some((bandwidth, gate)) = &entry.upgrade_gate
         && !*gate
@@ -1313,7 +1343,7 @@ async fn serve_media_entry(
     request_headers: &HeaderMap,
 ) -> Response<Body> {
     if let Some(path) = entry.local_path {
-        return serve_local(&path, &entry.content_type, request_headers).await;
+        return serve_local(&path, &entry.content_type, request_headers, false).await;
     }
     if let Some(audio) = &entry.cached {
         return serve_cached_audio(state, audio.clone(), request_headers).await;
@@ -1656,14 +1686,29 @@ pub async fn fetch_upstream(
     Err(failure)
 }
 
-async fn serve_local(path: &std::path::Path, mime: &str, headers: &HeaderMap) -> Response<Body> {
-    let Ok(mut file) = tokio::fs::File::open(path).await else {
-        return status_response(StatusCode::NOT_FOUND);
+async fn serve_local(
+    path: &std::path::Path,
+    mime: &str,
+    headers: &HeaderMap,
+    head: bool,
+) -> Response<Body> {
+    let (file, metadata) = if head {
+        (None, tokio::fs::metadata(path).await)
+    } else {
+        let Ok(file) = tokio::fs::File::open(path).await else {
+            return status_response(StatusCode::NOT_FOUND);
+        };
+        let metadata = file.metadata().await;
+        (Some(file), metadata)
     };
-    let Ok(metadata) = file.metadata().await else {
-        return status_response(StatusCode::INTERNAL_SERVER_ERROR);
+    let size = match metadata {
+        Ok(metadata) if metadata.is_file() => metadata.len(),
+        Ok(_) => return status_response(StatusCode::NOT_FOUND),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return status_response(StatusCode::NOT_FOUND);
+        }
+        Err(_) => return status_response(StatusCode::INTERNAL_SERVER_ERROR),
     };
-    let size = metadata.len();
     let range = headers
         .get(header::RANGE)
         .and_then(|value| value.to_str().ok());
@@ -1674,11 +1719,17 @@ async fn serve_local(path: &std::path::Path, mime: &str, headers: &HeaderMap) ->
             .body(Body::empty())
             .unwrap();
     };
-    if file.seek(std::io::SeekFrom::Start(start)).await.is_err() {
-        return status_response(StatusCode::INTERNAL_SERVER_ERROR);
-    }
     let length = end - start + 1;
-    let stream = tokio_util::io::ReaderStream::new(file.take(length));
+    let body = if let Some(mut file) = file {
+        if start != 0 && file.seek(std::io::SeekFrom::Start(start)).await.is_err() {
+            return status_response(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+        let file = file.take(length);
+        let stream = tokio_util::io::ReaderStream::with_capacity(file, LOCAL_READ_CAPACITY);
+        Body::from_stream(stream)
+    } else {
+        Body::empty()
+    };
     let mut response = Response::builder()
         .status(if range.is_some() {
             StatusCode::PARTIAL_CONTENT
@@ -1692,7 +1743,7 @@ async fn serve_local(path: &std::path::Path, mime: &str, headers: &HeaderMap) ->
     if range.is_some() {
         response = response.header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}"));
     }
-    response.body(Body::from_stream(stream)).unwrap()
+    response.body(body).unwrap()
 }
 
 // A successful decoder prepare alone does not prove a high bitrate can be
@@ -1703,7 +1754,11 @@ async fn upgrade_feasible(state: &ProxyState, entry: &MediaEntry, bandwidth: u64
         return true;
     }
     let urls = if let Some(audio) = &entry.cached {
-        if audio.cache.complete(&audio.variant) {
+        let cached = audio.clone();
+        if tokio::task::spawn_blocking(move || cached.cache.complete(&cached.variant))
+            .await
+            .unwrap_or(false)
+        {
             return true;
         }
         audio.urls.lock().await.clone()
@@ -3242,7 +3297,7 @@ mod tests {
         tokio::fs::write(&path, b"0123456789").await.unwrap();
         let mut headers = axum::http::HeaderMap::new();
         headers.insert(axum::http::header::RANGE, "bytes=3-6".parse().unwrap());
-        let response = super::serve_local(&path, "audio/mp4", &headers).await;
+        let response = super::serve_local(&path, "audio/mp4", &headers, false).await;
         assert_eq!(response.status(), axum::http::StatusCode::PARTIAL_CONTENT);
         assert_eq!(
             response.headers()[axum::http::header::CONTENT_RANGE],
@@ -3256,6 +3311,125 @@ mod tests {
             b"3456"
         );
         tokio::fs::remove_file(&path).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn local_large_audio_head_and_tail_range_stream_with_bounded_frames() {
+        use futures_util::StreamExt;
+        let path =
+            std::env::temp_dir().join(format!("resonance-large-{}.m4a", uuid::Uuid::new_v4()));
+        let size = 500 * 1024 * 1024;
+        let capacity = super::LOCAL_READ_CAPACITY;
+        let length = 2 * capacity + 13;
+        let start = size - length as u64;
+        let mut file = tokio::fs::File::create(&path).await.unwrap();
+        file.set_len(size).await.unwrap();
+        use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+        file.seek(std::io::SeekFrom::Start(start)).await.unwrap();
+        let payload = vec![17; length];
+        file.write_all(&payload).await.unwrap();
+        drop(file);
+
+        let proxy = MediaProxy::start().await.unwrap();
+        let url = proxy.register_local(path.clone()).await;
+        let client = reqwest::Client::new();
+        let head = client.head(&url).send().await.unwrap();
+        assert_eq!(head.status(), 200);
+        assert_eq!(head.headers()["content-length"], size.to_string());
+        assert!(head.bytes().await.unwrap().is_empty());
+        let head = client
+            .head(&url)
+            .header("range", format!("bytes=-{length}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(head.status(), 206);
+        assert_eq!(head.headers()["content-length"], length.to_string());
+        assert_eq!(
+            head.headers()["content-range"],
+            format!("bytes {start}-{}/{size}", size - 1)
+        );
+        assert!(head.bytes().await.unwrap().is_empty());
+        let invalid = client
+            .head(&url)
+            .header("range", format!("bytes={size}-"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(invalid.status(), 416);
+        assert_eq!(
+            invalid.headers()["content-range"],
+            format!("bytes */{size}")
+        );
+
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert("range", format!("bytes={start}-").parse().unwrap());
+        let response = super::serve_local(&path, "audio/mp4", &headers, false).await;
+        assert_eq!(response.status(), 206);
+        let frames: Vec<_> = response
+            .into_body()
+            .into_data_stream()
+            .map(Result::unwrap)
+            .collect()
+            .await;
+        assert_eq!(
+            frames.iter().map(|frame| frame.len()).collect::<Vec<_>>(),
+            [capacity, capacity, 13]
+        );
+        assert_eq!(frames.concat(), payload);
+        tokio::fs::remove_file(path).await.unwrap();
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn cached_audio_read_does_not_block_the_async_worker_on_sqlite() {
+        use futures_util::StreamExt;
+        let root =
+            std::env::temp_dir().join(format!("resonance-blocking-{}", uuid::Uuid::new_v4()));
+        let cache = std::sync::Arc::new(
+            super::PlaybackCache::open(root.join("media"), root.join("config.json")).unwrap(),
+        );
+        let variant = super::Variant {
+            key: "cached".into(),
+            track_id: "track".into(),
+            bvid: "BVtest".into(),
+            cid: 1,
+            quality: 0,
+            fingerprint: "test".into(),
+            mime: "audio/mp4".into(),
+            total: 8,
+        };
+        cache.write(&variant, 8, 0, b"abcdefgh", 0).unwrap();
+        let proxy = MediaProxy::start_inner(Some(cache), None).await.unwrap();
+        proxy.register_cached(variant, vec![], None).await;
+        let audio = proxy
+            .state
+            .entries
+            .read()
+            .await
+            .values()
+            .next()
+            .unwrap()
+            .cached
+            .clone()
+            .unwrap();
+        let state = proxy.state.clone();
+
+        let writer = rusqlite::Connection::open(root.join("media/index.sqlite3")).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let mut read = tokio::spawn(async move { audio.stream_block(&state, 0).await });
+        let yielded = tokio::time::timeout(std::time::Duration::from_millis(30), &mut read)
+            .await
+            .is_err();
+        writer.execute_batch("ROLLBACK").unwrap();
+        assert!(
+            yielded,
+            "the runtime timer must run while SQLite blocks the access update"
+        );
+        let mut stream = read.await.unwrap().unwrap();
+        assert_eq!(stream.next().await.unwrap().unwrap().as_ref(), b"abcdefgh");
+        drop(writer);
+        drop(proxy);
+        remove_temp_dir(&root).await;
     }
 
     #[tokio::test]

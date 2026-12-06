@@ -281,6 +281,20 @@ test('Android source errors show a localized playback message', async () => {
   assert.equal(s.getState().error.message, '暂时无法播放这首歌，请重试')
 })
 
+test('Android previous after playback advances switches immediately with either queue owner', async () => {
+  for (const autonomousQueue of [false, true]) {
+    const store = setup()
+    const second = {...track, id: 'bilibili:BV123:2', source: {...track.source, cid: 2, page: 2}}
+    await store.getState().playFromList([track, second], second.id)
+    nativeTest.event({id: second.id, position: 22, status: 'playing', capabilities: {autonomousQueue}})
+    assert.equal(store.getState().progressSeconds, 22)
+    await store.getState().previous()
+    if (autonomousQueue) assert.deepEqual(nativeTest.controls.at(-1), ['previous'])
+    else assert.equal(store.getState().current.id, track.id)
+    assert.ok(!nativeTest.controls.some(([action]) => action === 'seek'))
+  }
+})
+
 test('system navigation changes the Android queue and late commands for a previous track are ignored', async () => {
   const store = setup(),
     second = {...track, id: 'bilibili:BV123:2', title: '第二首', source: {...track.source, cid: 2, page: 2}}

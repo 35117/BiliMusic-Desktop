@@ -87,6 +87,29 @@ type Props = {
   readonly onOpenCollection: (item: Collection) => void
 }
 
+function VideoFullscreenProgress({duration, trackKey, chapters, onPreview, onSeek}: {readonly duration: number; readonly trackKey: string; readonly chapters: PlaybackChapters['items']; readonly onPreview: (seconds: number | undefined) => void; readonly onSeek: (seconds: number) => void}) {
+  const seconds = usePlayerStore(state => state.progressSeconds)
+  return (
+    <>
+      <span>{formatDuration(seconds, duration >= 3600)}</span>
+      <ChapterSeekRange aria-label="视频播放进度" duration={duration} trackKey={trackKey} chapters={chapters} value={Math.min(seconds, duration)} onPreview={onPreview} onSeek={onSeek} />
+    </>
+  )
+}
+
+function LyricInterlude({lines, biasMs}: {readonly lines: LyricLine[]; readonly biasMs: number}) {
+  const seconds = usePlayerStore(state => state.progressSeconds)
+  const interlude = lyricInterludeState(lines, seconds * 1000 - biasMs)
+  if (!interlude) return null
+  return (
+    <div className="lyric-interlude" data-exiting={interlude.exiting || undefined} aria-hidden="true">
+      {interlude.dots.map((level, index) => (
+        <span key={index} className="lyric-interlude-dot" style={{'--dot-fill': String(level)} as CSSProperties} />
+      ))}
+    </div>
+  )
+}
+
 export function LyricsView({open = true, duplicatePreview, chapters, fullscreenRequested, setVideoFullscreen, inert = false, motionSurface, onSwipeRelease, onMiniPlayer, onOpenSleepTimer, onClose, onFavorite, favoritePending, onOpenCollection}: Props) {
   const compact = useCompactLayout()
   const tablet = useTabletWidth() && isMobile
@@ -124,7 +147,6 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const season = videoDetail?.season || current?.sourceTitleContext?.season
   const coverUrl = current?.coverUrl || videoDetail?.coverUrl
   const [partsOpen, setPartsOpen] = useState(false)
-  const progressSeconds = usePlayerStore(state => state.progressSeconds)
   const [stored, setStored] = useState<StoredLyrics | null>(null)
   const [lines, setLines] = useState<LyricLine[]>([])
   const [supplementPreference, setSupplementPreference] = useState<LyricSupplement>(() => {
@@ -589,16 +611,13 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const timingPreview = !subtitles.lines && biasOpen && syncedLyrics
   const clickableLyrics = !timingPreview && (syncedLyrics || Boolean(subtitles.lines))
   const biasMs = subtitles.lines ? 0 : stored?.biasMs || 0
-  const lyricTimeMs = progressSeconds * 1_000 - biasMs
+  const lyricTimeMs = usePlayerStore(state => (open && (syncedLyrics || subtitles.lines) && state.status !== 'playing' ? state.progressSeconds * 1000 - biasMs : 0))
   const lyricClock = useCallback(() => playbackClock() * 1000 - biasMs, [biasMs])
   const liveClock = open && (syncedLyrics || subtitles.lines) && status === 'playing' ? lyricClock : undefined
-  const clockIndex = useLyricClockIndex(displayLines, lyricTimeMs, liveClock)
+  const clockIndex = useLyricClockIndex(displayLines, liveClock?.() ?? lyricTimeMs, liveClock)
   // Hold the highlighted line through gaps until the next line starts.
   const activeIndex = subtitles.lines || syncedLyrics ? clockIndex : -1
-  const interlude = useMemo(() => {
-    if (!clickableLyrics || browsingLyrics) return null
-    return lyricInterludeState(displayLines, lyricTimeMs)
-  }, [clickableLyrics, browsingLyrics, displayLines, lyricTimeMs])
+  const interludeBefore = usePlayerStore(state => (open && clickableLyrics && !browsingLyrics ? lyricInterludeState(displayLines, state.progressSeconds * 1000 - biasMs)?.beforeIndex : undefined))
 
   useLayoutEffect(() => {
     setBrowsingLyrics(false)
@@ -717,7 +736,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
       </section>
     )
 
-  const subtitleLabel = subtitles.lines && !subtitles.choice?.ai ? 'B 站字幕' : 'AI 字幕'
+  const subtitleLabel = subtitles.choice?.ai ? 'AI 字幕' : '视频字幕'
   const supplementControl = !subtitles.lines && supplementModes.length > 1 && (
     <button
       type="button"
@@ -869,13 +888,13 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
               <button
                 type="button"
                 className="lyrics-dock-ai"
-                aria-label={subtitles.active ? '关闭 AI / B站字幕' : '开启 AI / B站字幕'}
+                aria-label={`${subtitles.active ? '关闭' : '开启'}${subtitleLabel}`}
                 title={`${subtitleLabel} · ${subtitles.active ? '已开启' : subtitles.preferred ? '歌词优先' : '已关闭'}`}
                 aria-pressed={subtitles.active}
                 aria-busy={subtitles.busy}
                 onClick={toggleSubtitles}
               >
-                <AiSubtitleIcon active={subtitles.active} busy={subtitles.busy} manual={subtitleLabel === 'B 站字幕'} />
+                <AiSubtitleIcon active={subtitles.active} busy={subtitles.busy} manual={!subtitles.choice?.ai} />
               </button>
             )}
           </>,
@@ -929,7 +948,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
                   />
                   {compact && isMobile && !dockLyrics && bvid && (
                     <button className="lyrics-subtitle-menu-item" type="button" role="switch" aria-checked={subtitles.active} onClick={toggleSubtitles}>
-                      <AiSubtitleIcon active={subtitles.active} busy={subtitles.busy} manual={subtitleLabel === 'B 站字幕'} />
+                      <AiSubtitleIcon active={subtitles.active} busy={subtitles.busy} manual={!subtitles.choice?.ai} />
                       <span>{subtitleLabel}</span>
                       {subtitles.preferred && !subtitles.active && <small>歌词优先</small>}
                       <span className="playback-setting-switch" aria-hidden="true" data-enabled={subtitles.active}>
@@ -1060,13 +1079,10 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
               <button data-playback-toggle aria-label={status === 'playing' ? '暂停' : '播放'} onClick={() => void usePlayerStore.getState().toggle()}>
                 {status === 'playing' ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
               </button>
-              <span>{formatDuration(progressSeconds, duration >= 3600)}</span>
-              <ChapterSeekRange
-                aria-label="视频播放进度"
+              <VideoFullscreenProgress
                 duration={duration}
                 trackKey={current.id}
                 chapters={chapters.items}
-                value={Math.min(progressSeconds, duration)}
                 onPreview={seconds => {
                   setVideoSeeking(seconds !== undefined)
                   if (seconds !== undefined) revealControls()
@@ -1186,7 +1202,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
           <div className="lyric-scroll-content" ref={scrollContentRef}>
             {displayLines.map((line, index) => {
               const visual = lyricLineVisual(index, activeIndex, browsingLyrics || timingPreview)
-              const showInterlude = interlude && interlude.beforeIndex === index && index > activeIndex
+              const showInterlude = interludeBefore === index && index > activeIndex
               const active = index === activeIndex
               const lineInteraction =
                 timingPreview || clickableLyrics
@@ -1212,13 +1228,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
                   : {}
               return (
                 <Fragment key={`${line.timeMs}-${index}`}>
-                  {showInterlude && (
-                    <div className="lyric-interlude" data-exiting={interlude.exiting || undefined} aria-hidden="true">
-                      {interlude.dots.map((level, dotIdx) => (
-                        <span key={dotIdx} className="lyric-interlude-dot" style={{'--dot-fill': String(level)} as CSSProperties} />
-                      ))}
-                    </div>
-                  )}
+                  {showInterlude && <LyricInterlude lines={displayLines} biasMs={biasMs} />}
                   <p
                     ref={node => {
                       lineRefs.current[index] = node

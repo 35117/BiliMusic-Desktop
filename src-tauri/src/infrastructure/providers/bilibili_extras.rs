@@ -357,6 +357,27 @@ pub(super) fn complete_season(raw: &Value, summary: &SeasonSummary, seed: &str) 
     })
 }
 
+fn parse_subtitle_choices(data: &Value) -> Vec<SubtitleChoice> {
+    data["subtitle"]["subtitles"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|subtitle| {
+            let language = subtitle["lan"].as_str().filter(|tag| !tag.is_empty())?;
+            Some(SubtitleChoice {
+                language_key: subtitle_language_key(language),
+                // The language prefix identifies AI tracks even when ai_type is zero or absent.
+                ai: language
+                    .get(..3)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("ai-"))
+                    || subtitle["ai_type"].as_u64() == Some(1),
+                label: text(subtitle, "lan_doc"),
+                language: language.to_owned(),
+            })
+        })
+        .collect()
+}
+
 fn parse_subtitle_lines(value: &Value) -> Vec<SubtitleLine> {
     let mut lines = Vec::new();
     for s in value["body"].as_array().into_iter().flatten() {
@@ -805,20 +826,7 @@ impl BilibiliProvider {
         priority: RequestPriority,
     ) -> Result<Vec<SubtitleChoice>, ProviderError> {
         let data = self.player_metadata(bvid, cid, priority).await?;
-        Ok(data["subtitle"]["subtitles"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|s| {
-                let language = s["lan"].as_str().filter(|language| !language.is_empty())?;
-                Some(SubtitleChoice {
-                    language_key: subtitle_language_key(language),
-                    ai: language.starts_with("ai-"),
-                    label: text(s, "lan_doc"),
-                    language: language.to_owned(),
-                })
-            })
-            .collect())
+        Ok(parse_subtitle_choices(&data))
     }
     pub async fn subtitle_lines(
         &self,
@@ -1168,6 +1176,36 @@ mod chapter_tests {
 #[cfg(test)]
 mod subtitle_regression_tests {
     use super::*;
+    #[test]
+    fn caption_metadata_keeps_native_and_generated_tracks_distinct() {
+        let data = serde_json::json!({"subtitle": {"subtitles": [
+            {"lan": "zh-CN", "lan_doc": "中文", "ai_type": 0, "ai_status": 0},
+            {"lan": "zh-Hans", "lan_doc": "简体中文"},
+            {"lan": "en-US", "lan_doc": "English", "ai_status": 2},
+            {"lan": "ai-zh", "ai_type": 0, "ai_status": 2},
+            {"lan": "AI-ja"},
+            {"lan": "es", "ai_type": 1},
+            {"lan": ""},
+            {"lan_doc": "Missing tag"}
+        ]}});
+        let choices = parse_subtitle_choices(&data);
+        let tracks: Vec<_> = choices
+            .iter()
+            .map(|c| (c.language.as_str(), c.language_key.as_str(), c.ai))
+            .collect();
+        assert_eq!(
+            tracks,
+            [
+                ("zh-CN", "zh", false),
+                ("zh-Hans", "zh", false),
+                ("en-US", "en", false),
+                ("ai-zh", "zh", true),
+                ("AI-ja", "ja", true),
+                ("es", "es", true),
+            ]
+        );
+    }
+
     #[test]
     fn normalizes_subtitle_language_tags() {
         assert_eq!(subtitle_language_key("ai-cmn-Hans"), "zh");

@@ -474,7 +474,9 @@ function bindAudioEvents(element: HTMLAudioElement) {
   })
   on('timeupdate', () => {
     if (!element.paused) observeDesktopPosition(element)
-    usePlayerStore.setState({progressSeconds: audio?.currentTime || 0})
+    if (element.currentTime !== usePlayerStore.getState().progressSeconds) {
+      usePlayerStore.setState({progressSeconds: element.currentTime})
+    }
     if (!desktopSleep.check()) maybeUpgradeDesktop()
   })
   on('seeked', () => {
@@ -985,11 +987,6 @@ export const usePlayerStore = create<PlayerState>()(
           return
         }
         const {current, queue, progressSeconds, shuffled} = get()
-        if (progressSeconds > 4 && (isMobile || !queue.length)) {
-          get().seek(0)
-          return
-        }
-        if (!queue.length) return
         const id = shuffled
           ? shuffleDeck.target(shuffleItems(queue), current?.id ?? '', -1)
           : orderedQueueTarget(
@@ -1001,11 +998,8 @@ export const usePlayerStore = create<PlayerState>()(
             )
         if (shuffled) set({shuffleState: shuffleDeck.snapshot()})
         const track = queue.find(item => item.id === id)
-        if (progressSeconds > 4 && (!track || track.id === current?.id)) {
-          get().seek(0)
-          return
-        }
-        if (track) await get().play(track, undefined, false, undefined, true)
+        if (track && track.id !== current?.id) await get().play(track, undefined, false, undefined, true)
+        else if (current && progressSeconds > 0) get().seek(0)
       },
       seek: seconds => {
         const valid = controlScope.begin('seek')

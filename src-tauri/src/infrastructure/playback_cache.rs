@@ -3,13 +3,16 @@ use super::repositories::offline_subtitle::SubtitleSources;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashMap,
     path::PathBuf,
     sync::{
         Mutex,
         atomic::{AtomicU64, Ordering},
     },
+    time::{Duration, Instant},
 };
 pub const CHUNK_SIZE: u64 = 256 * 1024;
+const ACCESS_INTERVAL: Duration = Duration::from_secs(30);
 const DEFAULT_LIMIT: u64 = 512 * 1024 * 1024;
 
 #[derive(Clone, Debug)]
@@ -71,9 +74,30 @@ pub struct PlaybackCache {
     root: PathBuf,
     config_path: PathBuf,
     connection: Mutex<Connection>,
+    activity: Mutex<CacheActivity>,
+    file_revision: AtomicU64,
     limit: AtomicU64,
     pub generation: AtomicU64,
 }
+#[derive(Default)]
+struct CacheActivity {
+    validation: HashMap<String, FileValidation>,
+    touched: HashMap<String, Instant>,
+    removal_revision: u64,
+}
+
+struct FileValidation {
+    revision: u64,
+    checked: bool,
+}
+
+impl CacheActivity {
+    fn removed_chunk(&mut self, key: &str) {
+        self.validation.remove(key);
+        self.removal_revision += 1;
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct CacheWrite {
     pub stored: bool,
@@ -107,6 +131,8 @@ impl PlaybackCache {
             root,
             config_path,
             connection: Mutex::new(c),
+            activity: Mutex::new(CacheActivity::default()),
+            file_revision: AtomicU64::new(0),
             limit: AtomicU64::new(limit),
             generation: AtomicU64::new(0),
         };
@@ -149,40 +175,78 @@ impl PlaybackCache {
         if !self.enabled() {
             return None;
         }
-        let c = self.connection.lock().ok()?;
-        let mut query = c
-            .prepare(
-                "SELECT key,bvid,cid,quality,fingerprint,mime,total FROM variants
-             WHERE track_id=?1 AND total>0
-               AND (lower(fingerprint) NOT LIKE '%|flac|%' OR (?2!=0 AND quality=?2))
-               AND total=(SELECT COALESCE(SUM(bytes),0) FROM chunks WHERE variant=variants.key)
-               AND (total-1)/?3+1=(SELECT COUNT(*) FROM chunks WHERE variant=variants.key)
-             ORDER BY (quality=?2) DESC,accessed DESC,key",
-            )
-            .ok()?;
-        query
-            .query_map(params![track_id, quality, CHUNK_SIZE], |r| {
-                Ok(Variant {
-                    key: r.get(0)?,
-                    track_id: track_id.into(),
-                    bvid: r.get(1)?,
-                    cid: r.get(2)?,
-                    quality: r.get(3)?,
-                    fingerprint: r.get(4)?,
-                    mime: r.get(5)?,
-                    total: r.get(6)?,
-                })
-            })
-            .ok()?
-            .filter_map(Result::ok)
-            .find(|variant| {
-                (0..variant.total.div_ceil(CHUNK_SIZE)).all(|idx| {
-                    let bytes = CHUNK_SIZE.min(variant.total - idx * CHUNK_SIZE);
-                    std::fs::metadata(self.path(&variant.key, idx))
-                        .is_ok_and(|m| m.is_file() && m.len() == bytes)
-                })
+        let candidates =
+            {
+                let c = self.connection.lock().ok()?;
+                let mut query = c
+                    .prepare_cached(
+                        "SELECT key,bvid,cid,quality,fingerprint,mime,total FROM variants
+                 WHERE track_id=?1 AND total>0
+                   AND (lower(fingerprint) NOT LIKE '%|flac|%' OR (?2!=0 AND quality=?2))
+                   AND total=(SELECT COALESCE(SUM(bytes),0) FROM chunks WHERE variant=variants.key)
+                   AND (total-1)/?3+1=(SELECT COUNT(*) FROM chunks WHERE variant=variants.key)
+                 ORDER BY (quality=?2) DESC,accessed DESC,key",
+                    )
+                    .ok()?;
+                let candidates = query
+                    .query_map(params![track_id, quality, CHUNK_SIZE], |r| {
+                        Ok(Variant {
+                            key: r.get(0)?,
+                            track_id: track_id.into(),
+                            bvid: r.get(1)?,
+                            cid: r.get(2)?,
+                            quality: r.get(3)?,
+                            fingerprint: r.get(4)?,
+                            mime: r.get(5)?,
+                            total: r.get(6)?,
+                        })
+                    })
+                    .ok()?
+                    .filter_map(Result::ok)
+                    .collect::<Vec<_>>();
+                let mut activity = self.activity.lock().ok()?;
+                let revision = activity.removal_revision;
+                candidates
+                    .into_iter()
+                    .map(|variant| {
+                        let validation = activity.validation.entry(variant.key.clone()).or_insert(
+                            FileValidation {
+                                revision,
+                                checked: false,
+                            },
+                        );
+                        (variant, validation.revision, validation.checked)
+                    })
+                    .collect::<Vec<_>>()
+            };
+        candidates
+            .into_iter()
+            .find_map(|(variant, revision, checked)| {
+                self.validate_files(&variant, revision, checked)
+                    .then_some(variant)
             })
     }
+
+    fn validate_files(&self, variant: &Variant, revision: u64, checked: bool) -> bool {
+        let last = (variant.total - 1) / CHUNK_SIZE;
+        let check = |idx| {
+            let bytes = CHUNK_SIZE.min(variant.total - idx * CHUNK_SIZE);
+            std::fs::metadata(self.path(&variant.key, idx))
+                .is_ok_and(|m| m.is_file() && m.len() == bytes)
+        };
+        let valid = check(0) && (last == 0 || check(last)) && (checked || (1..last).all(check));
+        let mut activity = self.activity.lock().unwrap();
+        let Some(validation) = activity.validation.get_mut(&variant.key) else {
+            return false;
+        };
+        // An eviction, clear or read miss invalidates only the affected scans.
+        if validation.revision != revision {
+            return false;
+        }
+        validation.checked = valid;
+        valid
+    }
+
     pub fn complete_track_ids(&self, quality: u32) -> Vec<String> {
         if !self.enabled() {
             return Vec::new();
@@ -206,27 +270,62 @@ impl PlaybackCache {
             .collect()
     }
     pub fn read(&self, key: &str, index: u64) -> Option<Vec<u8>> {
-        let c = self.connection.lock().ok()?;
-        let expected: u64 = c
-            .query_row(
-                "SELECT bytes FROM chunks WHERE variant=?1 AND idx=?2",
-                params![key, index],
-                |r| r.get(0),
-            )
-            .optional()
-            .ok()??;
+        let (expected, revision) = {
+            let c = self.connection.lock().ok()?;
+            let expected: u64 = c
+                .prepare_cached("SELECT bytes FROM chunks WHERE variant=?1 AND idx=?2")
+                .ok()?
+                .query_row(params![key, index], |r| r.get(0))
+                .optional()
+                .ok()??;
+            (expected, self.file_revision.load(Ordering::Relaxed))
+        };
         let bytes = std::fs::read(self.path(key, index))
             .ok()
             .filter(|v| v.len() as u64 == expected);
+        if bytes.is_some()
+            && self
+                .activity
+                .lock()
+                .ok()?
+                .touched
+                .get(key)
+                .is_some_and(|last| last.elapsed() < ACCESS_INTERVAL)
+        {
+            return bytes;
+        }
+        let mut c = self.connection.lock().ok()?;
+        let mut activity = self.activity.lock().ok()?;
+        if bytes.is_none() {
+            activity.removed_chunk(key);
+        }
+        if revision != self.file_revision.load(Ordering::Relaxed) {
+            // A concurrent writer may already have repaired this chunk.
+            return bytes;
+        }
         if bytes.is_some() {
-            let _ = c.execute(
-                "UPDATE chunks SET accessed=?3 WHERE variant=?1 AND idx=?2",
-                params![key, index, now()],
-            );
-            let _ = c.execute(
-                "UPDATE variants SET accessed=?2 WHERE key=?1",
-                params![key, now()],
-            );
+            if !activity
+                .touched
+                .get(key)
+                .is_some_and(|last| last.elapsed() < ACCESS_INTERVAL)
+            {
+                let updated = (|| -> rusqlite::Result<()> {
+                    let tx = c.transaction()?;
+                    let timestamp = now();
+                    tx.execute(
+                        "UPDATE variants SET accessed=?2 WHERE key=?1",
+                        params![key, timestamp],
+                    )?;
+                    tx.execute(
+                        "UPDATE chunks SET accessed=?3 WHERE variant=?1 AND idx=?2",
+                        params![key, index, timestamp],
+                    )?;
+                    tx.commit()
+                })();
+                if updated.is_ok() {
+                    activity.touched.insert(key.to_owned(), Instant::now());
+                }
+            }
         } else {
             let _ = c.execute(
                 "DELETE FROM chunks WHERE variant=?1 AND idx=?2",
@@ -273,6 +372,7 @@ impl PlaybackCache {
         let temporary = directory.join(format!("{index}.tmp"));
         std::fs::write(&temporary, bytes).map_err(|_| "缓存空间不足")?;
         std::fs::rename(&temporary, &path).map_err(|_| "无法保存播放缓存")?;
+        self.file_revision.fetch_add(1, Ordering::Relaxed);
         c.execute("INSERT INTO variants(key,track_id,bvid,cid,quality,fingerprint,mime,total,accessed) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(key) DO UPDATE SET accessed=excluded.accessed",params![variant.key,variant.track_id,variant.bvid,variant.cid,variant.quality,variant.fingerprint,variant.mime,total,now()]).map_err(|_|"无法保存缓存索引")?;
         c.execute("INSERT INTO chunks(variant,idx,bytes,accessed) VALUES(?1,?2,?3,?4) ON CONFLICT(variant,idx) DO UPDATE SET bytes=excluded.bytes,accessed=excluded.accessed",params![variant.key,index,bytes.len(),now()]).map_err(|_|"无法保存缓存索引")?;
         let evicted = self.evict_locked(&c)?;
@@ -295,6 +395,8 @@ impl PlaybackCache {
         while used > limit {
             // Retain container headers/tail indexes while useful body chunks remain.
             let (key,index,size):(String,u64,u64)=c.query_row("SELECT variant,idx,bytes FROM chunks JOIN variants ON variants.key=chunks.variant ORDER BY variants.accessed,CASE WHEN idx=0 OR idx=(total-1)/?1 THEN 1 ELSE 0 END,chunks.accessed LIMIT 1",[CHUNK_SIZE],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(|_|"无法清理旧缓存")?;
+            self.activity.lock().unwrap().removed_chunk(&key);
+            self.file_revision.fetch_add(1, Ordering::Relaxed);
             match std::fs::remove_file(self.path(&key, index)) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -310,6 +412,7 @@ impl PlaybackCache {
         let empty:Vec<String>=c.prepare("SELECT key FROM variants WHERE NOT EXISTS(SELECT 1 FROM chunks WHERE variant=variants.key)").and_then(|mut s|s.query_map([],|r|r.get(0))?.collect()).map_err(|_|"无法清理缓存索引")?;
         let evicted = !empty.is_empty();
         for key in empty {
+            self.activity.lock().unwrap().touched.remove(&key);
             let _ = std::fs::remove_dir(self.root.join(&key));
             c.execute("DELETE FROM variants WHERE key=?1", [key])
                 .map_err(|_| "无法清理缓存索引")?;
@@ -321,6 +424,12 @@ impl PlaybackCache {
             if generation != self.generation.load(Ordering::Acquire) {
                 return false;
             }
+            {
+                let mut activity = self.activity.lock().unwrap();
+                activity.removed_chunk(key);
+                activity.touched.remove(key);
+            }
+            self.file_revision.fetch_add(1, Ordering::Relaxed);
             let _ = std::fs::remove_dir_all(self.root.join(key));
             c.execute("DELETE FROM variants WHERE key=?1", [key]) == Ok(1)
         })
@@ -424,6 +533,13 @@ impl PlaybackCache {
         {
             let c = self.connection.lock().map_err(|_| "缓存正忙")?;
             self.generation.fetch_add(1, Ordering::AcqRel);
+            self.file_revision.fetch_add(1, Ordering::Relaxed);
+            {
+                let mut activity = self.activity.lock().unwrap();
+                activity.validation.clear();
+                activity.touched.clear();
+                activity.removal_revision += 1;
+            }
             let keys: Vec<String> = c
                 .prepare("SELECT key FROM variants")
                 .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
@@ -590,6 +706,77 @@ mod tests {
         drop(cache);
         std::fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn hot_reads_throttle_access_writes_per_variant() {
+        let (root, cache, variant) = fixture();
+        let bytes = vec![7; CHUNK_SIZE as usize];
+        cache.write(&variant, CHUNK_SIZE + 8, 0, &bytes, 0).unwrap();
+        cache
+            .write(&variant, CHUNK_SIZE + 8, 1, &[9; 8], 0)
+            .unwrap();
+        let changes = || cache.connection.lock().unwrap().total_changes();
+        let initial = changes();
+        assert_eq!(cache.read(&variant.key, 0).unwrap(), bytes);
+        assert_eq!(changes(), initial + 2);
+        for _ in 0..20 {
+            assert_eq!(cache.read(&variant.key, 1).unwrap(), [9; 8]);
+        }
+        assert_eq!(changes(), initial + 2);
+
+        cache
+            .activity
+            .lock()
+            .unwrap()
+            .touched
+            .insert(variant.key.clone(), Instant::now() - ACCESS_INTERVAL);
+        assert!(cache.read(&variant.key, 1).is_some());
+        assert_eq!(changes(), initial + 4);
+        drop(cache);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn complete_file_validation_is_reused_and_a_missed_read_invalidates_it() {
+        let (root, cache, variant) = fixture();
+        let total = 2 * CHUNK_SIZE + 1;
+        let block = vec![7; CHUNK_SIZE as usize];
+        cache.write(&variant, total, 0, &block, 0).unwrap();
+        cache.write(&variant, total, 1, &block, 0).unwrap();
+        cache.write(&variant, total, 2, &[9], 0).unwrap();
+        let middle = cache.path(&variant.key, 1);
+        std::fs::remove_file(&middle).unwrap();
+        let find = || cache.find_complete(&variant.track_id, variant.quality);
+        assert!(find().is_none(), "cold validation checks interior chunks");
+        std::fs::write(&middle, &block).unwrap();
+        assert!(find().is_some());
+
+        std::fs::remove_file(&middle).unwrap();
+        assert!(find().is_some(), "warm validation reuses the interior scan");
+        assert_eq!(
+            cache.complete_track_ids(variant.quality),
+            [variant.track_id.clone()]
+        );
+        assert!(cache.read(&variant.key, 1).is_none());
+        assert!(
+            !cache
+                .activity
+                .lock()
+                .unwrap()
+                .validation
+                .contains_key(&variant.key)
+        );
+        assert!(find().is_none());
+
+        cache.write(&variant, total, 1, &block, 0).unwrap();
+        assert!(find().is_some());
+        assert!(cache.invalidate(&variant.key, 0));
+        assert!(find().is_none());
+        assert!(cache.activity.lock().unwrap().validation.is_empty());
+        assert!(cache.activity.lock().unwrap().touched.is_empty());
+        drop(cache);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn signed_url_refresh_keeps_identity_but_quality_and_representation_do_not() {
         let (root, cache, variant) = fixture();

@@ -567,11 +567,11 @@ function RateSetting() {
   )
 }
 function CaptionSetting({inSettings = false}: {readonly inSettings?: boolean}) {
-  const {preferred, togglePreference} = useBiliSubtitles()
+  const {preferred, choice, togglePreference} = useBiliSubtitles()
   return (
     <button type="button" className={inSettings ? 'large-setting-toggle' : 'large-caption-toggle'} aria-pressed={preferred} onClick={togglePreference}>
-      <Sparkles />
-      <span>AI字幕</span>
+      {choice?.ai ? <Sparkles /> : <Captions />}
+      <span>{choice?.ai ? 'AI 字幕' : '视频字幕'}</span>
       {inSettings && <small>{preferred ? '已开启' : '未开启'}</small>}
     </button>
   )

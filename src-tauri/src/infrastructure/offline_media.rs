@@ -73,9 +73,8 @@ pub(crate) fn schedule(
             let Ok(c) = request.connection(&database) else {
                 return;
             };
-            if !request.has_audio(&c, cache) {
-                return;
-            }
+            // The caller has just resolved local audio or stored a cache block.
+            // Revalidate the audio reference when committing companion data.
             let track = if matches!(LyricsRepository::get(&c, &track_id), Ok(None)) {
                 LibraryRepository::get(&c, &track_id).ok().flatten()
             } else {
@@ -93,11 +92,22 @@ pub(crate) fn schedule(
             async {
                 if let Some(track) = track {
                     let provider = app.state::<LrclibProvider>();
-                    if let Some(input) = find_lyrics(&provider, &track).await
-                        && save_lyrics(&database, cache, &request, &track, &input)
-                    {
-                        let _ = app.emit("offline-media-lyrics-saved", &track.id);
-                        super::lyric_sidecar::export(&app, &track.id).await;
+                    if let Some(input) = find_lyrics(&provider, &track).await {
+                        let save_app = app.clone();
+                        let request = request.clone();
+                        let track_id = track.id.clone();
+                        let saved = tauri::async_runtime::spawn_blocking(move || {
+                            let database = save_app.state::<Database>();
+                            let proxy = save_app.state::<MediaProxy>();
+                            let cache = proxy.cache().ok().map(|cache| cache.as_ref());
+                            save_lyrics(&database, cache, &request, &track, &input)
+                        })
+                        .await
+                        .unwrap_or(false);
+                        if saved {
+                            let _ = app.emit("offline-media-lyrics-saved", &track_id);
+                            super::lyric_sidecar::export(&app, &track_id).await;
+                        }
                     }
                 }
             },

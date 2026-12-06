@@ -175,13 +175,54 @@ export function flattenCommentThread(root: BiliComment, replies: readonly BiliCo
   return [...thread.values()]
 }
 
+type ComparableChapter = CommentChapterCandidate & {normalizedTitle: string}
+
+function comparableChapter(row: CommentChapter, author: string): ComparableChapter {
+  const title = row.title.normalize('NFKC').toLowerCase().replace(listPrefix, '')
+  return {...row, author, normalizedTitle: stripSpacedNumberPrefix(title).replace(/[\p{P}\p{S}\s]/gu, '')}
+}
+
+function similarTitles(a: string, b: string) {
+  if (a === b) return true
+  // One changed, inserted or removed character is a strong match for titles
+  // of at least six characters. Short titles need an exact normalized match.
+  if (Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 1) return false
+  if (a.length > b.length) [a, b] = [b, a]
+  let index = 0
+  while (index < a.length && a[index] === b[index]) index++
+  return a.slice(index + Number(a.length === b.length)) === b.slice(index + 1)
+}
+
+function uniqueChapters(rows: ComparableChapter[]) {
+  const unique: ComparableChapter[] = []
+  rows.sort((a, b) => a.startMs - b.startMs)
+  for (const row of rows) {
+    let duplicate = false
+    for (let index = unique.length - 1; index >= 0 && row.startMs - unique[index].startMs <= 3000; index--) {
+      const candidate = unique[index]
+      if (similarTitles(candidate.normalizedTitle || candidate.title, row.normalizedTitle || row.title)) {
+        duplicate = true
+        break
+      }
+    }
+    if (!duplicate) unique.push(row)
+  }
+  return unique
+}
+
 export function commentChapterCandidates(root: BiliComment, replies: readonly BiliComment[], durationSeconds: number): CommentChapterCandidate[] {
-  const unique = new Map<string, CommentChapterCandidate>()
+  const singles: ComparableChapter[] = []
+  let best: {rows: ComparableChapter[]; likes: number} | undefined
   for (const comment of flattenCommentThread(root, replies)) {
-    for (const row of parseCommentChapters(comment.message, durationSeconds)) {
-      const key = `${row.startMs}:${row.title.normalize('NFC')}`
-      if (!unique.has(key)) unique.set(key, {...row, author: comment.userName})
+    const rows = uniqueChapters(parseCommentChapters(comment.message, durationSeconds).map(row => comparableChapter(row, comment.userName)))
+    if (rows.length === 1) singles.push(rows[0])
+    const likes = comment.likeCount ?? 0
+    // Rank complete lists as units. This also chooses one representative of
+    // overlapping lists without merging noisy variants from different authors.
+    if (rows.length > 1 && (!best || rows.length > best.rows.length || (rows.length === best.rows.length && likes > best.likes))) {
+      best = {rows, likes}
     }
   }
-  return [...unique.values()].sort((a, b) => a.startMs - b.startMs)
+  // A timeline can also be assembled from standalone timestamps in a thread.
+  return (best?.rows ?? uniqueChapters(singles)).map(({startMs, title, author}) => ({startMs, title, author}))
 }

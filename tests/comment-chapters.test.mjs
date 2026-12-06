@@ -89,31 +89,58 @@ test('real tracklist formats accept numbered lines, hour marks, ranges and times
 })
 
 const rootId = '90071992547409920'
-function comment(idText, message, replies = [], rootIdText = rootId, userName = '楼主') {
-  return {id: Number(idText), idText, rootId: Number(rootIdText), rootIdText, message, replies, userName}
+function comment(idText, message, replies = [], rootIdText = rootId, userName = '楼主', likeCount = 0) {
+  return {id: Number(idText), idText, rootId: Number(rootIdText), rootIdText, message, replies, userName, likeCount}
 }
 
-test('all known nested replies in one floor are merged, with exact dedup and editable conflicts', () => {
+test('competing lists use the largest deduplicated comment, with likes then thread order breaking ties', () => {
   const nested = comment('90071992547409923', '1:03 续三', [], rootId, '另一位用户')
   const continuation = comment('90071992547409921', '0:30 续一\n0:40 原版', [nested])
   const root = comment(rootId, '0:00 开场\n0:10 上半\n0:20 下半', [continuation])
-  const otherPage = comment('90071992547409922', '0:30 续一\n0:40 翻唱版\n0:52 续二', [], rootId, '另一位用户')
+  const otherPage = comment('90071992547409922', '0:30 续一\n0:40 翻唱版\n0:52 续二\n0:58 结束', [], rootId, '另一位用户')
   const unrelated = comment('90071992547409930', '0:50 其他楼层', [], '90071992547409918')
   const replies = [continuation, otherPage, nested, unrelated]
   // These distinct B 站 IDs all round to the same JavaScript Number.
   assert.equal(new Set(flattenCommentThread(root, replies).map(row => row.id)).size, 1)
+  const titles = () => commentChapterCandidates(root, replies, 100).map(({title}) => title)
+  assert.deepEqual(titles(), ['续一', '翻唱版', '续二', '结束'])
+  otherPage.message = '0:30 续一\n0:40 翻唱版\n0:52 续二\n0:53 续 二！'
+  assert.deepEqual(titles(), ['开场', '上半', '下半'])
+  otherPage.likeCount = 5
+  assert.deepEqual(titles(), ['续一', '翻唱版', '续二'])
+})
+
+test('near-identical chapter lists and repeated rows yield one list from one author', () => {
+  const root = comment(rootId, '0:10 Intro\n1:23 １、Ｈｅｌｌｏ，Ｗｏｒｌｄ！\n1:23 １、Ｈｅｌｌｏ，Ｗｏｒｌｄ！\n1:24 2. hello world\n1:26 hello worlq\n2:05 Finale')
+  const richer = comment('90071992547409921', '0:11 intro!\n1:24 Hello World\n2:04 Finale\n3:05 Encore', [], rootId, '回复者')
   assert.deepEqual(
-    commentChapterCandidates(root, replies, 100).map(({startMs, title}) => [startMs, title]),
+    commentChapterCandidates(root, [], 220).map(row => row.startMs),
+    [10_000, 83_000, 125_000]
+  )
+  assert.deepEqual(commentChapterCandidates(root, [richer], 220), [
+    {startMs: 11_000, title: 'intro!', author: '回复者'},
+    {startMs: 84_000, title: 'Hello World', author: '回复者'},
+    {startMs: 124_000, title: 'Finale', author: '回复者'},
+    {startMs: 185_000, title: 'Encore', author: '回复者'}
+  ])
+})
+
+test('standalone chapter comments are retained and deduplicated when no list exists', () => {
+  const root = comment(rootId, '1:23 开 场')
+  const duplicate = comment('90071992547409921', '1:24 开场！')
+  const other = comment('90071992547409922', '1:24 尾声')
+  const later = comment('90071992547409923', '1:27 开场')
+  assert.deepEqual(
+    commentChapterCandidates(root, [duplicate, other, later], 105).map(row => [row.startMs, row.title]),
     [
-      [0, '开场'],
-      [10000, '上半'],
-      [20000, '下半'],
-      [30000, '续一'],
-      [40000, '原版'],
-      [40000, '翻唱版'],
-      [52000, '续二'],
-      [63000, '续三']
+      [83_000, '开 场'],
+      [84_000, '尾声'],
+      [87_000, '开场']
     ]
+  )
+  assert.deepEqual(
+    commentChapterCandidates(root, [], 105).map(row => row.title),
+    ['开 场']
   )
 })
 

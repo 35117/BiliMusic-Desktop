@@ -1,3 +1,4 @@
+import {lyricAt} from '../../domain/lyricTimeline'
 import type {LyricLine} from '../../domain/lyrics'
 
 export type SpringState = {value: number; velocity: number}
@@ -110,27 +111,24 @@ export function lyricInterludeState(lines: readonly LyricLine[], timeMs: number)
     return buildInterlude(0, start, first.timeMs, timeMs)
   }
 
-  for (let i = 0; i < lines.length - 1; i++) {
-    const cur = lines[i]
-    const next = lines[i + 1]
-    if (timeMs < cur.timeMs || timeMs >= next.timeMs) continue
-
-    const wordEnd = cur.words?.length ? cur.words[cur.words.length - 1].endTimeMs : undefined
-    const explicitEnd = cur.endTimeMs ?? wordEnd
-    if (explicitEnd !== undefined && explicitEnd <= next.timeMs) {
-      const gap = next.timeMs - explicitEnd
-      const start = explicitEnd + 350
-      if (gap >= INTERLUDE_TIMED_MIN_MS && timeMs >= start && timeMs < next.timeMs) {
-        return buildInterlude(i + 1, start, next.timeMs, timeMs)
-      }
-    } else {
-      const gap = next.timeMs - cur.timeMs
-      const estimatedEnd = cur.timeMs + Math.min(5000, Math.max(2600, cur.text.length * 240))
-      if (gap >= INTERLUDE_UNTIMED_MIN_MS && timeMs >= estimatedEnd && timeMs < next.timeMs) {
-        return buildInterlude(i + 1, estimatedEnd, next.timeMs, timeMs)
-      }
+  const index = lyricAt(lines, timeMs)
+  if (index < 0 || index >= lines.length - 1) return null
+  const cur = lines[index]
+  const next = lines[index + 1]
+  const wordEnd = cur.words?.length ? cur.words[cur.words.length - 1].endTimeMs : undefined
+  const explicitEnd = cur.endTimeMs ?? wordEnd
+  if (explicitEnd !== undefined && explicitEnd <= next.timeMs) {
+    const gap = next.timeMs - explicitEnd
+    const start = explicitEnd + 350
+    if (gap >= INTERLUDE_TIMED_MIN_MS && timeMs >= start) {
+      return buildInterlude(index + 1, start, next.timeMs, timeMs)
     }
-    return null
+  } else {
+    const gap = next.timeMs - cur.timeMs
+    const estimatedEnd = cur.timeMs + Math.min(5000, Math.max(2600, cur.text.length * 240))
+    if (gap >= INTERLUDE_UNTIMED_MIN_MS && timeMs >= estimatedEnd) {
+      return buildInterlude(index + 1, estimatedEnd, next.timeMs, timeMs)
+    }
   }
   return null
 }

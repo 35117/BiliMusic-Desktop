@@ -421,6 +421,48 @@ test('desktop previous restarts the current track when there is no other track',
   listeners.pagehide()
 })
 
+test('previous at the start of shuffle history seeks without reloading the track', async () => {
+  const {store, audio, listeners} = setup()
+  await store.getState().playFromList([track('1'), track('2')], '1')
+  store.getState().toggleShuffle()
+  audio[0].currentTime = 2
+  audio[0].callbacks.timeupdate()
+  await store.getState().previous()
+  await store.getState().previous()
+  assert.equal(store.getState().current.id, '1')
+  assert.equal(store.getState().progressSeconds, 0)
+  assert.equal(audio[0].currentTime, 0)
+  assert.equal(audio[0].plays, 1)
+  listeners.pagehide()
+})
+
+test('offline time updates keep the large queue and library stable and skip unchanged positions', async () => {
+  const {store, audio, listeners, module} = setup()
+  const tracks = Array.from({length: 500}, (_, index) => track(String(index + 1)))
+  const library = module.indexOfflineTracks(tracks)
+  module.useOfflinePlayback.setState({offline: true, library})
+  const resolutions = []
+  globalThis.testApi.plan = async (song, _refresh, _preferOnline, offlineOnly) => {
+    resolutions.push([song.id, offlineOnly])
+    return {url: `http://127.0.0.1:1234/${song.id}`, source: 'local-download'}
+  }
+  await store.getState().playFromList(tracks, '1')
+  const {queue, queueBase} = store.getState()
+  const positions = []
+  const unsubscribe = store.subscribe(state => positions.push(state.progressSeconds))
+  for (const position of [0, 1, 1, 2, 2]) {
+    audio[0].currentTime = position
+    audio[0].callbacks.timeupdate()
+  }
+  unsubscribe()
+  assert.deepEqual(positions, [1, 2])
+  assert.deepEqual(resolutions, [['1', true]])
+  assert.equal(store.getState().queue, queue)
+  assert.equal(store.getState().queueBase, queueBase)
+  assert.equal(module.useOfflinePlayback.getState().library, library)
+  listeners.pagehide()
+})
+
 test('changing list during resolution cannot restore the old queue or song', async () => {
   const {store, listeners} = setup(),
     pending = deferred()

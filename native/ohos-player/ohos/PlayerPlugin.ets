@@ -105,9 +105,13 @@ export class PlayerPlugin {
   }
   private async advance(direction: number, ended: boolean = false, override?: QueueTrack, remote: boolean = false): Promise<void> {
     if (this.sleepExpired || this.destroyed) return;
-    if (!remote && direction < 0 && (this.player?.currentTime ?? 0) > 4000) { await this.control({action:'seek',value:0}); return; }
     const track = override ?? this.queue.target(this.id, direction, ended);
     if (remote && (!track || track.id === this.id)) return;
+    if (direction < 0 && (!track || track.id === this.id)) {
+      const position = this.pendingSeek >= 0 ? this.pendingSeek : this.player?.currentTime ?? 0;
+      if (position > 0) await this.control({action:'seek',value:0});
+      return;
+    }
     if (!track) { await this.control({action:'pause'}); return; }
     const accountSession = this.playbackAccount || this.queue.accountSession;
     if (accountSession !== this.queue.accountSession) { await this.control({action:'pause'}); return; }

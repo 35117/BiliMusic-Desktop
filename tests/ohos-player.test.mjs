@@ -1017,17 +1017,14 @@ test('Harmony AVSession next and previous switch tracks in the native queue and 
     assert.equal(h.metadata.at(-1).previousAssetId, first.id)
     assert.equal(h.metadata.at(-1).nextAssetId, third.id)
     h.player.currentTime = 10_000
-    await h.command('control', {action: 'previous'})
-    assert.equal(h.player.currentTime, 0)
-    assert.equal(h.mock.resolveRequests.length, 0)
-    h.player.currentTime = 10_000
-    h.mediaControls.get('playPrevious')()
+    const foreground = h.command('control', {action: 'previous'})
     await drain()
     const previous = h.mock.resolveRequests.at(-1)
     assert.equal(previous.payload.track.id, first.id)
     assert.equal(h.metadata.at(-1).assetId, first.id)
     assert.equal(h.metadata.at(-1).mediaImage, undefined)
     await answer(h, previous.request, first)
+    await foreground
     assert.equal(h.events.at(-1).status, 'playing')
     assert.equal(h.metadata.at(-1).album, '专辑')
     h.mediaControls.get('playNext')()
@@ -1037,6 +1034,26 @@ test('Harmony AVSession next and previous switch tracks in the native queue and 
     await answer(h, next.request, second)
     assert.equal(h.events.at(-1).id, second.id)
     assert.equal(h.events.at(-1).status, 'playing')
+  } finally {
+    await h.plugin.destroy()
+  }
+})
+
+test('Harmony previous restarts an only track once while the native seek is pending', async () => {
+  const h = setup()
+  try {
+    const [first] = nativeTracks
+    await h.command('queue', mirror([first]))
+    await h.command('play', {...first, url: 'http://127.0.0.1:1234/A'})
+    const seeks = []
+    h.player.seek = position => seeks.push(position)
+    h.player.currentTime = 20_000
+    await h.command('control', {action: 'previous'})
+    assert.equal((await h.command('snapshot')).value.position, 0)
+    await h.command('control', {action: 'previous'})
+    assert.deepEqual(seeks, [0])
+    assert.equal(h.player.currentTime, 20_000)
+    assert.equal(h.mock.resolveRequests.length, 0)
   } finally {
     await h.plugin.destroy()
   }
