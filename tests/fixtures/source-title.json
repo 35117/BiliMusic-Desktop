@@ -126,5 +126,70 @@
   "chapter": false,
   "series": "测试系列",
   "expected": "测试系列 第一集"
- }
+ },
+  {
+    "video": "Taylor Swift 音乐精选",
+    "part": "02 22",
+    "count": 23,
+    "chapter": true,
+    "page": 2,
+    "expected": "22"
+  },
+  {
+    "video": "Taylor Swift 音乐精选",
+    "part": "03 Afterglow",
+    "count": 23,
+    "chapter": true,
+    "page": 3,
+    "expected": "Afterglow"
+  },
+  {
+    "video": "Taylor Swift 音乐精选",
+    "part": "01 ...Ready For It?",
+    "count": 23,
+    "chapter": true,
+    "page": 1,
+    "expected": "...Ready For It?"
+  },
+  {
+    "video": "Taylor Swift 音乐精选",
+    "part": "14 Lover",
+    "count": 23,
+    "chapter": true,
+    "page": 2,
+    "expected": "14 Lover"
+  },
+  {
+    "video": "怀旧金曲",
+    "part": "2002 年的第一场雪",
+    "count": 2,
+    "chapter": true,
+    "page": 2,
+    "expected": "2002 年的第一场雪"
+  },
+  {
+    "video": "纪录片",
+    "part": "第3集 歌名",
+    "count": 2,
+    "chapter": true,
+    "page": 3,
+    "expected": "歌名"
+  },
+  {
+    "video": "合集",
+    "part": "P7 某某",
+    "count": 2,
+    "chapter": true,
+    "page": 7,
+    "expected": "某某"
+  },
+  {
+    "video": "测试系列 02 曲目",
+    "part": "02 曲目",
+    "count": 1,
+    "chapter": true,
+    "series": "测试系列",
+    "page": 2,
+    "expected": "曲目"
+  }
 ]

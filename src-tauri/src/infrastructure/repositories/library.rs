@@ -377,6 +377,11 @@ impl LibraryRepository {
                     video_title: row.get(14).unwrap_or_default(),
                     part_title,
                     part_count: row.get(17).unwrap_or(1),
+                    part_page: row
+                        .get::<_, Option<i64>>(4)
+                        .ok()
+                        .flatten()
+                        .and_then(|page| u32::try_from(page).ok()),
                     chapter_context: row.get(19).unwrap_or(false),
                     season: row
                         .get::<_, Option<String>>(18)
