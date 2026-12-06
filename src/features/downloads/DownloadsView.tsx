@@ -91,7 +91,7 @@ export function DownloadsView({active = true}: {active?: boolean} = {}) {
         <h2>下载</h2>
         <p>下载前可单独选择音质与格式，下载后可离线聆听。</p>
       </header>
-      <DownloadSelectionControls removal={removal} />
+      <DownloadSelectionControls removal={removal} onMatched={() => void refetchDownloads({cancelRefetch: false})} />
       {batch && (
         <div className="batch-message" role="status">
           {busy ? '批量下载中' : '批量下载完成'} · 成功 {batch.completed} / {batch.total} · 跳过 {batch.skipped} · 失败 {batch.failures.length}

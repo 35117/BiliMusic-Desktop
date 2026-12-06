@@ -37,7 +37,7 @@ export function LargeOffline() {
         <h2>
           离线音乐 <small className="large-muted">{complete.length} 首</small>
         </h2>
-        <DownloadSelectionControls removal={removal} />
+        <DownloadSelectionControls removal={removal} onMatched={() => void downloads.refetch()} />
       </div>
       {busy && batch && (
         <p className="large-muted" role="status">

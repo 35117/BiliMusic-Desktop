@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import {useQueryClient} from '@tanstack/react-query'
 import {Check, ListChecks, Trash2} from '../../shared/icons'
 import type {DownloadRecord} from '../../domain/downloads'
+import {BatchMatchButton} from '../library/BatchMatchButton'
 import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage, removeDownloads} from '../../services/desktopApi'
 import {accountKeyAt} from '../../services/queryKeys'
@@ -87,6 +88,7 @@ export function useDownloadRemoval(records: DownloadRecord[]) {
     selecting,
     selectedCount: selected.length,
     eligibleCount: eligible.length,
+    selected,
     ids,
     pending,
     removing,
@@ -117,10 +119,11 @@ export function useDownloadRemoval(records: DownloadRecord[]) {
 
 type Removal = ReturnType<typeof useDownloadRemoval>
 
-export function DownloadSelectionControls({removal}: {readonly removal: Removal}) {
+export function DownloadSelectionControls({removal, onMatched}: {readonly removal: Removal; readonly onMatched?: () => void}) {
   const modeButton = useRef<HTMLButtonElement>(null)
   const previous = useRef(removal.selecting)
-  const {selecting, eligibleCount, selectedCount, removing} = removal
+  const {selecting, eligibleCount, selectedCount, removing, selected} = removal
+  const matchableTracks = selected.flatMap(record => (record.status === 'completed' && record.track ? [record.track] : []))
   useEffect(() => {
     if (previous.current !== selecting) modeButton.current?.focus({preventScroll: true})
     previous.current = selecting
@@ -138,6 +141,7 @@ export function DownloadSelectionControls({removal}: {readonly removal: Removal}
             <Trash2 size={15} aria-hidden="true" />
             删除所选
           </button>
+          <BatchMatchButton tracks={matchableTracks} onMatched={onMatched} />
         </>
       )}
       <button ref={modeButton} type="button" className="collection-flat-button" data-focus="download-selection" disabled={removing} onClick={selecting ? removal.finish : removal.enter}>

@@ -5,27 +5,16 @@ import type {Track} from '../../domain/track'
 import {accountEpoch} from '../../services/accountScope'
 import {biliPauseMessage, openBiliVerification, type BiliPause} from '../../services/biliRequestStatus'
 import {cancelLinkedMatch, loadLinkedMatch, pauseLinkedMatch, runLinkedMatch, useLinkedMatchJobs} from '../../services/linkedBatchMatching'
-import {accountQueryKey} from '../../services/queryKeys'
 import {commandErrorMessage} from '../../services/userErrors'
 import {useOfflinePlayback} from '../player/offlinePlayback'
-import {usePlayerStore} from '../player/playerStore'
+import {linkedMatchCallbacks} from './linkedMatchCallbacks'
 
 export function useLinkedMatchControls(folderId: number) {
   const client = useQueryClient()
   const status = useLinkedMatchJobs(state => state[folderId])
   const offline = useOfflinePlayback(state => state.offline)
   const epoch = accountEpoch()
-  const callbacks = {
-    onMatched: (track: Track) => {
-      const player = usePlayerStore.getState()
-      const existing = player.current?.id === track.id ? player.current : (player.queue.find(item => item.id === track.id) ?? player.queueBase?.find(item => item.id === track.id))
-      if (existing) player.updateTrack({...existing, title: track.title, displayTitle: track.displayTitle, artist: track.artist, album: track.album, coverUrl: track.coverUrl || existing.coverUrl, titleOverridden: true})
-    },
-    onChanged: () => {
-      void client.invalidateQueries({queryKey: accountQueryKey('library')})
-      void client.invalidateQueries({queryKey: accountQueryKey('playlists')})
-    }
-  }
+  const callbacks = linkedMatchCallbacks(client)
   return {
     status,
     offline,
