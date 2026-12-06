@@ -279,7 +279,12 @@
    action. Only real text surfaces stay selectable; edit fields keep their native menu
    through nativeTextEditing.isNativeTextInteraction(). */
 :root[data-layout="mobile"] { -webkit-user-select:none;user-select:none; }
-:root[data-layout="mobile"] :is(input,textarea,[contenteditable=""],[contenteditable="true" i],[contenteditable="plaintext-only" i],.video-description-text,[data-native-text-selection]) { -webkit-user-select:text;user-select:text; }
+:root[data-layout="mobile"] input,
+:root[data-layout="mobile"] textarea,
+:root[data-layout="mobile"] [contenteditable=""],
+:root[data-layout="mobile"] [contenteditable="true" i],
+:root[data-layout="mobile"] [contenteditable="plaintext-only" i],
+:root[data-layout="mobile"] [data-native-text-selection] { -webkit-user-select:text;user-select:text; }
 @media(max-width:960px) {
   :root[data-layout="mobile"] .rail-nav {
     display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;min-width:0;gap:0;

@@ -48,7 +48,7 @@ function DescriptionPreview({text}: {readonly text: string}) {
   return (
     <section className="comment-video-description" aria-label="视频简介">
       <strong>视频简介</strong>
-      <p id={id} ref={content} className="video-description-text" data-collapsed={!expanded}>
+      <p id={id} ref={content} className="video-description-text" data-collapsed={!expanded} data-native-text-selection>
         {text}
       </p>
       {overflows && (
@@ -86,7 +86,15 @@ export function VideoDescriptionBody({bvid, title, directional = false}: {readon
           <span>{bvid}</span>
           {date && <span>{date}</span>}
         </div>
-        {result.isPending ? <p role="status">正在读取简介…</p> : result.isError ? <p role="alert">{commandErrorMessage(result.error, '暂时无法读取简介')}</p> : <p className="video-description-text">{description || '这条视频没有简介'}</p>}
+        {result.isPending ? (
+          <p role="status">正在读取简介…</p>
+        ) : result.isError ? (
+          <p role="alert">{commandErrorMessage(result.error, '暂时无法读取简介')}</p>
+        ) : (
+          <p className="video-description-text" data-native-text-selection>
+            {description || '这条视频没有简介'}
+          </p>
+        )}
       </div>
       {(description || result.isError) && (
         <footer className="video-description-footer">
