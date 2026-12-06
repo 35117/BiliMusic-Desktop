@@ -314,6 +314,8 @@ test('extension palettes override component colors only while active and retain 
   assert.match(themedRule(':root[data-extension-theme] input[type="checkbox"].track-select'), /--checkbox-accent: var\(--cyan\);/)
   assert.doesNotMatch(palette, /var\(--coral\)/)
   for (const [token, base] of [
+    ['lyric-active', 'ink'],
+    ['lyric-unsung', 'muted'],
     ['blue', 'cyan'],
     ['faint', 'muted'],
     ['range-track', 'panel-raised'],

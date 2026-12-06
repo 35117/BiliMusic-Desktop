@@ -4,7 +4,7 @@ import {audioDiagnosticEngine, startDiagnosticTrace, type DiagnosticDetails} fro
 import {listVisibilityOrigins, entryAllowed, orderedQueueTarget, visibleCheckpoint, unpackQueueBase, type VisibilityOrigin} from '../../domain/contentVisibility'
 import {ensureVisibility, useContentVisibility} from '../../services/contentVisibility'
 import {ShuffleDeck, type ShuffleState} from '../../domain/shuffle'
-import {indexOfflineTracks, isOfflineVideoRow, offlineEntries, useOfflinePlayback, waitForOfflineLibrary} from './offlinePlayback'
+import {indexOfflineTracks, isOfflineVideoRow, isPlaybackOffline, offlineEntries, useOfflinePlayback, waitForOfflineLibrary} from './offlinePlayback'
 import {useLoudnessSettings} from '../../services/loudness'
 import {createOutputGain, outputVolume, safeGainDb} from './outputGain'
 import {withTrackTitle} from '../../domain/sourceTitle'
@@ -130,6 +130,7 @@ const controlScope = createOperationScope()
 let playRequest = 0
 let logicalPlaybackVersion = 0
 export const logicalPlaybackIdentity = () => `${logicalPlaybackVersion}:${isMobile ? nativeSession || '' : ''}`
+const startPlaybackDiagnosticTrace = (details: DiagnosticDetails, id?: string) => startDiagnosticTrace('playback', details, id, isPlaybackOffline)
 let playbackTrace: {id: string; trace: ReturnType<typeof startDiagnosticTrace>; firstData: boolean} | undefined
 function trackDiagnosticDetails(track: Track, source?: QueueSource): DiagnosticDetails {
   return {
@@ -142,7 +143,7 @@ function trackDiagnosticDetails(track: Track, source?: QueueSource): DiagnosticD
 
 function diagnosticTrace(track: Track, source?: QueueSource) {
   if (playbackTrace?.id !== track.id || !playbackTrace.trace.valid) {
-    playbackTrace = {id: track.id, trace: startDiagnosticTrace('playback', trackDiagnosticDetails(track, source)), firstData: false}
+    playbackTrace = {id: track.id, trace: startPlaybackDiagnosticTrace(trackDiagnosticDetails(track, source)), firstData: false}
   }
   return playbackTrace.trace
 }
@@ -1322,7 +1323,7 @@ function onNativeState(state: Awaited<ReturnType<typeof snapshotMobileAudio>> & 
   if (state.id !== current?.id) return
   if (isAndroid) nativePositionObservedAt = state.positionObservedAt
   if (state.diagnosticId && playbackTrace?.trace.operation !== state.diagnosticId && (!state.stopped || state.status === 'error')) {
-    playbackTrace = {id: current.id, trace: startDiagnosticTrace('playback', trackDiagnosticDetails(current, usePlayerStore.getState().queueSource), state.diagnosticId), firstData: false}
+    playbackTrace = {id: current.id, trace: startPlaybackDiagnosticTrace(trackDiagnosticDetails(current, usePlayerStore.getState().queueSource), state.diagnosticId), firstData: false}
   }
   if (state.status === 'playing') initialPositionPending = false
   if (state.status === 'paused' && usePlayerStore.getState().status === 'resolving') ++playRequest
@@ -1366,7 +1367,7 @@ let failedObservationEpoch: number | undefined
 function reportNativeObservationFailure(epoch: number) {
   if (epoch !== accountEpoch() || failedObservationEpoch === epoch) return
   failedObservationEpoch = epoch
-  startDiagnosticTrace('playback', {engine: audioDiagnosticEngine()}).emit('control', 'failed', {code: 'native_observation_failed'})
+  startPlaybackDiagnosticTrace({engine: audioDiagnosticEngine()}).emit('control', 'failed', {code: 'native_observation_failed'})
 }
 
 if (isMobile) {
@@ -1377,7 +1378,7 @@ if (isMobile) {
       try {
         await applyLoudnessSetting()
       } catch {
-        if (epoch === accountEpoch()) startDiagnosticTrace('playback', {engine: audioDiagnosticEngine()}).emit('control', 'failed', {code: 'native_loudness_unavailable'})
+        if (epoch === accountEpoch()) startPlaybackDiagnosticTrace({engine: audioDiagnosticEngine()}).emit('control', 'failed', {code: 'native_loudness_unavailable'})
       }
       return undefined
     },
@@ -1601,7 +1602,7 @@ export async function reloadCurrentAudioSource() {
   const request = playRequest,
     seekRevision = desktopSeekRevision
   const valid = () => request === playRequest && seekRevision === desktopSeekRevision && switchRequest === sourceSwitchRequest && usePlayerStore.getState().current?.id === track.id
-  const trace = startDiagnosticTrace('playback', trackDiagnosticDetails(track, usePlayerStore.getState().queueSource))
+  const trace = startPlaybackDiagnosticTrace(trackDiagnosticDetails(track, usePlayerStore.getState().queueSource))
   trace.emit('quality-switch', 'started')
   try {
     const plan = await getTrackPlaybackPlan(track, true, true, useOfflinePlayback.getState().offline)

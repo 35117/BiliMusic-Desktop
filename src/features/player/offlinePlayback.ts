@@ -10,6 +10,10 @@ export const useOfflinePlayback = create<{offline: boolean; library: OfflineLibr
   library: null
 }))
 
+export function isPlaybackOffline(offline = useOfflinePlayback.getState().offline) {
+  return offline || (typeof navigator !== 'undefined' && navigator.onLine === false)
+}
+
 export function indexOfflineTracks(tracks: Track[]): OfflineLibrary {
   const byVideo = new Map<string, Track[]>()
   for (const track of tracks) {

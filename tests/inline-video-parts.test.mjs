@@ -143,7 +143,7 @@ test('an empty text filter does not incorrectly say every result was hidden', ()
 test('creator sort shares the selection toolbar and stays available while a new page loads', () => {
   const listActions = createElement('button', {type: 'button'}, '投稿排序')
   const html = render({tracks: [], loading: true, listActions, listHeader: createElement('p', null, '正在读取投稿')})
-  assert.match(html, /class="video-parts-actions"><button[^>]*>投稿排序<\/button><button[^>]*aria-label="多选"[^>]*disabled/)
+  assert.match(html, /class="video-parts-actions inline-action-group"><button[^>]*>投稿排序<\/button><button[^>]*aria-label="多选"[^>]*disabled/)
   assert.ok(html.indexOf('多选') < html.indexOf('正在读取投稿'))
   assert.doesNotMatch(render({listActions, selecting: true}), /投稿排序|aria-label="多选"/)
 })

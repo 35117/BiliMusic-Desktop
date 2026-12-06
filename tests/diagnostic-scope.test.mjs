@@ -8,6 +8,7 @@ const bundled = await build({
     contents: `
     export * from './src/services/diagnostics'
     export * from './src/services/accountScope'
+    export {useOfflinePlayback} from './src/features/player/offlinePlayback'
   `
   },
   bundle: true,
@@ -28,7 +29,7 @@ const bundled = await build({
     }
   ]
 })
-const {advanceAccountEpoch, diagnosticsRecent, startDiagnosticTrace} = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`)
+const {advanceAccountEpoch, diagnosticsRecent, startDiagnosticTrace, useOfflinePlayback} = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`)
 
 globalThis.window = new EventTarget()
 const flushed = () => new Promise(resolve => setImmediate(resolve))
@@ -85,4 +86,54 @@ test('a report fetched across an account change is discarded before it reaches t
   advanceAccountEpoch()
   report([{at: 1, event: {area: 'download'}}])
   await assert.rejects(pending, /账号已切换/)
+})
+
+
+test('offline playback excludes expected network failures and keeps local media errors', async t => {
+  const sent = []
+  globalThis.diagnosticsFixture = (command, args) => Promise.resolve(command === 'account_session' ? 'current-session' : sent.push(args.event))
+  useOfflinePlayback.setState({offline: true})
+  t.after(() => useOfflinePlayback.setState({offline: false}))
+
+  const trace = startDiagnosticTrace('playback', {}, undefined, () => useOfflinePlayback.getState().offline)
+  trace.emit('source', 'failed', {code: 'source_unavailable'})
+  trace.emit('start', 'failed', {source: 'online', code: 'audio_prepare_failed'})
+  trace.emit('source', 'failed', {source: 'cache', code: 'offline_unavailable'})
+  trace.emit('decode', 'failed', {source: 'local-download', code: 'html_media:3'})
+  await flushed()
+  assert.deepEqual(sent.map(event => event.code), ['html_media:3'])
+
+  useOfflinePlayback.setState({offline: false})
+  trace.emit('source', 'failed', {code: 'offline_unavailable'})
+  trace.emit('source', 'failed', {source: 'online', code: 'source_unavailable'})
+  await flushed()
+  assert.deepEqual(sent.map(event => event.code), ['html_media:3', 'source_unavailable'])
+})
+
+test('browser offline state blocks new video traces and failures from in-flight online requests', async t => {
+  const sent = []
+  let lookups = 0
+  globalThis.diagnosticsFixture = (command, args) => {
+    if (command === 'account_session') {
+      lookups++
+      return Promise.resolve('current-session')
+    }
+    return Promise.resolve(sent.push(args.event))
+  }
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'navigator', original)
+    else delete globalThis.navigator
+  })
+  const navigator = {onLine: true}
+  Object.defineProperty(globalThis, 'navigator', {value: navigator, configurable: true})
+  const video = startDiagnosticTrace('video', {source: 'online'})
+  const playback = startDiagnosticTrace('playback', {source: 'online'})
+  navigator.onLine = false
+  playback.emit('source', 'failed', {code: 'source_timeout'})
+  video.emit('source', 'failed', {code: 'source_timeout'})
+  startDiagnosticTrace('video', {source: 'online'}).emit('source', 'started')
+  await flushed()
+  assert.equal(lookups, 2)
+  assert.deepEqual(sent, [])
 })

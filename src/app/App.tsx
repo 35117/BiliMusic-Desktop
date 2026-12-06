@@ -1407,21 +1407,21 @@ export function App() {
               <span className="eyebrow coral">播放队列 · {queue.length}</span>
               <h3 className="queue-heading-title">{queueSource?.kind === 'video' && queue.length > 1 ? '视频选集' : queueSource?.kind === 'season' || queueSource?.kind === 'recommendation' ? queueSource.title : '接下来'}</h3>
             </div>
-            <div className="queue-header-actions">
+            <div className="queue-header-actions inline-action-group">
               <span className="queue-locate-host" ref={setQueueLocateHost} />
               {queue.length > 1 && (
-                <button type="button" className="queue-organize" aria-pressed={queueSorting} aria-label={queueSorting ? '完成整理' : '整理播放队列'} title={queueSorting ? '完成整理' : '整理播放队列'} onClick={() => setQueueSorting(value => !value)}>
-                  {queueSorting ? <Check size={16} /> : <ListFilter size={16} />}
+                <button type="button" className="ui-btn ui-btn-ghost inline-action" aria-pressed={queueSorting} aria-label={queueSorting ? '完成整理' : '整理播放队列'} title={queueSorting ? '完成整理' : '整理播放队列'} onClick={() => setQueueSorting(value => !value)}>
+                  {queueSorting ? <Check /> : <ListFilter />}
                 </button>
               )}
-              <button type="button" className="queue-reverse" disabled={queueSorting || queue.length < 2} onClick={reverseQueue} aria-pressed={queueReversed} aria-label={queueReversed ? '恢复原序' : '倒序播放'} title={queueReversed ? '恢复原序' : '倒序播放'}>
-                <ArrowDownUp size={16} />
+              <button type="button" className="ui-btn ui-btn-ghost inline-action" disabled={queueSorting || queue.length < 2} onClick={reverseQueue} aria-pressed={queueReversed} aria-label={queueReversed ? '恢复原序' : '倒序播放'} title={queueReversed ? '恢复原序' : '倒序播放'}>
+                <ArrowDownUp />
               </button>
-              <button disabled={queueSorting || !queue.length} onClick={() => setConfirmQueueClear(true)} aria-label="清空队列">
-                <Trash2 size={16} />
+              <button type="button" className="ui-btn ui-btn-ghost inline-action" disabled={queueSorting || !queue.length} onClick={() => setConfirmQueueClear(true)} aria-label="清空队列">
+                <Trash2 />
               </button>
-              <button onClick={toggleQueue} aria-label="收起队列">
-                {queueSheet ? <ChevronDown size={20} /> : <X size={18} />}
+              <button type="button" className="ui-btn ui-btn-ghost inline-action" onClick={toggleQueue} aria-label="收起队列">
+                {queueSheet ? <ChevronDown /> : <X />}
               </button>
             </div>
           </header>

@@ -1,5 +1,6 @@
 :root {
   --text-scale: 1;
+  --text-toolbar-action: var(--text-13);
   --text-multiplier: 1;
   --text-8: calc(8px * var(--text-multiplier, 1) * var(--text-scale, 1));
   --text-9: calc(9px * var(--text-multiplier, 1) * var(--text-scale, 1));
@@ -233,8 +234,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outl
 .queue-drawer { position:fixed;top:0;right:0;bottom:80px;z-index:15;width:300px;min-width:0;display:flex;flex-direction:column;overflow:hidden;background:color-mix(in srgb, var(--panel) 88%, transparent);backdrop-filter:blur(22px) saturate(1.25);-webkit-backdrop-filter:blur(22px) saturate(1.25);border-right:0;border-left:1px solid var(--line);box-shadow:-20px 0 60px rgba(0,0,0,.28);transition:transform 220ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease;will-change:transform; }
 .app-shell:not(.queue-visible) .queue-drawer { opacity:0;pointer-events:none;transform:translateX(100%); }
 .queue-drawer > header { display:flex;justify-content:space-between;align-items:start;padding:28px 20px 17px; }
-.queue-drawer > header button { display:inline-grid;place-items:center;width:28px;height:28px;color:var(--muted);background:color-mix(in srgb,var(--ink) 5%,transparent);border:0;border-radius:8px;cursor:pointer;font-size:var(--text-16);transition:background 140ms ease,color 140ms ease; }
-.queue-drawer > header button:not(:disabled):hover { background:color-mix(in srgb,var(--ink) 11%,transparent);color:var(--ink); }
 .now-card { margin:0 14px 18px;padding:12px;background:color-mix(in srgb,var(--panel-raised) 82%,transparent);border:1px solid var(--line);border-radius:15px; }
 .now-art { position:relative;overflow:hidden;aspect-ratio:1.5;border-radius:11px;background:linear-gradient(#435d7f 0%,#e49b78 54%,#122635 55%,#07121b 100%); }
 .now-art .sun { position:absolute;right:21%;top:18%;width:30px;height:30px;border-radius:50%;background:#ffd5ad;box-shadow:0 0 30px #ffac7a; }
@@ -432,9 +431,20 @@ button:disabled{cursor:default;opacity:.45}
   .sync-credentials { grid-template-columns:1fr; }
 }
 
-.queue-header-actions { display: flex; align-items: center; gap: 8px; }
-.queue-drawer > header .queue-header-actions button { display: inline-flex; width: auto; min-width: 30px; min-height: 32px; align-items: center; justify-content: center; gap: 5px; padding: 0 7px; font-size: var(--text-12); }
-.queue-header-actions button[aria-pressed="true"] { color: var(--cyan); }
+/* Inline toolbar buttons share geometry and glyph size. Set density on the group. */
+.inline-action-group button.inline-action {
+  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+  min-width:var(--toolbar-action-width, 0px);min-height:var(--toolbar-action-height, 36px);
+  padding:0 var(--toolbar-action-padding, 9px);border:0;border-radius:9px;
+  font-size:var(--text-toolbar-action);font-weight:600;line-height:1.2;
+  white-space:nowrap;color:var(--muted);background:transparent;
+}
+.inline-action-group button.inline-action:hover:not(:disabled),
+.inline-action-group button.inline-action[aria-pressed="true"] { color:var(--ink);background:var(--panel-raised); }
+.inline-action-group button.inline-action > svg {
+  width:var(--toolbar-icon-size, 16px);height:var(--toolbar-icon-size, 16px);flex:none;
+}
+.inline-action-group button.inline-action > svg + span { margin-left:6px; }
 .account-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .account-profile .account-badges { justify-content: center; margin-top: 11px; }
 .account-profile > strong { font-size: var(--text-19); }

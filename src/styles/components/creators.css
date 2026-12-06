@@ -13,11 +13,10 @@
 .scoped-search-field>svg { flex-shrink:0; }
 .creator-content-toolbar { display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:14px 0; }
 .creator-content-search { flex:1 1 220px;min-width:0; }
-.creator-video-sort { display:flex;flex:none;align-items:center;gap:4px; }
-.creator-video-sort > button { min-height:36px;padding:0 12px;border:1px solid transparent;border-radius:9px;color:var(--muted);background:transparent;white-space:nowrap; }
-.creator-video-sort > button[aria-pressed="true"] { border-color:var(--line);color:var(--ink);background:var(--panel-raised); }
+.creator-video-sort { display:flex;flex:none;align-items:center; }
+.creator-video-sort button + button { margin-left:4px; }
 @media (max-width: 640px) {
-  .creator-video-sort > button, .creator-page .video-parts-actions .collection-flat-button { min-height:44px;padding-inline:8px; }
+  .creator-page .video-parts-actions { --toolbar-action-height:44px;--toolbar-action-width:44px;--toolbar-action-padding:8px; }
 }
 @media (max-width: 360px) {
   .creator-page .video-parts-actions .collection-flat-button > span { display:none; }

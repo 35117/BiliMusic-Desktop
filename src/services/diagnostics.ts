@@ -81,11 +81,20 @@ export function diagnosticsRecent(operation?: string, area?: DiagnosticArea) {
 export const clearDiagnostics = () => scoped<void>('diagnostics_clear')
 export const saveDiagnosticsReport = (operation?: string, area?: DiagnosticArea) => scoped<boolean>('diagnostics_save_report', {operation, area})
 
-export function startDiagnosticTrace(area: 'playback' | 'video', details: DiagnosticDetails, id?: string) {
+function suppressOfflineDiagnostic(event: DiagnosticEvent, offline: boolean) {
+  if (event.outcome === 'failed' && event.code === 'offline_unavailable') return true
+  if (!offline) return false
+  if (event.area === 'video') return true
+  if (event.outcome !== 'failed' || event.source === 'cache' || event.source === 'local-download') return false
+  return event.source === 'online' || ['resolve', 'source', 'start', 'quality-switch', 'recovery'].includes(event.step)
+}
+
+export function startDiagnosticTrace(area: 'playback' | 'video', details: DiagnosticDetails, id?: string, offline?: () => boolean) {
+  const isOffline = () => globalThis.navigator?.onLine === false || offline?.() === true
   const operation = id ?? diagnosticId()
   const epoch = accountEpoch()
   const started = Date.now()
-  const session = isTauri() && operation ? invoke<string>('account_session').catch(() => undefined) : undefined
+  const session = isTauri() && operation && !(area === 'video' && isOffline()) ? invoke<string>('account_session').catch(() => undefined) : undefined
   let context = {...details}
   return {
     operation,
@@ -101,9 +110,10 @@ export function startDiagnosticTrace(area: 'playback' | 'video', details: Diagno
     emit(step: DiagnosticStep, outcome: DiagnosticOutcome, details?: DiagnosticDetails) {
       if (!operation || !session || epoch !== accountEpoch()) return
       const event: DiagnosticEvent = {...context, ...details, operation, area, step, outcome, elapsedMs: Math.max(0, Date.now() - started)}
+      if (suppressOfflineDiagnostic(event, isOffline())) return
       void session
         .then(expectedAccountSession => {
-          if (expectedAccountSession && epoch === accountEpoch()) {
+          if (expectedAccountSession && epoch === accountEpoch() && !suppressOfflineDiagnostic(event, isOffline())) {
             return invoke('diagnostics_record', {event, expectedAccountSession})
           }
         })

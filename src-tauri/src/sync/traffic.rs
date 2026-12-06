@@ -1,5 +1,7 @@
 //! Per-attempt payload estimates. Never stores URLs, credentials, headers or content.
 use serde::{Deserialize, Serialize};
+use std::error::Error;
+use std::io::{self, ErrorKind};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -15,6 +17,8 @@ pub struct Usage {
     pub unauthorized: bool,
     #[serde(skip)]
     pub last_error_status: Option<u16>,
+    #[serde(skip)]
+    pub connectivity_failures: u64,
 }
 tokio::task_local! { static USAGE: Arc<Mutex<Usage>>; }
 pub async fn capture<T>(future: impl std::future::Future<Output = T>) -> (T, Usage) {
@@ -80,6 +84,28 @@ impl RequestError {
         matches!(self,Self::Network(e) if e.is_body())
     }
 }
+// A connect-class reqwest error can also be TLS or a server refusing a
+// connection. Follow the cause chain and only count reachability and DNS.
+fn connectivity_failure(error: &reqwest::Error) -> bool {
+    if !error.is_connect() {
+        return false;
+    }
+    let mut cause = error.source();
+    while let Some(error) = cause {
+        if error.downcast_ref::<io::Error>().is_some_and(|error| {
+            matches!(
+                error.kind(),
+                ErrorKind::NetworkDown | ErrorKind::NetworkUnreachable | ErrorKind::HostUnreachable
+            )
+        }) || error.to_string() == "dns error"
+        {
+            return true;
+        }
+        cause = error.source();
+    }
+    false
+}
+
 pub fn retry_after(value: Option<&str>) -> Option<u64> {
     value
         .and_then(|s| {
@@ -130,7 +156,10 @@ pub async fn send(builder: reqwest::RequestBuilder) -> Result<reqwest::Response,
             .elapsed_ms
             .saturating_add(start.elapsed().as_millis().min(u64::MAX as u128) as u64);
         match &result {
-            Err(_) => u.failed_requests += 1,
+            Err(error) => {
+                u.failed_requests += 1;
+                u.connectivity_failures += u64::from(connectivity_failure(error));
+            }
             Ok(r) => {
                 let status = r.status().as_u16();
                 if status == 304 {

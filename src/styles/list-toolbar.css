@@ -1,8 +1,9 @@
 /* Library controls share sizing and spacing across tabs and the desktop sidebar. */
 .playlist-sticky-toolbar { display:flow-root;position:sticky;top:0;z-index:2;background:var(--base); }
-.library-toolbar-icons { display:flex;align-items:center;justify-content:flex-end;gap:4px;flex:none;min-width:0; }
+.library-toolbar-icons { --library-icon-target:36px;display:flex;align-items:center;justify-content:flex-end;gap:4px;flex:none;min-width:0; }
 .library-toolbar-icons>.action-menu-trigger,
-.library-toolbar-icons .list-search>.collection-icon { display:grid;place-items:center;flex:0 0 36px;box-sizing:border-box;width:36px;height:36px;padding:0;border:0;background:transparent;color:var(--muted);border-radius:9px; }
+.library-toolbar-icons>.locate-current-button,
+.library-toolbar-icons .list-search>.collection-icon { display:grid;place-items:center;flex:0 0 var(--library-icon-target);box-sizing:border-box;width:var(--library-icon-target);height:var(--library-icon-target);min-height:var(--library-icon-target);min-width:var(--library-icon-target);padding:0;border:0;background:transparent;color:var(--muted);border-radius:9px; }
 .library-toolbar-icons .list-search { margin:0; }
 .library-list-toolbar.library-list-toolbar-compact { flex-wrap:nowrap;gap:8px; }
 .library-list-toolbar-compact>.collection-actions { flex:1;flex-wrap:nowrap;gap:0; }
@@ -36,8 +37,7 @@
 .linked-folder-tools[data-selection="compact"] .library-toolbar-icons>.list-search.open { max-width:none;flex-wrap:nowrap; }
 .linked-folder-tools[data-selection] .list-search.open .list-search-field { flex:1; }
 @media(max-width:960px) {
-  .library-list-toolbar-compact .library-toolbar-icons>.action-menu-trigger,
-  .library-list-toolbar-compact .library-toolbar-icons .list-search>.collection-icon { width:40px;height:40px;flex-basis:40px; }
+  .library-list-toolbar-compact .library-toolbar-icons { --library-icon-target:40px; }
   .library-list-toolbar-compact:has(.list-search.open)>.collection-actions { display:none; }
   .library-list-toolbar-compact:has(.list-search.open) .library-toolbar-icons>:not(.list-search) { display:none; }
   .library-list-toolbar-compact .library-toolbar-icons>.list-search.open { flex:1;max-width:none; }
@@ -100,7 +100,8 @@
 }
 :root[data-layout="mobile"] .listening-library .hub-summary small { font-size:inherit;color:inherit; }
 
-.ui-btn.locate-current-button { flex:0 0 auto; min-width:44px; min-height:44px; padding:0; color:var(--cyan); }
+.library-toolbar-icons > .locate-current-button > svg { width:18px;height:18px; }
+.library-toolbar-icons > button.locate-current-button:hover:not(:disabled) { color:var(--cyan);border-color:transparent;background:var(--panel-raised); }
 .library-list-toolbar-compact .library-toolbar-icons>button.ui-btn.locate-current-button { display:inline-flex; }
 @media(max-width:380px) {
   .library-list-toolbar-compact.with-locate-current { flex-wrap:wrap; }

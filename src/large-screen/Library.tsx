@@ -1174,7 +1174,7 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
           {selection.selecting ? (
             <BatchTrackActions selection={selection} total={tracks.length} onChoosePlaylist={setAddingSelected} />
           ) : (
-            <div className="large-toolbar large-creator-list-actions" role="group" aria-label="投稿列表操作">
+            <div className="large-toolbar large-creator-list-actions inline-action-group" role="group" aria-label="投稿列表操作">
               <CreatorVideoSort
                 order={order}
                 onChange={sort => {
@@ -1182,9 +1182,9 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
                   replace({...route, order: sort})
                 }}
               />
-              <button type="button" data-focus="creator-multiselect" disabled={!tracks.length} onClick={selection.enter}>
-                <ListChecks size={20} />
-                多选
+              <button type="button" className="ui-btn ui-btn-ghost inline-action" data-focus="creator-multiselect" disabled={!tracks.length} onClick={selection.enter}>
+                <ListChecks />
+                <span>多选</span>
               </button>
             </div>
           )}
