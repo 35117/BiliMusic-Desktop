@@ -4,7 +4,7 @@ use crate::infrastructure::providers::bilibili::{BilibiliProvider, valid_bvid};
 use crate::infrastructure::repositories::downloads::{
     DownloadRecord, DownloadRepository, RemoveDownloadError,
 };
-use crate::infrastructure::repositories::library::LibraryRepository;
+use crate::infrastructure::repositories::library::{LibraryRepository, TrackRecord};
 use crate::infrastructure::repositories::loudness::LoudnessRepository;
 use tauri::State;
 use tokio::io::AsyncWriteExt;
@@ -139,7 +139,7 @@ pub async fn mobile_export_download(
         .await
         .map_err(CommandError::database);
     #[cfg(target_os = "android")]
-    tauri_plugin_android_player::save_download(&app, &path)
+    tauri_plugin_android_player::save_download_replacing(&app, &path)
         .await
         .map_err(CommandError::provider)
 }
@@ -238,27 +238,28 @@ pub async fn download_track_v2(
     if !["auto", "original", "flac"].contains(&export_format) {
         return Err(CommandError::validation("不支持的下载格式"));
     }
-    let existing_file = {
+    // The record doubles as the source for the embedded tag written after the
+    // transfer, so it is read once here with the existing checks.
+    let (existing_file, track) = {
         let connection = database
             .0
             .lock()
             .map_err(|_| CommandError::database("数据库正忙"))?;
         super::account::check_account_session(&connection, &expected_account_session)?;
-        if LibraryRepository::get(&connection, &track_id)
+        let track = LibraryRepository::get(&connection, &track_id)
             .map_err(CommandError::database)?
-            .is_none()
-        {
-            return Err(CommandError::validation("请先播放歌曲再下载"));
-        }
+            .ok_or_else(|| CommandError::validation("请先播放歌曲再下载"))?;
         let active: bool = connection.query_row("SELECT EXISTS(SELECT 1 FROM downloads WHERE track_id=?1 AND status IN ('queued','downloading'))", [&track_id], |row| row.get(0)).map_err(CommandError::database)?;
         if active {
             return Err(CommandError::validation("这首歌曲正在下载中"));
         }
-        if skip_existing.unwrap_or(false) {
-            DownloadRepository::existing_file(&connection, &track_id).map_err(CommandError::database)?
+        let existing = if skip_existing.unwrap_or(false) {
+            DownloadRepository::existing_file(&connection, &track_id)
+                .map_err(CommandError::database)?
         } else {
             None
-        }
+        };
+        (existing, track)
     };
     #[cfg(not(target_os = "android"))]
     if existing_file.is_some() {
@@ -365,17 +366,24 @@ pub async fn download_track_v2(
                 crate::infrastructure::flac_export::export(&input, &output)
             })
             .await?? as i64;
+            write_download_tags(&converted, &format, &track, &title, &bvid, cid).await;
             tokio::fs::rename(&converted, &target).await?;
             let _ = tokio::fs::remove_file(&temporary).await;
         } else {
+            write_download_tags(&temporary, &format, &track, &title, &bvid, cid).await;
             tokio::fs::rename(&temporary, &target).await?;
         }
+        // Tags change the file size, so the recorded size comes from the file on
+        // disk rather than from the transferred byte count.
+        received = tokio::fs::metadata(&target)
+            .await
+            .map_or(received, |metadata| metadata.len() as i64);
         #[cfg(target_os = "android")]
         {
             trace.emit(stage, Outcome::Succeeded, None);
             stage = Step::Export;
             trace.emit(stage, Outcome::Started, None);
-            tauri_plugin_android_player::save_download(&app, &target)
+            tauri_plugin_android_player::save_download_replacing(&app, &target)
                 .await
                 .map_err(std::io::Error::other)?;
         }
@@ -418,12 +426,13 @@ pub async fn download_track_v2(
     if operation.is_ok() {
         crate::infrastructure::offline_media::schedule(
             &app,
-            track_id,
+            track_id.clone(),
             bvid,
             cid,
             expected_account_session,
             None,
         );
+        crate::infrastructure::lyric_sidecar::export(&app, &track_id).await;
     }
     match &operation {
         Ok(true) => trace.emit(stage, Outcome::Succeeded, None),
@@ -486,10 +495,81 @@ pub async fn download_track(
     .await
 }
 
+/// Writes the embedded tag while the file still has its temporary name.
+///
+/// Tagging is best effort: the caller keeps the download when this fails, and
+/// containers without a portable tag are skipped by `audio_tags`.
+async fn write_download_tags(
+    path: &std::path::Path,
+    format: &DownloadMediaFormat,
+    track: &TrackRecord,
+    title: &str,
+    bvid: &str,
+    cid: i64,
+) {
+    if format.embedded_flac || !crate::infrastructure::audio_tags::supported(format.extension) {
+        return;
+    }
+    let cover = download_cover(track.cover_url.as_deref()).await;
+    let tags = crate::infrastructure::audio_tags::TrackTags {
+        title: title.to_owned(),
+        artist: track.artist.clone(),
+        album: track.album.clone(),
+        comment: Some(format!("BiliMusic · {bvid} · cid {cid}")),
+        cover: cover.map(|data| crate::infrastructure::audio_tags::Cover { data }),
+    };
+    let path = path.to_path_buf();
+    let extension = format.extension;
+    let _ = tokio::task::spawn_blocking(move || {
+        crate::infrastructure::audio_tags::write(&path, extension, &tags)
+    })
+    .await;
+}
+
+// Covers are optional decoration, so a slow or oversized image must not delay
+// the download: both the request and the accepted bytes are capped.
+const COVER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+const COVER_LIMIT: usize = 2 * 1024 * 1024;
+
+async fn download_cover(url: Option<&str>) -> Option<Vec<u8>> {
+    let client = reqwest::Client::builder()
+        .timeout(COVER_TIMEOUT)
+        .build()
+        .ok()?;
+    let mut response = client
+        .get(url?)
+        .header(reqwest::header::REFERER, "https://www.bilibili.com")
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let image = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("image/"));
+    if !image {
+        return None;
+    }
+    let mut data = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if data.len() + chunk.len() > COVER_LIMIT {
+            return None;
+        }
+        data.extend_from_slice(&chunk);
+    }
+    (!data.is_empty()).then_some(data)
+}
+
 struct DownloadMediaFormat {
     extension: &'static str,
     quality_tag: String,
     extract_flac: bool,
+    /// FLAC kept inside an MP4 container. Rewriting that tag is not safe, so the
+    /// download is left untagged instead of risking a damaged file.
+    embedded_flac: bool,
 }
 
 fn download_media_format(
@@ -524,6 +604,7 @@ fn download_media_format(
         } else {
             original_extension
         },
+        embedded_flac: lossless && original_extension == "m4a" && !extract_flac,
         quality_tag,
         extract_flac,
     })
@@ -709,5 +790,39 @@ mod tests {
             download_filename("歌名", bvid, cid, "AAC-192k", "m4a"),
             format!("歌名-{bvid}-{cid}-AAC-192k.m4a")
         );
+    }
+
+    #[test]
+    fn flac_kept_inside_mp4_is_not_rewritten_for_tags() {
+        use super::download_media_format;
+        use crate::infrastructure::providers::bilibili::PlaybackSource;
+        let source = |quality_id: u32, mime: &str, codecs: &str| PlaybackSource {
+            quality_id,
+            audio_url: "https://cdn.test/sample.m4a".into(),
+            backup_urls: vec![],
+            mime_type: mime.into(),
+            codecs: codecs.into(),
+            bandwidth: 1_000_000,
+        };
+
+        // Keeping the original container leaves FLAC inside MP4.
+        let kept =
+            download_media_format(&source(30251, "audio/mp4", "fLaC"), 30251, "original").unwrap();
+        assert_eq!(kept.extension, "m4a");
+        assert!(!kept.extract_flac);
+        assert!(kept.embedded_flac);
+
+        // The default export extracts a real FLAC file, which is tagged.
+        let extracted =
+            download_media_format(&source(30251, "audio/mp4", "fLaC"), 30251, "auto").unwrap();
+        assert_eq!(extracted.extension, "flac");
+        assert!(extracted.extract_flac);
+        assert!(!extracted.embedded_flac);
+
+        // AAC in MP4 is a normal `ilst` target.
+        let aac =
+            download_media_format(&source(30280, "audio/mp4", "mp4a.40.2"), 30280, "auto").unwrap();
+        assert_eq!(aac.extension, "m4a");
+        assert!(!aac.embedded_flac);
     }
 }

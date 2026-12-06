@@ -114,6 +114,7 @@ internal class DownloadStorage(
     fun save(
         path: String,
         skipExisting: Boolean = false,
+        overwrite: Boolean = false,
     ): Boolean {
         val source = File(path).canonicalFile
         val managed = File(context.applicationInfo.dataDir, "downloads").canonicalFile
@@ -125,9 +126,29 @@ internal class DownloadStorage(
                 "flac" -> "audio/flac"
                 "aac" -> "audio/aac"
                 "mp3" -> "audio/mpeg"
+                "lrc" -> "text/x-lrc"
                 else -> error("不支持的音频格式")
             }
         val folder = tree
+        if (overwrite) {
+            val existing =
+                if (folder != null) {
+                    findDocument(folder, source)
+                } else if (Build.VERSION.SDK_INT >= 29) {
+                    findMediaStoreFile(source)
+                } else {
+                    null
+                }
+            if (existing != null) {
+                runCatching {
+                    if (folder != null) {
+                        DocumentsContract.deleteDocument(resolver, existing)
+                    } else {
+                        resolver.delete(existing, null, null)
+                    }
+                }
+            }
+        }
         val destination: Uri
         if (folder != null) {
             check(hasGrant(folder)) { "保存文件夹的授权已失效，请在设置中重新选择下载目录" }
@@ -167,6 +188,46 @@ internal class DownloadStorage(
             throw error
         }
         return true
+    }
+
+    private fun findDocument(
+        folder: Uri,
+        source: File,
+    ): Uri? {
+        val parentId = DocumentsContract.getTreeDocumentId(folder)
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, parentId)
+        val columns =
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            )
+        return resolver.query(children, columns, null, null, null)?.use { rows ->
+            while (rows.moveToNext()) {
+                if (rows.getString(1) == source.name) {
+                    return@use DocumentsContract.buildDocumentUriUsingTree(folder, rows.getString(0))
+                }
+            }
+            null
+        }
+    }
+
+    @androidx.annotation.RequiresApi(29)
+    private fun findMediaStoreFile(source: File): Uri? {
+        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val columns = arrayOf(BaseColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME)
+        val selection =
+            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?) AND " +
+                "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.MediaColumns.IS_PENDING} = 0 AND " +
+                "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+        val args = arrayOf(defaultDirectory, "$defaultDirectory/", context.packageName, source.name)
+        return resolver.query(collection, columns, selection, args, null)?.use { rows ->
+            while (rows.moveToNext()) {
+                if (rows.getString(1) == source.name) {
+                    return@use ContentUris.withAppendedId(collection, rows.getLong(0))
+                }
+            }
+            null
+        }
     }
 
     private fun hasDocument(

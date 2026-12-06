@@ -97,6 +97,7 @@ pub(crate) fn schedule(
                         && save_lyrics(&database, cache, &request, &track, &input)
                     {
                         let _ = app.emit("offline-media-lyrics-saved", &track.id);
+                        super::lyric_sidecar::export(&app, &track.id).await;
                     }
                 }
             },
