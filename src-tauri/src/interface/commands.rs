@@ -981,6 +981,7 @@ pub async fn lyrics_restore_selected(
 
 #[tauri::command]
 pub fn lyrics_save(
+    app: tauri::AppHandle,
     database: State<'_, Database>,
     expected_account_session: String,
     track_id: String,
@@ -1015,12 +1016,16 @@ pub fn lyrics_save(
     {
         return Ok(existing);
     }
-    LyricsRepository::save(&connection, &track_id, &lyrics, manual.unwrap_or(false))
-        .map_err(CommandError::database)
+    let saved = LyricsRepository::save(&connection, &track_id, &lyrics, manual.unwrap_or(false))
+        .map_err(CommandError::database)?;
+    drop(connection);
+    crate::infrastructure::lyric_sidecar::schedule(&app, &track_id);
+    Ok(saved)
 }
 
 #[tauri::command]
 pub fn lyrics_save_with_metadata(
+    app: tauri::AppHandle,
     database: State<'_, Database>,
     expected_account_session: String,
     track_id: String,
@@ -1035,11 +1040,15 @@ pub fn lyrics_save_with_metadata(
             "这首歌的歌词或资料刚刚更新，请重新选择",
         ));
     }
-    super::batch_matching::save_manual_pair(&c, &track_id, metadata, &lyrics)
+    let saved = super::batch_matching::save_manual_pair(&c, &track_id, metadata, &lyrics)?;
+    drop(c);
+    crate::infrastructure::lyric_sidecar::schedule(&app, &track_id);
+    Ok(saved)
 }
 
 #[tauri::command]
 pub fn lyrics_clear(
+    app: tauri::AppHandle,
     database: State<'_, Database>,
     expected_account_session: String,
     expected: StoredLyrics,
@@ -1047,9 +1056,12 @@ pub fn lyrics_clear(
     let connection = database.0.lock().map_err(CommandError::database)?;
     check_account_session(&connection, &expected_account_session)?;
     check_account_session(&connection, &expected.account_session)?;
-    LyricsRepository::clear_if_current(&connection, &expected)
+    let cleared = LyricsRepository::clear_if_current(&connection, &expected)
         .map_err(CommandError::database)?
-        .ok_or_else(|| CommandError::validation("歌词已更新，请重新打开后再移除"))
+        .ok_or_else(|| CommandError::validation("歌词已更新，请重新打开后再移除"))?;
+    drop(connection);
+    crate::infrastructure::lyric_sidecar::schedule(&app, &cleared.track_id);
+    Ok(cleared)
 }
 
 #[tauri::command]

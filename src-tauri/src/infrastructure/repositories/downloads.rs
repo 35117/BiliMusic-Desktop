@@ -98,6 +98,7 @@ mod tests {
         let rows = DownloadRepository::list(&connection).unwrap();
         assert_eq!(rows[0].status, "completed");
         assert_eq!(rows[0].received_bytes, 1024);
+        assert_eq!(rows[0].total_bytes, Some(1024));
     }
 
     #[test]
@@ -323,7 +324,7 @@ impl DownloadRepository {
 
     pub fn complete(connection: &Connection, id: &str, received: i64) -> rusqlite::Result<()> {
         let transaction = connection.unchecked_transaction()?;
-        transaction.execute("UPDATE downloads SET status='completed',received_bytes=?2,error_message=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?1", params![id, received])?;
+        transaction.execute("UPDATE downloads SET status='completed',received_bytes=?2,total_bytes=?2,error_message=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?1", params![id, received])?;
         transaction.execute(
             "DELETE FROM downloads WHERE id<>?1 AND status IN ('completed','failed')
              AND (track_id,target_path)=(SELECT track_id,target_path FROM downloads WHERE id=?1)",
@@ -379,6 +380,8 @@ impl DownloadRepository {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => return Err(RemoveDownloadError::FileUnavailable),
         }
+        let lrc = crate::infrastructure::lyric_sidecar::path_for(std::path::Path::new(&path));
+        let _ = std::fs::remove_file(lrc);
         tx.commit()?;
         Ok(())
     }
