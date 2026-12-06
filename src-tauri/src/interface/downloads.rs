@@ -102,25 +102,10 @@ pub async fn android_download_destination(
 pub async fn mobile_export_download(
     app: tauri::AppHandle,
     database: State<'_, Database>,
-    download_id: String,
+    download_ids: Vec<String>,
+    expected_account_session: String,
 ) -> Result<(), CommandError> {
-    use rusqlite::OptionalExtension;
     use tauri::Manager;
-    let target: String = {
-        let connection = database
-            .0
-            .lock()
-            .map_err(|_| CommandError::database("数据库正忙"))?;
-        connection
-            .query_row(
-                "SELECT target_path FROM downloads WHERE id=?1 AND status='completed'",
-                [&download_id],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(CommandError::database)?
-            .ok_or_else(|| CommandError::validation("找不到已下载的歌曲"))?
-    };
     let directory = app
         .path()
         .app_data_dir()
@@ -128,20 +113,63 @@ pub async fn mobile_export_download(
         .join("downloads")
         .canonicalize()
         .map_err(CommandError::database)?;
-    let path = std::path::PathBuf::from(target)
-        .canonicalize()
-        .map_err(CommandError::database)?;
-    if !path.starts_with(directory) || !path.is_file() {
-        return Err(CommandError::validation("下载文件不可用"));
-    }
+    let paths = {
+        let connection = database.0.lock().map_err(CommandError::database)?;
+        super::account::check_account_session(&connection, &expected_account_session)?;
+        download_export_paths(&connection, &directory, &download_ids)?
+    };
     #[cfg(target_os = "ios")]
-    return tauri_plugin_ios_player::export_download(&app, &path)
+    return tauri_plugin_ios_player::export_download(&app, &paths)
         .await
         .map_err(CommandError::database);
     #[cfg(target_os = "android")]
-    tauri_plugin_android_player::save_download_replacing(&app, &path)
-        .await
-        .map_err(CommandError::provider)
+    {
+        for path in paths {
+            {
+                let connection = database.0.lock().map_err(CommandError::database)?;
+                super::account::check_account_session(&connection, &expected_account_session)?;
+            }
+            tauri_plugin_android_player::save_download_replacing(&app, &path)
+                .await
+                .map_err(CommandError::provider)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(any(target_os = "android", target_os = "ios", test))]
+fn download_export_paths(
+    connection: &rusqlite::Connection,
+    directory: &std::path::Path,
+    ids: &[String],
+) -> Result<Vec<std::path::PathBuf>, CommandError> {
+    use rusqlite::OptionalExtension;
+    let mut paths = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut query = connection
+        .prepare_cached("SELECT target_path FROM downloads WHERE id=?1 AND status='completed'")
+        .map_err(CommandError::database)?;
+    for id in ids {
+        if !seen.insert(id) {
+            continue;
+        }
+        let target: String = query
+            .query_row([id], |row| row.get(0))
+            .optional()
+            .map_err(CommandError::database)?
+            .ok_or_else(|| CommandError::validation("找不到已下载的歌曲"))?;
+        let path = std::path::PathBuf::from(target)
+            .canonicalize()
+            .map_err(CommandError::database)?;
+        if !path.starts_with(directory) || !path.is_file() {
+            return Err(CommandError::validation("下载文件不可用"));
+        }
+        paths.push(path);
+    }
+    if paths.is_empty() {
+        return Err(CommandError::validation("请选择要导出的下载"));
+    }
+    Ok(paths)
 }
 
 /// Arguments for [`download_track_v2`].
@@ -824,5 +852,54 @@ mod tests {
             download_media_format(&source(30280, "audio/mp4", "mp4a.40.2"), 30280, "auto").unwrap();
         assert_eq!(aac.extension, "m4a");
         assert!(!aac.embedded_flac);
+    }
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+
+    #[test]
+    fn selected_exports_validate_every_path_and_deduplicate_ids_before_exporting() {
+        let temp = std::env::temp_dir().join(format!("exports-{}", uuid::Uuid::new_v4()));
+        let directory = temp.join("downloads");
+        std::fs::create_dir_all(&directory).unwrap();
+        let directory = directory.canonicalize().unwrap();
+        let first = directory.join("first.m4a");
+        let second = directory.join("second.m4a");
+        let outside = temp.join("outside.m4a");
+        for file in [&first, &second, &outside] {
+            std::fs::write(file, "").unwrap();
+        }
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE downloads(id TEXT, target_path TEXT, status TEXT)")
+            .unwrap();
+        for (id, path, status) in [
+            ("first", &first, "completed"),
+            ("second", &second, "completed"),
+            ("outside", &outside, "completed"),
+            ("failed", &second, "failed"),
+        ] {
+            db.execute(
+                "INSERT INTO downloads VALUES(?1,?2,?3)",
+                rusqlite::params![id, path.to_str().unwrap(), status],
+            )
+            .unwrap();
+        }
+        let resolve = |ids: &[&str]| {
+            download_export_paths(
+                &db,
+                &directory,
+                &ids.iter().map(|id| id.to_string()).collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(
+            resolve(&["second", "first", "second"]).unwrap(),
+            vec![second, first]
+        );
+        for ids in [&[][..], &["first", "outside"], &["failed"], &["missing"]] {
+            assert!(resolve(ids).is_err());
+        }
+        std::fs::remove_dir_all(temp).unwrap();
     }
 }

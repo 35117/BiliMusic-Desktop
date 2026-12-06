@@ -51,7 +51,7 @@ function DownloadDialog({request}: {readonly request: NonNullable<ReturnType<typ
     setStarting(true)
     setError('')
     try {
-      if (await startDownloadBatch(request.tracks, client, {...options, directory: request.directory, skipExisting: request.tracks.length > 1})) {
+      if (await startDownloadBatch(request.tracks, client, {...options, directory: request.directory, retryDirectories: request.retryDirectories, skipExisting: !request.retryDirectories && request.tracks.length > 1})) {
         if (scope !== accountEpoch()) return
         try {
           localStorage.setItem(storageKey, JSON.stringify(options))

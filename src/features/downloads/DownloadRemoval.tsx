@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import {useQueryClient} from '@tanstack/react-query'
 import {Check, ListChecks, Trash2} from '../../shared/icons'
 import type {DownloadRecord} from '../../domain/downloads'
+import {downloadTitle} from '../../domain/downloadDirectories'
 import {BatchMatchButton} from '../library/BatchMatchButton'
 import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage, removeDownloads} from '../../services/desktopApi'
@@ -10,11 +11,10 @@ import './download-removal.css'
 
 export const canRetryDownload = (record: DownloadRecord) => record.status === 'failed' || record.status === 'missing'
 export const canRemoveDownload = (record: DownloadRecord) => record.status === 'completed' || canRetryDownload(record)
-export const downloadTitle = (record: DownloadRecord) => record.track?.displayTitle || record.track?.title || record.targetPath.split(/[\\/]/).pop() || '音乐文件'
 
 type PendingRemoval = {records: DownloadRecord[]; epoch: number; batch: boolean}
 
-export function useDownloadRemoval(records: DownloadRecord[]) {
+export function useDownloadRemoval(records: DownloadRecord[], scope?: string) {
   const client = useQueryClient()
   const [selecting, setSelecting] = useState(false)
   const [ids, setIds] = useState<Set<string>>(() => new Set())
@@ -42,6 +42,14 @@ export function useDownloadRemoval(records: DownloadRecord[]) {
       window.removeEventListener('bilimusic-account-changing', reset)
     }
   }, [])
+
+  const [previousScope, setPreviousScope] = useState(scope)
+  if (previousScope !== scope) {
+    setPreviousScope(scope)
+    setSelecting(false)
+    setIds(new Set())
+    if (!removing) setPending(undefined)
+  }
 
   const request = (items: DownloadRecord[], batch = false) => {
     if (inFlight.current || !items.length) return
@@ -119,7 +127,7 @@ export function useDownloadRemoval(records: DownloadRecord[]) {
 
 type Removal = ReturnType<typeof useDownloadRemoval>
 
-export function DownloadSelectionControls({removal, onMatched}: {readonly removal: Removal; readonly onMatched?: () => void}) {
+export function DownloadSelectionControls({removal, onMatched, actions}: {readonly removal: Removal; readonly onMatched?: () => void; readonly actions?: React.ReactNode}) {
   const modeButton = useRef<HTMLButtonElement>(null)
   const previous = useRef(removal.selecting)
   const {selecting, eligibleCount, selectedCount, removing, selected} = removal
@@ -141,6 +149,7 @@ export function DownloadSelectionControls({removal, onMatched}: {readonly remova
             <Trash2 size={15} aria-hidden="true" />
             删除所选
           </button>
+          {actions}
           <BatchMatchButton tracks={matchableTracks} onMatched={onMatched} />
         </>
       )}

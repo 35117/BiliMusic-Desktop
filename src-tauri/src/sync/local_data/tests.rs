@@ -62,6 +62,10 @@ fn seed_device(db: &Database) {
     let c = db.0.lock().unwrap();
     AuthRepository::save_cookie(&c, "bilibili", "SESSDATA=COOKIE-SENTINEL").unwrap();
     c.execute(
+        "INSERT INTO collection_snapshots(reference,snapshot) VALUES('season:1:2','COLLECTION-SNAPSHOT-SENTINEL')",
+        [],
+    ).unwrap();
+    c.execute(
         "INSERT INTO sync_settings VALUES(1,?1)",
         [r#"{"password":"WEBDAV-SENTINEL"}"#],
     )
@@ -180,6 +184,8 @@ fn guest_and_account_exports_include_only_active_portable_data() {
             "WEBDAV",
             "DOWNLOAD-PATH",
             "SUBTITLE-SENTINEL",
+            "COLLECTION-SNAPSHOT-SENTINEL",
+            "collection_snapshots",
             "CACHE-SENTINEL",
             "DEVICE-LYRIC-TEXT",
             "LOCAL-AUDIO-PATH",
@@ -276,6 +282,10 @@ fn overwrite_restores_portable_data_without_touching_device_data_and_keeps_snaps
         (
             "SELECT lines_json FROM offline_subtitles",
             "SUBTITLE-SENTINEL",
+        ),
+        (
+            "SELECT snapshot FROM collection_snapshots",
+            "COLLECTION-SNAPSHOT-SENTINEL",
         ),
         (
             "SELECT cookie_header FROM auth_session",

@@ -1,6 +1,6 @@
 import {useListRows} from '../../shared/useListRows'
 import {useListReveal} from '../../shared/useListMotion'
-import {offlineUnavailable, useOfflinePlayback} from '../player/offlinePlayback'
+import {offlineEntries, offlineUnavailable, useOfflinePlayback} from '../player/offlinePlayback'
 import {projectSeasonRows, trackHidden, videoScope, visibilityChange} from '../../domain/contentVisibility'
 import {saveVisibility, useVisibilityRules} from '../../services/contentVisibility'
 import {VisibilityControls} from '../../shared/VisibilityControls'
@@ -39,9 +39,13 @@ export function VideoPartsList({
   listHeader,
   footer,
   loading = false,
-  linkedFolderId
+  linkedFolderId,
+  localPlayback,
+  probeVideoPages = true
 }: {
   readonly linkedFolderId?: number
+  readonly localPlayback?: ReturnType<typeof useOfflinePlayback.getState>
+  readonly probeVideoPages?: boolean
   readonly loading?: boolean
   readonly toolbar?: {primary: ReactNode; actions: ReactNode}
   readonly listActions?: ReactNode
@@ -162,6 +166,8 @@ export function VideoPartsList({
               queueSource={playbackSource}
               onOpenParts={onOpenParts}
               renderActions={renderActions}
+              localPlayback={localPlayback}
+              probeVideoPages={probeVideoPages}
               editLyrics={Boolean(linkedFolderId)}
             />
             {!selection.selecting && renderDetails?.(track)}
@@ -190,7 +196,9 @@ function VideoPartsRow({
   queueSource,
   onOpenParts,
   renderActions,
-  editLyrics
+  editLyrics,
+  localPlayback,
+  probeVideoPages
 }: {
   readonly visibilityScope?: string
   readonly hidden: boolean
@@ -208,13 +216,24 @@ function VideoPartsRow({
   readonly onOpenParts?: (track: Track) => void
   readonly renderActions?: (track: Track) => ReactNode
   readonly editLyrics: boolean
+  readonly localPlayback?: ReturnType<typeof useOfflinePlayback.getState>
+  readonly probeVideoPages: boolean
 }) {
-  const unavailable = useOfflinePlayback(state => offlineUnavailable(track, state, videoCollection || track.resolveParts === true || track.source.cid <= 0))
+  const unavailable = useOfflinePlayback(state => offlineUnavailable(track, localPlayback ?? state, videoCollection || track.resolveParts === true || track.source.cid <= 0))
+  const rules = useVisibilityRules()
   const offline = useOfflinePlayback(state => state.offline)
-  const {ref, pages, access} = useVisibleVideoPages(track.source.bvid, videoCollection && !offline, true)
+  const {ref, pages, access} = useVisibleVideoPages(track.source.bvid, videoCollection && probeVideoPages && !offline && !localPlayback, true)
   const count = track.partCount ?? pages?.length
-  const openParts = onOpenParts && (count ?? 0) > 1 ? () => onOpenParts(track) : undefined
-  const play = () => void usePlayerStore.getState().playFromList(playbackTracks, track.id, queueSource)
+  const openParts = onOpenParts && (count === undefined || count > 1) ? () => onOpenParts(track) : undefined
+  const play = () => {
+    if (!localPlayback) return void usePlayerStore.getState().playFromList(playbackTracks, track.id, queueSource)
+    const allowed = (part: Track) => !visibilityScope || !trackHidden(part, visibilityScope, rules)
+    const target = offlineEntries(track, localPlayback).find(allowed)
+    if (target) {
+      const queue = [...new Map(playbackTracks.flatMap(row => offlineEntries(row, localPlayback)).filter(allowed).map(part => [part.id, part])).values()]
+      void usePlayerStore.getState().playFromList(queue, target.id, queueSource)
+    }
+  }
   const actions = {openParts, play, visibilityScope, editLyrics}
   const duration = track.durationSeconds || (count === 1 ? pages?.[0]?.durationSeconds : undefined)
   const title = videoCollection ? track.videoTitle || track.title : track.title

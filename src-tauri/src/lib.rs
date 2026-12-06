@@ -232,6 +232,8 @@ pub fn run() {
             interface::media::bili_creator_catalog_v2,
             interface::media::bili_creator_catalog,
             interface::commands::collections_list,
+            interface::commands::collection_snapshots,
+            interface::commands::collection_snapshot_save,
             interface::commands::collections_change,
             interface::commands::collections_import_seasons,
             sync::sync_status,

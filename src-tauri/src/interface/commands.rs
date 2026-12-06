@@ -1212,6 +1212,29 @@ pub fn collections_list(
     crate::infrastructure::repositories::collections::list(&c).map_err(|e| e.to_string())
 }
 #[tauri::command]
+pub fn collection_snapshots(
+    database: State<'_, Database>,
+    expected_account_session: String,
+    reference: Option<String>,
+) -> Result<Vec<collections::CatalogSnapshot>, CommandError> {
+    let c = database.0.lock().map_err(CommandError::database)?;
+    check_account_session(&c, &expected_account_session)?;
+    collections::snapshots(&c, reference.as_deref()).map_err(CommandError::database)
+}
+
+#[tauri::command]
+pub fn collection_snapshot_save(
+    database: State<'_, Database>,
+    expected_account_session: String,
+    snapshot: collections::CatalogSnapshot,
+    complete: bool,
+) -> Result<(), CommandError> {
+    let c = database.0.lock().map_err(CommandError::database)?;
+    check_account_session(&c, &expected_account_session)?;
+    collections::save_snapshot(&c, &snapshot, complete).map_err(CommandError::database)
+}
+
+#[tauri::command]
 pub fn collections_import_seasons(
     database: State<'_, Database>,
     expected_account_session: String,

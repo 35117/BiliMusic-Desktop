@@ -346,7 +346,6 @@
 
 .hub-summary,.creators-tools { display:none; }
 @media(max-width:960px) {
- :root[data-layout="mobile"] .listening-library :is(.listening-tools,.collections-tools-only) .collection-icon { width:36px;height:36px;color:var(--ink);border:0;background:transparent; }
  :root[data-layout="mobile"] .listening-library .creators-view { padding:0; }
 }
 

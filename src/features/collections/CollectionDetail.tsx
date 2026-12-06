@@ -13,9 +13,9 @@ import {filterSeasonSection, seasonResumeSelection} from '../../domain/seasonSec
 import {accountEpoch} from '../../services/accountScope'
 import {cacheCollectionMetadata, listCollections, type Collection, type CollectionProgress} from '../../services/collections'
 import {toTrack} from '../../services/collectionTrack'
-import {addTracksToPlaylist, commandErrorMessage, createPlaylist, getVideoParts, saveLibraryTrack} from '../../services/desktopApi'
+import {addTracksToPlaylist, commandErrorMessage, createPlaylist, saveLibraryTrack} from '../../services/desktopApi'
 import {sortList, sortTracks} from '../../services/listOrdering'
-import {getSeason, parseSeasonReference, seasonCollection, seasonTracks, seasonVideoRow, videoDetailFromTrack} from '../../services/mediaSources'
+import {parseSeasonReference, seasonCollection, seasonTracks, videoDetailFromTrack} from '../../services/mediaSources'
 import {isMobile} from '../../services/platform'
 import {getVideoPages} from '../../services/videoPages'
 import {Artwork} from '../../shared/Artwork'
@@ -29,13 +29,14 @@ import {formatDuration} from '../../shared/time'
 import {MobilePartsContent} from '../library/MobilePartsContent'
 import {VideoPartsList} from '../library/VideoPartsList'
 import {prepareListPlayback} from '../player/listPlayback'
-import {offlineEntries, useOfflinePlayback} from '../player/offlinePlayback'
+import {offlineEntries} from '../player/offlinePlayback'
 import {playbackIntent, resolveSeasonEntry, seasonPlaybackQueue, usePlayerStore} from '../player/playerStore'
 import {CollectionBookmark} from './CollectionBookmark'
 import {CollectionMenu} from './CollectionMenu'
 import {CreatorPage} from './CreatorsView'
 import type {CollectionResumeRequest, OpenCollection} from './creatorContinuation'
 import {useCollectionProgress, useCollectionResumeRequest} from './useCollectionProgress'
+import {useCollectionCatalog} from './useCollectionCatalog'
 
 const useCollections = () => useQuery({queryKey: accountQueryKey('collections'), queryFn: listCollections})
 const isVisibilityOrigin = (value: string): value is VisibilityOrigin => value === '' || value.startsWith('video:') || value.startsWith('season:')
@@ -62,7 +63,8 @@ function StandardCollectionDetail({
   readonly resumeRequest?: CollectionResumeRequest
   readonly active?: boolean
 }) {
-  const offline = useOfflinePlayback()
+  const catalogQuery = useCollectionCatalog(item, active, true)
+  const {offline, fallback} = catalogQuery
   const visibilityRules = useVisibilityRules()
   const candidateVisibilityScope = item.bvid.startsWith('season:') ? item.bvid : `video:${item.bvid}`
   const reference = parseSeasonReference(item.bvid)
@@ -78,20 +80,6 @@ function StandardCollectionDetail({
       resumeVersion.current++
     }
   }, [item.bvid, active])
-  const forceRefresh = useRef(false)
-  const q = useQuery({
-    queryKey: accountQueryKey('collection-detail', item.bvid),
-    queryFn: async () => {
-      if (reference) {
-        const refresh = forceRefresh.current
-        forceRefresh.current = false
-        const catalog = await getSeason(reference.mid, reference.seasonId, refresh)
-        return {access: undefined, publishedAt: undefined, title: catalog.summary.title, coverUrl: catalog.summary.coverUrl, uploaderName: catalog.summary.uploaderName, tracks: catalog.tracks.map(video => seasonVideoRow(video, catalog.summary)), catalog, season: undefined, unavailable: catalog.unavailable}
-      }
-      const video = await getVideoParts(item.bvid)
-      return {...video, tracks: video.parts.map(p => toTrack(video, p)), catalog: undefined, unavailable: 0}
-    }
-  })
   const filterInput = useRef<HTMLInputElement>(null)
   const [filter, setFilter] = useState(''),
     [searchOpen, setSearchOpen] = useState(false),
@@ -104,15 +92,15 @@ function StandardCollectionDetail({
     queryKey: accountQueryKey('collection-video-parts', openedVideo?.source.bvid),
     queryFn: async () => {
       const row = openedVideo!
-      const member = q.data?.catalog?.tracks.find(video => video.bvid === row.source.bvid)
+      const member = catalogQuery.fresh?.catalog?.tracks.find(video => video.bvid === row.source.bvid)
       return videoDetailFromTrack(row, member?.parts ?? (await getVideoPages(row.source.bvid)))
     },
-    enabled: Boolean(openedVideo)
+    enabled: Boolean(openedVideo) && active && !fallback
   })
   const detailSort = useListSort(`collection:${item.bvid}`)
   const client = useQueryClient()
   useEffect(() => {
-    const detail = q.data
+    const detail = catalogQuery.fresh
     if (!detail) return
     const key = accountQueryKey('collections')
     const saved = client.getQueryData<import('../../services/collections').Collections>(key)?.items.find(entry => entry.bvid === item.bvid)
@@ -121,9 +109,9 @@ function StandardCollectionDetail({
     if (metadata.title !== saved.title || metadata.coverUrl !== saved.coverUrl || metadata.uploaderName !== saved.uploaderName) {
       void cacheCollectionMetadata(metadata, client).catch(() => undefined)
     }
-  }, [q.data, client, item.bvid])
-  const detail = useListDataDuringNavigation(q.data, item.bvid)
-  const loadingTracks = q.isLoading || Boolean(q.data && !detail)
+  }, [catalogQuery.fresh, client, item.bvid])
+  const detail = useListDataDuringNavigation(catalogQuery.detail, item.bvid)
+  const loadingTracks = catalogQuery.loading || Boolean(catalogQuery.detail && !detail)
   const player = usePlayerStore.getState()
   const visibilityScope = useManagedVisibilityScope(candidateVisibilityScope, detail?.tracks ?? [])
   const isHidden = (track: Track) => Boolean(visibilityScope && isVisibilityOrigin(visibilityScope) && trackHidden(track, visibilityScope, visibilityRules))
@@ -155,6 +143,11 @@ function StandardCollectionDetail({
   const canResume = checkpoint && mayResume(checkpoint)
   const resumeTime = checkpoint?.positionMs ? formatDuration(Math.floor(checkpoint.positionMs / 1000)) : ''
   const resumeSuffix = resumeTime ? ` · ${resumeTime}` : ''
+  const playable = (rows: Track[]) => [...new Map(rows.flatMap(track => isHidden(track) ? [] : offlineEntries(track, offline).filter(part => !isHidden(part))).map(track => [track.id, track])).values()]
+  const playAll = () => {
+    const queue = fallback ? playable(playbackTracks) : playbackTracks
+    if (queue.length) void player.playFromList(queue, queue[0].id, queueSource)
+  }
   const resumeLabel = resuming ? '正在读取选集' : `继续上次播放${resumeSuffix}`
   const resume = async (point: CollectionProgress) => {
     if (resuming || !active) return
@@ -266,11 +259,13 @@ function StandardCollectionDetail({
         locateCurrent={locateCurrent}
         playbackTracks={playbackTracks}
         queueSource={queueSource}
-        onOpenParts={reference ? setOpenedVideo : undefined}
+        onOpenParts={catalogQuery.fresh?.catalog ? setOpenedVideo : undefined}
+        localPlayback={fallback ? offline : undefined}
+        probeVideoPages={false}
         toolbar={{
           primary: (
             <>
-              <button className="collection-primary" aria-label="播放全部" title="播放全部" disabled={!playbackTracks.some(canPlay)} onClick={() => void player.playFromList(playbackTracks, playbackTracks[0].id, queueSource)}>
+              <button className="collection-primary" aria-label="播放全部" title="播放全部" disabled={!playbackTracks.some(canPlay)} onClick={playAll}>
                 <Play size={15} />
                 播放全部
               </button>
@@ -310,7 +305,7 @@ function StandardCollectionDetail({
                         role="menuitem"
                         disabled={!playbackTracks.some(canPlay)}
                         onClick={() => {
-                          player.playNext(playbackTracks.filter(canPlay))
+                          player.playNext(fallback ? playable(playbackTracks) : playbackTracks.filter(canPlay))
                           close()
                         }}
                       >
@@ -319,7 +314,7 @@ function StandardCollectionDetail({
                       </button>
                       <button
                         role="menuitem"
-                        disabled={!tracks.length || copying}
+                        disabled={!tracks.length || copying || fallback}
                         onClick={() => {
                           close()
                           void copy()
@@ -330,14 +325,9 @@ function StandardCollectionDetail({
                       </button>
                       <button
                         role="menuitem"
-                        disabled={q.isFetching}
+                        disabled={!catalogQuery.canRefresh}
                         onClick={() => {
-                          if (reference) {
-                            forceRefresh.current = true
-                          } else {
-                            void getVideoParts(item.bvid, true)
-                          }
-                          void q.refetch()
+                          catalogQuery.refresh()
                           close()
                         }}
                       >
@@ -379,21 +369,11 @@ function StandardCollectionDetail({
                 {message}
               </p>
             )}
-            {loadingTracks && <ListSkeleton wide label="正在读取合集" />}
-            {q.error && (
-              <p className="inline-error">
-                {commandErrorMessage(q.error)}
-                <button className="collection-flat-button" onClick={() => void q.refetch()}>
-                  重试
-                </button>
-              </p>
-            )}
-            {!loadingTracks && !q.error && !tracks.length && <p className="collection-empty">暂无可播放内容</p>}
-            {Boolean(detail?.unavailable) && <p className="batch-message">有 {detail?.unavailable} 个视频暂不可用，已保留其余内容。</p>}
+            <CollectionCatalogStatus loading={loadingTracks} fallback={fallback} error={catalogQuery.error} unavailable={detail?.unavailable} count={tracks.length} refresh={catalogQuery.refresh} />
           </>
         }
       />
-      {openedVideo &&
+      {openedVideo && !fallback &&
         (() => {
           const video = nested.data
           const parts = video?.parts.map(part => toTrack(video, part)) ?? []
@@ -422,6 +402,32 @@ function StandardCollectionDetail({
         </MobilePage>
       )}
     </section>
+  )
+}
+
+function CollectionCatalogStatus({loading, fallback, error, unavailable, count, refresh}: {
+  readonly loading: boolean
+  readonly fallback: boolean
+  readonly error: Error | null
+  readonly unavailable?: number
+  readonly count: number
+  readonly refresh: () => void
+}) {
+  if (loading) return <ListSkeleton wide label="正在读取合集" />
+  if (fallback) {
+    const cachedMessage = error ? '暂时无法刷新，正在显示本地缓存目录' : '正在显示本地缓存目录'
+    return (
+      <p className="batch-message" role="status">
+        {count ? cachedMessage : '离线模式下暂无此合集的本地缓存目录'}
+        {error && <button className="collection-flat-button" onClick={refresh}>重试</button>}
+      </p>
+    )
+  }
+  return (
+    <>
+      {!count && <p className="collection-empty">暂无可播放内容</p>}
+      {Boolean(unavailable) && <p className="batch-message">有 {unavailable} 个视频暂不可用，已保留其余内容。</p>}
+    </>
   )
 }
 

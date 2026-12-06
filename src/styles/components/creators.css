@@ -1,6 +1,6 @@
 /* Shared creators component styles; layout/platform variants stay next to their controls. */
 .creators-tools { display:flex;align-items:center;justify-content:space-between;gap:12px; }
-.creators-tools > div,.creator-actions { display:flex;align-items:center;gap:6px; }
+.creator-actions { display:flex;align-items:center;gap:6px; }
 .creator-actions .action-menu-trigger { border:0;background:transparent;color:var(--muted); }
 .creator-row > .creator-open { min-width:0;flex:1; }
 .creator-copy strong,.creator-copy small { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
@@ -39,7 +39,7 @@
 }
 .library-panel .creator-sidebar-heading { margin-bottom:6px; }
 
-.listening-library .creators-tools { justify-content:flex-end;gap:4px; }
+.listening-library .creators-tools { justify-content:flex-end; }
 .library-entry.creator-entry>.collection-flat-button { flex-shrink:0; }
 .creator-entry .creator-actions>.action-menu-trigger { width:34px;height:34px;padding:0;border:0;background:none;color:var(--muted); }
 .creator-unfollow-action { margin-top:6px;border-top:1px solid var(--line)!important; }

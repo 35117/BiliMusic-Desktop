@@ -18,8 +18,9 @@ export async function startDownloadBatch(tracks: Track[], client: QueryClient, o
   const epoch = accountEpoch()
   useDownloadBatch.setState({busy: true, batch: null})
   try {
-    const directory = options.directory || (await getDownloadDirectory()) || (await chooseDownloadDirectory())
-    if (!directory || epoch !== accountEpoch()) return false
+    const requiresDirectory = items.some(track => !options.retryDirectories?.[track.id])
+    const directory = requiresDirectory ? options.directory || (await getDownloadDirectory()) || (await chooseDownloadDirectory()) : ''
+    if ((requiresDirectory && !directory) || epoch !== accountEpoch()) return false
     const batch: Batch = {total: items.length, completed: 0, skipped: 0, failures: []}
     useDownloadBatch.setState({batch})
     void (async () => {
@@ -30,7 +31,7 @@ export async function startDownloadBatch(tracks: Track[], client: QueryClient, o
             const saved = await saveLibraryTrack(track)
             if (epoch !== accountEpoch()) break
             void client.invalidateQueries({queryKey: accountQueryKey('library')})
-            const request = downloadTrack(saved, directory, options.skipExisting ?? false, options.audioId, options.exportFormat)
+            const request = downloadTrack(saved, options.retryDirectories?.[track.id] || directory || '', options.skipExisting ?? false, options.audioId, options.exportFormat)
             void client.invalidateQueries({queryKey: accountQueryKey('downloads')})
             if (await request) batch.completed++
             else batch.skipped++

@@ -773,3 +773,143 @@ mod tests {
         assert_eq!(progress(&c, second).unwrap().unwrap().position_ms, 25_000);
     }
 }
+
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogSnapshot {
+    pub reference: String,
+    pub title: String,
+    pub cover_url: String,
+    pub uploader_name: String,
+    // The UI's lightweight Track projection. It is never imported into the library.
+    pub tracks: Vec<serde_json::Value>,
+}
+
+pub fn save_snapshot(
+    c: &Connection,
+    snapshot: &CatalogSnapshot,
+    complete: bool,
+) -> rusqlite::Result<()> {
+    let json = serde_json::to_string(snapshot).map_err(|_| rusqlite::Error::InvalidQuery)?;
+    if !valid_reference(&snapshot.reference)
+        || snapshot.reference.starts_with("up:")
+        || snapshot.reference.len() > 64
+        || json.len() > 8 * 1024 * 1024
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    c.execute(
+        "INSERT INTO collection_snapshots(reference,snapshot) VALUES(?1,?2)
+         ON CONFLICT(reference) DO UPDATE SET snapshot=excluded.snapshot WHERE ?3",
+        rusqlite::params![snapshot.reference, json, complete],
+    )?;
+    Ok(())
+}
+
+pub fn snapshots(
+    c: &Connection,
+    reference: Option<&str>,
+) -> rusqlite::Result<Vec<CatalogSnapshot>> {
+    let sql = match reference {
+        Some(_) => "SELECT snapshot FROM collection_snapshots WHERE reference=?1",
+        None => "SELECT snapshot FROM collection_snapshots ORDER BY reference",
+    };
+    let mut query = c.prepare_cached(sql)?;
+    let mut rows = query.query(rusqlite::params_from_iter(reference))?;
+    let mut snapshots = Vec::new();
+    while let Some(row) = rows.next()? {
+        let json: String = row.get(0)?;
+        // A corrupt cache entry must not affect the rest of the catalog.
+        if let Ok(snapshot) = serde_json::from_str(&json) {
+            snapshots.push(snapshot);
+        }
+    }
+    Ok(snapshots)
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+    use crate::infrastructure::{database::Database, migrations::migrate};
+
+    #[test]
+    fn upgrades_v15_and_keeps_snapshots_in_their_original_profile() {
+        let dir =
+            std::env::temp_dir().join(format!("collection-snapshots-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let guest = Connection::open(dir.join("resonance.sqlite3")).unwrap();
+        migrate(&guest).unwrap();
+        guest.execute_batch("DROP TABLE collection_snapshots; DELETE FROM schema_migrations WHERE version=16; PRAGMA user_version=15;").unwrap();
+        migrate(&guest).unwrap();
+        let version: i64 = guest
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 16);
+        let recorded: bool = guest
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=16)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(recorded);
+        let db = Database(std::sync::Mutex::new(guest), dir.clone());
+        let mut snapshot = CatalogSnapshot {
+            reference: "season:1:2".into(),
+            title: "Original".into(),
+            cover_url: String::new(),
+            uploader_name: String::new(),
+            tracks: vec![serde_json::json!({"id": "bilibili:BVtest:1"})],
+        };
+        {
+            let c = db.0.lock().unwrap();
+            assert!(snapshots(&c, None).unwrap().is_empty());
+            save_snapshot(&c, &snapshot, true).unwrap();
+            snapshot.title = "Updated".into();
+            save_snapshot(&c, &snapshot, true).unwrap();
+            snapshot.title = "Partial".into();
+            save_snapshot(&c, &snapshot, false).unwrap();
+            snapshot.title = "Updated".into();
+            migrate(&c).unwrap();
+            assert!(snapshots(&c, Some("season:1:3")).unwrap().is_empty());
+            assert_eq!(snapshots(&c, None).unwrap().len(), 1);
+        }
+        db.switch(Some(41), Some("SESSDATA=collection-test"))
+            .unwrap();
+        assert!(snapshots(&db.0.lock().unwrap(), None).unwrap().is_empty());
+        db.switch(None, None).unwrap();
+        assert_eq!(
+            snapshots(&db.0.lock().unwrap(), Some("season:1:2")).unwrap(),
+            vec![snapshot]
+        );
+        drop(db);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn corrupt_entries_are_skipped_and_unsupported_references_are_rejected() {
+        let c = Connection::open_in_memory().unwrap();
+        migrate(&c).unwrap();
+        let mut snapshot = CatalogSnapshot {
+            reference: "BVtest".into(),
+            title: "A multi-part video".into(),
+            cover_url: String::new(),
+            uploader_name: String::new(),
+            tracks: vec![],
+        };
+        save_snapshot(&c, &snapshot, true).unwrap();
+        c.execute(
+            "INSERT INTO collection_snapshots(reference,snapshot) VALUES('season:1:2','{')",
+            [],
+        )
+        .unwrap();
+        assert!(snapshots(&c, Some("season:1:2")).unwrap().is_empty());
+        assert_eq!(
+            snapshots(&c, None).unwrap(),
+            std::slice::from_ref(&snapshot)
+        );
+        snapshot.reference = "up:7".into();
+        assert!(save_snapshot(&c, &snapshot, true).is_err());
+        snapshot.reference = "season:0:7".into();
+        assert!(save_snapshot(&c, &snapshot, true).is_err());
+    }
+}

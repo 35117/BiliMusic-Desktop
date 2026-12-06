@@ -1,6 +1,6 @@
 use tauri::{
-    plugin::{Builder, TauriPlugin},
     Manager, Runtime,
+    plugin::{Builder, TauriPlugin},
 };
 
 tauri::ios_plugin_binding!(init_plugin_ios_player);
@@ -48,12 +48,12 @@ pub fn secret<R: Runtime>(
 
 pub async fn export_download<R: Runtime>(
     app: &tauri::AppHandle<R>,
-    path: &std::path::Path,
+    paths: &[std::path::PathBuf],
 ) -> Result<(), String> {
     let _: serde_json::Value = app
         .state::<Credentials<R>>()
         .0
-        .run_mobile_plugin_async("export_download", serde_json::json!({ "path": path }))
+        .run_mobile_plugin_async("export_download", serde_json::json!({ "paths": paths }))
         .await
         .map_err(|e| e.to_string())?;
     Ok(())

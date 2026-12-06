@@ -45,7 +45,7 @@
   background: var(--panel);
   transition: background 120ms;
 }
-.import-sources > button:is([data-source="bili"], :last-child:nth-child(even)) { grid-column: 1 / -1; }
+.import-sources[data-parity="odd"] > button[data-source="bili"] { grid-column: 1 / -1; }
 .import-sources>button:focus-visible{outline-offset:-3px}
 .import-sources>button:hover{background:color-mix(in srgb,var(--cyan) 5%,var(--panel))}
 .import-source-copy { grid-area: copy; display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }

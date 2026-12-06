@@ -4,6 +4,8 @@ export type InstalledTheme = {id: string; document: unknown; assets: Record<stri
 export type ThemeCandidate = {plugin: string; version: string; theme: InstalledTheme}
 export type ThemeDeclaration = {id: string; title: string; entry: string}
 export type ExtensionThemeSelection = {plugin: string; themeId: string}
+const bootSnapshotKey = 'bilimusic-extension-theme-boot'
+export const EXTENSION_THEME_PREFERENCE_KEY = 'bilimusic-extension-theme'
 export const DEFAULT_EXTENSION_THEME = 'default'
 export const THEME_SELECTION_EVENT = 'bilimusic-extension-theme-selected'
 type Mode = 'light' | 'dark'
@@ -82,6 +84,28 @@ export function themePalette(palette: ThemePalette = {}, mode: Mode) {
   }
 }
 
+function paletteTokens(declaration: ThemeDocument, mode: Mode): Record<string, string> {
+  const palette = themePalette(declaration[mode], mode)
+  return {
+    ...Object.fromEntries(Object.entries(palette).map(([name, value]) => [variables[name as keyof ThemePalette], value])),
+    '--extension-theme-app-shade': opacity(palette.background, 0.82),
+    '--extension-theme-player-shade': opacity(palette.surface, 0.84),
+    '--extension-theme-lyrics-shade': opacity(palette.background, 0.88)
+  }
+}
+
+function saveBootTheme(candidate?: ThemeCandidate, declaration?: ThemeDocument) {
+  try {
+    if (candidate && declaration) {
+      localStorage.setItem(bootSnapshotKey, JSON.stringify({v: 1, plugin: candidate.plugin, themeId: candidate.theme.id, light: paletteTokens(declaration, 'light'), dark: paletteTokens(declaration, 'dark')}))
+    } else {
+      localStorage.removeItem(bootSnapshotKey)
+    }
+  } catch {
+    // Theme application also works with storage disabled.
+  }
+}
+
 export function selectExtensionTheme<T extends {plugin: string; theme: {id: string}}>(candidates: T[], preferred?: string, themeId?: string) {
   return candidates.find(candidate => candidate.plugin === preferred && candidate.theme.id === themeId) ?? candidates.find(candidate => candidate.plugin === preferred) ?? candidates[0]
 }
@@ -109,7 +133,9 @@ function decodeAsset(raw: unknown, maximum: number) {
 }
 
 export function createExtensionTheme(root: HTMLElement, document: Document) {
+  const paletteKeys = new Set(Object.keys(paletteTokens({}, 'dark')))
   const properties = new Set<string>()
+  const themeColor = (color: string) => document.querySelector?.('meta[name="theme-color"]')?.setAttribute('content', color)
   const typefaces = new Map<FontSlot, FontFace>()
   let current = ''
 
@@ -118,40 +144,57 @@ export function createExtensionTheme(root: HTMLElement, document: Document) {
     properties.add(name)
   }
 
-  function clear() {
-    for (const property of properties) root.style.removeProperty(property)
+  function clear(preservePalette = false) {
+    if (root.dataset.extensionTheme) for (const key of paletteKeys) properties.add(key)
+    for (const property of properties) {
+      if (preservePalette && paletteKeys.has(property)) continue
+      root.style.removeProperty(property)
+      properties.delete(property)
+    }
     for (const face of typefaces.values()) document.fonts.delete(face)
-    properties.clear()
     typefaces.clear()
-    delete root.dataset.extensionTheme
     delete root.dataset.extensionThemeIcons
     delete root.dataset.extensionThemeBackgrounds
     delete root.dataset.extensionThemeFonts
+    if (!preservePalette) {
+      delete root.dataset.extensionTheme
+      themeColor(root.dataset.theme === 'light' ? '#f4f6fa' : '#071019')
+    }
     current = ''
   }
 
   function apply(candidate: ThemeCandidate | undefined, highContrast: boolean) {
     const mode = root.dataset.theme === 'light' ? 'light' : 'dark'
-    const key = !highContrast && candidate ? `${candidate.plugin}:${candidate.version}:${candidate.theme.id}:${mode}` : ''
-    if (current === key) return false
-    clear()
-    if (!candidate || !key) return true
+    const key = candidate ? `${candidate.plugin}:${candidate.version}:${candidate.theme.id}:${mode}:${highContrast}` : ''
+    if (candidate && current === key) return false
+    const hadTheme = Boolean(current || root.dataset.extensionTheme)
+    if (!candidate) {
+      clear()
+      saveBootTheme()
+      return hadTheme
+    }
     const {theme} = candidate
     let declaration: ThemeDocument
     try {
       declaration = validateThemeDocument(theme.document)
     } catch {
-      return true
+      clear()
+      saveBootTheme()
+      return hadTheme
     }
+    clear(!highContrast && root.dataset.extensionTheme === candidate.plugin)
     current = key
+    saveBootTheme(candidate, declaration)
+    if (highContrast) return true
     root.dataset.extensionTheme = candidate.plugin
-    const palette = themePalette(declaration[mode], mode)
-    for (const [name, value] of Object.entries(palette)) {
-      set(variables[name as keyof ThemePalette], value)
-    }
-    set('--extension-theme-app-shade', opacity(palette.background, 0.82))
-    set('--extension-theme-player-shade', opacity(palette.surface, 0.84))
-    set('--extension-theme-lyrics-shade', opacity(palette.background, 0.88))
+    const palette = paletteTokens(declaration, mode)
+    for (const [name, value] of Object.entries(palette)) set(name, value)
+    themeColor(palette['--base'] ?? defaults[mode].background)
+    applyAssets(theme, declaration)
+    return true
+  }
+
+  function applyAssets(theme: InstalledTheme, declaration: ThemeDocument) {
     const loaded = {backgrounds: [] as string[], icons: [] as string[]}
     for (const kind of ['backgrounds', 'icons'] as const) {
       for (const [slot, path] of Object.entries(declaration[kind] ?? {})) {
@@ -187,7 +230,6 @@ export function createExtensionTheme(root: HTMLElement, document: Document) {
         // Platform font validation can reject otherwise well-formed resources.
       }
     }
-    return true
   }
   return {apply, clear}
 }

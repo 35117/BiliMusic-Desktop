@@ -412,6 +412,7 @@
   }
   :root[data-layout="mobile"] .playlists-view .hub-tab-actions .library-action-rail {
     --rail-icon: 44px;
+    --rail-import-inset: 13px;
   }
   :root[data-layout="mobile"] .playlists-view .hub-list-toolbar[data-actions-in-header] {
     height: 32px;

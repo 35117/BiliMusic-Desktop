@@ -67,7 +67,7 @@ struct SecretArgs: Decodable {
     let remove: Bool?
 }
 
-struct ExportArgs: Decodable { let path: String }
+struct ExportArgs: Decodable { let paths: [String] }
 struct ExtensionClipboardArgs: Decodable {
     let read: Bool
     let type: String
@@ -998,7 +998,7 @@ class PlayerPlugin: Plugin {
                 presenter = presented
             }
             let share = UIActivityViewController(
-                activityItems: [URL(fileURLWithPath: args.path)],
+                activityItems: args.paths.map { URL(fileURLWithPath: $0) },
                 applicationActivities: nil
             )
             if let popover = share.popoverPresentationController, let view = presenter.view {

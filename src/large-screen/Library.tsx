@@ -1,3 +1,4 @@
+import {useCollectionCatalog} from '../features/collections/useCollectionCatalog'
 import {ConfirmRemovalDialog} from '../shared/ConfirmRemovalDialog'
 import {LocateCurrentButton} from '../shared/LocateCurrentButton'
 import {useLocateCurrentRow} from '../shared/useLocateCurrentRow'
@@ -40,15 +41,14 @@ import {hydrateSourceTitles} from '../features/player/sourceTitles'
 import {useSeasonCover} from '../shared/useSeasonCover'
 import {useVisibleVideoPages} from '../shared/useVisibleVideoPages'
 import {isVideoSearchInput, type BiliSearchItem} from '../domain/bilibili'
-import {getVideoParts, listPlaylists, listPlaylistTracks, getLinkedFolder, changeLinkedVideo, searchBilibili, commandErrorMessage, reorderPlaylist} from '../services/desktopApi'
+import {listPlaylists, listPlaylistTracks, getLinkedFolder, changeLinkedVideo, searchBilibili, commandErrorMessage, reorderPlaylist} from '../services/desktopApi'
 import type {Playlist} from '../domain/library'
 import type {LinkedFolder} from '../domain/bilibili'
 import {listCollections, type Collection, type CollectionProgress, type Collections} from '../services/collections'
 import {createCollectionResume, isCurrentCollectionResume, resolveCreatorContinuation, resumeCreatorUploads, type CollectionResumeRequest} from '../features/collections/creatorContinuation'
 import {useCollectionProgress, useCollectionResumeRequest} from '../features/collections/useCollectionProgress'
 import {accountEpoch} from '../services/accountScope'
-import {toTrack} from '../services/collectionTrack'
-import {getSeason, parseSeasonReference, seasonTracks, seasonCollection, creatorVideoRow, favoriteVideoTrack} from '../services/mediaSources'
+import {parseSeasonReference, seasonTracks, seasonCollection, creatorVideoRow, favoriteVideoTrack} from '../services/mediaSources'
 import {filterSeasonSection, seasonResumeSelection} from '../domain/seasonSections'
 import {SeasonSections, useSeasonSection} from '../shared/SeasonSections'
 import {hydrateVisibleTracks} from '../features/sync/librarySync'
@@ -373,7 +373,8 @@ export function TrackRows({
   importedEntries,
   organizer,
   listRef,
-  currentRowId
+  currentRowId,
+  localPlayback
 }: {
   readonly listRef?: React.Ref<HTMLDivElement>
   readonly currentRowId?: string
@@ -388,37 +389,45 @@ export function TrackRows({
   readonly onPlayed?: () => void
   readonly onOpen?: (track: Track) => void
   readonly pendingVideo?: string
+  readonly localPlayback?: ReturnType<typeof useOfflinePlayback.getState>
 }) {
   const rules = useVisibilityRules()
   const id = usePlayerStore(s => s.current?.id),
     status = usePlayerStore(s => s.status)
-  const offline = useOfflinePlayback()
+  const systemOffline = useOfflinePlayback()
+  const offline = localPlayback ?? systemOffline
   const origins = new Map(importedEntries?.filter(e => e.trackId).map(e => [e.trackId, e.song]))
+  function playTrack(track: Track) {
+    if (onOpen && !offline.offline) return onOpen(track)
+    const allowed = (entry: Track) => !visibilityScope || !trackHidden(entry, visibilityScope, rules)
+    const chosen = localPlayback ? offlineEntries(track, localPlayback).find(allowed) : track
+    if (!chosen) return
+    const queue = localPlayback
+      ? [...new Map(playbackTracks.flatMap(row => offlineEntries(row, localPlayback)).filter(allowed).map(part => [part.id, part])).values()]
+      : playbackTracks
+    void usePlayerStore.getState().playFromList(queue, chosen.id, source)
+    onPlayed?.()
+  }
   return (
     <div className="large-tracks" ref={listRef} {...organizer?.listProps}>
       {tracks.map((track, index) => {
         const unavailable = offlineUnavailable(track, offline) || (!offline.offline && track.sourceExpired)
         const origin = track.titleOverridden ? undefined : origins.get(track.id)
+        const hidden = visibilityScope && trackHidden(track, visibilityScope, rules)
         return (
           <div
             {...organizer?.rowProps(track.id)}
             data-current-row={track.id === currentRowId ? track.id : undefined}
             data-offline-unavailable={unavailable || undefined}
-            className={`large-track${track.id === id ? ' current' : ''}${visibilityScope && trackHidden(track, visibilityScope, rules) ? ' visibility-hidden' : ''}`}
+            className={`large-track${track.id === id ? ' current' : ''}${hidden ? ' visibility-hidden' : ''}`}
             key={track.id}
           >
             <button
-              disabled={unavailable || Boolean(visibilityScope && trackHidden(track, visibilityScope, rules))}
+              disabled={unavailable || Boolean(hidden)}
               className="large-track-main"
               data-focus={`track-${track.id}`}
               aria-busy={pendingVideo === track.source.bvid || undefined}
-              onClick={() => {
-                if (onOpen && !offline.offline) onOpen(track)
-                else {
-                  void usePlayerStore.getState().playFromList(playbackTracks, track.id, source)
-                  onPlayed?.()
-                }
-              }}
+              onClick={() => playTrack(track)}
             >
               <span className="large-track-number">{track.id === id && status === 'playing' ? <span className="large-playing-mark">ııı</span> : index + 1}</span>
               <TrackRowArt track={track} cover={origin?.coverUrl || track.coverUrl} videoEntry={Boolean(onOpen) && !offline.offline} />
@@ -829,35 +838,27 @@ export function LargeCollection({
   const season = parseSeasonReference(item.bvid),
     [filter, setFilter] = useFilter(filterState)
   const opener = useVideoEntry(navigate, item.bvid)
-  const query = useQuery({
-    queryKey: accountQueryKey('large-collection', item.bvid),
-    queryFn: async () => {
-      if (season) {
-        const data = await getSeason(season.mid, season.seasonId)
-        return {tracks: seasonTracks(data), videoCount: data.tracks.length + data.unavailable, sections: data.sections, access: undefined, season: undefined, title: data.summary.title, uploaderName: data.summary.uploaderName}
-      }
-      const detail = await getVideoParts(item.bvid)
-      return {tracks: detail.parts.map(p => toTrack(detail, p)), sections: undefined, access: detail.access, season: detail.season, title: detail.title, uploaderName: detail.uploaderName}
-    }
-  })
+  const {detail, offline, fallback, error, loading, refresh} = useCollectionCatalog(item)
+  const sections = detail?.catalog?.sections
   const {byPart} = useLinkedMatchedCovers(season ? [] : [item.bvid])
-  const collectionTracks = (query.data?.tracks ?? []).map(track => applyLinkedTrackOverrides(track, byPart.get(track.id)))
+  const catalogTracks = detail?.catalog ? seasonTracks(detail.catalog) : detail?.tracks ?? []
+  const catalogCount = detail?.catalog ? detail.catalog.tracks.length + detail.unavailable : new Set(catalogTracks.map(track => track.source.bvid)).size
+  const collectionTracks = catalogTracks.map(track => applyLinkedTrackOverrides(track, byPart.get(track.id)))
   const progress = useCollectionProgress(item.bvid, !parentRef)
-  const offline = useOfflinePlayback()
   const rules = useVisibilityRules(),
     [shown, setShown] = useState(false)
-  const scope = useManagedVisibilityScope(season ? item.bvid : videoScope(item.bvid), query.data?.tracks ?? [], parentRef)
+  const scope = useManagedVisibilityScope(season ? item.bvid : videoScope(item.bvid), catalogTracks, parentRef)
   const queueScope = scope && parentRef?.startsWith('season:') ? parentRef : scope
   const isHidden = (track: Track) => Boolean(queueScope && trackHidden(track, queueScope, rules))
   const sorting = useListSort(`collection:${item.bvid}`)
-  const [selectedSection, setSelectedSection] = useSeasonSection(item.bvid, query.data?.sections)
-  const ordered = sortTracks(filterSeasonSection(collectionTracks, query.data?.sections, selectedSection), sorting.rule, sorting.dates, sorting.playCounts)
+  const [selectedSection, setSelectedSection] = useSeasonSection(item.bvid, sections)
+  const ordered = sortTracks(filterSeasonSection(collectionTracks, sections, selectedSection), sorting.rule, sorting.dates, sorting.playCounts)
   const tracks = ordered.filter(t => (shown || !isHidden(t)) && matchesTrackSearch(t, filter))
   const resumeTracks = sortTracks(collectionTracks, sorting.rule, sorting.dates, sorting.playCounts)
   const canPlay = (track: Track) => !isHidden(track) && offlineEntries(track, offline).some(part => !isHidden(part))
   const checkpoint = parentRef ? undefined : progress.data
   const canResume = checkpoint && resumeTracks.some(canPlay) && resumeTracks.some(t => t.source.bvid === checkpoint.bvid && (t.source.cid === checkpoint.cid || t.resolveParts))
-  const source = {...collectionContext(query.data?.title || item.title, item.bvid, Boolean(season), query.data?.tracks.length || 0), ...(parentRef && {collectionRef: parentRef}), visibilityManaged: Boolean(queueScope)}
+  const source = {...collectionContext(detail?.title || item.title, item.bvid, Boolean(season), catalogTracks.length || 0), ...(parentRef && {collectionRef: parentRef}), visibilityManaged: Boolean(queueScope)}
   const [playError, setPlayError] = useState('')
   const playVersion = useRef(0)
   useLayoutEffect(() => {
@@ -879,14 +880,14 @@ export function LargeCollection({
       }
       if (!current()) return
       const latestRules = useContentVisibility.getState().rules
-      const latestOffline = useOfflinePlayback.getState()
+      const latestOffline = fallback ? offline : useOfflinePlayback.getState()
       const prepared = await prepareListPlayback(resume ? resumeTracks : tracks, resume, resolveSeasonEntry, current, track => !queueScope || !trackHidden(track, queueScope, latestRules), latestOffline.offline ? track => offlineEntries(track, latestOffline) : undefined)
       if (!current()) return
       if (!prepared) {
         setPlayError('没有可继续播放的内容。')
         return
       }
-      const selection = resume ? seasonResumeSelection(prepared.queue, prepared.sourceTrackId ?? prepared.trackId, query.data?.sections, selectedSection) : {tracks: prepared.queue, sectionId: selectedSection}
+      const selection = resume ? seasonResumeSelection(prepared.queue, prepared.sourceTrackId ?? prepared.trackId, sections, selectedSection) : {tracks: prepared.queue, sectionId: selectedSection}
       if (resume) {
         setSelectedSection(selection.sectionId)
         setFilter('')
@@ -896,16 +897,16 @@ export function LargeCollection({
       if (current()) setPlayError(commandErrorMessage(error))
     }
   }
-  useCollectionResumeRequest(resumeRequest, query.isSuccess, play)
-  const parentSeason = query.data?.season
+  useCollectionResumeRequest(resumeRequest, Boolean(detail && !loading), play)
+  const parentSeason = detail?.season
   return (
     <>
       <header className="large-page-heading">
         <div>
-          <h1>{query.data?.title || item.title || '合集'}</h1>
-          <VideoAccessBadge access={query.data?.access} />
+          <h1>{detail?.title || item.title || '合集'}</h1>
+          <VideoAccessBadge access={detail?.access} />
           <p>
-            {query.data?.uploaderName || item.uploaderName} · {(season ? query.data?.videoCount : query.data?.tracks.length) ?? 0} {season ? '集' : 'P'}
+            {detail?.uploaderName || item.uploaderName} · {season ? catalogCount : catalogTracks.length} {season ? '集' : 'P'}
           </p>
         </div>
         <div className="large-toolbar">
@@ -927,11 +928,17 @@ export function LargeCollection({
           查看所属合集
         </button>
       )}
-      <SeasonSections sections={query.data?.sections} selected={selectedSection} onChange={setSelectedSection} />
-      {scope && <VisibilityControls scope={scope} rules={rules} shown={shown} onShow={setShown} tracks={query.data?.tracks || []} />}
+      <SeasonSections sections={sections} selected={selectedSection} onChange={setSelectedSection} />
+      {scope && <VisibilityControls scope={scope} rules={rules} shown={shown} onShow={setShown} tracks={catalogTracks} />}
       <ListFilter value={filter} onChange={setFilter} />
-      <Failure error={query.error || opener.error || (playError ? new Error(playError) : null)} retry={query.error ? () => void query.refetch() : undefined} />
-      {query.isPending ? (
+      <Failure error={opener.error || (playError ? new Error(playError) : null)} />
+      {fallback && !loading && (
+        <p className="large-muted" role="status">
+          {catalogTracks.length ? '正在显示本地缓存目录' : '离线模式下暂无此合集的本地缓存目录'}
+          {error && <button className="large-text-button" onClick={refresh}>重试</button>}
+        </p>
+      )}
+      {loading ? (
         <p className="large-muted" role="status">
           正在读取内容…
         </p>
@@ -943,8 +950,9 @@ export function LargeCollection({
           source={source}
           onMore={track => onMore(track, scope)}
           pendingVideo={opener.pending}
+          localPlayback={fallback ? offline : undefined}
           onOpen={
-            season
+            season && !fallback
               ? track =>
                   void opener.open(
                     {bvid: track.source.bvid, title: track.videoTitle || track.title, coverUrl: track.coverUrl || '', uploaderName: item.uploaderName, folderId: ''},
