@@ -2,6 +2,7 @@ import {TextSizeSettings} from './TextSizeSettings'
 import {PluginThemeSetting} from './PluginThemeSetting'
 import {PluginIconThemeSetting} from './PluginIconThemeSetting'
 import {LocalDataSettings} from './LocalDataSettings'
+import {AutoMatchLinkedSetting} from './AutoMatchLinkedSetting'
 import {PluginSettingsEntry} from './PluginSettings'
 import {ExtensionSettingsEntry} from './ExtensionsSettings'
 import {LoudnessSettings} from './LoudnessSettings'
@@ -121,6 +122,7 @@ export function SettingsView({embedded = false, onOpenExtensions, onOpenPluginSe
         <h3 id="settings-library">音乐资料</h3>
         <div className="settings-group-body">
           <LocalDataSettings />
+          <AutoMatchLinkedSetting />
           <SettingsDisclosure
             icon={attention ? <TriangleAlert className="sync-warning-icon" /> : <Cloud />}
             title={<span className="sync-entry-title">云同步{attention && <span className="sync-warning-label">待处理</span>}</span>}
