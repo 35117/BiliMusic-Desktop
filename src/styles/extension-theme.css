@@ -55,6 +55,10 @@
   box-shadow: 0 0 0 3px var(--line);
 }
 :root[data-extension-theme] .search-field input::placeholder { color: var(--muted); }
+:root[data-extension-theme] .plugin-search:focus-within {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 3px var(--line);
+}
 :root[data-extension-theme][data-theme="light"] .settings-organized .settings-icon,
 :root[data-extension-theme][data-theme="light"] .settings-statistics-entry .settings-icon {
   color: var(--cyan);
@@ -85,6 +89,9 @@
     box-shadow: 0 8px 24px color-mix(in srgb, var(--cyan) 20%, transparent);
   }
   :root[data-extension-theme] .search-field:focus-within {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 12%, transparent);
+  }
+  :root[data-extension-theme] .plugin-search:focus-within {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 12%, transparent);
   }
   :root[data-extension-theme][data-theme="light"] .settings-organized .settings-icon,

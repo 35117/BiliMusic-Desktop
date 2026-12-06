@@ -524,6 +524,10 @@ class PlayerPlugin(
 
     override fun load(webView: WebView) {
         managedWebView = webView
+        // The WebView triggers the platform long-press haptic by itself, for every long
+        // press, including labels and empty rows where the app has no long-press action.
+        // The app never asks for haptics, so turn the WebView's own feedback off.
+        webView.isHapticFeedbackEnabled = false
         // Own system-bar/IME insets, including Android 15+ enforced edge-to-edge.
         // Keep layout stable; the IME covers the bottom of the WebView.
         androidx.core.view.WindowCompat
