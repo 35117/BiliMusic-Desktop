@@ -2,5 +2,5 @@
   "kind": "added",
   "platforms": ["all"],
   "summary": "下载的歌曲会写入歌名、歌手、专辑、封面和来源信息，并生成同名 .lrc 歌词，第三方播放器能直接识别。",
-  "detail": "默认开启，写入失败不影响下载。FLAC 写 Vorbis Comment，MP4 音频写 ilst，MP3 写 ID3v2；视频 MP4、裸 AAC 以及保留在 MP4 容器里的 FLAC 跳过。封面请求限 3 秒、2 MiB，失败静默。歌词按数据库里的原始时间轴写成同名 .lrc（UTF-8），再次下载或修改歌词会覆盖，清空歌词会删除文件；BiliMusic 自身仍从数据库读歌词，删除下载时一并删除。"
+  "detail": "默认开启，写入失败不影响下载。FLAC 写 Vorbis Comment，MP4 音频写 ilst，MP3 写 ID3v2；视频 MP4、裸 AAC 以及保留在 MP4 容器里的 FLAC 跳过。封面请求限 3 秒、2 MiB，失败静默。歌词按数据库里的原始时间轴写成同名 .lrc（UTF-8），再次下载或修改歌词会覆盖，清空歌词会删除文件；BiliMusic 自身仍从数据库读歌词，删除下载时一并删除。Android 导出到系统下载目录时以 text/x-lrc 复制并覆盖同名文件；iOS 与鸿蒙的下载停在应用沙盒内、分享面板只带音频，因此不写 .lrc。"
 }

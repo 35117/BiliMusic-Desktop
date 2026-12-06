@@ -160,6 +160,22 @@ pub async fn save_download<R: Runtime>(
         .map_err(|e| e.to_string())
 }
 
+/// Copies a sidecar over an existing export of the same name.
+#[cfg(target_os = "android")]
+pub async fn save_download_replacing<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    path: &std::path::Path,
+) -> Result<(), String> {
+    app.state::<Credentials<R>>()
+        .0
+        .run_mobile_plugin_async::<()>(
+            "save_download",
+            serde_json::json!({"path": path, "overwrite": true}),
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(target_os = "android")]
 pub async fn restore_download<R: Runtime>(
     app: &tauri::AppHandle<R>,

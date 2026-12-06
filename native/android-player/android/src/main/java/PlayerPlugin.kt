@@ -110,6 +110,7 @@ class ResolvedArgs {
 class DownloadPathArgs {
     lateinit var path: String
     var skipExisting: Boolean = false
+    var overwrite: Boolean = false
 }
 
 @InvokeArg
@@ -302,7 +303,7 @@ class PlayerPlugin(
         val args = invoke.parseArgs(DownloadPathArgs::class.java)
         downloadWorker.execute {
             try {
-                val saved = downloadStorage.save(args.path, args.skipExisting)
+                val saved = downloadStorage.save(args.path, args.skipExisting, args.overwrite)
                 if (args.skipExisting) invoke.resolve(JSObject().put("saved", saved)) else invoke.resolve()
             } catch (error: Exception) {
                 invoke.reject(

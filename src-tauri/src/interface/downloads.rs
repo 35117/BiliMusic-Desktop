@@ -139,7 +139,7 @@ pub async fn mobile_export_download(
         .await
         .map_err(CommandError::database);
     #[cfg(target_os = "android")]
-    tauri_plugin_android_player::save_download(&app, &path)
+    tauri_plugin_android_player::save_download_replacing(&app, &path)
         .await
         .map_err(CommandError::provider)
 }
@@ -383,7 +383,7 @@ pub async fn download_track_v2(
             trace.emit(stage, Outcome::Succeeded, None);
             stage = Step::Export;
             trace.emit(stage, Outcome::Started, None);
-            tauri_plugin_android_player::save_download(&app, &target)
+            tauri_plugin_android_player::save_download_replacing(&app, &target)
                 .await
                 .map_err(std::io::Error::other)?;
         }
