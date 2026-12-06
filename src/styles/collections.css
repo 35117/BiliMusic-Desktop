@@ -66,7 +66,7 @@
 .import-mode label small { color: var(--muted); }
 
 .library-entry { display: flex; align-items: center; min-width: 0; gap: 2px; border-radius: 10px; }
-.library-entry:hover { background: var(--panel-raised); }
+@media (hover:hover) { .library-entry:hover { background: var(--panel-raised); } }
 .library-entry > :is(.collection-item,.playlist-card) { flex: 1; min-width: 0; width: auto; border: 0; background: transparent; color: var(--ink); }
 .library-entry > .collection-item.active { background: color-mix(in srgb, var(--cyan) 10%, transparent); }
 .library-entry-copy strong, .library-entry-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -319,6 +319,12 @@
 .linked-folder .result-copy { flex:1;min-width:0; }
 .linked-folder .result-main>svg { flex-shrink:0;width:16px; }
 .linked-folder .result-copy small { display:block;margin-top:6px;color:var(--muted); }
+/* Mobile rows are flat by default; linked folders read as cards, so keep their radius and border. */
+@media(max-width:960px) {
+ :root[data-layout="mobile"] .linked-folder .result-card { border:1px solid var(--line);border-radius:13px;background:var(--panel);overflow:hidden; }
+ :root[data-layout="mobile"] .linked-folder .result-card.expanded { background:var(--panel-raised); }
+ :root[data-layout="mobile"] .linked-folder .result-main { padding:11px 12px; }
+}
 .listening-library { position:relative; }
 /* Toolbars share the tab row; transformed panels would make them reserve
    space or anchor to the list instead of this header. */
