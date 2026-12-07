@@ -193,7 +193,10 @@ async function buildRegistryEntry({
   const [existing, previousAuthor] = await Promise.all([baseline.read<RegistryPlugin>(pluginPath), baseline.read<RegistryAuthor>(authorPath)])
   if (existing) validatePluginEntry(existing, false, 'source')
   if (previousAuthor) validateAuthor(previousAuthor, true)
-  const draftRepository = typeof metadata.repository === 'string' ? metadata.repository : undefined
+  const draftRepository = metadata.repository
+  if (draftRepository !== undefined && draftRepository !== null && typeof draftRepository !== 'string') {
+    throw new Error('Invalid source repository')
+  }
   const repository = options.repository ?? draftRepository ?? existing?.repository ?? (sourceRepo ? `https://github.com/${sourceRepo}` : undefined)
   const plugin = mergeRelease(
     existing,
