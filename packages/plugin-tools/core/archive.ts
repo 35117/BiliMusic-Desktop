@@ -1,9 +1,12 @@
 import {inflateRawSync} from 'node:zlib'
+import type {PluginManifest} from '@bilimusic/plugin-sdk'
+import type {ThemeAssetKind} from '@bilimusic/plugin-sdk/theme'
 import {contract, theme} from '../sdk-source.mjs'
 
 const {isPackagePath, manifestResources, validateManifest} = contract
 const {ICON_THEME_LIMIT, THEME_ASSET_SLOTS, THEME_LIMITS, validateIconThemeDocument, validateThemeDocument, validThemeAsset} = theme
 
+/** Hard limits applied to plugin archives. */
 export const LIMITS = Object.freeze({archive: 16 * 1024 * 1024, expanded: 64 * 1024 * 1024, files: 2048, manifest: 64 * 1024})
 const localSignature = 0x04034b50
 const centralSignature = 0x02014b50
@@ -15,29 +18,27 @@ const textDecoder = new TextDecoder('utf-8', {fatal: true})
 
 const crcTable = Uint32Array.from({length: 256}, (_, index) => {
   let value = index
-  for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ ((value & 1) ? 0xedb88320 : 0)
+  for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0)
   return value >>> 0
 })
 
-function crc32(buffer) {
+function crc32(buffer: Uint8Array): number {
   let crc = 0xffffffff
   for (const byte of buffer) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 0xff]
   return (crc ^ 0xffffffff) >>> 0
 }
 
-function check(condition, message) {
+function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message)
 }
 
-function pathAllowed(name) {
-  return isPackagePath(name) && (name === 'manifest.json' || (
-    /^(?:code|views|assets|themes|icons)\//.test(name) && !/\.(?:bmplugin|zip)$/i.test(name)
-  ))
+function pathAllowed(name: string): boolean {
+  return isPackagePath(name) && (name === 'manifest.json' || (/^(?:code|views|assets|themes|icons)\//.test(name) && !/\.(?:bmplugin|zip)$/i.test(name)))
 }
 
-function verifyFiles(files) {
+function verifyPaths(files: Map<string, Buffer>): void {
   check(files.size > 0 && files.size <= LIMITS.files, 'Plugin package file count is out of bounds')
-  const folded = new Set()
+  const folded = new Set<string>()
   let total = 0
   for (const [name, contents] of files) {
     check(pathAllowed(name), `Invalid plugin package path: ${name}`)
@@ -51,35 +52,46 @@ function verifyFiles(files) {
     const parts = key.split('/')
     check(!parts.slice(0, -1).some((_, i) => folded.has(parts.slice(0, i + 1).join('/'))), 'Plugin path overlaps a file')
   }
+}
+
+function verifyTheme(files: Map<string, Buffer>, entry: string): void {
+  const source = files.get(entry)
+  check(source !== undefined, `Missing theme document: ${entry}`)
+  check(source.length <= THEME_LIMITS.document, `Theme document exceeds its size limit: ${entry}`)
+  const document = validateThemeDocument(JSON.parse(textDecoder.decode(source)))
+  const paths = new Set<string>()
+  let themeBytes = 0
+  for (const kind of Object.keys(THEME_ASSET_SLOTS) as ThemeAssetKind[]) {
+    const slots = (document[kind] ?? {}) as Record<string, string>
+    for (const assetPath of Object.values(slots)) {
+      const asset = files.get(assetPath)
+      check(asset !== undefined && validThemeAsset(kind, asset), `Missing or invalid theme resource: ${assetPath}`)
+      if (!paths.has(assetPath)) themeBytes += asset.length
+      paths.add(assetPath)
+    }
+  }
+  check(themeBytes <= THEME_LIMITS.total, `Theme resources exceed their size limit: ${entry}`)
+}
+
+function verifyIconTheme(files: Map<string, Buffer>, entry: string): void {
+  const source = files.get(entry)
+  check(source !== undefined, `Missing icon theme document: ${entry}`)
+  check(source.length <= ICON_THEME_LIMIT, `Icon theme document exceeds its size limit: ${entry}`)
+  validateIconThemeDocument(JSON.parse(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(source)), source.length)
+}
+
+function verifyFiles(files: Map<string, Buffer>): PluginManifest {
+  verifyPaths(files)
   const bytes = files.get('manifest.json')
-  check(bytes?.length > 0 && bytes.length <= LIMITS.manifest, 'Plugin manifest is missing or exceeds its limit')
+  check(bytes !== undefined && bytes.length > 0 && bytes.length <= LIMITS.manifest, 'Plugin manifest is missing or exceeds its limit')
   const manifest = validateManifest(JSON.parse(textDecoder.decode(bytes)))
   for (const name of manifestResources(manifest)) check(files.has(name), `Missing plugin package resource: ${name}`)
-  for (const theme of manifest.contributes?.themes ?? []) {
-    const source = files.get(theme.entry)
-    check(source.length <= THEME_LIMITS.document, `Theme document exceeds its size limit: ${theme.entry}`)
-    const document = validateThemeDocument(JSON.parse(textDecoder.decode(source)))
-    const paths = new Set()
-    let total = 0
-    for (const kind of Object.keys(THEME_ASSET_SLOTS)) {
-      for (const path of Object.values(document[kind] ?? {})) {
-        const asset = files.get(path)
-        check(validThemeAsset(kind, asset), `Missing or invalid theme resource: ${path}`)
-        if (!paths.has(path)) total += asset.length
-        paths.add(path)
-      }
-    }
-    check(total <= THEME_LIMITS.total, `Theme resources exceed their size limit: ${theme.entry}`)
-  }
-  for (const iconTheme of manifest.contributes?.iconThemes ?? []) {
-    const source = files.get(iconTheme.entry)
-    check(source.length <= ICON_THEME_LIMIT, `Icon theme document exceeds its size limit: ${iconTheme.entry}`)
-    validateIconThemeDocument(JSON.parse(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(source)), source.length)
-  }
+  for (const contribution of manifest.contributes?.themes ?? []) verifyTheme(files, contribution.entry)
+  for (const iconTheme of manifest.contributes?.iconThemes ?? []) verifyIconTheme(files, iconTheme.entry)
   return manifest
 }
 
-function encodeFile(name, source, offset) {
+function encodeFile(name: string, source: Buffer, offset: number) {
   const filename = Buffer.from(name, 'utf8')
   // ZIP storage mode keeps archive bytes independent of the platform's compression library.
   const compression = 0
@@ -111,18 +123,24 @@ function encodeFile(name, source, offset) {
   return {local: [local, filename, source], central: [central, filename], bytes: local.length + filename.length + source.length}
 }
 
-export function buildPluginArchive(files) {
-  const entries = new Map()
+/**
+ * Build a deterministic `.bmplugin` archive from package files.
+ *
+ * Entries are stored uncompressed with fixed timestamps and sorted names, so
+ * identical inputs always produce identical bytes.
+ */
+export function buildPluginArchive(files: Iterable<readonly [string, Uint8Array]>): Buffer {
+  const entries = new Map<string, Buffer>()
   for (const [name, contents] of files) {
     check(!entries.has(name), 'Duplicate plugin package path')
     entries.set(name, Buffer.from(contents))
   }
   verifyFiles(entries)
-  const fileData = []
-  const central = []
+  const fileData: Buffer[] = []
+  const central: Buffer[] = []
   let offset = 0
   for (const name of [...entries.keys()].sort()) {
-    const encoded = encodeFile(name, entries.get(name), offset)
+    const encoded = encodeFile(name, entries.get(name) as Buffer, offset)
     offset += encoded.bytes
     check(offset <= LIMITS.archive, 'Plugin package exceeds its compressed size limit')
     fileData.push(...encoded.local)
@@ -139,7 +157,19 @@ export function buildPluginArchive(files) {
   return Buffer.concat([...fileData, ...central, end])
 }
 
-function readCentralEntry(bytes, offset, endAt) {
+interface CentralEntry {
+  next: number
+  name: string
+  filename: Buffer
+  flags: number
+  compression: number
+  crc: number
+  compressed: number
+  expanded: number
+  offset: number
+}
+
+function readCentralEntry(bytes: Buffer, offset: number, endAt: number): CentralEntry {
   check(offset + 46 <= endAt && bytes.readUInt32LE(offset) === centralSignature, 'Invalid ZIP central directory entry')
   const flags = bytes.readUInt16LE(offset + 8)
   const compression = bytes.readUInt16LE(offset + 10)
@@ -157,19 +187,31 @@ function readCentralEntry(bytes, offset, endAt) {
   const name = textDecoder.decode(filename)
   check(pathAllowed(name), `Invalid plugin package path: ${name}`)
   return {
-    next, name, filename, flags, compression, crc: bytes.readUInt32LE(offset + 16),
-    compressed: bytes.readUInt32LE(offset + 20), expanded: bytes.readUInt32LE(offset + 24),
+    next,
+    name,
+    filename,
+    flags,
+    compression,
+    crc: bytes.readUInt32LE(offset + 16),
+    compressed: bytes.readUInt32LE(offset + 20),
+    expanded: bytes.readUInt32LE(offset + 24),
     offset: bytes.readUInt32LE(offset + 42)
   }
 }
 
-function readEntryData(bytes, entry, centralAt) {
+function readEntryData(bytes: Buffer, entry: CentralEntry, centralAt: number) {
   const {offset, flags, compression, crc, compressed, expanded, filename} = entry
   check(offset + 30 + filename.length <= centralAt && bytes.readUInt32LE(offset) === localSignature, 'Invalid ZIP local entry')
-  check(bytes.readUInt16LE(offset + 6) === flags && bytes.readUInt16LE(offset + 8) === compression &&
-    bytes.readUInt32LE(offset + 14) === crc && bytes.readUInt32LE(offset + 18) === compressed &&
-    bytes.readUInt32LE(offset + 22) === expanded && bytes.readUInt16LE(offset + 26) === filename.length &&
-    bytes.readUInt16LE(offset + 28) === 0, 'ZIP local and central metadata differ')
+  check(
+    bytes.readUInt16LE(offset + 6) === flags &&
+      bytes.readUInt16LE(offset + 8) === compression &&
+      bytes.readUInt32LE(offset + 14) === crc &&
+      bytes.readUInt32LE(offset + 18) === compressed &&
+      bytes.readUInt32LE(offset + 22) === expanded &&
+      bytes.readUInt16LE(offset + 26) === filename.length &&
+      bytes.readUInt16LE(offset + 28) === 0,
+    'ZIP local and central metadata differ'
+  )
   const start = offset + 30 + filename.length
   const end = start + compressed
   check(bytes.subarray(offset + 30, start).equals(filename) && end <= centralAt, 'ZIP entry data overlaps or uses an inconsistent path')
@@ -179,7 +221,13 @@ function readEntryData(bytes, entry, centralAt) {
   return {data: Buffer.from(data), end}
 }
 
-export function readPluginArchive(input) {
+export interface PluginArchive {
+  manifest: PluginManifest
+  files: Map<string, Buffer>
+}
+
+/** Read and validate a `.bmplugin` archive. */
+export function readPluginArchive(input: Uint8Array): PluginArchive {
   const bytes = Buffer.isBuffer(input) ? input : Buffer.from(input)
   check(bytes.length >= 22 && bytes.length <= LIMITS.archive, 'Plugin package size is out of bounds')
   const endAt = bytes.length - 22
@@ -188,7 +236,7 @@ export function readPluginArchive(input) {
   check(count > 0 && count <= LIMITS.files && bytes.readUInt16LE(endAt + 8) === count, 'Invalid ZIP entry count')
   const centralAt = bytes.readUInt32LE(endAt + 16)
   check(centralAt + bytes.readUInt32LE(endAt + 12) === endAt, 'Invalid ZIP central directory')
-  const entries = []
+  const entries: CentralEntry[] = []
   let expanded = 0
   let cursor = centralAt
   for (let i = 0; i < count; i++) {
@@ -200,7 +248,7 @@ export function readPluginArchive(input) {
   }
   check(cursor === endAt, 'Unlisted ZIP central directory data')
 
-  const files = new Map()
+  const files = new Map<string, Buffer>()
   let nextOffset = 0
   for (const entry of entries.sort((a, b) => a.offset - b.offset)) {
     check(entry.offset === nextOffset && !files.has(entry.name), 'Duplicate, overlapping or unlisted ZIP content')

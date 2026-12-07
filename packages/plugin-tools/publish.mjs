@@ -1,7 +1,7 @@
 import {buildProject, testProject, validateProject} from './project.mjs'
-import {publishArtifact} from './core/publish.mjs'
+import {publishArtifact} from './dist/publish.js'
 
-export {mergeRelease} from './core/submission.mjs'
+export {mergeRelease} from './dist/submission.js'
 export {publishArtifact}
 
 export async function publishProject(directory, options = {}, dependencies = {}) {

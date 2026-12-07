@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {test} from 'node:test'
-import {validateManifestObject} from './core/index.mjs'
+import {validateManifestObject} from './dist/index.js'
 
 const manifest = {
   id: 'test-author.demo',
@@ -20,7 +20,7 @@ test('validateManifestObject returns the normalized manifest', () => {
 })
 
 test('importing the shared core does not load esbuild', () => {
-  const entry = new URL('./core/index.mjs', import.meta.url).href
+  const entry = new URL('./dist/index.js', import.meta.url).href
   const script = `
     import {registerHooks} from 'node:module'
     let loaded = false
@@ -37,7 +37,7 @@ test('importing the shared core does not load esbuild', () => {
 })
 
 test('openSubmission sends binary marketplace images unchanged and JSON as pretty text', async () => {
-  const {openSubmission} = await import('./core/submission.mjs')
+  const {openSubmission} = await import('./dist/submission.js')
   const calls = []
   const cli = async (args, {stdin} = {}) => {
     calls.push({args, stdin})
@@ -60,4 +60,15 @@ test('openSubmission sends binary marketplace images unchanged and JSON as prett
   assert.deepEqual(additions['plugins/assets/a.b/shot.png'], Buffer.from(shot))
   assert.deepEqual(JSON.parse(additions['plugins/packages/a.b/plugin.json']), {id: 'a.b'})
   assert.match(additions['plugins/packages/a.b/plugin.json'].toString(), /\n {2}"id"/)
+})
+
+test('the core subpath exports built JavaScript with declarations', async () => {
+  const {readFile, stat} = await import('node:fs/promises')
+  const root = new URL('./', import.meta.url)
+  const pkg = JSON.parse(await readFile(new URL('package.json', root), 'utf8'))
+  assert.deepEqual(pkg.exports['./core'], {types: './dist/index.d.ts', default: './dist/index.js'})
+  assert.ok((await stat(new URL('dist/index.js', root))).isFile())
+  const declaration = await readFile(new URL('dist/index.d.ts', root), 'utf8')
+  assert.match(declaration, /buildPluginArchive/)
+  assert.match(declaration, /publishArtifact/)
 })

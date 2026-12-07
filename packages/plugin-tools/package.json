@@ -14,13 +14,15 @@
     "publish.mjs",
     "release-asset.mjs",
     "core",
+    "dist",
     "sdk-source.mjs",
     "templates",
     ".packed/catalog.mjs",
     ".packed/plugin-sdk"
   ],
   "scripts": {
-    "prepack": "node pack-catalog.mjs",
+    "build": "tsc -p tsconfig.core.json",
+    "prepack": "npm run build && node pack-catalog.mjs",
     "postpack": "node -e \"require('node:fs').rmSync('.packed', {recursive:true,force:true})\""
   },
   "dependencies": {
@@ -47,6 +49,9 @@
   },
   "exports": {
     ".": "./cli.mjs",
-    "./core": "./core/index.mjs"
+    "./core": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   }
 }
