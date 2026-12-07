@@ -36,7 +36,7 @@ function pathAllowed(name: string): boolean {
   return isPackagePath(name) && (name === 'manifest.json' || (/^(?:code|views|assets|themes|icons)\//.test(name) && !/\.(?:bmplugin|zip)$/i.test(name)))
 }
 
-function verifyPaths(files: Map<string, Buffer>): void {
+function verifyPaths(files: ReadonlyMap<string, Uint8Array>): void {
   check(files.size > 0 && files.size <= LIMITS.files, 'Plugin package file count is out of bounds')
   const folded = new Set<string>()
   let total = 0
@@ -54,7 +54,7 @@ function verifyPaths(files: Map<string, Buffer>): void {
   }
 }
 
-function verifyTheme(files: Map<string, Buffer>, entry: string): void {
+function verifyTheme(files: ReadonlyMap<string, Uint8Array>, entry: string): void {
   const source = files.get(entry)
   check(source !== undefined, `Missing theme document: ${entry}`)
   check(source.length <= THEME_LIMITS.document, `Theme document exceeds its size limit: ${entry}`)
@@ -73,14 +73,14 @@ function verifyTheme(files: Map<string, Buffer>, entry: string): void {
   check(themeBytes <= THEME_LIMITS.total, `Theme resources exceed their size limit: ${entry}`)
 }
 
-function verifyIconTheme(files: Map<string, Buffer>, entry: string): void {
+function verifyIconTheme(files: ReadonlyMap<string, Uint8Array>, entry: string): void {
   const source = files.get(entry)
   check(source !== undefined, `Missing icon theme document: ${entry}`)
   check(source.length <= ICON_THEME_LIMIT, `Icon theme document exceeds its size limit: ${entry}`)
   validateIconThemeDocument(JSON.parse(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(source)), source.length)
 }
 
-function verifyFiles(files: Map<string, Buffer>): PluginManifest {
+function verifyFiles(files: ReadonlyMap<string, Uint8Array>): PluginManifest {
   verifyPaths(files)
   const bytes = files.get('manifest.json')
   check(bytes !== undefined && bytes.length > 0 && bytes.length <= LIMITS.manifest, 'Plugin manifest is missing or exceeds its limit')
@@ -129,7 +129,7 @@ function encodeFile(name: string, source: Buffer, offset: number) {
  * Entries are stored uncompressed with fixed timestamps and sorted names, so
  * identical inputs always produce identical bytes.
  */
-export function buildPluginArchive(files: Iterable<readonly [string, Uint8Array]>): Buffer {
+export function buildPluginArchive(files: Iterable<readonly [string, Uint8Array]>): Uint8Array {
   const entries = new Map<string, Buffer>()
   for (const [name, contents] of files) {
     check(!entries.has(name), 'Duplicate plugin package path')
@@ -223,7 +223,7 @@ function readEntryData(bytes: Buffer, entry: CentralEntry, centralAt: number) {
 
 export interface PluginArchive {
   manifest: PluginManifest
-  files: Map<string, Buffer>
+  files: Map<string, Uint8Array>
 }
 
 /** Read and validate a `.bmplugin` archive. */

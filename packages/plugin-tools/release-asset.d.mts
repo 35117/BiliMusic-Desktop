@@ -7,4 +7,4 @@ export interface ReleaseAsset {
 export type AssetFetcher = (url: URL, init: {redirect: 'manual'; signal: AbortSignal}) => Promise<Response>
 
 export function validateReleaseUrl(value: unknown, redirect?: boolean): URL
-export function downloadReleaseAsset(asset: ReleaseAsset, fetchAsset?: AssetFetcher): Promise<Buffer>
+export function downloadReleaseAsset(asset: ReleaseAsset, fetchAsset?: AssetFetcher): Promise<Uint8Array>

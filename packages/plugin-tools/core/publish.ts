@@ -135,7 +135,7 @@ async function verifyRelease(release: ReleaseEntry, bytes: Uint8Array, fetchAsse
   const remote = await downloadReleaseAsset(release, fetchAsset)
   const local = readPluginArchive(bytes).files.get('manifest.json')
   const remoteManifest = readPluginArchive(remote).files.get('manifest.json')
-  if (!local || !remoteManifest || !remoteManifest.equals(local)) throw new Error('Release manifest does not match the local build')
+  if (!local || !remoteManifest || !Buffer.from(remoteManifest).equals(Buffer.from(local))) throw new Error('Release manifest does not match the local build')
 }
 
 function offlineBaseline(registryDir: string | undefined): ReadableBaseline {
