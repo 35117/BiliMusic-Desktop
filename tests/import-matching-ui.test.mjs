@@ -33,7 +33,7 @@ const result = await build({
           TrackMenuButton: `import {createElement} from 'react';export const TrackMenuButton=p=>createElement('button',{'data-track-menu':p.track.id,'data-can-replace':Boolean(p.actions?.replaceVideo)},'更多操作')`,
           DownloadsView: `export const DownloadsView=()=>null`,
           Contributions: `export const ExtensionCommands=()=>null`,
-          useTrackSelection: `import {createElement} from 'react';export const useTrackSelection=()=>({selecting:globalThis.importUiSelecting,exit(){},enter(){},ids:new Set()});export const BatchTrackActions=()=>createElement('div',{className:'batch-actions'})`,
+          useTrackSelection: `import {createElement} from 'react';export const useTrackSelection=()=>({selecting:globalThis.importUiSelecting,exit(){},enter(){},selected:[],ids:new Set()});export const BatchTrackActions=()=>createElement('div',{className:'batch-actions'})`,
           ActionMenu: `import {createElement} from 'react';export const ActionMenu=({children})=>createElement('aside',null,children(()=>{}))`,
           platform: `export const isMobile=false,isIOS=false,isAndroid=false,isOHOS=false,isLargeScreen=false,externalDesktopPlugins=false`,
           core: `export const isTauri=()=>false;export const invoke=async()=>null;export class Channel {}`

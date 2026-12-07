@@ -107,7 +107,7 @@ export function VideoPartsList({
     </div>
   )
   return (
-    <div className={`video-parts-list${videoCollection ? ' video-collection-list video-result-layout' : ' parts-list'}`} ref={root} data-track-selecting={selection.selecting || undefined}>
+    <div className={`video-parts-list${videoCollection ? ' video-collection-list video-result-layout' : ' parts-list'}`} ref={root} data-track-selecting={selection.selected.length > 0 || undefined}>
       {visibilityError && (
         <p role="alert" className="inline-error">
           {visibilityError}

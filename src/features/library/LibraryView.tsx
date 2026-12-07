@@ -196,7 +196,7 @@ export function LibraryView({
     }
   }
   return (
-    <section className={`library-view${playlist ? '' : ' library-tab-content'}`} data-track-selecting={selection.selecting || undefined}>
+    <section className={`library-view${playlist ? '' : ' library-tab-content'}`} data-track-selecting={selection.selected.length > 0 || undefined}>
       <header>
         <div>
           <span className="eyebrow">YOUR COLLECTION</span>

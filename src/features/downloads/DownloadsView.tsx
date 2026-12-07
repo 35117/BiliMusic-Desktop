@@ -143,6 +143,7 @@ export function DownloadsView({active = true}: {active?: boolean} = {}) {
     setSearch('')
     setSearchOpen(false)
   }
+  const showBulkActions = active && removal.selecting && removal.selectedCount > 0
   const rendered = useListRows(rows, scope, {active, manualFallback: true})
   const renderedGroups = useListRows(visibleGroups, `${mode}:directories`, {active: active && atDirectory, manualFallback: true})
   useListReveal(list, loading, Boolean(atDirectory ? visibleGroups.length : rows.length), active)
@@ -333,7 +334,7 @@ export function DownloadsView({active = true}: {active?: boolean} = {}) {
           )}
         </div>
       )}
-      {removal.selecting && active && (
+      {showBulkActions && (
         <FloatingListActions>
           <DownloadSelectionBar removal={removal} onMatched={() => void refetchDownloads({cancelRefetch: false})}>
             {selectedRetries.length > 0 && (
@@ -361,7 +362,7 @@ export function DownloadsView({active = true}: {active?: boolean} = {}) {
       ) : loading ? (
         <ListSkeleton label="正在读取下载" />
       ) : visibleList.rows.length ? (
-        <div className="download-list" ref={list} data-selecting={removal.selecting || undefined}>
+        <div className="download-list" ref={list} data-selecting={showBulkActions || undefined}>
           {atDirectory &&
             renderedGroups.rows.map(item => {
               const eligible = item.records.filter(canRemoveDownload)
