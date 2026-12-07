@@ -15,18 +15,22 @@ type Drag = {
   pointer: number
   key?: string
   value: number
-  anchor?: {value: number; x: number; y: number; moved: boolean}
+  anchor?: {value: number; x: number; y: number; moved: boolean; longPress: boolean; startedAt: number}
+  holdTimer?: ReturnType<typeof setTimeout>
 }
 
 const touchSlop = 4
+const longPressMs = 250
 
 // Preview with the pointer; seek once on release. Playback updates cannot pull
 // the thumb back during a drag, and a track change invalidates the old gesture.
 export function SeekRange({value, duration, trackKey, onSeek, onPreview, onValueChange, ...props}: Props) {
   const input = useRef<HTMLInputElement>(null)
-  const [draft, setDraft] = useState<{key?: string; value: number}>()
+  const [draft, setDraft] = useState<{key?: string; value: number; scrubbing: boolean}>()
   const latestKey = useRef(trackKey)
   latestKey.current = trackKey
+  const latestPreview = useRef(onPreview)
+  latestPreview.current = onPreview
   const drag = useRef<Drag | null>(null)
   useEffect(() => {
     const range = input.current
@@ -36,19 +40,27 @@ export function SeekRange({value, duration, trackKey, onSeek, onPreview, onValue
       if (drag.current && event.cancelable) event.preventDefault()
     }
     range.addEventListener('touchstart', preventNativeDrag, {passive: false})
-    return () => range.removeEventListener('touchstart', preventNativeDrag)
+    return () => {
+      range.removeEventListener('touchstart', preventNativeDrag)
+      const current = drag.current
+      drag.current = null
+      clearTimeout(current?.holdTimer)
+      if (current && (!current.anchor || current.anchor.moved || current.anchor.longPress)) latestPreview.current?.(undefined)
+    }
   }, [])
   const cancel = () => {
+    const current = drag.current
     drag.current = null
+    clearTimeout(current?.holdTimer)
     setDraft(undefined)
-    onPreview?.(undefined)
+    if (current && (!current.anchor || current.anchor.moved || current.anchor.longPress)) onPreview?.(undefined)
   }
   const cancelPointer = (event: PointerEvent<HTMLInputElement>) => {
     if (drag.current?.pointer === event.pointerId) cancel()
   }
   const preview = (current: Drag) => {
-    setDraft({key: current.key, value: current.value})
-    onPreview?.(current.value)
+    setDraft({key: current.key, value: current.value, scrubbing: true})
+    latestPreview.current?.(current.value)
   }
   const move = (event: PointerEvent<HTMLInputElement>) => {
     const current = drag.current
@@ -61,6 +73,7 @@ export function SeekRange({value, duration, trackKey, onSeek, onPreview, onValue
       if (!anchor.moved) {
         const delta = rotated ? y - anchor.y : x - anchor.x
         if (Math.abs(delta) <= touchSlop) return
+        clearTimeout(current.holdTimer)
         const offset = Math.sign(delta) * touchSlop
         if (rotated) anchor.y += offset
         else anchor.x += offset
@@ -78,7 +91,7 @@ export function SeekRange({value, duration, trackKey, onSeek, onPreview, onValue
       {...props}
       ref={input}
       data-playback-space-range
-      data-scrubbing={activeDraft ? '' : undefined}
+      data-scrubbing={activeDraft?.scrubbing ? '' : undefined}
       min={0}
       max={Math.max(1, duration)}
       step={props.step ?? 0.1}
@@ -91,20 +104,38 @@ export function SeekRange({value, duration, trackKey, onSeek, onPreview, onValue
         if (drag.current) return
         event.currentTarget.focus({preventScroll: true})
         const startValue = Number.isFinite(value) ? Math.max(0, Math.min(value, duration)) : 0
-        const anchor = event.pointerType === 'mouse' ? undefined : {value: startValue, x: event.clientX, y: event.clientY, moved: false}
-        const current = {pointer: event.pointerId, key: trackKey, value: startValue, anchor}
+        const anchor = event.pointerType === 'mouse' ? undefined : {value: startValue, x: event.clientX, y: event.clientY, moved: false, longPress: false, startedAt: Date.now()}
+        const current: Drag = {pointer: event.pointerId, key: trackKey, value: startValue, anchor}
         drag.current = current
         event.currentTarget.setPointerCapture(event.pointerId)
-        if (anchor) preview(current)
-        else move(event)
+        if (anchor) {
+          setDraft({key: trackKey, value: startValue, scrubbing: false})
+          current.holdTimer = setTimeout(() => {
+            if (drag.current !== current || current.key !== latestKey.current) return
+            anchor.longPress = true
+            preview(current)
+          }, longPressMs)
+        } else {
+          move(event)
+        }
       }}
       onPointerMove={move}
       onPointerUp={event => {
         const target = drag.current
         if (target?.pointer !== event.pointerId) return
-        if (!target.anchor) move(event)
+        const anchor = target.anchor
+        if (!anchor) move(event)
         cancel()
-        if (target.key === latestKey.current && (!target.anchor || target.anchor.moved)) onSeek(target.value)
+        if (target.key !== latestKey.current) return
+        if (!anchor || anchor.moved) {
+          onSeek(target.value)
+        } else {
+          const held = anchor.longPress || Date.now() - anchor.startedAt >= longPressMs
+          if (!held) {
+            const rect = event.currentTarget.getBoundingClientRect()
+            onSeek(progressAtPointerInRect(event.clientX, event.clientY, rect, duration))
+          }
+        }
       }}
       onPointerCancel={cancelPointer}
       onLostPointerCapture={cancelPointer}
