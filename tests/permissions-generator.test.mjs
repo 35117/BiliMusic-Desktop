@@ -16,13 +16,14 @@ const byName = entryMap(entries)
 test('generated permission set matches the SDK contract', async () => {
   assert.equal(PERMISSIONS.length, 34)
   assert.deepEqual([...PERMISSIONS].sort(), [...CONTRACT_PERMISSIONS].sort())
-  const declaration = read('../packages/plugin-sdk/sdk.d.mts').match(/^export type PermissionName = (.+)$/m)?.[1]
-  assert.ok(declaration, 'sdk.d.mts must declare PermissionName')
-  const declared = [...declaration.matchAll(/'([a-z.]+)'/g)].map(match => match[1])
+  const generatedTypes = read('../packages/plugin-sdk/permissions.d.mts')
+  const union = generatedTypes.slice(generatedTypes.indexOf('export type PermissionName ='), generatedTypes.indexOf('export type PermissionRisk ='))
+  const declared = [...union.matchAll(/'([a-z.]+)'/g)].map(match => match[1])
   assert.deepEqual([...PERMISSIONS].sort(), declared.sort())
+  assert.match(read('../packages/plugin-sdk/sdk.d.mts'), /import type \{PermissionName\} from '\.\/permissions\.mjs'/)
 })
 
-test('generated platform matrix matches the hand-written Rust rules', async () => {
+test('generated platform matrix matches the Rust rules', async () => {
   const rustRules = {
     'clipboard.read': ['macos', 'windows', 'linux', 'ios'],
     'clipboard.write': ['macos', 'windows', 'linux', 'ios'],
@@ -37,21 +38,16 @@ test('generated platform matrix matches the hand-written Rust rules', async () =
   }
 })
 
-test('generated labels keep the 35 settings strings', async () => {
+test('generated labels keep the 34 permission strings plus the legacy entry', async () => {
   const registry = read('../src/services/pluginRegistry.ts')
-  const start = registry.indexOf('const permissionLabels: Record<string, string> = {')
-  assert.ok(start >= 0, 'pluginRegistry.ts must keep the hand-written label table')
-  const block = registry.slice(start, registry.indexOf('\n}', start))
-  const labels = Object.fromEntries([...block.matchAll(/^ {2}'([a-z.-]+)': '([^']+)',?$/gm)].map(match => [match[1], match[2]]))
-  assert.equal(Object.keys(labels).length, 35)
-  assert.equal(labels['recommendation-account'], '读取已登录账号的推荐数据')
+  assert.match(registry, /import \{permissionLabels as generatedPermissionLabels\} from '\.\/permissionLabels\.generated'/)
+  assert.match(registry, /'recommendation-account': '读取已登录账号的推荐数据'/)
 
   const generated = read('../src/services/permissionLabels.generated.ts')
-  const generatedBlock = generated.slice(generated.indexOf('{\n'), generated.lastIndexOf('\n}'))
-  const generatedLabels = Object.fromEntries([...generatedBlock.matchAll(/^ {2}'([a-z.-]+)': '([^']+)',?$/gm)].map(match => [match[1], match[2]]))
+  const generatedLabels = Object.fromEntries([...generated.matchAll(/^ {2}'([a-z.-]+)': '([^']+)',?$/gm)].map(match => [match[1], match[2]]))
   assert.equal(Object.keys(generatedLabels).length, 34)
-  for (const [name, label] of Object.entries(generatedLabels)) assert.equal(labels[name], label, name)
   assert.equal(generatedLabels['recommendation-account'], undefined)
+  assert.equal(PERMISSIONS.length, 34)
 })
 
 test('source validation rejects invalid fixtures', async () => {
