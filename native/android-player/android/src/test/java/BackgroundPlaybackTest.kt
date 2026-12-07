@@ -1319,7 +1319,14 @@ class BackgroundPlaybackTest {
         service.control("seek", 20.0)
         idle()
         service.control("previous")
-        assertEquals("1", requests.last().second.getJSONObject("track").getString("id"))
+        assertEquals(
+            "1",
+            requests
+                .last()
+                .second
+                .getJSONObject("track")
+                .getString("id"),
+        )
         reply(requests.last())
         assertEquals("1", service.snapshot().getString("id"))
         assertEquals(2, requests.size)

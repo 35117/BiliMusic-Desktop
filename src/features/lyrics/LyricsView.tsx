@@ -1302,7 +1302,9 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
       {offline && videoOfflineNotice && (
         <div className="lyrics-toast" role="status">
           离线模式下无法播放视频
-          <button type="button" onClick={() => setVideoOfflineNotice(false)}>知道了</button>
+          <button type="button" onClick={() => setVideoOfflineNotice(false)}>
+            知道了
+          </button>
         </div>
       )}
       {!offline && videoIssue?.scope === videoScope && (

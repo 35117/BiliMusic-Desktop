@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "修正前端与 Android 播放测试的格式，恢复主分支 CI 格式检查。"
+}

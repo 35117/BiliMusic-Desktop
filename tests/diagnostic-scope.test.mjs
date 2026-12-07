@@ -88,7 +88,6 @@ test('a report fetched across an account change is discarded before it reaches t
   await assert.rejects(pending, /账号已切换/)
 })
 
-
 test('offline playback excludes expected network failures and keeps local media errors', async t => {
   const sent = []
   globalThis.diagnosticsFixture = (command, args) => Promise.resolve(command === 'account_session' ? 'current-session' : sent.push(args.event))
@@ -101,13 +100,19 @@ test('offline playback excludes expected network failures and keeps local media 
   trace.emit('source', 'failed', {source: 'cache', code: 'offline_unavailable'})
   trace.emit('decode', 'failed', {source: 'local-download', code: 'html_media:3'})
   await flushed()
-  assert.deepEqual(sent.map(event => event.code), ['html_media:3'])
+  assert.deepEqual(
+    sent.map(event => event.code),
+    ['html_media:3']
+  )
 
   useOfflinePlayback.setState({offline: false})
   trace.emit('source', 'failed', {code: 'offline_unavailable'})
   trace.emit('source', 'failed', {source: 'online', code: 'source_unavailable'})
   await flushed()
-  assert.deepEqual(sent.map(event => event.code), ['html_media:3', 'source_unavailable'])
+  assert.deepEqual(
+    sent.map(event => event.code),
+    ['html_media:3', 'source_unavailable']
+  )
 })
 
 test('browser offline state blocks new video traces and failures from in-flight online requests', async t => {

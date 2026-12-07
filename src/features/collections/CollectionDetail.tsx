@@ -143,7 +143,7 @@ function StandardCollectionDetail({
   const canResume = checkpoint && mayResume(checkpoint)
   const resumeTime = checkpoint?.positionMs ? formatDuration(Math.floor(checkpoint.positionMs / 1000)) : ''
   const resumeSuffix = resumeTime ? ` · ${resumeTime}` : ''
-  const playable = (rows: Track[]) => [...new Map(rows.flatMap(track => isHidden(track) ? [] : offlineEntries(track, offline).filter(part => !isHidden(part))).map(track => [track.id, track])).values()]
+  const playable = (rows: Track[]) => [...new Map(rows.flatMap(track => (isHidden(track) ? [] : offlineEntries(track, offline).filter(part => !isHidden(part)))).map(track => [track.id, track])).values()]
   const playAll = () => {
     const queue = fallback ? playable(playbackTracks) : playbackTracks
     if (queue.length) void player.playFromList(queue, queue[0].id, queueSource)
@@ -373,7 +373,8 @@ function StandardCollectionDetail({
           </>
         }
       />
-      {openedVideo && !fallback &&
+      {openedVideo &&
+        !fallback &&
         (() => {
           const video = nested.data
           const parts = video?.parts.map(part => toTrack(video, part)) ?? []
@@ -405,21 +406,18 @@ function StandardCollectionDetail({
   )
 }
 
-function CollectionCatalogStatus({loading, fallback, error, unavailable, count, refresh}: {
-  readonly loading: boolean
-  readonly fallback: boolean
-  readonly error: Error | null
-  readonly unavailable?: number
-  readonly count: number
-  readonly refresh: () => void
-}) {
+function CollectionCatalogStatus({loading, fallback, error, unavailable, count, refresh}: {readonly loading: boolean; readonly fallback: boolean; readonly error: Error | null; readonly unavailable?: number; readonly count: number; readonly refresh: () => void}) {
   if (loading) return <ListSkeleton wide label="正在读取合集" />
   if (fallback) {
     const cachedMessage = error ? '暂时无法刷新，正在显示本地缓存目录' : '正在显示本地缓存目录'
     return (
       <p className="batch-message" role="status">
         {count ? cachedMessage : '离线模式下暂无此合集的本地缓存目录'}
-        {error && <button className="collection-flat-button" onClick={refresh}>重试</button>}
+        {error && (
+          <button className="collection-flat-button" onClick={refresh}>
+            重试
+          </button>
+        )}
       </p>
     )
   }

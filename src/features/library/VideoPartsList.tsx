@@ -230,7 +230,14 @@ function VideoPartsRow({
     const allowed = (part: Track) => !visibilityScope || !trackHidden(part, visibilityScope, rules)
     const target = offlineEntries(track, localPlayback).find(allowed)
     if (target) {
-      const queue = [...new Map(playbackTracks.flatMap(row => offlineEntries(row, localPlayback)).filter(allowed).map(part => [part.id, part])).values()]
+      const queue = [
+        ...new Map(
+          playbackTracks
+            .flatMap(row => offlineEntries(row, localPlayback))
+            .filter(allowed)
+            .map(part => [part.id, part])
+        ).values()
+      ]
       void usePlayerStore.getState().playFromList(queue, target.id, queueSource)
     }
   }

@@ -403,7 +403,14 @@ export function TrackRows({
     const chosen = localPlayback ? offlineEntries(track, localPlayback).find(allowed) : track
     if (!chosen) return
     const queue = localPlayback
-      ? [...new Map(playbackTracks.flatMap(row => offlineEntries(row, localPlayback)).filter(allowed).map(part => [part.id, part])).values()]
+      ? [
+          ...new Map(
+            playbackTracks
+              .flatMap(row => offlineEntries(row, localPlayback))
+              .filter(allowed)
+              .map(part => [part.id, part])
+          ).values()
+        ]
       : playbackTracks
     void usePlayerStore.getState().playFromList(queue, chosen.id, source)
     onPlayed?.()
@@ -415,20 +422,8 @@ export function TrackRows({
         const origin = track.titleOverridden ? undefined : origins.get(track.id)
         const hidden = visibilityScope && trackHidden(track, visibilityScope, rules)
         return (
-          <div
-            {...organizer?.rowProps(track.id)}
-            data-current-row={track.id === currentRowId ? track.id : undefined}
-            data-offline-unavailable={unavailable || undefined}
-            className={`large-track${track.id === id ? ' current' : ''}${hidden ? ' visibility-hidden' : ''}`}
-            key={track.id}
-          >
-            <button
-              disabled={unavailable || Boolean(hidden)}
-              className="large-track-main"
-              data-focus={`track-${track.id}`}
-              aria-busy={pendingVideo === track.source.bvid || undefined}
-              onClick={() => playTrack(track)}
-            >
+          <div {...organizer?.rowProps(track.id)} data-current-row={track.id === currentRowId ? track.id : undefined} data-offline-unavailable={unavailable || undefined} className={`large-track${track.id === id ? ' current' : ''}${hidden ? ' visibility-hidden' : ''}`} key={track.id}>
+            <button disabled={unavailable || Boolean(hidden)} className="large-track-main" data-focus={`track-${track.id}`} aria-busy={pendingVideo === track.source.bvid || undefined} onClick={() => playTrack(track)}>
               <span className="large-track-number">{track.id === id && status === 'playing' ? <span className="large-playing-mark">ııı</span> : index + 1}</span>
               <TrackRowArt track={track} cover={origin?.coverUrl || track.coverUrl} videoEntry={Boolean(onOpen) && !offline.offline} />
               <span className="large-track-copy">
@@ -841,7 +836,7 @@ export function LargeCollection({
   const {detail, offline, fallback, error, loading, refresh} = useCollectionCatalog(item)
   const sections = detail?.catalog?.sections
   const {byPart} = useLinkedMatchedCovers(season ? [] : [item.bvid])
-  const catalogTracks = detail?.catalog ? seasonTracks(detail.catalog) : detail?.tracks ?? []
+  const catalogTracks = detail?.catalog ? seasonTracks(detail.catalog) : (detail?.tracks ?? [])
   const catalogCount = detail?.catalog ? detail.catalog.tracks.length + detail.unavailable : new Set(catalogTracks.map(track => track.source.bvid)).size
   const collectionTracks = catalogTracks.map(track => applyLinkedTrackOverrides(track, byPart.get(track.id)))
   const progress = useCollectionProgress(item.bvid, !parentRef)
@@ -935,7 +930,11 @@ export function LargeCollection({
       {fallback && !loading && (
         <p className="large-muted" role="status">
           {catalogTracks.length ? '正在显示本地缓存目录' : '离线模式下暂无此合集的本地缓存目录'}
-          {error && <button className="large-text-button" onClick={refresh}>重试</button>}
+          {error && (
+            <button className="large-text-button" onClick={refresh}>
+              重试
+            </button>
+          )}
         </p>
       )}
       {loading ? (

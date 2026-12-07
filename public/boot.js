@@ -48,10 +48,22 @@ function restoreExtensionTheme(mode, expectedPlugin, expectedTheme) {
   if ((preferred[0] && preferred[0] !== snapshot.plugin) || (preferred[1] && preferred[1] !== snapshot.themeId)) return
   if (expectedPlugin && (snapshot.plugin !== expectedPlugin || snapshot.themeId !== expectedTheme)) return
   var tokens = [
-    '--base', '--panel', '--panel-raised', '--line', '--ink', '--muted', '--cyan',
-    '--extension-theme-accent-text', '--extension-theme-selection', '--extension-theme-focus',
-    '--extension-theme-danger', '--extension-theme-warning', '--extension-theme-success',
-    '--extension-theme-app-shade', '--extension-theme-player-shade', '--extension-theme-lyrics-shade'
+    '--base',
+    '--panel',
+    '--panel-raised',
+    '--line',
+    '--ink',
+    '--muted',
+    '--cyan',
+    '--extension-theme-accent-text',
+    '--extension-theme-selection',
+    '--extension-theme-focus',
+    '--extension-theme-danger',
+    '--extension-theme-warning',
+    '--extension-theme-success',
+    '--extension-theme-app-shade',
+    '--extension-theme-player-shade',
+    '--extension-theme-lyrics-shade'
   ]
   function validColor(value, key) {
     if (typeof value !== 'string') return false
@@ -61,15 +73,21 @@ function restoreExtensionTheme(mode, expectedPlugin, expectedTheme) {
     return rgba && Number(rgba[1]) <= 255 && Number(rgba[2]) <= 255 && Number(rgba[3]) <= 255
   }
   function validPalette(palette) {
-    return palette && typeof palette === 'object' && Object.keys(palette).length === tokens.length &&
+    return (
+      palette &&
+      typeof palette === 'object' &&
+      Object.keys(palette).length === tokens.length &&
       tokens.every(function (key) {
         return Object.prototype.hasOwnProperty.call(palette, key) && validColor(palette[key], key)
       })
+    )
   }
   if (!validPalette(snapshot.light) || !validPalette(snapshot.dark)) return
   var palette = snapshot[mode]
   var root = document.documentElement
-  tokens.forEach(function (key) { root.style.setProperty(key, palette[key]) })
+  tokens.forEach(function (key) {
+    root.style.setProperty(key, palette[key])
+  })
   root.dataset.extensionTheme = snapshot.plugin
   var meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', palette['--base'])

@@ -88,26 +88,24 @@ test('queue, video parts and creator toolbar buttons share their action and glyp
     ['src/large-screen/Library.tsx', 'large-creator-list-actions'],
     ['src/shared/VisibilityControls.tsx', 'visibility-tools']
   ]
-  await Promise.all(components.map(async ([path, group]) => {
-    const source = await readFile(path, 'utf8')
-    const start = source.indexOf(`className="${group}`)
-    const groupStart = start < 0 ? source.indexOf(` ${group} inline-action-group"`) : start
-    assert.ok(groupStart >= 0, path)
-    const toolbar = source.slice(groupStart, source.indexOf('</div>', groupStart))
-    if (group !== 'visibility-tools') assert.match(toolbar, /\binline-action-group\b/, path)
-    const buttons = [...toolbar.matchAll(/<button\b[\s\S]*?<\/button>/g)]
-    assert.ok(buttons.length > 0, path)
-    for (const [button] of buttons) {
-      assert.match(button, /className="(?:ui-btn ui-btn-ghost|collection-flat-button) inline-action"/, path)
-      assert.doesNotMatch(button, /\b(?:size|style)=/, path)
-    }
-  }))
-
-  const [queueList, locate, global, queue, creators] = await Promise.all(
-    ['src/features/player/QueueList.tsx', 'src/shared/LocateCurrentButton.tsx', 'src/styles/global.css', 'src/styles/queue.css', 'src/styles/components/creators.css'].map(path =>
-      readFile(path, 'utf8')
-    )
+  await Promise.all(
+    components.map(async ([path, group]) => {
+      const source = await readFile(path, 'utf8')
+      const start = source.indexOf(`className="${group}`)
+      const groupStart = start < 0 ? source.indexOf(` ${group} inline-action-group"`) : start
+      assert.ok(groupStart >= 0, path)
+      const toolbar = source.slice(groupStart, source.indexOf('</div>', groupStart))
+      if (group !== 'visibility-tools') assert.match(toolbar, /\binline-action-group\b/, path)
+      const buttons = [...toolbar.matchAll(/<button\b[\s\S]*?<\/button>/g)]
+      assert.ok(buttons.length > 0, path)
+      for (const [button] of buttons) {
+        assert.match(button, /className="(?:ui-btn ui-btn-ghost|collection-flat-button) inline-action"/, path)
+        assert.doesNotMatch(button, /\b(?:size|style)=/, path)
+      }
+    })
   )
+
+  const [queueList, locate, global, queue, creators] = await Promise.all(['src/features/player/QueueList.tsx', 'src/shared/LocateCurrentButton.tsx', 'src/styles/global.css', 'src/styles/queue.css', 'src/styles/components/creators.css'].map(path => readFile(path, 'utf8')))
   assert.match(queueList, /<LocateCurrentButton\s+className="inline-action"/)
   assert.match(locate, /'ui-btn ui-btn-ghost locate-current-button ' \+ className/)
   assert.match(locate, /<LocateFixed\s*\/>/)
