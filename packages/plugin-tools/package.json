@@ -16,6 +16,8 @@
     "core",
     "dist",
     "sdk-source.mjs",
+    "sdk-source.d.mts",
+    "release-asset.d.mts",
     "templates",
     ".packed/catalog.mjs",
     ".packed/plugin-sdk"
