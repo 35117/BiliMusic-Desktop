@@ -1,7 +1,7 @@
 [
   {
     "name": "views.open",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "low",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "打开插件页面", "en": "Open plugin views"},
@@ -9,7 +9,7 @@
   },
   {
     "name": "views.contribute",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "low",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "更新插件提供的界面内容", "en": "Update plugin UI contributions"},
@@ -17,7 +17,7 @@
   },
   {
     "name": "workspace.notify",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "low",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "显示插件消息", "en": "Show plugin messages"},
@@ -33,7 +33,7 @@
   },
   {
     "name": "workspace.external",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "打开外部网站", "en": "Open external websites"},
@@ -41,7 +41,7 @@
   },
   {
     "name": "player.read",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "low",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "读取播放状态和队列", "en": "Read playback state and queue"},
@@ -49,7 +49,7 @@
   },
   {
     "name": "player.control",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "控制播放", "en": "Control playback"},
@@ -57,7 +57,7 @@
   },
   {
     "name": "player.queue.write",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "修改播放队列", "en": "Modify the playback queue"},
@@ -65,7 +65,7 @@
   },
   {
     "name": "catalog.search",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "low",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "搜索与解析音乐", "en": "Search and resolve music"},
@@ -73,7 +73,7 @@
   },
   {
     "name": "library.read",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "low",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "读取音乐库", "en": "Read the music library"},
@@ -81,7 +81,7 @@
   },
   {
     "name": "library.write",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "修改音乐库", "en": "Modify the music library"},
@@ -89,7 +89,7 @@
   },
   {
     "name": "metadata.read",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "low",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "查看歌曲信息", "en": "Read track metadata"},
@@ -97,7 +97,7 @@
   },
   {
     "name": "metadata.write",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "修改歌曲信息", "en": "Modify track metadata"},
@@ -105,7 +105,7 @@
   },
   {
     "name": "lyrics.read",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "low",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "读取歌词", "en": "Read lyrics"},
@@ -113,7 +113,7 @@
   },
   {
     "name": "lyrics.write",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "修改歌词", "en": "Modify lyrics"},
@@ -121,7 +121,7 @@
   },
   {
     "name": "chapters.read",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "low",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "读取章节", "en": "Read chapters"},
@@ -129,7 +129,7 @@
   },
   {
     "name": "chapters.write",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "修改章节", "en": "Modify chapters"},
@@ -137,7 +137,7 @@
   },
   {
     "name": "statistics.read",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "low",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "查看听歌统计", "en": "Read listening statistics"},
@@ -145,7 +145,7 @@
   },
   {
     "name": "downloads.read",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "low",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "查看下载记录", "en": "View download history"},
@@ -153,7 +153,7 @@
   },
   {
     "name": "downloads.request",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "请求下载", "en": "Request downloads"},
@@ -161,7 +161,7 @@
   },
   {
     "name": "downloads.manage",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "管理下载", "en": "Manage downloads"},
@@ -169,7 +169,7 @@
   },
   {
     "name": "files.read",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "high",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "读取选定文件", "en": "Read selected files"},
@@ -177,7 +177,7 @@
   },
   {
     "name": "files.write",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "high",
     "platforms": {"include": ["macos", "windows", "linux"]},
     "label": {"zh": "写入选定文件", "en": "Write selected files"},
@@ -185,7 +185,7 @@
   },
   {
     "name": "clipboard.read",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "high",
     "platforms": {"include": ["macos", "windows", "linux", "ios"]},
     "label": {"zh": "读取剪贴板", "en": "Read the clipboard"},
@@ -193,7 +193,7 @@
   },
   {
     "name": "clipboard.write",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios"]},
     "label": {"zh": "写入剪贴板", "en": "Write to the clipboard"},
@@ -201,7 +201,7 @@
   },
   {
     "name": "audio.capture",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "high",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "使用麦克风", "en": "Use the microphone"},
@@ -209,7 +209,7 @@
   },
   {
     "name": "audio.current",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "读取当前音频片段", "en": "Read current audio samples"},
@@ -217,7 +217,7 @@
   },
   {
     "name": "audio.decode",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "读取选定文件的音频", "en": "Decode selected audio files"},
@@ -225,7 +225,7 @@
   },
   {
     "name": "http.request",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "访问网络", "en": "Access the network"},
@@ -233,7 +233,7 @@
   },
   {
     "name": "accounts.connect",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "连接音乐服务", "en": "Connect music services"},
@@ -241,7 +241,7 @@
   },
   {
     "name": "accounts.request",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "向已连接的音乐服务发起请求", "en": "Request connected music services"},
@@ -249,7 +249,7 @@
   },
   {
     "name": "tasks.background",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "安排定时任务", "en": "Schedule background tasks"},
@@ -257,7 +257,7 @@
   },
   {
     "name": "extensions.provide",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "提供插件接口", "en": "Provide plugin interfaces"},
@@ -265,7 +265,7 @@
   },
   {
     "name": "extensions.call",
-    "introducedIn": "0.5.0",
+    "introducedIn": "0.4.8",
     "risk": "medium",
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "调用其他插件", "en": "Call other plugins"},
