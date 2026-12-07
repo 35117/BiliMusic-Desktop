@@ -13,6 +13,7 @@
     "import-icons.mjs",
     "publish.mjs",
     "release-asset.mjs",
+    "core",
     "sdk-source.mjs",
     "templates",
     ".packed/catalog.mjs",
@@ -45,6 +46,7 @@
     "node": ">=22"
   },
   "exports": {
-    ".": "./cli.mjs"
+    ".": "./cli.mjs",
+    "./core": "./core/index.mjs"
   }
 }
