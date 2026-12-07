@@ -54,7 +54,7 @@ test('malformed draft repository metadata is rejected instead of being dropped',
   const draft = JSON.parse(await readFile(join(directory, 'plugin.json'), 'utf8'))
   await writeFile(join(directory, 'plugin.json'), stringify({...draft, repository: 42}))
   const never = () => assert.fail('invalid draft reached GitHub')
-  await assert.rejects(publishProject(directory, {dryRun: true}, {cli: never, fetchAsset: never}), /Invalid source repository/)
+  await assert.rejects(publishProject(directory, {dryRun: true, repository: 'https://github.com/example/source'}, {cli: never, fetchAsset: never}), /Invalid source repository/)
 })
 
 test('release download follows an allowlisted redirect, then the CLI branches, commits only JSON, and files a PR against the baseline', async t => {
