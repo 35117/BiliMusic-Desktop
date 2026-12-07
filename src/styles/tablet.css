@@ -412,6 +412,7 @@
   }
   :root[data-layout="mobile"] .playlists-view .hub-tab-actions .library-action-rail {
     --rail-icon: 44px;
+    --rail-import-inset: 13px;
   }
   :root[data-layout="mobile"] .playlists-view .hub-list-toolbar[data-actions-in-header] {
     height: 32px;
@@ -508,20 +509,9 @@
   :root[data-layout="mobile"] .queue-drawer:not(.queue-sheet) > header {
     padding: 20px 18px 14px;
   }
-  :root[data-layout="mobile"] .queue-drawer:not(.queue-sheet) > header button {
-    min-width: 34px;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-  }
-  :root[data-layout="mobile"] .queue-drawer:not(.queue-sheet) > header button:has(span) {
-    width: auto;
-    padding: 0 10px;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: var(--text-12);
-    white-space: nowrap;
+  :root[data-layout="mobile"] .queue-drawer:not(.queue-sheet) .queue-header-actions {
+    --toolbar-action-width:34px;
+    --toolbar-action-height:34px;
   }
   :root[data-layout="mobile"] .queue-drawer:not(.queue-sheet) .queue-entry {
     min-height: 52px;

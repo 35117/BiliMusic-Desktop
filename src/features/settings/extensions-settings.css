@@ -97,7 +97,12 @@
   outline: none;
   font: inherit;
 }
-.plugin-search:focus-within { border-color: var(--cyan); }
+.plugin-search:focus-within {
+  border-color: rgba(81,219,234,.45);
+  box-shadow: 0 0 0 3px rgba(81,219,234,.06);
+}
+/* The global input:focus-visible ring would draw a second box inside the field. */
+.extension-settings .plugin-search input:focus-visible { outline: none; }
 .plugin-search input::-webkit-search-cancel-button { display: none; }
 .plugin-market-tools { margin-bottom: 14px; }
 .plugin-market-filters {
@@ -108,13 +113,17 @@
 }
 .plugin-market-filters > div { display: grid; grid-gap: 3px; min-width: 0; color: var(--muted); font-size: var(--plugin-meta); }
 .plugin-market-filters button.ui-select { width: 100%; font-size: var(--plugin-body); }
-.extension-settings .plugin-tabs button:hover,
-.extension-settings .plugin-refresh:hover,
-.extension-settings .plugin-search button:hover,
-.extension-settings .plugin-secondary:not(:disabled):hover,
-.extension-settings .plugin-stars button:hover {
-  background: var(--panel-raised);
-  color: var(--ink);
+/* Touch WebViews keep :hover after a press, which left plugin cards and
+   buttons painted in --panel-raised (pure white on light themes). */
+@media (hover: hover) {
+  .extension-settings .plugin-tabs button:hover,
+  .extension-settings .plugin-refresh:hover,
+  .extension-settings .plugin-search button:hover,
+  .extension-settings .plugin-secondary:not(:disabled):hover,
+  .extension-settings .plugin-stars button:hover {
+    background: var(--panel-raised);
+    color: var(--ink);
+  }
 }
 .plugin-list {
   list-style: none;
@@ -144,7 +153,9 @@
 .plugin-entry:first-child .plugin-entry-main { border-radius: 13px 13px 0 0; }
 .plugin-entry:last-child .plugin-entry-main { border-radius: 0 0 13px 13px; }
 .plugin-entry:only-child .plugin-entry-main { border-radius: 13px; }
-.extension-settings .plugin-entry-main:hover { background: var(--panel-raised); }
+@media (hover: hover) {
+  .extension-settings .plugin-entry-main:hover { background: var(--panel-raised); }
+}
 .plugin-icon {
   position: relative;
   display: grid;
@@ -271,8 +282,10 @@
   font: inherit;
   font-weight: 700;
 }
-.extension-settings .plugin-primary:hover,
-.extension-settings .plugin-detail-actions .plugin-primary:hover { background: var(--panel); color: var(--cyan); }
+@media (hover: hover) {
+  .extension-settings .plugin-primary:hover,
+  .extension-settings .plugin-detail-actions .plugin-primary:hover { background: var(--panel); color: var(--cyan); }
+}
 .extension-settings .plugin-detail-actions .plugin-danger { color: var(--coral); }
 .plugin-remove-data { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-13); color: var(--ink); }
 .plugin-section {

@@ -1,7 +1,7 @@
 //! One transactional entry point for fresh, account and guest databases.
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
-const VERSION: i64 = 14;
+const VERSION: i64 = 17;
 
 pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     let version: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -126,6 +126,35 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
         c.execute_batch(include_str!("../../migrations/0014_offline_subtitles.sql"))?;
         c.execute_batch(
             "INSERT OR IGNORE INTO schema_migrations(version) VALUES(14); PRAGMA user_version=14;",
+        )?;
+    }
+    if newest < 15 && version < 15 {
+        let has_page: bool = c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('source_title_cache') WHERE name='part_page')",
+            [],
+            |r| r.get(0),
+        )?;
+        if !has_page {
+            c.execute_batch(include_str!("../../migrations/0015_source_title_page.sql"))?;
+        }
+        c.execute_batch(
+            "INSERT OR IGNORE INTO schema_migrations(version) VALUES(15); PRAGMA user_version=15;",
+        )?;
+    } else if version < 15 {
+        c.execute_batch("PRAGMA user_version=15;")?;
+    }
+    if version < 16 {
+        c.execute_batch(include_str!(
+            "../../migrations/0016_collection_snapshots.sql"
+        ))?;
+        c.execute_batch(
+            "INSERT OR IGNORE INTO schema_migrations(version) VALUES(16); PRAGMA user_version=16;",
+        )?;
+    }
+    if version < 17 {
+        c.execute_batch(include_str!("../../migrations/0017_download_options.sql"))?;
+        c.execute_batch(
+            "INSERT OR IGNORE INTO schema_migrations(version) VALUES(17); PRAGMA user_version=17;",
         )?;
     }
     tx.commit()

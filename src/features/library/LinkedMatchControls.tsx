@@ -1,3 +1,4 @@
+import {FloatingListAction} from '../../shared/FloatingListActions'
 import {useEffect, useState} from 'react'
 import {LoaderCircle, Pause, Play, Sparkles} from '../../shared/icons'
 import {useQueryClient} from '@tanstack/react-query'
@@ -5,27 +6,16 @@ import type {Track} from '../../domain/track'
 import {accountEpoch} from '../../services/accountScope'
 import {biliPauseMessage, openBiliVerification, type BiliPause} from '../../services/biliRequestStatus'
 import {cancelLinkedMatch, loadLinkedMatch, pauseLinkedMatch, runLinkedMatch, useLinkedMatchJobs} from '../../services/linkedBatchMatching'
-import {accountQueryKey} from '../../services/queryKeys'
 import {commandErrorMessage} from '../../services/userErrors'
 import {useOfflinePlayback} from '../player/offlinePlayback'
-import {usePlayerStore} from '../player/playerStore'
+import {linkedMatchCallbacks} from './linkedMatchCallbacks'
 
 export function useLinkedMatchControls(folderId: number) {
   const client = useQueryClient()
   const status = useLinkedMatchJobs(state => state[folderId])
   const offline = useOfflinePlayback(state => state.offline)
   const epoch = accountEpoch()
-  const callbacks = {
-    onMatched: (track: Track) => {
-      const player = usePlayerStore.getState()
-      const existing = player.current?.id === track.id ? player.current : (player.queue.find(item => item.id === track.id) ?? player.queueBase?.find(item => item.id === track.id))
-      if (existing) player.updateTrack({...existing, title: track.title, displayTitle: track.displayTitle, artist: track.artist, album: track.album, coverUrl: track.coverUrl || existing.coverUrl, titleOverridden: true})
-    },
-    onChanged: () => {
-      void client.invalidateQueries({queryKey: accountQueryKey('library')})
-      void client.invalidateQueries({queryKey: accountQueryKey('playlists')})
-    }
-  }
+  const callbacks = linkedMatchCallbacks(client)
   return {
     status,
     offline,
@@ -38,12 +28,7 @@ export function useLinkedMatchControls(folderId: number) {
 
 export function LinkedMatchButton({folderId, tracks}: {readonly folderId: number; readonly tracks: Track[]}) {
   const matching = useLinkedMatchControls(folderId)
-  return (
-    <button type="button" disabled={!tracks.length || !matching.canStart} onClick={() => void matching.start(tracks, true)} title="同时匹配歌曲信息与歌词">
-      <Sparkles size={16} />
-      自动匹配
-    </button>
-  )
+  return <FloatingListAction label="自动匹配" short="匹配" icon={<Sparkles />} disabled={!tracks.length || !matching.canStart} onClick={() => void matching.start(tracks, true)} title="同时匹配歌曲信息与歌词" />
 }
 
 export function LinkedMatchStatus({folderId, large = false, refreshPause}: {readonly folderId: number; readonly large?: boolean; readonly refreshPause?: BiliPause}) {

@@ -162,7 +162,9 @@
 
 :root[data-layout="mobile"] [inert] { pointer-events:none; }
 :root[data-platform="ios"] [data-edge-back] { touch-action:pan-y pinch-zoom; }
-[data-touch-holding] { background-color:var(--line); background-color:color-mix(in srgb,var(--cyan) 9%,var(--panel)); }
+/* No press tint: on light plugin themes --panel is pure white, so holding
+   a row flashed the whole card white. The 480 ms hold still opens the row
+   menu, and the menu itself is the feedback. */
 :root[data-layout="mobile"] :is([data-mini-dock],.app-shell:not(.lyrics-immersive) .dock-track-group) { touch-action:pan-y; }
 :root[data-layout="mobile"] [data-swipe-cover] { touch-action:none; }
 .mobile-player-surface {

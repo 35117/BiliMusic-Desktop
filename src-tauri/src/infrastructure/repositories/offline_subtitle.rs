@@ -11,7 +11,6 @@ pub(crate) fn preferred_choice<'a>(
     preference: Option<&str>,
 ) -> Option<&'a SubtitleChoice> {
     let preferred_key = preference.map(subtitle_language_key);
-    let preferred_ai = preference.is_some_and(|tag| tag.starts_with("ai-"));
     choices.iter().min_by_key(|choice| {
         if preference == Some(choice.language.as_str()) {
             0
@@ -19,13 +18,13 @@ pub(crate) fn preferred_choice<'a>(
             .as_ref()
             .is_some_and(|key| *key == choice.language_key)
         {
-            if choice.ai == preferred_ai { 1 } else { 2 }
+            if !choice.ai { 1 } else { 2 }
         } else {
             match (choice.language_key.as_str(), choice.ai) {
-                ("zh", true) => 3,
-                ("zh", false) => 4,
-                (_, true) => 5,
-                (_, false) => 6,
+                ("zh", false) => 3,
+                ("zh", true) => 4,
+                (_, false) => 5,
+                (_, true) => 6,
             }
         }
     })
@@ -152,5 +151,32 @@ impl OfflineSubtitleRepository {
             }
         }
         tx.commit()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_tracks_win_within_each_fallback_and_exact_ai_preferences_still_win() {
+        let choice = |language: &str, ai| SubtitleChoice {
+            language: language.into(),
+            language_key: subtitle_language_key(language),
+            label: language.into(),
+            ai,
+        };
+        let ai_en = choice("ai-en", true);
+        let en = choice("en-US", false);
+        let ai_zh = choice("ai-zh", true);
+        let zh = choice("zh-Hans", false);
+        let choices = [ai_en.clone(), en.clone(), ai_zh.clone(), zh.clone()];
+        assert_eq!(preferred_choice(&choices, None), Some(&zh));
+        assert_eq!(preferred_choice(&choices, Some("ai-cmn")), Some(&zh));
+        assert_eq!(preferred_choice(&choices, Some("en-GB")), Some(&en));
+        assert_eq!(preferred_choice(&choices, Some("ai-zh")), Some(&ai_zh));
+        assert_eq!(preferred_choice(&choices[..2], None), Some(&en));
+        assert_eq!(preferred_choice(&choices[..1], None), Some(&ai_en));
+        assert_eq!(preferred_choice(&choices[..3], None), Some(&ai_zh));
     }
 }

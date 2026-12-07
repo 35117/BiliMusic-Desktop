@@ -3,10 +3,12 @@ import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {ArrowRight, Check, FolderHeart, Link2, ListPlus, LoaderCircle, Square} from '../../shared/icons'
 import {accountEpoch} from '../../services/accountScope'
 import {importFavoriteFolders, type FolderImportResult} from '../../services/biliFavoriteImport'
-import {commandErrorMessage, getAccountProfile, getFavoriteFolders, getFavoriteVideos, getVideoParts} from '../../services/desktopApi'
+import {commandErrorMessage, getAccountProfile, getFavoriteFolders, getFavoriteVideos, getLinkedFolder, getVideoParts} from '../../services/desktopApi'
 import {reloadLinkedFolder} from '../../services/linkedFolders'
+import {favoriteVideoTrack} from '../../services/mediaSources'
 import {bootPlaylistImport, commitImportTracks, usePlaylistImport} from '../../services/playlistImport'
 import {accountKeyAt} from '../../services/queryKeys'
+import {clearLinkedAutoMatchNotice, scheduleAutoLinkedMatch, useLinkedAutoMatch, type LinkedAutoMatchTarget} from './linkedAutoMatch'
 
 export type FavoriteFolderImportMode = 'copy' | 'link'
 
@@ -39,6 +41,7 @@ export function FavoriteFolderImport({
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [partialId, setPartialId] = useState('')
+  const autoMatch = useLinkedAutoMatch(state => state.notice)
   const copyIds = useRef(new Map<number, string>())
   const alive = useRef(false)
   const saving = useRef(false)
@@ -60,6 +63,8 @@ export function FavoriteFolderImport({
     setError('')
     setStatus('正在准备导入…')
     setResults([])
+    clearLinkedAutoMatchNotice()
+    const newlyLinked: LinkedAutoMatchTarget[] = []
     try {
       await bootPlaylistImport()
       if (stopped()) return
@@ -79,7 +84,12 @@ export function FavoriteFolderImport({
           setResults(items => [...items, result])
           if (mode === 'copy' && result.id) setPartialId(result.id)
         },
-        link: id => reloadLinkedFolder(client, id, true),
+        link: async id => {
+          const before = await getLinkedFolder(id).catch(() => undefined)
+          const folder = await reloadLinkedFolder(client, id, true)
+          if (before === null) newlyLinked.push({id, name: chosen.find(item => item.id === id)?.title || folder.name, tracks: folder.videos.map(favoriteVideoTrack)})
+          return folder
+        },
         videos: getFavoriteVideos,
         detail: bvid => getVideoParts(bvid, false, {background: true, resume: true}),
         save: commitImportTracks
@@ -89,6 +99,7 @@ export function FavoriteFolderImport({
       const pending = chosen.filter(folder => !completed.has(folder.id))
       setSelected(new Set(pending.map(folder => folder.id)))
       setStatus(`已完成 ${completed.size} 个收藏夹${pending.length ? '，' + pending.length + ' 个待重试' : ''}`)
+      if (mode === 'link' && newlyLinked.length) scheduleAutoLinkedMatch(client, newlyLinked)
       if (mode === 'link' && chosen.length === 1 && !pending.length && outcome[0]?.id) {
         onImported(outcome[0].id, 'link')
       }
@@ -217,6 +228,11 @@ export function FavoriteFolderImport({
         {error && (
           <p className="import-error" role="alert">
             {error}
+          </p>
+        )}
+        {autoMatch && (
+          <p className={autoMatch.failed ? 'import-error' : 'import-inline-status'} role={autoMatch.failed ? 'alert' : 'status'}>
+            {autoMatch.text}
           </p>
         )}
       </div>

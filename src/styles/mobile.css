@@ -225,7 +225,7 @@
   :root[data-layout="mobile"] .app-shell:not(.queue-visible) .queue-drawer.queue-sheet { transform:translate3d(0,100%,0); }
   :root[data-layout="mobile"] .queue-sheet-handle { touch-action:none;display:grid;place-items:center;width:100%;height:28px;padding:0;border:0;background:transparent; }
   :root[data-layout="mobile"] .queue-sheet-handle span { width:36px;height:4px;border-radius:999px;background:var(--muted);opacity:.42; }
-  :root[data-layout="mobile"] .queue-drawer.queue-sheet > header { padding:4px 16px 12px; }
+  :root[data-layout="mobile"] .queue-drawer.queue-sheet > header { align-items:center;padding:4px 16px 12px; }
   :root[data-layout="mobile"] .queue-drawer.queue-sheet > header .eyebrow { display:none; }
   :root[data-layout="mobile"] .queue-drawer.queue-sheet > header h3 { margin:0;font-size:var(--text-19); }
   :root[data-layout="mobile"] .queue-drawer.queue-sheet .queue-entry { grid-template-columns:minmax(0,1fr) 44px;min-height:58px;padding:3px 10px;border-bottom:1px solid var(--line); }
@@ -274,6 +274,17 @@
 :root[data-layout="mobile"] {
   -webkit-text-size-adjust:100%;text-size-adjust:100%;
 }
+/* A long press on ordinary text let the WebView start a native selection, so the blue
+   highlight appeared on labels, cards and blank rows where the app offers no long-press
+   action. Only real text surfaces stay selectable; edit fields keep their native menu
+   through nativeTextEditing.isNativeTextInteraction(). */
+:root[data-layout="mobile"] { -webkit-user-select:none;user-select:none; }
+:root[data-layout="mobile"] input,
+:root[data-layout="mobile"] textarea,
+:root[data-layout="mobile"] [contenteditable=""],
+:root[data-layout="mobile"] [contenteditable="true" i],
+:root[data-layout="mobile"] [contenteditable="plaintext-only" i],
+:root[data-layout="mobile"] [data-native-text-selection] { -webkit-user-select:text;user-select:text; }
 @media(max-width:960px) {
   :root[data-layout="mobile"] .rail-nav {
     display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;min-width:0;gap:0;
@@ -312,4 +323,9 @@
     grid-template-columns: minmax(40px,1fr) max-content minmax(40px,1fr);
   }
   :root[data-layout="mobile"] .lyrics-topbar[data-duplicate-preview] > span { display:block;text-align:center; }
+}
+
+
+@media (max-width:360px) {
+  :root[data-layout="mobile"] .queue-drawer.queue-sheet > header { gap:2px;padding-left:12px;padding-right:12px; }
 }

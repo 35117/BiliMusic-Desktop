@@ -29,7 +29,7 @@ const japanese = timeline(['夜が明けるまで君の名前を呼ぶよ', '遠
 const english = timeline(['I keep walking until the morning comes', 'The ocean carries every word we said', 'Another quiet night beneath the stars', 'I hear your voice across the empty street'])
 const captions = atOffset(lyrics)
 const choice = (language, languageKey, ai = true) => ({language, languageKey, ai})
-test('fetches AI subtitles for the current part, prefers matching language, and leaves display selection untouched', async () => {
+test('fetches native subtitles for the current part when the lyric language matches', async () => {
   const calls = []
   globalThis.aiFixture = {
     list: async (...a) => {
@@ -45,7 +45,7 @@ test('fetches AI subtitles for the current part, prefers matching language, and 
   assert.equal(r.biasMs, 2500)
   assert.deepEqual(calls, [
     [source.bvid, 42, false],
-    [source.bvid, 42, 'ai-zh', false]
+    [source.bvid, 42, 'zh-CN', false]
   ])
 })
 test('Japanese kana and kanji select Japanese subtitles despite Chinese credits and a Chinese first choice', async () => {
@@ -61,20 +61,20 @@ test('Japanese kana and kanji select Japanese subtitles despite Chinese credits 
   assert.equal((await automaticLyricBias(source, withCredits, () => true)).biasMs, 2500)
   assert.deepEqual(calls, ['ai-ja'])
 })
-test('a failed matching AI track can fall back to original-language published captions', async () => {
+test('a failed matching native track can fall back to original-language AI captions', async () => {
   const calls = []
   globalThis.aiFixture = {
     list: async () => [choice('ai-zh', 'zh'), choice('en-US', 'en', false), choice('ai-en', 'en')],
     lines: async (_bv, _cid, language) => {
       calls.push(language)
-      if (language === 'ai-en') {
+      if (language === 'en-US') {
         throw Error('暂时不可用')
       }
       return atOffset(english)
     }
   }
   assert.equal((await automaticLyricBias(source, english, () => true)).biasMs, 2500)
-  assert.deepEqual(calls, ['ai-en', 'en-US'])
+  assert.deepEqual(calls, ['en-US', 'ai-en'])
 })
 test('timed Chinese lyric translations can align when the video only supplies Chinese AI captions', async () => {
   globalThis.aiFixture = {list: async () => [choice('ai-zh', 'zh')], lines: async () => captions}
@@ -89,9 +89,9 @@ test('timed Chinese lyric translations can align when the video only supplies Ch
 })
 test('no usable subtitle choice or incompatible lyric content never produces an offset', async () => {
   globalThis.aiFixture = {
-    list: async () => [choice('en-US', 'en', false)],
+    list: async () => [choice('', 'en', false)],
     lines: async () => {
-      throw Error('must not request unrelated published subtitles')
+      throw Error('must not request a subtitle with an empty tag')
     }
   }
   await assert.rejects(

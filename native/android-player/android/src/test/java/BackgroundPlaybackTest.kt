@@ -1319,14 +1319,22 @@ class BackgroundPlaybackTest {
         service.control("seek", 20.0)
         idle()
         service.control("previous")
-        idle()
-        assertEquals(0.0, service.snapshot().getDouble("position"), .1)
-        assertEquals(1, requests.size)
+        assertEquals(
+            "1",
+            requests
+                .last()
+                .second
+                .getJSONObject("track")
+                .getString("id"),
+        )
+        reply(requests.last())
+        assertEquals("1", service.snapshot().getString("id"))
+        assertEquals(2, requests.size)
         service.control("seek", 20.0)
         idle()
         callback.onSkipToPrevious()
         reply(requests.last())
-        assertEquals("1", service.snapshot().getString("id"))
+        assertEquals("3", service.snapshot().getString("id"))
         service.control("seek", 20.0)
         idle()
         val previous =
@@ -1335,7 +1343,7 @@ class BackgroundPlaybackTest {
             ).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
         assertTrue(callback.onMediaButtonEvent(previous))
         reply(requests.last())
-        assertEquals("3", service.snapshot().getString("id"))
+        assertEquals("2", service.snapshot().getString("id"))
     }
 
     @Test fun nowPlayingKeepsTimelineIdentityAndRejectsAmbiguousLegacyQueueJumps() {
@@ -1359,6 +1367,21 @@ class BackgroundPlaybackTest {
         reply(requests.single())
         assertEquals("3", service.snapshot().getString("id"))
         assertEquals(session.publishedQueue!!.first().queueId, session.publishedPlaybackState!!.activeQueueItemId)
+    }
+
+    @Test fun singleTrackPreviousPublishesZeroBeforeAnAsynchronousSeekCompletes() {
+        load()
+        service.updateQueue(JSONObject().put("tracks", JSONArray(listOf(track("1")))).put("repeatMode", "off").toString())
+        val media = player()
+        media.moveTo(20_000)
+        media.seekDelay = 300
+        val before = media.seekCalls
+
+        service.control("previous")
+        assertEquals(0.0, service.snapshot().getDouble("position"), .1)
+        service.control("previous")
+        assertEquals(before + 1, media.seekCalls)
+        assertTrue(requests.isEmpty())
     }
 
     @Test fun singleTrackKeepsPlayingWithoutAdvertisingUnavailableSkips() {
@@ -1481,6 +1504,8 @@ private class TestAudioEngine(
                 .coerceAtMost(duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
     private var version = 0
     var seekDelay = 0L
+    var seekCalls = 0
+        private set
     private var released = false
 
     fun moveTo(position: Long) {
@@ -1493,6 +1518,7 @@ private class TestAudioEngine(
     }
 
     override fun seekTo(position: Long) {
+        seekCalls++
         moveTo(position)
         bufferUntilReady(seekDelay)
     }

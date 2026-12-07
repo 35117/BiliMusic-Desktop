@@ -82,6 +82,7 @@ function QueueListRows({open, sorting, memory, locateHost}: Omit<QueueListProps,
       {locateHost &&
         createPortal(
           <LocateCurrentButton
+            className="inline-action"
             playingIndex={playingIndex}
             onLocate={() => {
               if (activeFolder && !activeExpanded) setGroupOpen(activeGroup.key, true)

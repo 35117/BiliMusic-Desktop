@@ -5,6 +5,7 @@ use crate::{
     infrastructure::{
         database::{Database, account_session},
         repositories::{
+            downloads::DownloadRepository,
             library::{LibraryRepository, MetadataPatch, TrackInput, TrackRecord},
             lyrics::{LyricsRepository, SaveLyricsInput, StoredLyrics},
         },
@@ -322,6 +323,7 @@ pub struct BatchMatchCommitRequest {
 
 #[tauri::command]
 pub fn batch_match_commit_v2(
+    app: tauri::AppHandle,
     database: State<'_, Database>,
     request: BatchMatchCommitRequest,
 ) -> Result<bool, CommandError> {
@@ -335,8 +337,8 @@ pub fn batch_match_commit_v2(
         job,
     } = request;
     let c = database.0.lock().map_err(CommandError::database)?;
-    if let Some(job) = job {
-        return super::linked_batch_matching::commit(
+    let saved = if let Some(job) = job {
+        super::linked_batch_matching::commit(
             &c,
             &job,
             &expected_session,
@@ -344,17 +346,27 @@ pub fn batch_match_commit_v2(
             expected_lyric_token.as_deref(),
             &metadata,
             &lyrics,
-        );
+        )?
+    } else {
+        commit(
+            &c,
+            &track_id,
+            &expected_session,
+            expected_lyric_token.as_deref(),
+            &metadata,
+            &lyrics,
+            new_track.as_ref(),
+        )?
+    };
+    // The committed match may carry new lyrics; refresh the ".lrc" beside an
+    // already finished download once the transaction is done and the lock is free.
+    let downloaded = saved
+        && DownloadRepository::existing_file(&c, &track_id).is_ok_and(|audio| audio.is_some());
+    drop(c);
+    if downloaded {
+        crate::infrastructure::lyric_sidecar::schedule(&app, &track_id);
     }
-    commit(
-        &c,
-        &track_id,
-        &expected_session,
-        expected_lyric_token.as_deref(),
-        &metadata,
-        &lyrics,
-        new_track.as_ref(),
-    )
+    Ok(saved)
 }
 
 /// Deprecated flat-argument form of [`batch_match_commit_v2`], kept for plugin
@@ -365,6 +377,7 @@ pub fn batch_match_commit_v2(
     reason = "deprecated flat IPC shim; use batch_match_commit_v2"
 )]
 pub fn batch_match_commit(
+    app: tauri::AppHandle,
     database: State<'_, Database>,
     track_id: String,
     expected_session: String,
@@ -378,6 +391,7 @@ pub fn batch_match_commit(
         "[deprecated] batch_match_commit is deprecated; use batch_match_commit_v2 with a request object"
     );
     batch_match_commit_v2(
+        app,
         database,
         BatchMatchCommitRequest {
             track_id,

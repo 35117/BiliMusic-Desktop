@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["ohos"],
+  "summary": "同步鸿蒙构建的下载音频标签依赖锁。",
+  "pr": 90
+}

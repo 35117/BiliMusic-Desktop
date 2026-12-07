@@ -5,10 +5,26 @@
   --blue: var(--cyan);
   --faint: var(--muted);
   --range-track: var(--panel-raised);
+  --lyric-active: var(--ink);
+  --lyric-unsung: var(--muted);
   --extension-accent-foreground: var(--extension-theme-accent-text, #ffffff);
   color: var(--ink);
-  background-color: var(--base);
+  background-color: var(--extension-theme-app-color, var(--base));
   font-family: var(--extension-theme-font-ui, -apple-system), system-ui, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+:root[data-extension-theme][data-theme="light"] {
+  --lyric-active: var(--ink);
+  --lyric-unsung: var(--muted);
+}
+:root[data-extension-theme] .lyrics-backdrop {
+  --wash-cyan: transparent;
+  --wash-blue: transparent;
+  --cover-wash-opacity: .16;
+}
+:root[data-extension-theme][data-theme="light"] .lyrics-backdrop {
+  --wash-cyan: transparent;
+  --wash-blue: transparent;
+  --cover-wash-opacity: .12;
 }
 :root[data-extension-theme] .hero,
 :root[data-extension-theme][data-theme="light"] .hero {
@@ -50,7 +66,8 @@
 }
 :root[data-extension-theme] .search-field,
 :root[data-extension-theme][data-theme="light"] .search-field { background: var(--panel-raised); }
-:root[data-extension-theme] .search-field:focus-within {
+:root[data-extension-theme] .search-field:focus-within,
+:root[data-extension-theme] .plugin-search:focus-within {
   border-color: var(--cyan);
   box-shadow: 0 0 0 3px var(--line);
 }
@@ -70,11 +87,17 @@
 /* A variable inside an unsupported function can invalidate a declaration after cascade. */
 @supports (color: color-mix(in srgb, white, black)) {
   :root[data-extension-theme] {
+    --lyric-active: color-mix(in srgb, var(--ink) 65%, var(--cyan));
+    --lyric-unsung: color-mix(in srgb, var(--ink) 46%, var(--base));
     --extension-accent-tint: color-mix(in srgb, var(--cyan) 10%, transparent);
     --extension-accent-hover: color-mix(in srgb, var(--cyan) 85%, var(--panel-raised));
     --blue: color-mix(in srgb, var(--cyan) 82%, var(--ink));
     --faint: color-mix(in srgb, var(--muted) 85%, var(--base));
     --range-track: color-mix(in srgb, var(--panel-raised) 72%, var(--muted));
+  }
+  :root[data-extension-theme][data-theme="light"] {
+    --lyric-active: color-mix(in srgb, var(--ink) 72%, var(--cyan));
+    --lyric-unsung: color-mix(in srgb, var(--ink) 42%, var(--base));
   }
   :root[data-extension-theme] .hero,
   :root[data-extension-theme][data-theme="light"] .hero {
@@ -84,7 +107,8 @@
   :root[data-extension-theme][data-theme="light"] .primary-action {
     box-shadow: 0 8px 24px color-mix(in srgb, var(--cyan) 20%, transparent);
   }
-  :root[data-extension-theme] .search-field:focus-within {
+  :root[data-extension-theme] .search-field:focus-within,
+  :root[data-extension-theme] .plugin-search:focus-within {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 12%, transparent);
   }
   :root[data-extension-theme][data-theme="light"] .settings-organized .settings-icon,
@@ -107,10 +131,11 @@
 }
 :root[data-extension-theme] .app-shell {
   background: linear-gradient(var(--extension-theme-app-shade), var(--extension-theme-app-shade)),
-    var(--extension-theme-backgrounds-app, none) center / cover, var(--base);
+    var(--extension-theme-backgrounds-app, none) center / cover, var(--extension-theme-app-backdrop, var(--base));
 }
 :root[data-extension-theme] :is(.rail, .library-panel, .queue-drawer) { background: var(--panel); }
 :root[data-extension-theme] .content-stage { background: transparent; }
+:root[data-extension-theme] .playlist-sticky-toolbar { position: static; background: transparent; }
 :root[data-extension-theme] .player-dock { --dock-fill: var(--panel); --dock-divider: var(--line); }
 :root[data-extension-theme-backgrounds~="player"] :is(.app-shell, .desktop-lyrics-surface, .mobile-player-surface):not(.lyrics-immersive) > .player-dock:not([data-dock-lyrics-open], [data-dock-crossfade]),
 :root[data-extension-theme-backgrounds~="player"] :is(.app-shell, .desktop-lyrics-surface, .mobile-player-surface):not(.lyrics-immersive) > .player-dock[data-dock-crossfade]:not([data-dock-lyrics-open])::before {

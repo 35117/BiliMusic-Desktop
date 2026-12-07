@@ -3,7 +3,7 @@
   display:flex;
   align-items:center;
   gap:12px;
-  min-height:68px;
+  height:68px;
   padding:12px;
   border:1px solid var(--line);
   border-radius:12px;
@@ -11,7 +11,7 @@
   color:var(--ink);
 }
 .download-row > .download-state {flex:0 0 34px;width:34px;height:34px;}
-.download-row > .download-copy {flex:1;min-width:0;display:grid;gap:5px;}
+.download-row > .download-copy {flex:1;min-width:0;display:grid;gap:3px;}
 .download-row .download-copy > strong {font-size:var(--text-13);line-height:1.4;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .download-row .download-copy > small {font-size:var(--text-11);line-height:1.4;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .download-row > .row-actions {flex:0 0 auto;display:flex;align-items:center;gap:2px;flex-wrap:nowrap;}
@@ -23,6 +23,137 @@
 :root[data-theme=light] .download-state.completed {color:#137783;background:#e4f4f4;}
 :root[data-theme=light] .download-state.failed,:root[data-theme=light] .download-state.missing {color:#b84431;background:#fff0eb;}
 @media(max-width:760px){
-  .downloads-view .download-list > .download-row {gap:10px;padding:10px;min-height:66px;}
+  .downloads-view .download-list > .download-row {gap:10px;padding:10px;height:66px;}
   .download-row > .download-state {flex-basis:30px;width:30px;height:30px;}
+}
+
+.downloads-toolbar,
+.download-directory-meta {
+  display:flex;
+  align-items:center;
+  min-width:0;
+}
+.downloads-toolbar { height:44px; }
+.downloads-toolbar > * + * { margin-left:4px; }
+.downloads-toolbar > button {
+  flex:none;
+  min-height:40px;
+  padding:0 8px;
+  font-size:var(--text-12);
+  white-space:nowrap;
+}
+.downloads-toolbar > .downloads-toolbar-icon { width:36px;padding:0; }
+.downloads-toolbar > .downloads-search-trigger,
+.downloads-toolbar > .download-selection-done { margin-left:auto; }
+.downloads-toolbar > .download-selection-trigger > svg { margin-right:5px; }
+.download-directory-title {
+  flex:1;
+  min-width:0;
+  margin:0;
+  font-size:var(--text-16);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.download-directory-meta {
+  justify-content:space-between;
+  height:36px;
+  color:var(--muted);
+  font-size:var(--text-12);
+}
+.download-directory-meta > small { padding-left:8px;font-size:inherit; }
+.download-selection-count { color:var(--muted);font-size:var(--text-12); }
+.downloads-switch {
+  display:inline-flex;
+  flex:none;
+  padding:2px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--panel);
+}
+.downloads-switch > button {
+  min-height:34px;
+  padding:0 8px;
+  font-size:var(--text-12);
+  white-space:nowrap;
+}
+.download-directory-meta .downloads-switch > button { min-height:28px; }
+.downloads-switch > button[aria-pressed="true"] {
+  --ui-button-surface:var(--panel-raised);
+  --ui-button-ink:var(--cyan);
+}
+.downloads-toolbar > .downloads-search {
+  flex:1;
+  width:auto;
+  min-width:0;
+  height:38px;
+  margin:0;
+}
+.downloads-search > svg,.downloads-search > button { flex:none; }
+.downloads-search > input { flex:1;min-width:0; }
+.downloads-search > button { width:32px;min-height:32px;margin-right:-6px; }
+.downloads-view .download-list { padding-top:8px; }
+.downloads-view .download-list[data-selecting] { padding-bottom:70px; }
+.download-row > .row-actions {
+  --download-action-width:36px;
+  justify-content:flex-end;
+  min-width:var(--download-action-width);
+}
+.download-row > .row-actions[data-slots="2"] { min-width:calc(2 * var(--download-action-width) + 2px); }
+.download-row > .row-actions[data-slots="3"] { min-width:calc(3 * var(--download-action-width) + 4px); }
+.downloads-view .download-row > .row-actions > button {
+  flex-basis:var(--download-action-width);
+  width:var(--download-action-width);
+  min-width:var(--download-action-width);
+  height:44px;
+}
+@media(max-width:420px) {
+  .download-row > .row-actions { --download-action-width:34px; }
+  .download-selection-trigger > svg { display:none; }
+}
+.downloads-view .download-list > .download-directory {
+  justify-content:flex-start;
+  width:100%;
+  min-height:66px;
+  padding:9px 12px;
+  text-align:left;
+}
+.download-directory-action {display:grid;place-items:center;flex:0 0 22px;color:var(--muted);margin-left:6px;}
+.download-directory > .artwork,.download-catalog-row > .artwork {flex:0 0 42px;width:42px;height:42px;border-radius:8px;}
+.download-directory-copy {flex:1;min-width:0;margin-left:10px;}
+.download-directory-copy > strong {display:block;font-size:var(--text-13);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.download-directory-copy > small {display:flex;align-items:center;color:var(--muted);font-size:var(--text-11);margin-top:3px;}
+.download-directory-copy > small > span {flex:none;}
+.download-directory-copy > small > span + span {margin-left:7px;}
+.download-directory-copy > small > .download-folder-badge {
+  flex:0 1 auto;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  padding:1px 5px;
+  border-radius:4px;
+  background:var(--panel-raised);
+}
+.downloads-view .download-list > .download-catalog-row[data-offline-unavailable] .download-copy > strong {color:var(--muted);}
+
+.downloads-view { padding-top:0; }
+.download-directory .download-check {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:19px;
+  height:19px;
+  border:1px solid var(--muted);
+  border-radius:5px;
+}
+.download-directory[aria-checked="true"] > .download-check,
+.download-directory[aria-checked="mixed"] .download-check {
+  border-color:var(--brand-accent);
+  background:var(--brand-accent);
+  color:var(--base);
+}
+.downloads-toolbar button:focus-visible { outline-offset:-2px; }
+@media(max-width:420px) {
+  .downloads-toolbar > .downloads-toolbar-icon { width:32px; }
+  .download-directory-title { font-size:var(--text-15); }
 }

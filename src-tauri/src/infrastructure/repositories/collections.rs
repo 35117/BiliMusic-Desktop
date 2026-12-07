@@ -107,6 +107,61 @@ pub fn save_progress(
     }
 }
 
+/// Stores one playback sample for the track and every saved catalog that contains it.
+pub fn sync_progress_for_track(
+    c: &Connection,
+    explicit_ref: Option<&str>,
+    track_id: &str,
+    seconds: f64,
+    observed_at: i64,
+) -> rusqlite::Result<Vec<String>> {
+    use super::library::LibraryRepository;
+
+    let tx = c.unchecked_transaction()?;
+    LibraryRepository::save_playback_position(&tx, track_id, seconds, observed_at)?;
+    if LibraryRepository::playback_checkpoint(&tx, track_id)?
+        .is_some_and(|checkpoint| checkpoint.observed_at > observed_at)
+    {
+        return Ok(Vec::new());
+    }
+    let mut updated = Vec::new();
+    if let Some(reference) = explicit_ref
+        && save_progress(&tx, reference, track_id, seconds, observed_at)?
+    {
+        updated.push(reference.to_owned());
+    }
+    if let Some((bvid, _)) = track_id
+        .strip_prefix("bilibili:")
+        .and_then(|id| id.split_once(':'))
+    {
+        let references = {
+            let mut query = tx.prepare_cached(
+                "SELECT c.bvid FROM collections c
+                 LEFT JOIN collection_snapshots s ON s.reference=c.bvid
+                 WHERE c.bvid IS NOT ?1 AND (c.bvid=?2 OR
+                   (instr(s.snapshot, ?2)>0 AND EXISTS(
+                     SELECT 1 FROM json_each(CASE WHEN json_valid(s.snapshot) THEN s.snapshot END, '$.tracks') item
+                     WHERE item.type='object' AND
+                       (json_extract(item.value,'$.id')=?3 OR json_extract(item.value,'$.source.bvid')=?2)
+                   )))
+                 ORDER BY c.bvid",
+            )?;
+            query
+                .query_map(params![explicit_ref, bvid, track_id], |row| {
+                    row.get::<_, String>(0)
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        for reference in references {
+            if save_progress(&tx, &reference, track_id, seconds, observed_at)? {
+                updated.push(reference);
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(updated)
+}
+
 /// Returns the previous track if the update moved this collection checkpoint.
 /// The caller checks remaining references after all changes in its transaction.
 pub(crate) fn save_progress_in_transaction(
@@ -463,6 +518,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn offline_download_updates_track_and_saved_catalog_checkpoints_atomically() {
+        let c = Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&c).unwrap();
+        c.execute_batch(
+            r#"INSERT INTO collections(bvid) VALUES ('BVoffline'), ('season:7:2'), ('season:7:3');
+             INSERT INTO collection_snapshots VALUES
+               ('season:7:2', '{"tracks":[{"id":"bilibili:BVoffline:8"}]}'),
+               ('season:7:3', '{"tracks":[{"source":{"bvid":"BVofflineOther"}}]}'),
+               ('season:7:4', '{"tracks":[{"source":{"bvid":"BVoffline"}}]}');
+             INSERT INTO source_items(id,provider,bvid,cid)
+               VALUES ('bilibili:BVoffline:8','bilibili','BVoffline',8);
+             INSERT INTO tracks(id,source_item_id,title)
+               SELECT id,id,'Track' FROM source_items;
+             INSERT INTO downloads(id,track_id,target_path,status)
+               VALUES ('local','bilibili:BVoffline:8','/tmp/audio.m4a','completed');"#,
+        )
+        .unwrap();
+        let id = "bilibili:BVoffline:8";
+        assert_eq!(
+            sync_progress_for_track(&c, Some("season:7:2"), id, 61.25, 200).unwrap(),
+            ["season:7:2", "BVoffline"],
+        );
+        assert_eq!(
+            super::super::library::LibraryRepository::playback_position(&c, id).unwrap(),
+            61.25
+        );
+        assert!(
+            sync_progress_for_track(&c, None, id, 8.0, 100)
+                .unwrap()
+                .is_empty()
+        );
+        for reference in ["BVoffline", "season:7:2"] {
+            let checkpoint = progress(&c, reference).unwrap().unwrap();
+            assert_eq!((checkpoint.cid, checkpoint.position_ms), (8, 61_250));
+        }
+        for reference in ["season:7:3", "season:7:4"] {
+            assert!(progress(&c, reference).unwrap().is_none());
+        }
+    }
+
+    #[test]
     fn advancing_a_collection_checkpoint_releases_its_previous_track() {
         let c = Connection::open_in_memory().unwrap();
         crate::infrastructure::migrations::migrate(&c).unwrap();
@@ -771,5 +867,145 @@ mod tests {
         assert_eq!(prune_progress(&c).unwrap(), 2);
         assert!(progress(&c, first).unwrap().is_none());
         assert_eq!(progress(&c, second).unwrap().unwrap().position_ms, 25_000);
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogSnapshot {
+    pub reference: String,
+    pub title: String,
+    pub cover_url: String,
+    pub uploader_name: String,
+    // The UI's lightweight Track projection. It is never imported into the library.
+    pub tracks: Vec<serde_json::Value>,
+}
+
+pub fn save_snapshot(
+    c: &Connection,
+    snapshot: &CatalogSnapshot,
+    complete: bool,
+) -> rusqlite::Result<()> {
+    let json = serde_json::to_string(snapshot).map_err(|_| rusqlite::Error::InvalidQuery)?;
+    if !valid_reference(&snapshot.reference)
+        || snapshot.reference.starts_with("up:")
+        || snapshot.reference.len() > 64
+        || json.len() > 8 * 1024 * 1024
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    c.execute(
+        "INSERT INTO collection_snapshots(reference,snapshot) VALUES(?1,?2)
+         ON CONFLICT(reference) DO UPDATE SET snapshot=excluded.snapshot WHERE ?3",
+        rusqlite::params![snapshot.reference, json, complete],
+    )?;
+    Ok(())
+}
+
+pub fn snapshots(
+    c: &Connection,
+    reference: Option<&str>,
+) -> rusqlite::Result<Vec<CatalogSnapshot>> {
+    let sql = match reference {
+        Some(_) => "SELECT snapshot FROM collection_snapshots WHERE reference=?1",
+        None => "SELECT snapshot FROM collection_snapshots ORDER BY reference",
+    };
+    let mut query = c.prepare_cached(sql)?;
+    let mut rows = query.query(rusqlite::params_from_iter(reference))?;
+    let mut snapshots = Vec::new();
+    while let Some(row) = rows.next()? {
+        let json: String = row.get(0)?;
+        // A corrupt cache entry must not affect the rest of the catalog.
+        if let Ok(snapshot) = serde_json::from_str(&json) {
+            snapshots.push(snapshot);
+        }
+    }
+    Ok(snapshots)
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+    use crate::infrastructure::{database::Database, migrations::migrate};
+
+    #[test]
+    fn upgrades_v15_and_keeps_snapshots_in_their_original_profile() {
+        let dir =
+            std::env::temp_dir().join(format!("collection-snapshots-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let guest = Connection::open(dir.join("resonance.sqlite3")).unwrap();
+        migrate(&guest).unwrap();
+        guest.execute_batch("DROP TABLE collection_snapshots; DROP TABLE download_options; DELETE FROM schema_migrations WHERE version>=16; PRAGMA user_version=15;").unwrap();
+        migrate(&guest).unwrap();
+        let version: i64 = guest
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 17);
+        let recorded: bool = guest
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=16)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(recorded);
+        let db = Database(std::sync::Mutex::new(guest), dir.clone());
+        let mut snapshot = CatalogSnapshot {
+            reference: "season:1:2".into(),
+            title: "Original".into(),
+            cover_url: String::new(),
+            uploader_name: String::new(),
+            tracks: vec![serde_json::json!({"id": "bilibili:BVtest:1"})],
+        };
+        {
+            let c = db.0.lock().unwrap();
+            assert!(snapshots(&c, None).unwrap().is_empty());
+            save_snapshot(&c, &snapshot, true).unwrap();
+            snapshot.title = "Updated".into();
+            save_snapshot(&c, &snapshot, true).unwrap();
+            snapshot.title = "Partial".into();
+            save_snapshot(&c, &snapshot, false).unwrap();
+            snapshot.title = "Updated".into();
+            migrate(&c).unwrap();
+            assert!(snapshots(&c, Some("season:1:3")).unwrap().is_empty());
+            assert_eq!(snapshots(&c, None).unwrap().len(), 1);
+        }
+        db.switch(Some(41), Some("SESSDATA=collection-test"))
+            .unwrap();
+        assert!(snapshots(&db.0.lock().unwrap(), None).unwrap().is_empty());
+        db.switch(None, None).unwrap();
+        assert_eq!(
+            snapshots(&db.0.lock().unwrap(), Some("season:1:2")).unwrap(),
+            vec![snapshot]
+        );
+        drop(db);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn corrupt_entries_are_skipped_and_unsupported_references_are_rejected() {
+        let c = Connection::open_in_memory().unwrap();
+        migrate(&c).unwrap();
+        let mut snapshot = CatalogSnapshot {
+            reference: "BVtest".into(),
+            title: "A multi-part video".into(),
+            cover_url: String::new(),
+            uploader_name: String::new(),
+            tracks: vec![],
+        };
+        save_snapshot(&c, &snapshot, true).unwrap();
+        c.execute(
+            "INSERT INTO collection_snapshots(reference,snapshot) VALUES('season:1:2','{')",
+            [],
+        )
+        .unwrap();
+        assert!(snapshots(&c, Some("season:1:2")).unwrap().is_empty());
+        assert_eq!(
+            snapshots(&c, None).unwrap(),
+            std::slice::from_ref(&snapshot)
+        );
+        snapshot.reference = "up:7".into();
+        assert!(save_snapshot(&c, &snapshot, true).is_err());
+        snapshot.reference = "season:0:7".into();
+        assert!(save_snapshot(&c, &snapshot, true).is_err());
     }
 }

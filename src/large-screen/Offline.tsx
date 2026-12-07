@@ -6,7 +6,8 @@ import {listDownloads, commandErrorMessage} from '../services/desktopApi'
 import {isAndroid} from '../services/platform'
 import {useDownloadBatch} from '../features/downloads/downloadBatch'
 import {chooseDownload} from '../features/downloads/downloadRequest'
-import {canRemoveDownload, canRetryDownload, DownloadRemovalDetails, DownloadSelectButton, DownloadSelectionControls, downloadTitle, useDownloadRemoval} from '../features/downloads/DownloadRemoval'
+import {downloadTitle} from '../domain/downloadDirectories'
+import {canRemoveDownload, canRetryDownload, DownloadRemovalDetails, DownloadSelectButton, DownloadSelectionControls, useDownloadRemoval} from '../features/downloads/DownloadRemoval'
 import {formatDuration} from '../shared/time'
 import {Artwork} from '../shared/Artwork'
 import {useListRows} from '../shared/useListRows'
@@ -37,7 +38,7 @@ export function LargeOffline() {
         <h2>
           离线音乐 <small className="large-muted">{complete.length} 首</small>
         </h2>
-        <DownloadSelectionControls removal={removal} />
+        <DownloadSelectionControls removal={removal} onMatched={() => void downloads.refetch()} />
       </div>
       {busy && batch && (
         <p className="large-muted" role="status">

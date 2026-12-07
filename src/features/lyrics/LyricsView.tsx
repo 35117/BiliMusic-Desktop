@@ -59,6 +59,8 @@ import {getDiagnosticVideoSource, videoSourceIssue, type VideoDiagnosticTrace} f
 import {CopyPlaybackDiagnostics, PlaybackErrorText} from '../player/PlaybackError'
 import type {PlaybackIssue} from '../player/playbackIssue'
 import {VideoStartup} from './VideoStartup'
+import {isPlaybackOffline, useOfflinePlayback} from '../player/offlinePlayback'
+import {nextLyricsMediaPreference, shouldLoadLyricsVideo, type LyricsMediaMode} from './lyricsMediaMode'
 import {Heart} from '../../shared/icons'
 import {accountEpoch} from '../../services/accountScope'
 import {createBiasWriter, roundedLyricBias} from './biasWriter'
@@ -83,6 +85,29 @@ type Props = {
   readonly onFavorite: () => void
   readonly favoritePending: boolean
   readonly onOpenCollection: (item: Collection) => void
+}
+
+function VideoFullscreenProgress({duration, trackKey, chapters, onPreview, onSeek}: {readonly duration: number; readonly trackKey: string; readonly chapters: PlaybackChapters['items']; readonly onPreview: (seconds: number | undefined) => void; readonly onSeek: (seconds: number) => void}) {
+  const seconds = usePlayerStore(state => state.progressSeconds)
+  return (
+    <>
+      <span>{formatDuration(seconds, duration >= 3600)}</span>
+      <ChapterSeekRange aria-label="视频播放进度" duration={duration} trackKey={trackKey} chapters={chapters} value={Math.min(seconds, duration)} onPreview={onPreview} onSeek={onSeek} />
+    </>
+  )
+}
+
+function LyricInterlude({lines, biasMs}: {readonly lines: LyricLine[]; readonly biasMs: number}) {
+  const seconds = usePlayerStore(state => state.progressSeconds)
+  const interlude = lyricInterludeState(lines, seconds * 1000 - biasMs)
+  if (!interlude) return null
+  return (
+    <div className="lyric-interlude" data-exiting={interlude.exiting || undefined} aria-hidden="true">
+      {interlude.dots.map((level, index) => (
+        <span key={index} className="lyric-interlude-dot" style={{'--dot-fill': String(level)} as CSSProperties} />
+      ))}
+    </div>
+  )
 }
 
 export function LyricsView({open = true, duplicatePreview, chapters, fullscreenRequested, setVideoFullscreen, inert = false, motionSurface, onSwipeRelease, onMiniPlayer, onOpenSleepTimer, onClose, onFavorite, favoritePending, onOpenCollection}: Props) {
@@ -122,7 +147,6 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const season = videoDetail?.season || current?.sourceTitleContext?.season
   const coverUrl = current?.coverUrl || videoDetail?.coverUrl
   const [partsOpen, setPartsOpen] = useState(false)
-  const progressSeconds = usePlayerStore(state => state.progressSeconds)
   const [stored, setStored] = useState<StoredLyrics | null>(null)
   const [lines, setLines] = useState<LyricLine[]>([])
   const [supplementPreference, setSupplementPreference] = useState<LyricSupplement>(() => {
@@ -136,13 +160,18 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const lineRefs = useRef<Array<HTMLParagraphElement | null>>([])
   const scrollRef = useRef<HTMLDivElement>(null)
   const scrollContentRef = useRef<HTMLDivElement>(null)
-  const [mediaPreference, setMediaPreference] = useState<'cover' | 'video'>(() => (localStorage.getItem('lyrics-media-mode') === 'video' ? 'video' : 'cover'))
-  const [videoFailed, setVideoFailed] = useState(false)
-  const [videoIssue, setVideoIssue] = useState<{trackId: string; issue: PlaybackIssue}>()
-  const mediaMode = current?.source.provider === 'bilibili' && !videoFailed ? mediaPreference : 'cover'
+  const offline = isPlaybackOffline(useOfflinePlayback(state => state.offline))
+  const [videoOfflineNotice, setVideoOfflineNotice] = useState(false)
+  const videoScope = `${titleEpoch}:${titlePlayback}:${current?.id ?? ''}`
+  const [mediaPreference, setMediaPreference] = useState<LyricsMediaMode>(() => (localStorage.getItem('lyrics-media-mode') === 'video' ? 'video' : 'cover'))
+  const [videoFailedScope, setVideoFailedScope] = useState<string>()
+  const [videoIssue, setVideoIssue] = useState<{scope: string; issue: PlaybackIssue}>()
+  const videoSelected = mediaPreference === 'video'
+  const videoToggleLabel = videoSelected ? '显示封面' : '播放视频'
+  const mediaMode = bvid && !offline && videoFailedScope !== videoScope ? mediaPreference : 'cover'
   const artworkFit = useArtworkFit(coverUrl, mediaMode === 'cover', compact)
-  const [videoSource, setVideoSource] = useState<{trackId: string; url: string; codecs: string; revision: number; diagnostic: VideoDiagnosticTrace} | null>(null)
-  const videoUrl = videoSource?.trackId === current?.id ? videoSource?.url || '' : ''
+  const [videoSource, setVideoSource] = useState<{scope: string; url: string; codecs: string; revision: number; diagnostic: VideoDiagnosticTrace} | null>(null)
+  const videoUrl = videoSource?.scope === videoScope ? videoSource?.url || '' : ''
   const [readyVideoUrl, setReadyVideoUrl] = useState('')
   const videoCover = useRef<HTMLDivElement>(null)
   const mediaFade = useRef<Animation | undefined>(undefined)
@@ -151,7 +180,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
       mediaFade.current?.cancel()
       mediaFade.current = undefined
     },
-    [current?.id, open]
+    [videoScope, open]
   )
   const [controlsShown, setControlsShown] = useState(false)
   const [rateOpen, setRateOpen] = useState(false)
@@ -425,43 +454,44 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     setChooserOpen(false)
     setEditing(null)
     setBiasOpen(false)
-    setVideoFailed(false)
+    setVideoFailedScope(undefined)
     setVideoIssue(undefined)
   }, [current?.id])
 
   useEffect(() => {
     const request = ++videoRequest.current,
       epoch = accountEpoch()
-    if (!open || !current || current.source.provider !== 'bilibili' || current.source.cid <= 0 || mediaPreference !== 'video') return
-    const existing = videoSource?.trackId === current.id ? videoSource : undefined
+    if (!current || !bvid || !shouldLoadLyricsVideo(mediaPreference, isPlaybackOffline(offline), open, current.source.cid)) return
+    const existing = videoSource?.scope === videoScope ? videoSource : undefined
     if (existing?.revision === videoRetry) return
-    void getDiagnosticVideoSource(current.source.bvid, current.source.cid)
+    void getDiagnosticVideoSource(bvid, current.source.cid)
       .then(source => {
-        if (request !== videoRequest.current || epoch !== accountEpoch()) return
+        if (request !== videoRequest.current || epoch !== accountEpoch() || titlePlayback !== logicalPlaybackIdentity() || isPlaybackOffline()) return
+        setVideoFailedScope(undefined)
         setVideoIssue(undefined)
-        setVideoSource({trackId: current.id, url: source.videoUrl, codecs: source.codecs, revision: videoRetry, diagnostic: source.diagnostic})
+        setVideoSource({scope: videoScope, url: source.videoUrl, codecs: source.codecs, revision: videoRetry, diagnostic: source.diagnostic})
       })
       .catch(cause => {
-        if (request !== videoRequest.current || epoch !== accountEpoch()) return
-        if (!existing) setVideoFailed(true)
-        setVideoIssue({trackId: current.id, issue: videoSourceIssue(cause)})
+        if (request !== videoRequest.current || epoch !== accountEpoch() || titlePlayback !== logicalPlaybackIdentity() || isPlaybackOffline()) return
+        if (!existing) setVideoFailedScope(videoScope)
+        setVideoIssue({scope: videoScope, issue: videoSourceIssue(cause)})
       })
     return () => {
       ++videoRequest.current
     }
-  }, [open, current?.id, mediaPreference, videoRetry])
+  }, [open, videoScope, current?.source.cid, bvid, mediaPreference, offline, videoRetry])
 
   const reloadVideo = useCallback(
     async (compatible: boolean) => {
-      if (!current) return
+      if (!current || isPlaybackOffline() || !videoSelected) return
       const request = ++videoRequest.current,
         epoch = accountEpoch()
-      const source = await getDiagnosticVideoSource(current.source.bvid, current.source.cid, true, compatible, videoSource?.trackId === current.id ? videoSource.diagnostic : undefined)
-      if (request !== videoRequest.current || epoch !== accountEpoch()) return
+      const source = await getDiagnosticVideoSource(current.source.bvid, current.source.cid, true, compatible, videoSource?.scope === videoScope ? videoSource.diagnostic : undefined)
+      if (request !== videoRequest.current || epoch !== accountEpoch() || titlePlayback !== logicalPlaybackIdentity() || isPlaybackOffline()) return
       setReadyVideoUrl('')
-      setVideoSource({trackId: current.id, url: source.videoUrl, codecs: source.codecs, revision: videoRetry, diagnostic: source.diagnostic})
+      setVideoSource({scope: videoScope, url: source.videoUrl, codecs: source.codecs, revision: videoRetry, diagnostic: source.diagnostic})
     },
-    [current?.id, videoRetry, videoSource?.diagnostic]
+    [videoScope, videoRetry, videoSelected, videoSource?.diagnostic]
   )
 
   const videoReady = Boolean(videoUrl && readyVideoUrl === videoUrl)
@@ -490,22 +520,33 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
 
   const showVideo = () => {
     if (!current || current.source.provider !== 'bilibili') return
-    const next = mediaMode === 'video' ? 'cover' : 'video'
+    const next = nextLyricsMediaPreference(mediaPreference, isPlaybackOffline())
+    if (!next) {
+      setVideoOfflineNotice(true)
+      return
+    }
     const apply = () => {
-      setVideoFailed(false)
+      if (titleEpoch !== accountEpoch() || titlePlayback !== logicalPlaybackIdentity()) return
+      if (next === 'video' && isPlaybackOffline()) {
+        setVideoOfflineNotice(true)
+        return
+      }
+      ++videoRequest.current
+      setVideoOfflineNotice(false)
+      setVideoSource(null)
+      setReadyVideoUrl('')
+      setVideoFailedScope(undefined)
       setVideoIssue(undefined)
       setError('')
       setVideoFullscreen(false)
-      // Retry without changing the remembered preference.
-      if (next === 'video' && mediaPreference === 'video') setVideoRetry(value => value + 1)
-      else setMediaPreference(next)
+      setMediaPreference(next)
       localStorage.setItem('lyrics-media-mode', next)
     }
     const frame = videoCover.current
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const opacity = frame ? getComputedStyle(frame).opacity : '1'
     mediaFade.current?.cancel()
-    if (!frame?.animate || motion.matches || videoFullscreen) {
+    if (!frame?.animate || motion.matches || videoFullscreen || (next === 'cover' && !videoReady)) {
       apply()
       return
     }
@@ -523,7 +564,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     )
   }
   const changeVideoQuality = () => {
-    setVideoFailed(false)
+    setVideoFailedScope(undefined)
     setError('')
     setVideoRetry(value => value + 1)
   }
@@ -570,16 +611,13 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const timingPreview = !subtitles.lines && biasOpen && syncedLyrics
   const clickableLyrics = !timingPreview && (syncedLyrics || Boolean(subtitles.lines))
   const biasMs = subtitles.lines ? 0 : stored?.biasMs || 0
-  const lyricTimeMs = progressSeconds * 1_000 - biasMs
+  const lyricTimeMs = usePlayerStore(state => (open && (syncedLyrics || subtitles.lines) && state.status !== 'playing' ? state.progressSeconds * 1000 - biasMs : 0))
   const lyricClock = useCallback(() => playbackClock() * 1000 - biasMs, [biasMs])
   const liveClock = open && (syncedLyrics || subtitles.lines) && status === 'playing' ? lyricClock : undefined
-  const clockIndex = useLyricClockIndex(displayLines, lyricTimeMs, liveClock)
+  const clockIndex = useLyricClockIndex(displayLines, liveClock?.() ?? lyricTimeMs, liveClock)
   // Hold the highlighted line through gaps until the next line starts.
   const activeIndex = subtitles.lines || syncedLyrics ? clockIndex : -1
-  const interlude = useMemo(() => {
-    if (!clickableLyrics || browsingLyrics) return null
-    return lyricInterludeState(displayLines, lyricTimeMs)
-  }, [clickableLyrics, browsingLyrics, displayLines, lyricTimeMs])
+  const interludeBefore = usePlayerStore(state => (open && clickableLyrics && !browsingLyrics ? lyricInterludeState(displayLines, state.progressSeconds * 1000 - biasMs)?.beforeIndex : undefined))
 
   useLayoutEffect(() => {
     setBrowsingLyrics(false)
@@ -698,7 +736,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
       </section>
     )
 
-  const subtitleLabel = subtitles.lines && !subtitles.choice?.ai ? 'B 站字幕' : 'AI 字幕'
+  const subtitleLabel = subtitles.choice?.ai ? 'AI 字幕' : '视频字幕'
   const supplementControl = !subtitles.lines && supplementModes.length > 1 && (
     <button
       type="button"
@@ -818,8 +856,8 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   ) : (
     <div className={`video-tools${mediaMode === 'video' ? ' video-tools-overlay' : ''}`} data-controls-hidden={(mediaMode === 'video' && controlsHidden) || undefined} onPointerDown={revealControls}>
       {current.source.provider === 'bilibili' && (
-        <button className="video-mode-toggle" aria-label={mediaMode === 'video' ? '显示封面' : '播放视频'} title={mediaMode === 'video' ? '显示封面' : '播放视频'} aria-pressed={mediaMode === 'video'} onClick={() => showVideo()}>
-          {mediaMode === 'video' ? <Image size={18} /> : <TvMinimalPlay size={18} />}
+        <button className="video-mode-toggle" aria-label={videoToggleLabel} title={videoToggleLabel} aria-pressed={videoSelected} onClick={() => showVideo()}>
+          {videoSelected ? <Image size={18} /> : <TvMinimalPlay size={18} />}
         </button>
       )}
       {mediaMode === 'video' && (
@@ -850,13 +888,13 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
               <button
                 type="button"
                 className="lyrics-dock-ai"
-                aria-label={subtitles.active ? '关闭 AI / B站字幕' : '开启 AI / B站字幕'}
+                aria-label={`${subtitles.active ? '关闭' : '开启'}${subtitleLabel}`}
                 title={`${subtitleLabel} · ${subtitles.active ? '已开启' : subtitles.preferred ? '歌词优先' : '已关闭'}`}
                 aria-pressed={subtitles.active}
                 aria-busy={subtitles.busy}
                 onClick={toggleSubtitles}
               >
-                <AiSubtitleIcon active={subtitles.active} busy={subtitles.busy} manual={subtitleLabel === 'B 站字幕'} />
+                <AiSubtitleIcon active={subtitles.active} busy={subtitles.busy} manual={!subtitles.choice?.ai} />
               </button>
             )}
           </>,
@@ -910,7 +948,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
                   />
                   {compact && isMobile && !dockLyrics && bvid && (
                     <button className="lyrics-subtitle-menu-item" type="button" role="switch" aria-checked={subtitles.active} onClick={toggleSubtitles}>
-                      <AiSubtitleIcon active={subtitles.active} busy={subtitles.busy} manual={subtitleLabel === 'B 站字幕'} />
+                      <AiSubtitleIcon active={subtitles.active} busy={subtitles.busy} manual={!subtitles.choice?.ai} />
                       <span>{subtitleLabel}</span>
                       {subtitles.preferred && !subtitles.active && <small>歌词优先</small>}
                       <span className="playback-setting-switch" aria-hidden="true" data-enabled={subtitles.active}>
@@ -1024,7 +1062,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
       <div className={videoFullscreen ? 'lyrics-album-pane video-fullscreen' : 'lyrics-album-pane'}>
         <div className="lyrics-media" ref={artworkFit.stage}>
           <div ref={videoCover} style={artworkFit.style} className={mediaMode === 'video' ? 'lyrics-cover video-active' : 'lyrics-cover'} data-swipe-cover={swipeCover || undefined} data-media-mode={mediaMode} {...(swipeCover ? coverDrag : {})}>
-            {videoUrl && <SyncedVideo key={current?.id} onReload={reloadVideo} src={videoUrl} poster={coverUrl} track={current} codecs={videoSource?.codecs} diagnostic={videoSource?.diagnostic} active={mediaMode === 'video'} suspended={!open} onReady={setReadyVideoUrl} />}
+            {videoUrl && videoSelected && !offline && <SyncedVideo key={current?.id} onReload={reloadVideo} src={videoUrl} poster={coverUrl} track={current} codecs={videoSource?.codecs} diagnostic={videoSource?.diagnostic} active={mediaMode === 'video'} suspended={!open} onReady={setReadyVideoUrl} />}
             {mediaMode === 'video' ? (
               <>
                 {!videoUrl && <VideoStartup key={current.id} poster={coverUrl} message={open ? '正在解析视频线路…' : undefined} />}
@@ -1041,13 +1079,10 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
               <button data-playback-toggle aria-label={status === 'playing' ? '暂停' : '播放'} onClick={() => void usePlayerStore.getState().toggle()}>
                 {status === 'playing' ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
               </button>
-              <span>{formatDuration(progressSeconds, duration >= 3600)}</span>
-              <ChapterSeekRange
-                aria-label="视频播放进度"
+              <VideoFullscreenProgress
                 duration={duration}
                 trackKey={current.id}
                 chapters={chapters.items}
-                value={Math.min(progressSeconds, duration)}
                 onPreview={seconds => {
                   setVideoSeeking(seconds !== undefined)
                   if (seconds !== undefined) revealControls()
@@ -1112,8 +1147,8 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
               </button>
               {isMobile && !dockLyrics && supplementControl}
               {current.source.provider === 'bilibili' && (
-                <button aria-label={mediaMode === 'video' ? '显示封面' : '播放视频'} aria-pressed={mediaMode === 'video'} onClick={() => showVideo()}>
-                  {mediaMode === 'video' ? <Image size={20} /> : <TvMinimalPlay size={20} />}
+                <button aria-label={videoToggleLabel} aria-pressed={videoSelected} onClick={() => showVideo()}>
+                  {videoSelected ? <Image size={20} /> : <TvMinimalPlay size={20} />}
                 </button>
               )}
               {!dockLyrics && (
@@ -1167,7 +1202,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
           <div className="lyric-scroll-content" ref={scrollContentRef}>
             {displayLines.map((line, index) => {
               const visual = lyricLineVisual(index, activeIndex, browsingLyrics || timingPreview)
-              const showInterlude = interlude && interlude.beforeIndex === index && index > activeIndex
+              const showInterlude = interludeBefore === index && index > activeIndex
               const active = index === activeIndex
               const lineInteraction =
                 timingPreview || clickableLyrics
@@ -1193,13 +1228,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
                   : {}
               return (
                 <Fragment key={`${line.timeMs}-${index}`}>
-                  {showInterlude && (
-                    <div className="lyric-interlude" data-exiting={interlude.exiting || undefined} aria-hidden="true">
-                      {interlude.dots.map((level, dotIdx) => (
-                        <span key={dotIdx} className="lyric-interlude-dot" style={{'--dot-fill': String(level)} as CSSProperties} />
-                      ))}
-                    </div>
-                  )}
+                  {showInterlude && <LyricInterlude lines={displayLines} biasMs={biasMs} />}
                   <p
                     ref={node => {
                       lineRefs.current[index] = node
@@ -1270,14 +1299,22 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
         />
       )}
 
-      {videoIssue?.trackId === current.id && (
+      {offline && videoOfflineNotice && (
+        <div className="lyrics-toast" role="status">
+          离线模式下无法播放视频
+          <button type="button" onClick={() => setVideoOfflineNotice(false)}>
+            知道了
+          </button>
+        </div>
+      )}
+      {!offline && videoIssue?.scope === videoScope && (
         <div className="lyrics-toast playback-issue-toast" role="alert">
           <PlaybackErrorText issue={videoIssue.issue} />
           <div className="playback-issue-actions">
             <button
               type="button"
               onClick={() => {
-                setVideoFailed(false)
+                setVideoFailedScope(undefined)
                 setVideoIssue(undefined)
                 setVideoRetry(value => value + 1)
               }}
@@ -1291,7 +1328,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
           </div>
         </div>
       )}
-      {!videoIssue && (floatingError || subtitles.message || autoAlignment.message || (error && displayLines.length > 0)) && (
+      {!(offline ? videoOfflineNotice : videoIssue?.scope === videoScope) && (floatingError || subtitles.message || autoAlignment.message || (error && displayLines.length > 0)) && (
         <div className={`lyrics-toast${autoAlignment.message && !floatingError && !subtitles.message ? ' lyrics-alignment-toast' : ''}`} role={floatingError || autoAlignment.failed ? 'alert' : 'status'}>
           {floatingError || subtitles.message || autoAlignment.message || error}
           {floatingError && (

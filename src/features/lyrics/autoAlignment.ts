@@ -3,22 +3,28 @@ import type {LyricLine} from '../../domain/lyrics'
 import {alignLyricTiming, type LyricAlignment} from '../../domain/lyricAlignment'
 import {lyricSubtitleLanguages} from '../../domain/subtitleLanguage'
 import {getSubtitles, getSubtitleLines} from '../../services/mediaSources'
+import {readSubtitlePreference} from '../../services/subtitlePreference'
 import {useOfflinePlayback} from '../player/offlinePlayback'
 
 export async function automaticLyricBias(source: TrackSource, lines: readonly LyricLine[], valid: () => boolean, durationSeconds = 0) {
-  if (source.provider !== 'bilibili' || !source.bvid || source.cid <= 0) throw new Error('这首歌暂时无法获取 AI 字幕')
+  if (source.provider !== 'bilibili' || !source.bvid || source.cid <= 0) throw new Error('这首歌暂时无法获取视频字幕')
   if (!valid()) return null
+  const preference = readSubtitlePreference()
   const choices = await getSubtitles(source.bvid, source.cid, useOfflinePlayback.getState().offline)
   if (!valid()) return null
   const originalLanguages = lyricSubtitleLanguages(lines)
   const translated = lines.flatMap(line => (line.translation && line.translation !== line.text ? [{timeMs: line.timeMs, text: line.translation}] : []))
   const translatedLanguages = lyricSubtitleLanguages(translated)
   const candidates = choices
-    .filter(choice => choice.language && (choice.ai || originalLanguages.has(choice.languageKey) || translatedLanguages.has(choice.languageKey)))
-    .map(choice => ({
-      ...choice,
-      rank: (originalLanguages.has(choice.languageKey) ? 0 : translatedLanguages.has(choice.languageKey) ? 2 : 4) + Number(!choice.ai)
-    }))
+    .filter(choice => choice.language)
+    .map(choice => {
+      let rank = 6
+      if (choice.language === preference?.language) rank = -2
+      else if (originalLanguages.has(choice.languageKey)) rank = 0
+      else if (translatedLanguages.has(choice.languageKey)) rank = 2
+      else if (choice.languageKey === 'zh') rank = 4
+      return {...choice, rank: rank + Number(choice.ai)}
+    })
     .sort((a, b) => a.rank - b.rank)
   if (!candidates.length) throw new Error('这段视频暂无可用于对齐的字幕')
 

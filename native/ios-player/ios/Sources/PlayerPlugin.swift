@@ -67,7 +67,7 @@ struct SecretArgs: Decodable {
     let remove: Bool?
 }
 
-struct ExportArgs: Decodable { let path: String }
+struct ExportArgs: Decodable { let paths: [String] }
 struct ExtensionClipboardArgs: Decodable {
     let read: Bool
     let type: String
@@ -998,7 +998,7 @@ class PlayerPlugin: Plugin {
                 presenter = presented
             }
             let share = UIActivityViewController(
-                activityItems: [URL(fileURLWithPath: args.path)],
+                activityItems: args.paths.map { URL(fileURLWithPath: $0) },
                 applicationActivities: nil
             )
             if let popover = share.popoverPresentationController, let view = presenter.view {
@@ -1573,6 +1573,7 @@ class PlayerPlugin: Plugin {
         state.advancing = false
         let revision = seekRevision
         let item = player.currentItem
+        state.position = target
         player.seek(
             to: CMTime(seconds: target, preferredTimescale: 600),
             toleranceBefore: .zero,
@@ -1600,7 +1601,6 @@ class PlayerPlugin: Plugin {
                 self.refresh()
             }
         }
-        state.position = target
         publish()
     }
 
@@ -1982,15 +1982,11 @@ class PlayerPlugin: Plugin {
         }
     }
 
-    private func advance(_ direction: Int, ended: Bool = false, restartCurrent: Bool = true) {
+    private func advance(_ direction: Int, ended: Bool = false) {
         if expireSleepIfNeeded() {
             return
         }
-        if restartCurrent && direction < 0 && state.position > 4 {
-            seek(0)
-            return
-        }
-        guard !tracks.isEmpty else { pause()
+        guard direction < 0 || !tracks.isEmpty else { pause()
             return
         }
         let index = tracks.firstIndex { $0.id == state.id } ?? -1
@@ -2006,6 +2002,7 @@ class PlayerPlugin: Plugin {
             pause()
             return
         }
+        let target: String?
         if shuffled {
             if direction > 0, let requested = playNext.lazy.compactMap({ entry in
                 self.tracks.first { $0.id == entry.id && $0.id != self.state.id }
@@ -2014,17 +2011,14 @@ class PlayerPlugin: Plugin {
                 resolve(requested)
                 return
             }
-            if let id = shuffleDeck.target(shuffleItems(), state.id ?? "", direction),
-               let track = tracks.first(where: { $0.id == id }) {
-                resolve(track)
-            }
-        } else if let id = orderedQueueTarget(
-            entryOrder,
-            tracks.map(\.id),
-            state.id ?? "",
-            direction,
-            !ended || repeatMode == "all"
-        ), let track = tracks.first(where: { $0.id == id }) {
+            target = shuffleDeck.target(shuffleItems(), state.id ?? "", direction)
+        } else {
+            target = orderedQueueTarget(entryOrder, tracks.map(\.id), state.id ?? "", direction, !ended || repeatMode == "all")
+        }
+        let track = target.flatMap { id in tracks.first { $0.id == id } }
+        if direction < 0 && (track == nil || target == state.id) {
+            if state.position > 0 { seek(0) }
+        } else if let track {
             resolve(track)
         } else if ended {
             pause()
@@ -2436,7 +2430,7 @@ class PlayerPlugin: Plugin {
 
     private func skipTrackFromSystem(_ direction: Int) {
         guard canSkipTrackFromSystem else { return }
-        advance(direction, restartCurrent: false)
+        advance(direction)
     }
 
     private func updateRemoteTrackCommands() {

@@ -63,6 +63,7 @@ fn display_title(video: &VideoParts, part: &VideoPart) -> String {
             .as_ref()
             .map(|s| s.title.as_str())
             .unwrap_or(""),
+        Some(part.page),
     )
 }
 
@@ -99,6 +100,7 @@ pub(crate) fn save(c: &rusqlite::Connection, video: &VideoParts) -> Result<usize
             video_title: video.title.clone(),
             part_title: part.title.clone(),
             part_count: video.parts.len(),
+            part_page: Some(part.page),
             season: video.season.clone(),
             chapter_context: video.season.is_some(),
         };

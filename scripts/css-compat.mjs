@@ -175,16 +175,16 @@ function supplementHits(source) {
 }
 
 // Declarations inside an @supports guard that the target cannot satisfy never
-// apply, so their features are not regressions. Today this is the font-size
-// clamp guard shared with the text-scale tokens: Chromium <79 and Safari <13.1
-// skip the whole block, which is exactly the old engine's previous behaviour.
+// apply. Match the positive feature queries used for typography and theme
+// fallbacks, keeping unguarded uses visible to the baseline check.
 function guardedRanges(source, target) {
   const ranges = []
   const clampSupported = target.chrome ? target.chrome >= 79 : target.safari >= 13.1
-  if (clampSupported) return ranges
+  const mixSupported = target.chrome ? target.chrome >= 111 : target.safari >= 16.2
   postcss.parse(source).walkAtRules('supports', rule => {
-    if (!/^\(\s*font-size:\s*clamp\([^()]+\)\s*\)$/i.test(rule.params)) return
-    ranges.push([rule.source.start.line, rule.source.end.line])
+    const clamp = /^\(\s*font-size:\s*clamp\([^()]+\)\s*\)$/i.test(rule.params)
+    const mix = /^\(\s*color:\s*color-mix\(in srgb,\s*(?:white|#fff),\s*(?:black|#000)\)\s*\)$/i.test(rule.params)
+    if ((clamp && !clampSupported) || (mix && !mixSupported)) ranges.push([rule.source.start.line, rule.source.end.line])
   })
   return ranges
 }

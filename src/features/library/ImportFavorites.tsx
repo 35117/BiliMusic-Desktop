@@ -275,7 +275,7 @@ function ImportFavoritesFlow({onClose, onImported, onViewCollections}: Omit<Impo
             <>
               <div className="import-body">
                 {page === 'sources' && (
-                  <div className="import-sources">
+                  <div className="import-sources" data-parity={sources.length % 2 === 0 ? 'even' : 'odd'}>
                     {sources.map(source => (
                       <button
                         key={source.id}

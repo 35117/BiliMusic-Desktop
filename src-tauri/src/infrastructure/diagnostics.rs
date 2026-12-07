@@ -188,6 +188,9 @@ impl Input {
     }
 
     fn sanitized(mut self) -> Option<Self> {
+        if self.outcome == Outcome::Failed && self.code.as_deref() == Some("offline_unavailable") {
+            return None;
+        }
         if self.operation.len() != 36
             || Uuid::parse_str(&self.operation).ok()?.get_version_num() != 4
         {
@@ -806,6 +809,38 @@ impl Trace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn journal_ignores_offline_skips_mislabeled_as_failures() {
+        let directory = Temp::new();
+        let journal = Diagnostics::open(directory.0.clone());
+        let operation = operation();
+        for (step, outcome, code) in [
+            (Step::Source, Outcome::Failed, "offline_unavailable"),
+            (Step::Source, Outcome::Skipped, "offline_unavailable"),
+            (Step::Decode, Outcome::Failed, "html_media:3"),
+        ] {
+            let mut input = Input::new(&operation, Area::Playback, step, outcome);
+            input.code = Some(code.into());
+            journal.record(Some("account".into()), input);
+        }
+        let records = journal
+            .snapshot_filtered("account".into(), Some(operation), Some(Area::Playback))
+            .await
+            .unwrap();
+        assert_eq!(records.len(), 2);
+        assert!(
+            records
+                .iter()
+                .any(|record| record.event.code.as_deref() == Some("html_media:3"))
+        );
+        assert!(
+            records
+                .iter()
+                .any(|record| record.event.outcome == Outcome::Skipped)
+        );
+        journal.flush_on_exit();
+    }
 
     struct Temp(PathBuf);
     impl Temp {

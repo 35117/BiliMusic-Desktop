@@ -37,29 +37,25 @@ test('both first-paint scripts agree with the domain parser and tolerate blocked
   const standard = read('index.html')
   const large = read('large-screen.html')
   const boot = read('public/boot.js')
-  const inline = /<script>([^<]*--text-scale[^<]*)<\/script>/.exec(large)
-  assert.ok(inline)
-  assert.ok(inline.index < large.indexOf('<body>'))
-  assert.ok(standard.includes('src="/boot.js"'))
-  assert.ok(standard.indexOf('src="/boot.js"') < standard.indexOf('<body>'))
-
-  for (const source of [boot, inline[1]]) {
-    for (const [stored, expected] of [...examples, [undefined, undefined]]) {
-      const properties = new Map()
-      runInNewContext(source, {
-        localStorage: {
-          getItem(key) {
-            if (stored === undefined) throw new Error('Storage blocked')
-            return key === 'bilimusic-text-scale' ? stored : null
-          }
-        },
-        document: {
-          addEventListener() {},
-          documentElement: {dataset: {}, style: {setProperty: (name, value) => properties.set(name, value)}}
+  for (const html of [standard, large]) {
+    const script = html.indexOf('<script src="/boot.js"></script>')
+    assert.ok(script >= 0 && script < html.indexOf('<body>'))
+  }
+  for (const [stored, expected] of [...examples, [undefined, undefined]]) {
+    const properties = new Map()
+    runInNewContext(boot, {
+      localStorage: {
+        getItem(key) {
+          if (stored === undefined) throw new Error('Storage blocked')
+          return key === 'bilimusic-text-scale' ? stored : null
         }
-      })
-      assert.equal(properties.get('--text-scale'), expected === undefined ? undefined : String(expected / 100), String(stored))
-    }
+      },
+      document: {
+        addEventListener() {},
+        documentElement: {dataset: {}, style: {setProperty: (name, value) => properties.set(name, value)}}
+      }
+    })
+    assert.equal(properties.get('--text-scale'), expected === undefined ? undefined : String(expected / 100), String(stored))
   }
 })
 

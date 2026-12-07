@@ -54,12 +54,16 @@ test('shared track conversion uses season membership without changing BV/CID ide
   assert.equal(track.id, 'bilibili:BV1GFRFBREe6:38410979580')
   assert.equal(track.chapterContext, true)
   assert.equal(toTrack({...detail, season: undefined}, part).title, detail.title)
+  const numbered = {...part, page: 2, title: '02 22'}
+  const numberedTrack = toTrack({...detail, parts: [part, numbered]}, numbered)
+  assert.equal(numberedTrack.title, '22')
+  assert.equal(numberedTrack.sourceTitleContext.partPage, 2)
 })
 
 test('shared Rust and TypeScript source title fixtures agree', async () => {
   const {readFile} = await import('node:fs/promises')
   const cases = JSON.parse(await readFile('tests/fixtures/source-title.json', 'utf8'))
-  for (const c of cases) assert.equal(sourceTitle(c.video, c.part, c.count, c.chapter, c.series), c.expected)
+  for (const c of cases) assert.equal(sourceTitle(c.video, c.part, c.count, c.chapter, c.series, c.page), c.expected)
 })
 
 test('series prefix removal is contextual and user titles win over all source caches', async () => {

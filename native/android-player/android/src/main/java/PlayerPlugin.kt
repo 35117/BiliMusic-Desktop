@@ -110,6 +110,7 @@ class ResolvedArgs {
 class DownloadPathArgs {
     lateinit var path: String
     var skipExisting: Boolean = false
+    var overwrite: Boolean = false
 }
 
 @InvokeArg
@@ -302,7 +303,7 @@ class PlayerPlugin(
         val args = invoke.parseArgs(DownloadPathArgs::class.java)
         downloadWorker.execute {
             try {
-                val saved = downloadStorage.save(args.path, args.skipExisting)
+                val saved = downloadStorage.save(args.path, args.skipExisting, args.overwrite)
                 if (args.skipExisting) invoke.resolve(JSObject().put("saved", saved)) else invoke.resolve()
             } catch (error: Exception) {
                 invoke.reject(
@@ -524,6 +525,10 @@ class PlayerPlugin(
 
     override fun load(webView: WebView) {
         managedWebView = webView
+        // The WebView triggers the platform long-press haptic by itself, for every long
+        // press, including labels and empty rows where the app has no long-press action.
+        // The app never asks for haptics, so turn the WebView's own feedback off.
+        webView.isHapticFeedbackEnabled = false
         // Own system-bar/IME insets, including Android 15+ enforced edge-to-edge.
         // Keep layout stable; the IME covers the bottom of the WebView.
         androidx.core.view.WindowCompat

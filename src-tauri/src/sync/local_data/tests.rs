@@ -62,6 +62,10 @@ fn seed_device(db: &Database) {
     let c = db.0.lock().unwrap();
     AuthRepository::save_cookie(&c, "bilibili", "SESSDATA=COOKIE-SENTINEL").unwrap();
     c.execute(
+        "INSERT INTO collection_snapshots(reference,snapshot) VALUES('season:1:2','COLLECTION-SNAPSHOT-SENTINEL')",
+        [],
+    ).unwrap();
+    c.execute(
         "INSERT INTO sync_settings VALUES(1,?1)",
         [r#"{"password":"WEBDAV-SENTINEL"}"#],
     )
@@ -70,6 +74,11 @@ fn seed_device(db: &Database) {
         "INSERT INTO downloads(id,track_id,target_path,status) VALUES('download',?1,'DOWNLOAD-PATH','completed')",
         [TRACK],
     ).unwrap();
+    c.execute(
+        "INSERT INTO download_options VALUES('download','DOWNLOAD-OPTIONS-SENTINEL',30280,'original',0)",
+        [],
+    )
+    .unwrap();
     c.execute(
         "INSERT INTO offline_subtitles(bvid,cid,language,language_key,label,ai,lines_json)
          VALUES('BV1xx411c7mD',1,'ai-zh','zh','中文',1,'SUBTITLE-SENTINEL')",
@@ -179,7 +188,11 @@ fn guest_and_account_exports_include_only_active_portable_data() {
             "COOKIE",
             "WEBDAV",
             "DOWNLOAD-PATH",
+            "DOWNLOAD-OPTIONS-SENTINEL",
+            "download_options",
             "SUBTITLE-SENTINEL",
+            "COLLECTION-SNAPSHOT-SENTINEL",
+            "collection_snapshots",
             "CACHE-SENTINEL",
             "DEVICE-LYRIC-TEXT",
             "LOCAL-AUDIO-PATH",
@@ -276,6 +289,10 @@ fn overwrite_restores_portable_data_without_touching_device_data_and_keeps_snaps
         (
             "SELECT lines_json FROM offline_subtitles",
             "SUBTITLE-SENTINEL",
+        ),
+        (
+            "SELECT snapshot FROM collection_snapshots",
+            "COLLECTION-SNAPSHOT-SENTINEL",
         ),
         (
             "SELECT cookie_header FROM auth_session",

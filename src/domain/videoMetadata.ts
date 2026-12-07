@@ -32,7 +32,7 @@ function videoRow(video: SeasonVideo, uploaderId?: number, uploaderName?: string
     id: `bilibili:${video.bvid}:${video.cid}`,
     source: {provider: 'bilibili', bvid: video.bvid, aid: video.aid, cid: video.cid, page: 1, uploaderId, uploaderName},
     chapterContext: Boolean(season),
-    sourceTitleContext: {videoTitle: video.title, partTitle: video.parts?.[0]?.title || video.title, partCount: video.parts?.length || 1, season},
+    sourceTitleContext: {videoTitle: video.title, partTitle: video.parts?.[0]?.title || video.title, partCount: video.parts?.length || 1, partPage: video.parts?.[0]?.page, season},
     title: video.title,
     videoTitle: video.title,
     coverUrl: video.coverUrl,

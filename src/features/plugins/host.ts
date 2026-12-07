@@ -300,7 +300,9 @@ export function installExtensionHost() {
     (row, removed) => pluginEvent('downloads.changed', session => downloadInfo(session, row, removed))
   )
   refreshDownloadEvents = downloadEvents.refresh
+  let appearanceReady = false
   const themes = installExtensionAppearance({
+    ready: () => appearanceReady,
     sources: () => useDesktopExtensions.getState().extensions.flatMap(({manifest}) => themeDeclarations(manifest.contributes?.themes).map(theme => ({plugin: manifest.id, version: manifest.version, theme, pure: isPureTheme(manifest)}))),
     isDisabled(plugin) {
       const snapshot = usePluginStore.getState().snapshot
@@ -339,6 +341,7 @@ export function installExtensionHost() {
         if (current !== snapshot || epoch !== physical) return
         const previous = useDesktopExtensions.getState().extensions
         useDesktopExtensions.setState({extensions})
+        appearanceReady = true
         themes.refresh()
         if (!accountChanging) reconcileScheduledTasks(extensions, taskPorts)
         for (const extension of extensions) {

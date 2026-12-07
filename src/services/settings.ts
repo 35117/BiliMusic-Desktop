@@ -6,6 +6,17 @@ import {load} from '@tauri-apps/plugin-store'
 
 export const settingsFile = 'settings.json'
 
+export async function getAutoMatchLinkedFolders() {
+  const store = await load(settingsFile, {autoSave: true})
+  return (await store.get<boolean>('autoMatchLinkedFolders')) === true
+}
+
+export async function setAutoMatchLinkedFolders(enabled: boolean) {
+  const store = await load(settingsFile, {autoSave: true})
+  await store.set('autoMatchLinkedFolders', enabled)
+  await store.save()
+}
+
 export async function getDownloadDirectory() {
   if (isMobile) return invoke<string>('mobile_download_directory')
   const store = await load(settingsFile, {autoSave: true})

@@ -218,8 +218,9 @@ mod tests {
         for (preference, text) in [
             (Some("en-US"), "example"),
             (Some("zh-CN"), "中文字幕"),
-            (Some("ai-ja"), "AI 字幕"),
-            (None, "AI 字幕"),
+            (Some("ai-zh"), "AI 字幕"),
+            (Some("ai-ja"), "中文字幕"),
+            (None, "中文字幕"),
         ] {
             let frame = caption_timeline(
                 OfflineSubtitleRepository::preferred_lines(&c, bvid, 42, preference).unwrap(),

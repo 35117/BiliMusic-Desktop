@@ -780,9 +780,11 @@
     margin-left: 0;
   }
 }
-.settings-card .theme-options > button:hover:not(.selected) {
-  color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+@media (hover: hover) {
+  .settings-card .theme-options > button:hover:not(.selected) {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+  }
 }
 .settings-card .theme-options > button.selected {
   color: var(--cyan);
@@ -965,9 +967,11 @@
   font-weight: 550;
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
-.settings-card > button:not(.auto-resume-switch):hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--cyan) 32%, var(--line));
-  background: color-mix(in srgb, var(--ink) 5%, var(--panel-raised));
+@media (hover: hover) {
+  .settings-card > button:not(.auto-resume-switch):hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--cyan) 32%, var(--line));
+    background: color-mix(in srgb, var(--ink) 5%, var(--panel-raised));
+  }
 }
 .settings-card strong {
   font-size: var(--text-13-5);

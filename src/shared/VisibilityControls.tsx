@@ -27,14 +27,14 @@ export function VisibilityControls({
   const relevant = rules.filter(r => r.hidden && (r.scope === scope || (scope.startsWith('season:') && tracks.some(t => r.scope === `video:${t.source.bvid}`))))
   return (
     <div className="visibility-tools">
-      <button type="button" className="collection-flat-button" aria-label={shown && exitLabel ? `${exitLabel}，${label}` : label} title={label} aria-pressed={shown} onClick={() => onShow(!shown)}>
-        {shown ? <Eye size={16} /> : <EyeOff size={16} />}
+      <button type="button" className="collection-flat-button inline-action" aria-label={shown && exitLabel ? `${exitLabel}，${label}` : label} title={label} aria-pressed={shown} onClick={() => onShow(!shown)}>
+        {shown ? <Eye /> : <EyeOff />}
         <span>{shown && exitLabel ? exitLabel : label}</span>
       </button>
       {shown && relevant.length > 0 && (
         <button
           type="button"
-          className="collection-flat-button"
+          className="collection-flat-button inline-action"
           aria-label="全部恢复"
           title="全部恢复"
           disabled={busy}
@@ -52,7 +52,7 @@ export function VisibilityControls({
             })()
           }
         >
-          <RotateCcw size={16} />
+          <RotateCcw />
           <span>全部恢复</span>
         </button>
       )}

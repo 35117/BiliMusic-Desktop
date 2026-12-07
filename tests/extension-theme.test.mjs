@@ -1,6 +1,8 @@
 import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {runInNewContext} from 'node:vm'
+import {parse} from 'acorn'
 import {build} from 'esbuild'
 import {buildProject} from '../packages/plugin-tools/project.mjs'
 import {buildPluginArchive, readPluginArchive} from '../packages/plugin-tools/archive.mjs'
@@ -13,6 +15,27 @@ const declaration = manifest.contributes.themes[0]
 const document = JSON.parse(files.get(declaration.entry))
 const assets = Object.fromEntries([...files].filter(([path]) => path.startsWith('assets/')).map(([path, content]) => [path, content.toString('base64')]))
 const candidate = {plugin: manifest.id, version: manifest.version, theme: {id: declaration.id, document, assets}}
+const bootKey = 'bilimusic-extension-theme-boot'
+const preferenceKey = 'bilimusic-extension-theme'
+const bootSource = await readFile('public/boot.js', 'utf8')
+
+function bootFixture(initial = []) {
+  const properties = new Map()
+  const storage = new Map(initial)
+  const meta = new Map()
+  const media = new Map()
+  const localStorage = {getItem: key => storage.get(key), setItem: (...args) => storage.set(...args), removeItem: key => storage.delete(key)}
+  const root = {style: {setProperty: (...args) => properties.set(...args), removeProperty: key => properties.delete(key)}, dataset: {}}
+  const document = {documentElement: root, fonts: new Set(), querySelector: () => ({setAttribute: (...args) => meta.set(...args)}), addEventListener() {}}
+  const window = Object.assign(new EventTarget(), {
+    matchMedia(query) {
+      if (!media.has(query)) media.set(query, Object.assign(new EventTarget(), {matches: false, media: query}))
+      return media.get(query)
+    }
+  })
+  const boot = () => runInNewContext(bootSource, {document, window, localStorage})
+  return {root, properties, storage, document, window, localStorage, meta, boot}
+}
 
 test('Lantern uses the original plugin ID and declares resource-only support across platforms', () => {
   assert.equal(manifest.id, 'bilimusic-examples.lantern')
@@ -107,6 +130,72 @@ test('desktop theme activation, switching, forced colors and disable only clear 
   }
 })
 
+test('both window entries load the ES5 palette before the app paints', async () => {
+  assert.doesNotThrow(() => parse(bootSource, {ecmaVersion: 5}))
+  for (const entry of ['index.html', 'large-screen.html']) {
+    const html = await readFile(entry, 'utf8')
+    assert.match(html, /<link rel="stylesheet" href="\/boot.css"\s*\/?>[\s\S]*<script src="\/boot.js"><\/script>[\s\S]*<\/head>/)
+  }
+})
+
+test('boot paints the sanitized runtime palette and rejects a mismatched, malformed or unsafe snapshot', () => {
+  const fixture = bootFixture([[preferenceKey, `${candidate.plugin}:${candidate.theme.id}`]])
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {value: fixture.localStorage, configurable: true})
+  try {
+    fixture.root.dataset.theme = 'dark'
+    createExtensionTheme(fixture.root, fixture.document).apply(candidate, false)
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor)
+    else delete globalThis.localStorage
+  }
+  const encoded = fixture.storage.get(bootKey)
+  assert.ok(encoded.length < 4096)
+  assert.doesNotMatch(encoded, /url\(|data:image|fonts|assets/)
+  const system = '(prefers-color-scheme: dark)'
+  const forced = '(forced-colors: active)'
+  for (const dark of [true, false]) {
+    const fresh = bootFixture([
+      [bootKey, encoded],
+      ['bilimusic-theme', 'system']
+    ])
+    fresh.window.matchMedia(system).matches = dark
+    fresh.boot()
+    assert.equal(fresh.root.dataset.extensionTheme, candidate.plugin)
+    assert.equal(fresh.properties.get('--base'), dark ? document.dark.background : document.light.background)
+    assert.equal(fresh.meta.get('content'), fresh.properties.get('--base'))
+    assert.ok(fresh.properties.has('--extension-theme-app-shade'))
+  }
+  const unsafe = JSON.parse(encoded)
+  unsafe.dark['--base'] = 'url(https://example.invalid/bg)'
+  const badChannel = JSON.parse(encoded)
+  badChannel.light['--line'] = 'rgba(999, 0, 0, 0.1)'
+  const extraToken = JSON.parse(encoded)
+  extraToken.light['--dangerous'] = '#112233'
+  const suppressed = [
+    ['{', ''],
+    [encoded.repeat(10), ''],
+    [JSON.stringify(unsafe), ''],
+    [JSON.stringify(badChannel), ''],
+    [JSON.stringify(extraToken), ''],
+    [encoded, 'default:'],
+    [encoded, 'other.plugin:'],
+    [encoded, `${candidate.plugin}:unknown`],
+    [encoded, '', true]
+  ]
+  for (const [raw, preferred, highContrast] of suppressed) {
+    const fresh = bootFixture([
+      [bootKey, raw],
+      [preferenceKey, preferred]
+    ])
+    fresh.window.matchMedia(forced).matches = Boolean(highContrast)
+    fresh.boot()
+    assert.equal(fresh.root.dataset.extensionTheme, undefined)
+    assert.equal(fresh.properties.has('--base'), false)
+    assert.equal(fresh.meta.get('content'), '#071019')
+  }
+})
+
 test('theme variants load by scoped version and a superseded response cannot change the installed appearance', async () => {
   const runtime = await build({
     entryPoints: ['src/features/plugins/appearanceRuntime.ts'],
@@ -125,15 +214,14 @@ test('theme variants load by scoped version and a superseded response cannot cha
     ]
   })
   const {installExtensionAppearance} = await import('data:text/javascript;base64,' + Buffer.from(runtime.outputFiles[0].contents).toString('base64'))
-  const rootStyle = new Map()
-  const body = {style: {setProperty: (...args) => rootStyle.set(...args), removeProperty: key => rootStyle.delete(key)}, dataset: {theme: 'dark'}}
-  const window = Object.assign(new EventTarget(), {matchMedia: () => Object.assign(new EventTarget(), {matches: false})})
-  const storage = new Map()
+  const fixture = bootFixture()
+  const {root: body, properties: rootStyle, window, storage} = fixture
+  body.dataset.theme = 'dark'
   const pending = []
   const globals = {
-    document: {documentElement: body, fonts: new Set()},
+    document: fixture.document,
     window,
-    localStorage: {getItem: key => storage.get(key), setItem: (...args) => storage.set(...args)},
+    localStorage: fixture.localStorage,
     MutationObserver: class {
       observe() {}
       disconnect() {}
@@ -178,7 +266,8 @@ test('theme variants load by scoped version and a superseded response cannot cha
     desktop = [hybrid]
     layer.refresh()
     assert.equal(chosen.at(-1), undefined)
-    assert.equal(storage.get('bilimusic-extension-theme'), 'default:')
+    assert.equal(storage.get(preferenceKey), 'default:')
+    assert.equal(storage.has(bootKey), false)
     const restarted = installExtensionAppearance(ports)
     restarted.refresh()
     assert.equal(chosen.at(-1), undefined)
@@ -196,6 +285,55 @@ test('theme variants load by scoped version and a superseded response cannot cha
     reopened.refresh()
     assert.equal(pending.at(-1).args.themeId, 'dawn')
     reopened.stop()
+
+    // A new window paints before the list and full package are available.
+    fixture.boot()
+    const savedBoot = storage.get(bootKey)
+    assert.ok(savedBoot)
+    assert.equal(body.dataset.extensionTheme, otherTheme.plugin)
+    let ready = false
+    const starting = installExtensionAppearance({...ports, ready: () => ready})
+    const requestsAtBoot = pending.length
+    starting.refresh()
+    assert.equal(pending.length, requestsAtBoot)
+    assert.equal(storage.get(bootKey), savedBoot)
+    assert.equal(rootStyle.get('--base'), document.dark.background)
+
+    body.dataset.theme = 'light'
+    starting.refresh()
+    assert.equal(fixture.meta.get('content'), document.light.background)
+    const forced = window.matchMedia('(forced-colors: active)')
+    forced.matches = true
+    forced.dispatchEvent(new Event('change'))
+    assert.equal(body.dataset.extensionTheme, undefined)
+    assert.equal(fixture.meta.get('content'), '#f4f6fa')
+    assert.equal(storage.get(bootKey), savedBoot)
+    forced.matches = false
+    forced.dispatchEvent(new Event('change'))
+    assert.equal(rootStyle.get('--base'), document.light.background)
+
+    ready = true
+    starting.refresh()
+    assert.equal(pending.at(-1).args.themeId, 'dawn')
+    assert.equal(rootStyle.get('--base'), document.light.background)
+    pending.at(-1).resolve({...candidate.theme, id: 'dawn'})
+    await Promise.resolve()
+    assert.equal(fixture.meta.get('content'), document.light.background)
+    // A confirmed uninstall clears the persisted palette.
+    desktop = []
+    starting.refresh()
+    assert.equal(rootStyle.has('--base'), false)
+    assert.equal(storage.has(bootKey), false)
+    starting.stop()
+
+    fixture.storage.set(bootKey, savedBoot)
+    fixture.boot()
+    const beforeList = installExtensionAppearance({...ports, ready: () => false})
+    window.dispatchEvent(new CustomEvent('bilimusic-extension-theme-selected', {detail: {plugin: 'default', themeId: ''}}))
+    assert.equal(body.dataset.extensionTheme, undefined)
+    assert.equal(storage.has(bootKey), false)
+    assert.equal(storage.get(preferenceKey), 'default:')
+    beforeList.stop()
   } finally {
     layer.stop()
     for (const [key, descriptor] of Object.entries(initial)) {
@@ -314,6 +452,8 @@ test('extension palettes override component colors only while active and retain 
   assert.match(themedRule(':root[data-extension-theme] input[type="checkbox"].track-select'), /--checkbox-accent: var\(--cyan\);/)
   assert.doesNotMatch(palette, /var\(--coral\)/)
   for (const [token, base] of [
+    ['lyric-active', 'ink'],
+    ['lyric-unsung', 'muted'],
     ['blue', 'cyan'],
     ['faint', 'muted'],
     ['range-track', 'panel-raised'],
@@ -342,4 +482,146 @@ test('extension palettes override component colors only while active and retain 
       )
     }
   }
+})
+
+test('word highlights follow extension palettes and separate sung words from the background blend', async () => {
+  const css = await readFile('src/styles/extension-theme.css', 'utf8')
+  const [, mixed] = css.split('@supports (color: color-mix(in srgb, white, black)) {')
+  const dark = mixed.match(/:root\[data-extension-theme\] \{([^}]+)}/)[1]
+  const light = mixed.match(/:root\[data-extension-theme\]\[data-theme="light"\] \{([^}]+)}/)[1]
+  const luminance = channels => channels.reduce((sum, channel, index) => sum + (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][index], 0)
+  const contrast = (a, b) => {
+    const [low, high] = [luminance(a), luminance(b)].sort((a, b) => a - b)
+    return (high + 0.05) / (low + 0.05)
+  }
+  for (const [name, rule, base, ink, muted, cyan, separation, readability] of [
+    ['Nord Dark', dark, '#2e3440', '#eceff4', '#d8dee9', '#88c0d0', 2.4, 3.5],
+    ['Nord Light', light, '#eceff4', '#2e3440', '#4c566a', '#4b6a91', 3.8, 2.2],
+    ['Solarized Dark', dark, '#002b36', '#93a1a1', '#8b9b9d', '#2ca9a0', 2.3, 2.2],
+    ['Gruvbox Dark', dark, '#282828', '#ebdbb2', '#a89984', '#fabd2f', 2.7, 3.4]
+  ]) {
+    const palette = {base, ink, muted, cyan}
+    const rgb = token =>
+      palette[token]
+        .slice(1)
+        .match(/../g)
+        .map(channel => parseInt(channel, 16) / 255)
+    const mix = (declaration, target) => {
+      assert.ok(declaration, `${name} must mix ink toward ${target}`)
+      const weight = Number(declaration[1]) / 100
+      const other = rgb(target)
+      return rgb('ink').map((channel, index) => channel * weight + other[index] * (1 - weight))
+    }
+    const sung = mix(rule.match(/--lyric-active: color-mix\(in srgb, var\(--ink\) (\d+)%, var\(--cyan\)\);/), 'cyan')
+    const unsung = mix(rule.match(/--lyric-unsung: color-mix\(in srgb, var\(--ink\) (\d+)%, var\(--base\)\);/), 'base')
+    const background = rgb('base')
+    assert.ok(contrast(sung, unsung) >= separation, `${name} sung/unsung separation`)
+    assert.ok(contrast(unsung, background) >= readability, `${name} unsung/background readability`)
+    assert.ok(contrast(sung, background) > contrast(unsung, background), `${name} sung words have more contrast against the background`)
+  }
+})
+
+test('boot restores only a six-digit image backdrop and keeps the native theme color in sync', () => {
+  const initial = bootFixture()
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {value: initial.localStorage, configurable: true})
+  try {
+    createExtensionTheme(initial.root, initial.document).apply(candidate, false)
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage)
+    else delete globalThis.localStorage
+  }
+  const snapshot = JSON.parse(initial.storage.get(bootKey))
+  const fixture = bootFixture([['bilimusic-theme', 'light']])
+  const backdropToken = '--extension-theme-app-backdrop'
+  const compositeToken = '--extension-theme-app-color'
+  const restore = appBackdrop => {
+    fixture.storage.set(bootKey, JSON.stringify({...snapshot, appBackdrop}))
+    fixture.boot()
+  }
+  restore('#462719')
+  assert.equal(fixture.properties.get(backdropToken), '#462719')
+  assert.equal(fixture.properties.get(compositeToken), '#ded1c3')
+  assert.equal(fixture.meta.get('content'), fixture.properties.get(compositeToken))
+  for (const malformed of ['#abc', '#12345678', '#12345g', 'rgba(10, 20, 30, 0.2)', 'url(data:image/png;base64,a)', null, 123456, undefined]) {
+    restore(malformed)
+    assert.equal(fixture.properties.has(backdropToken), false)
+    assert.equal(fixture.properties.has(compositeToken), false)
+    assert.equal(fixture.meta.get('content'), document.light.background)
+  }
+})
+
+test('runtime retains the boot backdrop and decoded image until a matching replacement is ready', async () => {
+  const fixture = bootFixture()
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const imageConstructor = Object.getOwnPropertyDescriptor(globalThis, 'Image')
+  Object.defineProperty(globalThis, 'Image', {value: class {}, configurable: true})
+  Object.defineProperty(globalThis, 'localStorage', {value: fixture.localStorage, configurable: true})
+  const backdrop = '--extension-theme-app-backdrop'
+  const background = '--extension-theme-backgrounds-app'
+  const images = []
+  Object.assign(fixture.document, {
+    createElement(tag) {
+      if (tag === 'img') {
+        const image = {}
+        images.push(image)
+        return image
+      }
+      return {
+        getContext: () => ({
+          drawImage(_image, x, y, width, height) {
+            assert.deepEqual([x, y, width, height], [0, 0, 16, 16])
+          },
+          getImageData: () => ({data: [70, 39, 25, 255, 255, 255, 255, 0]})
+        })
+      }
+    }
+  })
+  try {
+    fixture.root.dataset.theme = 'light'
+    fixture.root.dataset.extensionTheme = candidate.plugin
+    fixture.properties.set(backdrop, '#462719')
+    const theme = createExtensionTheme(fixture.root, fixture.document)
+    theme.apply(candidate, false)
+    assert.equal(fixture.properties.get(backdrop), '#462719')
+    assert.equal(fixture.properties.has(background), false)
+    images[0].onload()
+    await Promise.resolve()
+    assert.equal(fixture.properties.get(backdrop), '#462719')
+    assert.equal(JSON.parse(fixture.storage.get(bootKey)).appBackdrop, '#462719')
+    assert.equal(fixture.meta.get('content'), '#ded1c3')
+
+    const previousImage = fixture.properties.get(background)
+    const replacement = {...candidate, version: '2.0.0', theme: {...candidate.theme}}
+    theme.apply(replacement, false)
+    assert.equal(fixture.properties.get(background), previousImage)
+    assert.equal(fixture.properties.get(backdrop), '#462719')
+    assert.equal(fixture.root.dataset.extensionThemeBackgrounds.split(' ').includes('app'), true)
+    theme.apply(undefined, false)
+    images[1].onload()
+    await Promise.resolve()
+    assert.equal(fixture.properties.has(background), false)
+    assert.equal(fixture.properties.has(backdrop), false)
+    assert.equal(fixture.storage.has(bootKey), false)
+
+    theme.apply(candidate, false)
+    await Promise.resolve()
+    fixture.root.dataset.theme = 'dark'
+    theme.apply(candidate, false)
+    await Promise.resolve()
+    assert.equal(images.length, 2)
+    assert.equal(fixture.properties.get(background), previousImage)
+    assert.equal(fixture.meta.get('content'), '#271911')
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage)
+    else delete globalThis.localStorage
+    if (imageConstructor) Object.defineProperty(globalThis, 'Image', imageConstructor)
+    else delete globalThis.Image
+  }
+})
+
+test('the themed canvas and toolbars use a continuous background during startup and selection', async () => {
+  const css = await readFile('src/styles/extension-theme.css', 'utf8')
+  assert.match(css, /:root\[data-extension-theme\] \.app-shell\s*\{[^}]*var\(--extension-theme-app-backdrop, var\(--base\)\)/)
+  assert.match(css, /:root\[data-extension-theme\] \.playlist-sticky-toolbar\s*\{[^}]*position: static;[^}]*background: transparent;/)
 })

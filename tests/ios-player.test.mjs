@@ -269,6 +269,17 @@ test('native same-track repeats refresh recents once per logical session; source
   iosTest.event({...sample, sessionId: 'second-play', sourceRevision: 3, position: 0})
   assert.equal(iosTest.events.filter(e => e === 'bilimusic-recent-changed').length, 2)
 })
+test('iOS fallback previous switches on the first tap without seeking the current track', async () => {
+  const {usePlayerStore: store} = setup()
+  await store.getState().playFromList([track('1'), track('2')], '2')
+  iosTest.event({id: '2', position: 30, status: 'playing'})
+  assert.equal(store.getState().progressSeconds, 30)
+  await store.getState().previous()
+  assert.equal(store.getState().current.id, '1')
+  assert.equal(iosTest.plays.at(-1)[0].id, '1')
+  assert.ok(!iosTest.controls.some(([action]) => action === 'seek'))
+})
+
 test('mobile foreground transport shares the autonomous native shuffle history and ignores echoed actions', async () => {
   const {usePlayerStore: s} = setup()
   await s.getState().playFromList([track('1'), track('2')], '1')

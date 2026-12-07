@@ -3,7 +3,7 @@ import type {Track} from './track'
 import {firstSongQuery} from './songIdentity'
 import {importedPresentation, sourceTrack} from './importedPresentation'
 
-export type SourceTitleContext = {videoTitle: string; partTitle: string; partCount: number; chapterContext?: boolean; season?: SeasonSummary}
+export type SourceTitleContext = {videoTitle: string; partTitle: string; partCount: number; partPage?: number; chapterContext?: boolean; season?: SeasonSummary}
 export function withoutLegacyCatalog(context: SourceTitleContext) {
   const season = context.season
   // Older queues used synthetic seasons for linked folders and creator uploads.
@@ -19,6 +19,22 @@ const identity = (value: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, '')
 const trimSeparator = (value: string) => value.replace(/^[\s:：|丨/·,，—–\-\]】)）]+/, '').trim()
+
+/** "02 22" is part 2: a leading number is a track number only when it is the part's own page. */
+export function withoutTrackNumber(part: string, page?: number) {
+  if (!page) return undefined
+  const text = part.trimStart(),
+    lower = text.toLowerCase(),
+    prefix = ['part', '第', 'p'].find(item => lower.startsWith(item))
+  const rest = text.slice(prefix?.length ?? 0),
+    digits = /^\d{1,3}/.exec(rest)?.[0]
+  if (!digits || Number(digits) !== page) return undefined
+  const after = rest.slice(digits.length),
+    separator = /^(?:\s+|[.:：、)）\]】·\-—集话期]\s*)/.exec(after)?.[0]
+  if (!separator) return undefined
+  const stripped = after.slice(separator.length).trim()
+  return stripped && !genericPart(stripped) ? stripped : undefined
+}
 
 /** Only remove a verified series prefix, at a word / chapter boundary. */
 export function withoutSeriesPrefix(title: string, series = '') {
@@ -40,16 +56,16 @@ export function withoutSeriesPrefix(title: string, series = '') {
 }
 
 /** A season contains independent single-P videos as well as multi-P chapters. */
-export function sourceTitle(videoTitle: string, partTitle: string, partCount: number, chapter: boolean, seriesTitle = '') {
+export function sourceTitle(videoTitle: string, partTitle: string, partCount: number, chapter: boolean, seriesTitle = '', partPage?: number) {
   const part = partTitle.trim()
   const useful = part && !genericPart(part)
-  const base = useful && (partCount > 1 || chapter) ? part : videoTitle.trim()
+  const base = useful && (partCount > 1 || chapter) ? (withoutTrackNumber(part, partPage) ?? part) : videoTitle.trim()
   return chapter || partCount > 1 ? withoutSeriesPrefix(base, seriesTitle) : base
 }
 
 export function contentTitle(context: SourceTitleContext) {
   context = withoutLegacyCatalog(context)
-  const title = sourceTitle(context.videoTitle, context.partTitle, context.partCount, Boolean(context.season || context.chapterContext), context.season?.title)
+  const title = sourceTitle(context.videoTitle, context.partTitle, context.partCount, Boolean(context.season || context.chapterContext), context.season?.title, context.partPage)
   // Music presentation wrappers have explicit evidence. Arbitrary book / film
   // quotes must not become a song name or silently select one song in a medley.
   if (!context.season && context.partCount === 1 && /录音棚|录音室|戴上耳机听|【(?:私藏馆|音乐分享|音乐推荐)】/.test(title)) {
@@ -72,6 +88,12 @@ export function withTrackTitle(track: Track): Track {
 
 type SeriesHeading = {kind?: string; title?: string; collectionRef?: string}
 type SubtitleTrack = Pick<Track, 'artist' | 'sourceTitleContext' | 'titleOverridden' | 'importedEntry'> & {id?: string; source: Pick<Track['source'], 'uploaderName'>}
+export function trackSeasonReference(track: Pick<Track, 'sourceTitleContext'>) {
+  const context = track.sourceTitleContext
+  const season = context && withoutLegacyCatalog(context).season
+  return season && `season:${season.uploaderId}:${season.id}`
+}
+
 export function hasSeriesHeading(track: Pick<Track, 'sourceTitleContext'>, heading?: SeriesHeading) {
   const season = track.sourceTitleContext?.season
   return Boolean(season && (heading?.collectionRef === `season:${season.uploaderId}:${season.id}` || (heading?.kind === 'season' && identity(heading.title || '') === identity(season.title))))

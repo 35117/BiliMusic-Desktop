@@ -124,6 +124,13 @@ pub async fn run<T>(
         (DiagnosticOutcome::Cancelled, Some("account_changed"))
     } else if usage.retry_after_ms > 0 {
         (DiagnosticOutcome::Failed, Some("rate_limited"))
+    } else if automatic
+        && failed
+        && usage.last_error_status.is_none()
+        && usage.connectivity_failures > 0
+        && usage.connectivity_failures == usage.failed_requests
+    {
+        (DiagnosticOutcome::Skipped, Some("offline_unavailable"))
     } else if failed {
         (
             DiagnosticOutcome::Failed,
@@ -392,6 +399,90 @@ mod tests {
         drop(c);
         std::fs::remove_dir_all(db.1).unwrap();
     }
+    #[tokio::test]
+    async fn offline_background_sync_backs_off_without_a_failed_diagnostic() {
+        struct OfflineDns;
+        impl reqwest::dns::Resolve for OfflineDns {
+            fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
+                Box::pin(async {
+                    Err(std::io::Error::from(std::io::ErrorKind::NetworkUnreachable).into())
+                })
+            }
+        }
+
+        for (automatic, http_status, expected) in [
+            (true, None, DiagnosticOutcome::Skipped),
+            (false, None, DiagnosticOutcome::Failed),
+            (true, Some(500), DiagnosticOutcome::Failed),
+        ] {
+            let (db, state) = fixture();
+            let diagnostics = Diagnostics::open(db.1.join("diagnostics"));
+            let profile = crate::interface::media::profile(&db);
+            let result = run::<()>(
+                Some(diagnostics.clone()),
+                &db,
+                &state,
+                Domain::Library,
+                automatic,
+                async {
+                    if let Some(status) = http_status {
+                        traffic::bridge_started(0);
+                        traffic::bridge_finished(Some(status));
+                        return Err("server error".into());
+                    }
+                    let client = reqwest::Client::builder()
+                        .no_proxy()
+                        .dns_resolver(std::sync::Arc::new(OfflineDns))
+                        .build()
+                        .unwrap();
+                    traffic::send(client.get("http://offline.test"))
+                        .await
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                },
+                |_| (false, false, false),
+            )
+            .await;
+            assert!(result.is_err());
+            let records = diagnostics
+                .snapshot_filtered(profile, None, Some(Area::Sync))
+                .await
+                .unwrap();
+            assert_eq!(records.len(), 2);
+            assert!(records.iter().any(|record| {
+                record.event.outcome == expected
+                    && record.event.http == http_status
+                    && record.event.code.as_deref()
+                        == Some(if expected == DiagnosticOutcome::Skipped {
+                            "offline_unavailable"
+                        } else {
+                            "transfer_failed"
+                        })
+            }));
+            assert!(
+                run(
+                    None,
+                    &db,
+                    &SyncState::default(),
+                    Domain::Library,
+                    true,
+                    async {
+                        panic!("failed attempt did not persist scheduler backoff");
+                        #[allow(unreachable_code)]
+                        Ok(())
+                    },
+                    |_| (false, false, false),
+                )
+                .await
+                .unwrap()
+                .is_none()
+            );
+            diagnostics.flush_on_exit();
+            drop(diagnostics);
+            std::fs::remove_dir_all(db.1).unwrap();
+        }
+    }
+
     #[tokio::test]
     async fn server_limit_survives_restart_and_still_gates_manual_work() {
         let (db, state) = fixture();
