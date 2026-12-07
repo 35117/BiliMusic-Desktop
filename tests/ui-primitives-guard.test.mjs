@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readdir, readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import test from 'node:test'
+import postcss from 'postcss'
 
 async function sources(root, extensions) {
   const files = await readdir(root, {recursive: true})
@@ -119,4 +120,26 @@ test('queue, video parts and creator toolbar buttons share their action and glyp
   assert.match(queue, /\.queue-sheet \.queue-header-actions\s*\{\s*--toolbar-action-width:44px;\s*--toolbar-action-height:44px;/)
   assert.doesNotMatch(queue, /\.queue-header-actions[^{}]*\.locate-current-button/)
   assert.doesNotMatch(creators, /\.creator-video-sort\s*>\s*button/)
+})
+
+test('floating list actions own button typography and fit a responsive grid without horizontal scrolling', async () => {
+  const contractPath = 'src/shared/floating-list-actions.css'
+  const group = '.floating-list-actions > .floating-list-action-group'
+  const styles = await sources('src', /\.css$/)
+  const contract = styles.find(([path]) => path === contractPath)[1]
+  assert.match(contract, /\.floating-list-action-group button\s*\{[^}]*font-size:\s*var\(--text-13\)/)
+  assert.match(contract, /\.floating-list-action-group button\s*\{[^}]*font-size:\s*var\(--text-11\)/)
+  assert.match(contract, /\.floating-list-action-group button > svg\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px/)
+  assert.match(contract, /\.floating-list-action-group button > svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px/)
+  assert.ok(contract.includes(`${group}[data-wrap]`))
+  assert.match(contract, /grid-template-columns:\s*repeat\(3,\s*1fr\)/)
+  for (const [path, css] of styles) {
+    postcss.parse(css).walkRules(rule => {
+      if (!/\.(?:floating-list-actions|floating-list-action-group|download-selection-bar|linked-bulk-actions|track-bulk-actions)\b/.test(rule.selector)) return
+      rule.walkDecls(({prop, value}) => {
+        if (prop === 'overflow-x' || prop === 'overflow') assert.doesNotMatch(value, /\b(?:auto|scroll)\b/, path)
+        if (path !== contractPath) assert.doesNotMatch(prop, /^font(?:-size)?$/, path)
+      })
+    })
+  }
 })

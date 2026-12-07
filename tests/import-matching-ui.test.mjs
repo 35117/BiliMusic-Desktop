@@ -76,7 +76,7 @@ test('Bilibili copies can replace a video while completion still requires import
   assert.equal(html.includes('data-can-replace="true"'), true)
   assert.equal(html.includes('补全未匹配'), false)
 })
-test('playlist browsing and multiple selection keep their actions in one sticky region', () => {
+test('playlist browsing and multiple selection keep their actions in one toolbar region', () => {
   const html = render(LibraryView, {playlist})
   assert.match(html, /class="playlist-sticky-toolbar"><div class="track-selection-toolbar"><div class="track-selection-normal"><div class="library-list-toolbar"/)
   globalThis.importUiSelecting = true

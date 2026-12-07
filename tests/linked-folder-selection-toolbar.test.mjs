@@ -14,7 +14,7 @@ globalThis.IntersectionObserver = class {
   observe() {}
   disconnect() {}
 }
-const {createElement} = require('react')
+const {createElement, Fragment} = require('react')
 const {QueryClient, QueryClientProvider} = require('@tanstack/react-query')
 const {cleanup, fireEvent, render, within} = require('@testing-library/react')
 
@@ -22,7 +22,8 @@ const bundle = await build({
   stdin: {
     contents: `export {LinkedFolderView} from './src/features/library/LinkedFolderView'
     export {VideoPartsList} from './src/features/library/VideoPartsList'
-    export {linkedFolderKey} from './src/services/linkedFolders'`,
+    export {linkedFolderKey} from './src/services/linkedFolders'
+    export {FloatingListAction, FloatingListActions, FloatingListActionStatus} from './src/shared/FloatingListActions'`,
     resolveDir: process.cwd()
   },
   bundle: true,
@@ -36,7 +37,7 @@ const bundle = await build({
 })
 const mod = {exports: {}}
 new Function('exports', 'require', 'module', bundle.outputFiles[0].text)(mod.exports, require, mod)
-const {LinkedFolderView, VideoPartsList, linkedFolderKey} = mod.exports
+const {LinkedFolderView, VideoPartsList, linkedFolderKey, FloatingListAction, FloatingListActions, FloatingListActionStatus} = mod.exports
 
 const page = document.querySelector('.mobile-page')
 const pill = () => page.querySelector('.floating-list-actions')
@@ -82,7 +83,7 @@ test('linked-folder selection preserves its toolbar and cards and portals action
   assert.deepEqual(
     within(bulk)
       .getAllByRole('button')
-      .map(button => button.textContent),
+      .map(button => button.getAttribute('aria-label')),
     ['下一首播放', '加入歌单', '下载所选', '自动匹配', '移除所选']
   )
   assert.equal(toolbar.contains(bulk), false)
@@ -111,4 +112,19 @@ test('shared track batch actions appear after select all and disappear after cle
   assert.equal(pill(), null)
   assert(view.getByText('已选 0 首'))
   assert(view.getByRole('button', {name: '完成'}))
+})
+
+test('floating grid wraps six visible actions and keeps progress outside the action group', () => {
+  function Actions({count}) {
+    const buttons = Array.from({length: count}, (_, index) => createElement(FloatingListAction, {key: index, label: `操作 ${index + 1}`, short: '操作', icon: createElement('svg')}))
+    return createElement(FloatingListActions, {label: '测试操作'}, ...buttons.slice(0, 5), count > 5 && createElement(Fragment, {key: 'last'}, buttons[5], createElement(FloatingListActionStatus, null, createElement('span', {role: 'status'}, '匹配中 1/2'))))
+  }
+  const view = render(createElement(Actions, {count: 5}), {container: page.appendChild(document.createElement('main'))})
+  const group = within(page).getByRole('group', {name: '测试操作'})
+  assert.equal(group.hasAttribute('data-wrap'), false)
+  view.rerender(createElement(Actions, {count: 6}))
+  assert.equal(group.hasAttribute('data-wrap'), true)
+  assert.equal(group.querySelectorAll(':scope > button > svg').length, 6)
+  assert.equal(within(group).queryByRole('status'), null)
+  assert.equal(within(pill()).getByRole('status').textContent, '匹配中 1/2')
 })

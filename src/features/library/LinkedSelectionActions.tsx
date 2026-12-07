@@ -1,7 +1,7 @@
 import {ConfirmRemovalDialog} from '../../shared/ConfirmRemovalDialog'
 import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {Download, FolderPlus, ListPlus, Sparkles, Trash2} from '../../shared/icons'
-import {FloatingListActions} from '../../shared/FloatingListActions'
+import {FloatingListAction, FloatingListActions} from '../../shared/FloatingListActions'
 import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage, removeLinkedVideos} from '../../services/desktopApi'
 import type {LinkedFolder} from '../../domain/bilibili'
@@ -111,39 +111,23 @@ export function LinkedSelectionActions({
     <>
       {renderToolbar ? renderToolbar(controls) : selection.selecting && controls}
       {selection.selecting && selectedCount > 0 && (
-        <FloatingListActions>
-          <div className="track-bulk-actions linked-bulk-actions" role="group" aria-label="视频批量操作">
-            <button type="button" className="ui-btn ui-btn-ghost" data-focus="linked-play-next" disabled={busy} onClick={() => void apply('queue')}>
-              <ListPlus size={16} />
-              下一首播放
-            </button>
-            <button type="button" className="ui-btn ui-btn-ghost" data-focus="linked-add-to-playlist" disabled={busy} onClick={() => void apply('playlist')}>
-              <FolderPlus size={16} />
-              加入歌单
-            </button>
-            <button type="button" className="ui-btn ui-btn-ghost" data-focus="linked-download" disabled={busy} onClick={() => void apply('download')}>
-              <Download size={16} />
-              下载所选
-            </button>
-            <button
-              type="button"
-              className="ui-btn ui-btn-ghost"
-              data-focus="linked-auto-match"
-              title="同时匹配歌曲信息与歌词"
-              disabled={busy || !matching.canStart}
-              onClick={() => {
-                setMessage('')
-                void matching.start(selection.selected)
-              }}
-            >
-              <Sparkles size={16} />
-              自动匹配
-            </button>
-            <button type="button" className="ui-btn ui-btn-ghost action-danger" data-focus="linked-remove-selected" title="每次最多移除 50 个视频" disabled={busy || selectedCount > 50} onClick={() => setConfirmed(selection.selected.map(track => track.source.bvid))}>
-              <Trash2 size={16} />
-              移除所选
-            </button>
-          </div>
+        <FloatingListActions label="视频批量操作">
+          <FloatingListAction label="下一首播放" short="下一首" icon={<ListPlus />} data-focus="linked-play-next" disabled={busy} onClick={() => void apply('queue')} />
+          <FloatingListAction label="加入歌单" short="加歌单" icon={<FolderPlus />} data-focus="linked-add-to-playlist" disabled={busy} onClick={() => void apply('playlist')} />
+          <FloatingListAction label="下载所选" short="下载" icon={<Download />} data-focus="linked-download" disabled={busy} onClick={() => void apply('download')} />
+          <FloatingListAction
+            label="自动匹配"
+            short="匹配"
+            icon={<Sparkles />}
+            data-focus="linked-auto-match"
+            title="同时匹配歌曲信息与歌词"
+            disabled={busy || !matching.canStart}
+            onClick={() => {
+              setMessage('')
+              void matching.start(selection.selected)
+            }}
+          />
+          <FloatingListAction danger label="移除所选" short="移除" icon={<Trash2 />} data-focus="linked-remove-selected" title="每次最多移除 50 个视频" disabled={busy || selectedCount > 50} onClick={() => setConfirmed(selection.selected.map(track => track.source.bvid))} />
         </FloatingListActions>
       )}
       {selection.selecting && feedback && (

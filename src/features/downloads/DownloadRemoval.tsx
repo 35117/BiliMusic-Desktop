@@ -1,3 +1,4 @@
+import {FloatingListAction, FloatingListActions} from '../../shared/FloatingListActions'
 import {useEffect, useRef, useState} from 'react'
 import {useQueryClient} from '@tanstack/react-query'
 import {Check, ListChecks, Trash2} from '../../shared/icons'
@@ -171,14 +172,11 @@ export function DownloadSelectionControls({removal, onMatched, actions}: {readon
 export function DownloadSelectionBar({removal, onMatched, children}: {readonly removal: Removal; readonly onMatched: () => void; readonly children?: React.ReactNode}) {
   const matchable = removal.selected.flatMap(record => (record.status === 'completed' && record.track ? [record.track] : []))
   return (
-    <div className="download-selection-bar" role="group" aria-label="下载批量操作">
-      <button type="button" className="ui-btn ui-btn-ghost action-danger" disabled={!removal.selectedCount || removal.removing} onClick={removal.requestSelected}>
-        <Trash2 size={15} aria-hidden="true" />
-        删除所选
-      </button>
+    <FloatingListActions label="下载批量操作">
+      <FloatingListAction danger label="删除所选" short="删除" icon={<Trash2 />} disabled={!removal.selectedCount || removal.removing} onClick={removal.requestSelected} />
       {children}
-      <BatchMatchButton tracks={matchable} onMatched={onMatched} />
-    </div>
+      <BatchMatchButton floating tracks={matchable} onMatched={onMatched} />
+    </FloatingListActions>
   )
 }
 

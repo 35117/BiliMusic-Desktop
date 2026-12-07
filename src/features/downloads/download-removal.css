@@ -27,10 +27,7 @@
   gap:0;
   background:transparent;
 }
-.download-selection-controls > button > svg,
-.download-selection-bar > button > svg,
-.download-selection-bar .batch-match-control > button > svg { margin-right:5px; }
-.download-selection-bar .batch-match-control > button { gap:0; }
+.download-selection-controls > button > svg { margin-right:5px; }
 .downloads-toolbar > .download-selection-done,
 .download-selection-controls > .download-selection-done,
 .download-selection-controls > .download-selection-done:hover { color:var(--cyan);font-weight:600; }

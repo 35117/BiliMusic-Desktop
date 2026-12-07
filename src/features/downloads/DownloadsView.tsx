@@ -12,7 +12,7 @@ import {directoryRows, downloadQueueSource, downloadCount, downloadTitle, matche
 import {isIOS, isAndroid} from '../../services/platform'
 import {cancelDownload, pauseActiveDownload, removeQueuedTrack, resumeDownload, useDownloadBatch, visibleDownloadQueue} from './downloadBatch'
 import {focusSearch} from '../../shared/focusSearch'
-import {FloatingListActions} from '../../shared/FloatingListActions'
+import {FloatingListAction} from '../../shared/FloatingListActions'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {ArrowLeft, Check, CheckCircle2, ChevronRight, Download, Folder, FolderOutput, ListChecks, LoaderCircle, Minus, Pause, Play, RotateCcw, Search, Share, Trash2, TriangleAlert, X} from '../../shared/icons'
 import {useEffect, useMemo, useRef, useState, type MouseEvent} from 'react'
@@ -335,20 +335,10 @@ export function DownloadsView({active = true}: {active?: boolean} = {}) {
         </div>
       )}
       {showBulkActions && (
-        <FloatingListActions>
-          <DownloadSelectionBar removal={removal} onMatched={() => void refetchDownloads({cancelRefetch: false})}>
-            {selectedRetries.length > 0 && (
-              <button className="ui-btn ui-btn-ghost" type="button" disabled={removal.removing || offline.offline} onClick={retrySelected}>
-                重试
-              </button>
-            )}
-            {(isAndroid || isIOS) && selectedExports.length > 0 && (
-              <button className="ui-btn ui-btn-ghost" type="button" disabled={exporting || removal.removing} onClick={() => void exportFiles(selectedExports)}>
-                导出
-              </button>
-            )}
-          </DownloadSelectionBar>
-        </FloatingListActions>
+        <DownloadSelectionBar removal={removal} onMatched={() => void refetchDownloads({cancelRefetch: false})}>
+          {selectedRetries.length > 0 && <FloatingListAction label="重试所选" short="重试" icon={<RotateCcw />} disabled={removal.removing || offline.offline} onClick={retrySelected} />}
+          {(isAndroid || isIOS) && selectedExports.length > 0 && <FloatingListAction label="导出" short="导出" icon={isIOS ? <Share /> : <FolderOutput />} disabled={exporting || removal.removing} onClick={() => void exportFiles(selectedExports)} />}
+        </DownloadSelectionBar>
       )}
       {notice && (
         <p className="batch-message" role="status">

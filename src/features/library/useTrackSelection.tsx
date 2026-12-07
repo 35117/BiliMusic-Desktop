@@ -3,7 +3,7 @@ import {BatchMatchButton} from './BatchMatchButton'
 import {LinkedMatchButton} from './LinkedMatchControls'
 import {accountEpoch} from '../../services/accountScope'
 import {useEffect, useRef, useState} from 'react'
-import {FloatingListActions} from '../../shared/FloatingListActions'
+import {FloatingListAction, FloatingListActions} from '../../shared/FloatingListActions'
 import {Download, EyeOff, FolderPlus, ListPlus, Trash2} from '../../shared/icons'
 import type {Track} from '../../domain/track'
 import {commandErrorMessage} from '../../services/desktopApi'
@@ -106,73 +106,56 @@ export function BatchTrackActions({
         </button>
       </div>
       {selected.length > 0 && (
-        <FloatingListActions>
-          <div className="collection-actions track-bulk-actions" role="group" aria-label="曲目批量操作">
-            <button
-              disabled={removing}
-              onClick={() => {
-                usePlayerStore.getState().playNext(selected)
-                setMessage(`已将 ${selected.length} 首设为下一首播放`)
-              }}
-            >
-              <ListPlus size={16} />
-              下一首播放
-            </button>
-            <button
+        <FloatingListActions label="曲目批量操作" status={message}>
+          <FloatingListAction
+            label="下一首播放"
+            short="下一首"
+            icon={<ListPlus />}
+            disabled={removing}
+            onClick={() => {
+              usePlayerStore.getState().playNext(selected)
+              setMessage(`已将 ${selected.length} 首设为下一首播放`)
+            }}
+          />
+          <FloatingListAction
+            label="加入歌单"
+            short="加歌单"
+            icon={<FolderPlus />}
+            disabled={removing}
+            onClick={() => {
+              setRemoving(true)
+              try {
+                const scope = accountEpoch()
+                if (scope === accountEpoch()) onChoosePlaylist(selected)
+              } catch (cause) {
+                setMessage(commandErrorMessage(cause))
+              } finally {
+                setRemoving(false)
+              }
+            }}
+          />
+          {selected.some(track => track.source.provider === 'bilibili') && <FloatingListAction label="下载所选" short="下载" icon={<Download />} disabled={downloading || removing} onClick={() => void download()} />}
+          {linkedFolderId ? <LinkedMatchButton folderId={linkedFolderId} tracks={selected} /> : allowAutoMatch && <BatchMatchButton floating tracks={selected} onMatched={onMatched} />}
+          {onHide && (
+            <FloatingListAction
+              label="隐藏所选"
+              short="隐藏"
+              icon={<EyeOff />}
               disabled={removing}
               onClick={() => {
                 setRemoving(true)
-                try {
-                  const scope = accountEpoch()
-                  if (scope === accountEpoch()) onChoosePlaylist(selected)
-                } catch (cause) {
-                  setMessage(commandErrorMessage(cause))
-                } finally {
-                  setRemoving(false)
-                }
+                void onHide(selected)
+                  .catch(e => {
+                    setMessage(commandErrorMessage(e))
+                  })
+                  .finally(() => {
+                    setRemoving(false)
+                  })
               }}
-            >
-              <FolderPlus size={16} />
-              加入歌单
-            </button>
-            {selected.some(track => track.source.provider === 'bilibili') && (
-              <button disabled={downloading || removing} onClick={() => void download()}>
-                <Download size={16} />
-                下载所选
-              </button>
-            )}
-            {linkedFolderId ? <LinkedMatchButton folderId={linkedFolderId} tracks={selected} /> : allowAutoMatch && <BatchMatchButton tracks={selected} onMatched={onMatched} />}
-            {onHide && (
-              <button
-                disabled={removing}
-                onClick={() => {
-                  setRemoving(true)
-                  void onHide(selected)
-                    .catch(e => {
-                      setMessage(commandErrorMessage(e))
-                    })
-                    .finally(() => {
-                      setRemoving(false)
-                    })
-                }}
-              >
-                <EyeOff size={16} />
-                隐藏所选
-              </button>
-            )}
-            {onRemove && (
-              <button disabled={removing} onClick={() => setConfirmRemove(selected)}>
-                移除所选
-              </button>
-            )}
-            {onDelete && (
-              <button disabled={removing} onClick={() => onDelete(selected)}>
-                <Trash2 size={16} />
-                删除
-              </button>
-            )}
-            {message && <span role="status">{message}</span>}
-          </div>
+            />
+          )}
+          {onRemove && <FloatingListAction danger label="移除所选" short="移除" icon={<Trash2 />} disabled={removing} onClick={() => setConfirmRemove(selected)} />}
+          {onDelete && <FloatingListAction danger label="删除" short="删除" icon={<Trash2 />} disabled={removing} onClick={() => onDelete(selected)} />}
         </FloatingListActions>
       )}
       {confirmRemove && onRemove && (

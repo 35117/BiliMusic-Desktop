@@ -483,3 +483,108 @@ test('extension palettes override component colors only while active and retain 
     }
   }
 })
+
+test('boot restores only a six-digit image backdrop and keeps the native theme color in sync', () => {
+  const initial = bootFixture()
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {value: initial.localStorage, configurable: true})
+  try {
+    createExtensionTheme(initial.root, initial.document).apply(candidate, false)
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage)
+    else delete globalThis.localStorage
+  }
+  const snapshot = JSON.parse(initial.storage.get(bootKey))
+  const fixture = bootFixture([['bilimusic-theme', 'light']])
+  const backdropToken = '--extension-theme-app-backdrop'
+  const compositeToken = '--extension-theme-app-color'
+  const restore = appBackdrop => {
+    fixture.storage.set(bootKey, JSON.stringify({...snapshot, appBackdrop}))
+    fixture.boot()
+  }
+  restore('#462719')
+  assert.equal(fixture.properties.get(backdropToken), '#462719')
+  assert.equal(fixture.properties.get(compositeToken), '#ded1c3')
+  assert.equal(fixture.meta.get('content'), fixture.properties.get(compositeToken))
+  for (const malformed of ['#abc', '#12345678', '#12345g', 'rgba(10, 20, 30, 0.2)', 'url(data:image/png;base64,a)', null, 123456, undefined]) {
+    restore(malformed)
+    assert.equal(fixture.properties.has(backdropToken), false)
+    assert.equal(fixture.properties.has(compositeToken), false)
+    assert.equal(fixture.meta.get('content'), document.light.background)
+  }
+})
+
+test('runtime retains the boot backdrop and decoded image until a matching replacement is ready', async () => {
+  const fixture = bootFixture()
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const imageConstructor = Object.getOwnPropertyDescriptor(globalThis, 'Image')
+  Object.defineProperty(globalThis, 'Image', {value: class {}, configurable: true})
+  Object.defineProperty(globalThis, 'localStorage', {value: fixture.localStorage, configurable: true})
+  const backdrop = '--extension-theme-app-backdrop'
+  const background = '--extension-theme-backgrounds-app'
+  const images = []
+  Object.assign(fixture.document, {
+    createElement(tag) {
+      if (tag === 'img') {
+        const image = {}
+        images.push(image)
+        return image
+      }
+      return {
+        getContext: () => ({
+          drawImage(_image, x, y, width, height) {
+            assert.deepEqual([x, y, width, height], [0, 0, 16, 16])
+          },
+          getImageData: () => ({data: [70, 39, 25, 255, 255, 255, 255, 0]})
+        })
+      }
+    }
+  })
+  try {
+    fixture.root.dataset.theme = 'light'
+    fixture.root.dataset.extensionTheme = candidate.plugin
+    fixture.properties.set(backdrop, '#462719')
+    const theme = createExtensionTheme(fixture.root, fixture.document)
+    theme.apply(candidate, false)
+    assert.equal(fixture.properties.get(backdrop), '#462719')
+    assert.equal(fixture.properties.has(background), false)
+    images[0].onload()
+    await Promise.resolve()
+    assert.equal(fixture.properties.get(backdrop), '#462719')
+    assert.equal(JSON.parse(fixture.storage.get(bootKey)).appBackdrop, '#462719')
+    assert.equal(fixture.meta.get('content'), '#ded1c3')
+
+    const previousImage = fixture.properties.get(background)
+    const replacement = {...candidate, version: '2.0.0', theme: {...candidate.theme}}
+    theme.apply(replacement, false)
+    assert.equal(fixture.properties.get(background), previousImage)
+    assert.equal(fixture.properties.get(backdrop), '#462719')
+    assert.equal(fixture.root.dataset.extensionThemeBackgrounds.split(' ').includes('app'), true)
+    theme.apply(undefined, false)
+    images[1].onload()
+    await Promise.resolve()
+    assert.equal(fixture.properties.has(background), false)
+    assert.equal(fixture.properties.has(backdrop), false)
+    assert.equal(fixture.storage.has(bootKey), false)
+
+    theme.apply(candidate, false)
+    await Promise.resolve()
+    fixture.root.dataset.theme = 'dark'
+    theme.apply(candidate, false)
+    await Promise.resolve()
+    assert.equal(images.length, 2)
+    assert.equal(fixture.properties.get(background), previousImage)
+    assert.equal(fixture.meta.get('content'), '#271911')
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage)
+    else delete globalThis.localStorage
+    if (imageConstructor) Object.defineProperty(globalThis, 'Image', imageConstructor)
+    else delete globalThis.Image
+  }
+})
+
+test('the themed canvas and toolbars use a continuous background during startup and selection', async () => {
+  const css = await readFile('src/styles/extension-theme.css', 'utf8')
+  assert.match(css, /:root\[data-extension-theme\] \.app-shell\s*\{[^}]*var\(--extension-theme-app-backdrop, var\(--base\)\)/)
+  assert.match(css, /:root\[data-extension-theme\] \.playlist-sticky-toolbar\s*\{[^}]*position: static;[^}]*background: transparent;/)
+})
