@@ -78,11 +78,11 @@ test('Bilibili copies can replace a video while completion still requires import
 })
 test('playlist browsing and multiple selection keep their actions in one sticky region', () => {
   const html = render(LibraryView, {playlist})
-  assert.match(html, /class="playlist-sticky-toolbar"><div class="library-list-toolbar"/)
+  assert.match(html, /class="playlist-sticky-toolbar"><div class="track-selection-toolbar"><div class="track-selection-normal"><div class="library-list-toolbar"/)
   globalThis.importUiSelecting = true
   try {
     const selection = render(LibraryView, {playlist})
-    assert.match(selection, /class="playlist-sticky-toolbar"><div class="batch-actions"/)
+    assert.match(selection, /class="playlist-sticky-toolbar"><div class="track-selection-toolbar"><div class="track-selection-normal" inert="">.*<div class="batch-actions"/)
   } finally {
     delete globalThis.importUiSelecting
   }

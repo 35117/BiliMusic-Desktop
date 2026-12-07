@@ -98,7 +98,7 @@ test('only the chosen row gets details, and batch selection temporarily hides ne
   const html = render({renderDetails: track => (track.id === 'B' ? createElement('aside', null, 'CHOSEN_PARTS') : null)})
   assert.equal((html.match(/CHOSEN_PARTS/g) || []).length, 1)
   assert.ok(html.indexOf('VIDEO_B') < html.indexOf('CHOSEN_PARTS') && html.indexOf('CHOSEN_PARTS') < html.indexOf('VIDEO_C'))
-  assert.equal(render({selecting: true}).includes('DETAIL_'), false)
+  assert.match(render({selecting: true}), /class="track-selection-normal" inert=""><aside data-detail-for="A">DETAIL_A/)
   assert.equal(render({visibleTracks: []}), '')
 })
 test('unmanaged search parts stay complete, bookmarked and followed content exposes management', () => {
@@ -145,7 +145,7 @@ test('creator sort shares the selection toolbar and stays available while a new 
   const html = render({tracks: [], loading: true, listActions, listHeader: createElement('p', null, '正在读取投稿')})
   assert.match(html, /class="video-parts-actions inline-action-group"><button[^>]*>投稿排序<\/button><button[^>]*aria-label="多选"[^>]*disabled/)
   assert.ok(html.indexOf('多选') < html.indexOf('正在读取投稿'))
-  assert.doesNotMatch(render({listActions, selecting: true}), /投稿排序|aria-label="多选"/)
+  assert.match(render({listActions, selecting: true}), /class="track-selection-normal" inert="">.*投稿排序.*aria-label="多选"/)
 })
 
 test('switching creator sort resets only the destination pagination for the current search', () => {

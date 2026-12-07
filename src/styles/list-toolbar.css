@@ -108,3 +108,22 @@
 @media(max-width:380px) {
   .library-list-toolbar-compact.with-locate-current { flex-wrap:wrap; }
 }
+
+.track-selection-toolbar,.track-selection-slot { position:relative;display:flow-root;min-width:0; }
+.track-selection-normal[inert] { visibility:hidden; }
+.track-selection-controls {
+  position:absolute;
+  top:0;right:0;bottom:0;left:0;
+  display:flex;
+  align-items:center;
+  min-width:0;
+  color:var(--muted);
+  font-size:var(--text-12);
+}
+.track-selection-controls > span { margin-left:8px; }
+.track-selection-controls .track-selection-done { margin-left:auto; }
+.track-selection-slot .track-selection-normal { display:flex;align-items:center;justify-content:flex-end; }
+.track-selection-checkbox { position:absolute;top:0;bottom:0;right:0;display:flex;align-items:center;justify-content:center;width:44px;cursor:pointer; }
+.track-selection-checkbox > input { margin:0; }
+.track-bulk-actions.collection-actions { margin:0;flex-wrap:nowrap; }
+[data-track-selecting] { padding-bottom:70px; }

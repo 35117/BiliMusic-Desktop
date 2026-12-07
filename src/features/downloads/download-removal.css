@@ -27,7 +27,16 @@
   gap:0;
   background:transparent;
 }
-.download-selection-controls > button > svg { margin-right:5px; }
+.download-selection-controls > button > svg,
+.download-selection-bar > button > svg,
+.download-selection-bar .batch-match-control > button > svg { margin-right:5px; }
+.download-selection-bar .batch-match-control > button { gap:0; }
+.downloads-toolbar > .download-selection-done,
+.download-selection-controls > .download-selection-done,
+.download-selection-controls > .download-selection-done:hover { color:var(--cyan);font-weight:600; }
+@media (hover:hover) {
+  .downloads-toolbar > .download-selection-done:hover:not(:disabled) { border-color:transparent; }
+}
 .download-selection-controls > button:not(:disabled):hover { background:var(--panel-raised); }
 .download-selection-controls > .action-danger { color:var(--coral); }
 .download-removal-dialog .download-removal-name { overflow-wrap:break-word;color:var(--ink);font-weight:600; }
@@ -81,3 +90,37 @@
   .download-selection-controls > button { min-height:44px;padding:6px 7px; }
   .download-selection-controls > .action-danger > svg { display:none; }
 }
+
+/* The shell's first grid row ends at the player dock on every layout. */
+.floating-list-actions {
+  position:absolute;
+  grid-area:1/3/2/4;
+  bottom:8px;
+  left:12px;
+  right:12px;
+  z-index:10;
+  display:flex;
+  justify-content:center;
+  pointer-events:none;
+}
+.floating-list-actions > div {
+  display:flex;
+  align-items:center;
+  max-width:100%;
+  overflow-x:auto;
+  padding:4px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--panel);
+  box-shadow:0 6px 20px #0002;
+  pointer-events:auto;
+}
+.floating-list-actions > div > * + * { margin-left:4px; }
+.floating-list-actions button { flex:none;min-height:44px;white-space:nowrap; }
+.floating-list-actions .action-danger { --ui-button-ink:var(--coral); }
+body > .floating-list-actions { position:fixed; }
+@media(max-width:960px) {
+  .floating-list-actions { grid-area:1/1/2/2; }
+}
+.mobile-page > .floating-list-actions { bottom:calc(8px + var(--safe-area-bottom)); }
+.content-stage[inert] ~ .floating-list-actions { display:none; }
