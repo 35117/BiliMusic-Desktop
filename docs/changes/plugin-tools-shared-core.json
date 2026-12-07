@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "plugin-tools 拆出共享纯 Node core，CLI 行为与 .bmplugin 字节不变。",
+  "detail": "manifest、archive、submission 与发布流程移到 packages/plugin-tools/core，可通过 @bilimusic/plugin-tools/core 导入且不加载 esbuild；CLI 保留薄包装。"
+}
