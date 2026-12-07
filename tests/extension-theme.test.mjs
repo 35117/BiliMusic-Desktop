@@ -484,6 +484,43 @@ test('extension palettes override component colors only while active and retain 
   }
 })
 
+test('word highlights follow extension palettes and separate sung words from the background blend', async () => {
+  const css = await readFile('src/styles/extension-theme.css', 'utf8')
+  const [, mixed] = css.split('@supports (color: color-mix(in srgb, white, black)) {')
+  const dark = mixed.match(/:root\[data-extension-theme\] \{([^}]+)}/)[1]
+  const light = mixed.match(/:root\[data-extension-theme\]\[data-theme="light"\] \{([^}]+)}/)[1]
+  const luminance = channels => channels.reduce((sum, channel, index) => sum + (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][index], 0)
+  const contrast = (a, b) => {
+    const [low, high] = [luminance(a), luminance(b)].sort((a, b) => a - b)
+    return (high + 0.05) / (low + 0.05)
+  }
+  for (const [name, rule, base, ink, muted, cyan, separation, readability] of [
+    ['Nord Dark', dark, '#2e3440', '#eceff4', '#d8dee9', '#88c0d0', 2.4, 3.5],
+    ['Nord Light', light, '#eceff4', '#2e3440', '#4c566a', '#4b6a91', 3.8, 2.2],
+    ['Solarized Dark', dark, '#002b36', '#93a1a1', '#8b9b9d', '#2ca9a0', 2.3, 2.2],
+    ['Gruvbox Dark', dark, '#282828', '#ebdbb2', '#a89984', '#fabd2f', 2.7, 3.4]
+  ]) {
+    const palette = {base, ink, muted, cyan}
+    const rgb = token =>
+      palette[token]
+        .slice(1)
+        .match(/../g)
+        .map(channel => parseInt(channel, 16) / 255)
+    const mix = (declaration, target) => {
+      assert.ok(declaration, `${name} must mix ink toward ${target}`)
+      const weight = Number(declaration[1]) / 100
+      const other = rgb(target)
+      return rgb('ink').map((channel, index) => channel * weight + other[index] * (1 - weight))
+    }
+    const sung = mix(rule.match(/--lyric-active: color-mix\(in srgb, var\(--ink\) (\d+)%, var\(--cyan\)\);/), 'cyan')
+    const unsung = mix(rule.match(/--lyric-unsung: color-mix\(in srgb, var\(--ink\) (\d+)%, var\(--base\)\);/), 'base')
+    const background = rgb('base')
+    assert.ok(contrast(sung, unsung) >= separation, `${name} sung/unsung separation`)
+    assert.ok(contrast(unsung, background) >= readability, `${name} unsung/background readability`)
+    assert.ok(contrast(sung, background) > contrast(unsung, background), `${name} sung words have more contrast against the background`)
+  }
+})
+
 test('boot restores only a six-digit image backdrop and keeps the native theme color in sync', () => {
   const initial = bootFixture()
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')

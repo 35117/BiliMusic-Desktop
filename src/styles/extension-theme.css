@@ -87,8 +87,8 @@
 /* A variable inside an unsupported function can invalidate a declaration after cascade. */
 @supports (color: color-mix(in srgb, white, black)) {
   :root[data-extension-theme] {
-    --lyric-active: color-mix(in srgb, var(--ink) 55%, var(--cyan));
-    --lyric-unsung: color-mix(in srgb, var(--muted) 78%, var(--ink));
+    --lyric-active: color-mix(in srgb, var(--ink) 65%, var(--cyan));
+    --lyric-unsung: color-mix(in srgb, var(--ink) 46%, var(--base));
     --extension-accent-tint: color-mix(in srgb, var(--cyan) 10%, transparent);
     --extension-accent-hover: color-mix(in srgb, var(--cyan) 85%, var(--panel-raised));
     --blue: color-mix(in srgb, var(--cyan) 82%, var(--ink));
@@ -97,7 +97,7 @@
   }
   :root[data-extension-theme][data-theme="light"] {
     --lyric-active: color-mix(in srgb, var(--ink) 72%, var(--cyan));
-    --lyric-unsung: color-mix(in srgb, var(--muted) 82%, var(--ink));
+    --lyric-unsung: color-mix(in srgb, var(--ink) 42%, var(--base));
   }
   :root[data-extension-theme] .hero,
   :root[data-extension-theme][data-theme="light"] .hero {
