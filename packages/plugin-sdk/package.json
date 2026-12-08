@@ -6,20 +6,20 @@
   "license": "MIT",
   "exports": {
     ".": {
-      "types": "./dist/sdk.d.ts",
-      "default": "./dist/sdk.js"
+      "types": "./sdk.d.mts",
+      "default": "./sdk.mjs"
     },
     "./view": {
-      "types": "./dist/view.d.ts",
-      "default": "./dist/view.js"
+      "types": "./view.d.mts",
+      "default": "./view.mjs"
     },
     "./contract": {
-      "types": "./dist/contract.d.ts",
-      "default": "./dist/contract.js"
+      "types": "./contract.d.mts",
+      "default": "./contract.mjs"
     },
     "./theme": {
-      "types": "./dist/theme.d.ts",
-      "default": "./dist/theme.js"
+      "types": "./theme.d.mts",
+      "default": "./theme.mjs"
     },
     "./permissions": {
       "types": "./permissions.d.mts",
@@ -27,8 +27,6 @@
     }
   },
   "files": [
-    "dist",
-    "src",
     "sdk.mjs",
     "sdk.d.mts",
     "view.mjs",
@@ -41,11 +39,12 @@
     "theme.d.mts",
     "webview.mjs",
     "webview.d.mts",
+    "dist",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.runtime.json && tsc -p tsconfig.json"
   },
   "repository": {
     "type": "git",

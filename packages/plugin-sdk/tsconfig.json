@@ -11,11 +11,11 @@
     "verbatimModuleSyntax": true,
     "declaration": true,
     "declarationMap": true,
-    "sourceMap": true,
-    "inlineSources": true,
+    "emitDeclarationOnly": true,
+    "newLine": "lf",
     "types": [],
     "rootDir": "src",
     "outDir": "dist"
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.mts"]
 }

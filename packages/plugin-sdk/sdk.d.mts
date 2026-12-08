@@ -1,2 +1,2 @@
-// Compatibility declarations: the implementation is built from ./src/sdk.ts into ./dist.
-export * from './dist/sdk.js'
+// Compatibility declarations: the runtime is built from ./src/sdk.mts into ./, nothing here is embedded or executed.
+export * from './dist/sdk.mjs'

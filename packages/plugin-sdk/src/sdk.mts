@@ -1,7 +1,7 @@
-import {EVENTS, METHODS, PluginError, validateArgs} from './contract.js'
+import {EVENTS, METHODS, PluginError, validateArgs} from './contract.mjs'
 import type {PermissionName} from '../permissions.mjs'
 
-export {HOST_API_VERSION, PluginError} from './contract.js'
+export {HOST_API_VERSION, PluginError} from './contract.mjs'
 
 export type Json = null | boolean | number | string | Json[] | {[key: string]: Json}
 export type SdkValue = null | boolean | number | string | Uint8Array | SdkValue[] | {[key: string]: SdkValue | undefined}
@@ -560,4 +560,4 @@ export function createSdk(transport: SdkTransport): {sdk: Sdk; dispatch: SdkDisp
   return {sdk: Object.freeze(sdk) as unknown as Sdk, dispatch, dispose}
 }
 
-export type {IconSlot, IconThemeDocument, IconThemeOptions, IconThemePaint, IconThemePath, IconThemeShape} from './theme.js'
+export type {IconSlot, IconThemeDocument, IconThemeOptions, IconThemePaint, IconThemePath, IconThemeShape} from './theme.mjs'

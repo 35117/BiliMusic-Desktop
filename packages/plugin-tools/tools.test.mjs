@@ -23,7 +23,8 @@ async function independentProject(t) {
 
 test('initializes, validates, tests and reproducibly bundles an independent author project', async t => {
   const working = await independentProject(t)
-  await stat(join(working, 'vendor/plugin-sdk/dist/sdk.js'))
+  await stat(join(working, 'vendor/plugin-sdk/sdk.mjs'))
+  await stat(join(working, 'vendor/plugin-sdk/dist/sdk.d.mts'))
   await stat(join(working, 'vendor/plugin-sdk/permissions.mjs'))
   await runCli(['validate'], working)
   await runCli(['test'], working)

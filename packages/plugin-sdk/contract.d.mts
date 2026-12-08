@@ -1,2 +1,2 @@
-// Compatibility declarations: the implementation is built from ./src/contract.ts into ./dist.
-export * from './dist/contract.js'
+// Compatibility declarations: the runtime is built from ./src/contract.mts into ./, nothing here is embedded or executed.
+export * from './dist/contract.mjs'

@@ -1,6 +1,6 @@
-import {PluginError} from './contract.js'
-import {decodeSdkValue, encodeSdkValue, sdkError} from './sdk.js'
-import type {Appearance, ArtworkRef, CallOptions, Cleanup, Json, SdkValue} from './sdk.js'
+import {PluginError} from './contract.mjs'
+import {decodeSdkValue, encodeSdkValue, sdkError} from './sdk.mjs'
+import type {Appearance, ArtworkRef, CallOptions, Cleanup, Json, SdkValue} from './sdk.mjs'
 
 export type ViewContext<T = Json> = {initialState: T; appearance: Appearance; presentation?: 'page' | 'panel' | 'dialog'}
 export type ArtworkSize = 'thumbnail' | 'preview'
@@ -68,7 +68,7 @@ export function createViewClient(transport: ViewTransport): ViewClient {
   }
 
   const client: ViewClient = {
-    getContext: <T = Json>(options?: CallOptions) => request<ViewContext<T>>('context', [], options),
+    getContext: <T = Json,>(options?: CallOptions) => request<ViewContext<T>>('context', [], options),
     request: <T extends SdkValue = SdkValue>(action: string, payload: SdkValue = null, options?: CallOptions) => {
       if (!eventName(action)) return Promise.reject(new PluginError('invalid_argument', 'Invalid plugin view action'))
       return request<T>('request', [action, payload], options)
@@ -99,7 +99,7 @@ function current(): ViewClient {
 }
 
 export const view: ViewClient = Object.freeze({
-  getContext: <T = Json>(options?: CallOptions) => current().getContext<T>(options),
+  getContext: <T = Json,>(options?: CallOptions) => current().getContext<T>(options),
   request: <T extends SdkValue = SdkValue>(action: string, payload?: SdkValue, options?: CallOptions) => current().request<T>(action, payload, options),
   resolveArtwork: ((ref: ArtworkRef, options?: CallOptions & {metadata?: boolean; size?: ArtworkSize}) => current().resolveArtwork(ref, options)) as ViewClient['resolveArtwork'],
   releaseArtwork: (url: string) => current().releaseArtwork(url),

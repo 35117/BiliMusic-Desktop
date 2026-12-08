@@ -1,2 +1,2 @@
-// Compatibility declarations: the implementation is built from ./src/theme.ts into ./dist.
-export * from './dist/theme.js'
+// Compatibility declarations: the runtime is built from ./src/theme.mts into ./, nothing here is embedded or executed.
+export * from './dist/theme.mjs'

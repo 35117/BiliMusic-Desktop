@@ -1,5 +1,5 @@
-import {PLUGIN_VIEW_TARGETS, validMinimumWebView} from './webview.js'
-import type {ErrorCode, Json, LyricsSearchMatch, MethodName, PermissionName, Platform, PluginManifest} from './sdk.js'
+import {PLUGIN_VIEW_TARGETS, validMinimumWebView} from './webview.mjs'
+import type {ErrorCode, Json, LyricsSearchMatch, MethodName, PermissionName, Platform, PluginManifest} from './sdk.mjs'
 
 export {PLUGIN_VIEW_TARGETS}
 export const HOST_API_VERSION = 2

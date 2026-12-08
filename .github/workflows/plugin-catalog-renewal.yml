@@ -30,6 +30,4 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: npm ci
-      - run: npm run build:plugin-sdk
       - run: flock --nonblock "${PLUGIN_WEBSITE_ROOT:?}/.catalog-publisher.lock" node scripts/plugins/renew-mirrors.mjs

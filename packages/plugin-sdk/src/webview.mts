@@ -1,4 +1,4 @@
-import type {Platform} from './sdk.js'
+import type {Platform} from './sdk.mjs'
 
 // Targets are syntax floors for a single page bundle. The host owns each
 // platform's native runtime floor and supplies compatibility for shared APIs.

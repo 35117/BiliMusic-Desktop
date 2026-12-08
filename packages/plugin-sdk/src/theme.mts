@@ -1,4 +1,4 @@
-import {isPackagePath, PluginError} from './contract.js'
+import {isPackagePath, PluginError} from './contract.mjs'
 
 export const THEME_TOKENS = Object.freeze(['background', 'surface', 'surfaceRaised', 'textPrimary', 'textMuted', 'border', 'accent', 'accentForeground', 'selection', 'focus', 'danger', 'warning', 'success'] as const)
 export const THEME_ASSET_SLOTS: Readonly<{
