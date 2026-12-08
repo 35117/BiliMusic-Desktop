@@ -4,6 +4,8 @@
 export {buildPluginArchive, LIMITS, readPluginArchive} from './archive.js'
 export type {PluginArchive} from './archive.js'
 export {validateManifestObject} from './manifest.js'
+export {MARKETPLACE_IMAGE_LIMIT, MARKETPLACE_SCREENSHOT_LIMIT, validateMarketplaceAssets} from './marketplace.js'
+export type {MarketplaceAsset, MarketplaceAssets} from './marketplace.js'
 export {publishArtifact} from './publish.js'
 export type {AssetFetcher, PublishArtifactInput, PublishDependencies, PublishOptions, PublishResult} from './publish.js'
 export {mergeRelease, openSubmission} from './submission.js'
