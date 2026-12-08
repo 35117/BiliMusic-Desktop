@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.5.3",
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "npm run build:plugin-sdk && vite",
     "build": "npm run build:plugin-sdk && tsc --noEmit && vite build",
