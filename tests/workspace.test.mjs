@@ -44,3 +44,14 @@ test('internal packages resolve to the workspace copy', async () => {
     assert.ok(normalize(resolve(fileURLToPath(url))).startsWith(normalize(resolve(root, directory))), `${manifest.name} must resolve inside ${directory}, got ${url}`)
   }
 })
+
+test('internal dependency versions match the workspace manifests', async () => {
+  const packages = await workspacePackages()
+  const versions = new Map(packages.map(({manifest}) => [manifest.name, manifest.version]))
+  for (const {directory, manifest} of packages) {
+    for (const [name, range] of Object.entries(manifest.dependencies ?? {})) {
+      if (!versions.has(name)) continue
+      assert.equal(range, versions.get(name), `${directory} depends on ${name}@${range}, workspace has ${versions.get(name)}`)
+    }
+  }
+})
