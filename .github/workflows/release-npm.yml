@@ -72,7 +72,7 @@ jobs:
         env:
           PACKAGE: ${{ inputs.package }}
         run: |
-          npm pack --workspace "packages/$PACKAGE" --dry-run --json > "$RUNNER_TEMP/pack.json"
+          npm pack --silent --workspace "packages/$PACKAGE" --dry-run --json > "$RUNNER_TEMP/pack.json"
           node scripts/plugins/check-npm-pack.mjs "$PACKAGE" "$RUNNER_TEMP/pack.json"
       - name: Publish to npm
         env:
