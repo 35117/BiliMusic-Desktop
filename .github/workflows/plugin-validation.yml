@@ -19,6 +19,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run build:plugin-sdk
+      - run: git diff --exit-code -- packages/plugin-sdk/*.mjs
       - run: npm run build:plugin-tools
       - run: node scripts/plugins/generate-permissions.mjs --check
       - run: node scripts/plugins/catalog.mjs validate
