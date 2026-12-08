@@ -217,5 +217,12 @@ export default tseslint.config(
     rules: {
       'react-refresh/only-export-components': ['warn', {allowConstantExport: true, allowCompoundComponents: true}]
     }
+  },
+  {
+    // The SDK publishes semantic aliases (Handle, Revision, TrackRef, ...)
+    // as part of its documented contract even though each resolves to string.
+    // Replacing them with string would flatten the public declarations.
+    files: ['packages/plugin-sdk/src/**/*.ts'],
+    rules: {'sonarjs/redundant-type-aliases': 'off'}
   }
 )

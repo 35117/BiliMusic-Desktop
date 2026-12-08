@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "插件 SDK 改为 TypeScript 源码构建，公开接口与运行行为不变。",
+  "detail": "packages/plugin-sdk 的 sdk、view、contract、theme、webview 迁到 src/*.ts，由 tsc 输出 dist 中的 JavaScript、类型声明和源码映射；包根保留兼容入口，生成的 permissions 文件路径与生成器保持不变。"
+}

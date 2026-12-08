@@ -6,20 +6,20 @@
   "license": "MIT",
   "exports": {
     ".": {
-      "types": "./sdk.d.mts",
-      "default": "./sdk.mjs"
+      "types": "./dist/sdk.d.ts",
+      "default": "./dist/sdk.js"
     },
     "./view": {
-      "types": "./view.d.mts",
-      "default": "./view.mjs"
+      "types": "./dist/view.d.ts",
+      "default": "./dist/view.js"
     },
     "./contract": {
-      "types": "./contract.d.mts",
-      "default": "./contract.mjs"
+      "types": "./dist/contract.d.ts",
+      "default": "./dist/contract.js"
     },
     "./theme": {
-      "types": "./theme.d.mts",
-      "default": "./theme.mjs"
+      "types": "./dist/theme.d.ts",
+      "default": "./dist/theme.js"
     },
     "./permissions": {
       "types": "./permissions.d.mts",
@@ -27,6 +27,8 @@
     }
   },
   "files": [
+    "dist",
+    "src",
     "sdk.mjs",
     "sdk.d.mts",
     "view.mjs",
@@ -39,8 +41,12 @@
     "theme.d.mts",
     "webview.mjs",
     "webview.d.mts",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/licpp/BiliMusic-Desktop.git",
