@@ -3,6 +3,8 @@
 // from here.
 export {buildPluginArchive, LIMITS, readPluginArchive} from './archive.js'
 export type {PluginArchive} from './archive.js'
+export {HOST_CONTRACTS, METHODS, PACKAGE_FORMAT, PLUGIN_PLATFORMS, PLUGIN_VIEW_TARGETS} from './contract.js'
+export type {ContractName} from './contract.js'
 export {validateManifestObject} from './manifest.js'
 export {MARKETPLACE_IMAGE_LIMIT, MARKETPLACE_SCREENSHOT_LIMIT, validateMarketplaceAssets} from './marketplace.js'
 export type {MarketplaceAsset, MarketplaceAssets} from './marketplace.js'

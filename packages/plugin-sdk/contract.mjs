@@ -5,6 +5,11 @@ export const FILE_CHUNK_BYTES = 512 * 1024;
 export const PACKAGE_FORMAT = 'bmplugin/1';
 export const DESKTOP_PLATFORMS = Object.freeze(['macos', 'windows', 'linux']);
 export const PLUGIN_PLATFORMS = Object.freeze([...DESKTOP_PLATFORMS, 'ios', 'android', 'car', 'harmony']);
+export const HOST_CONTRACTS = Object.freeze({
+    'catalog.video-search': 1,
+    'catalog.recording-search': 1,
+    'catalog.lyrics-search': 1
+});
 export const ERROR_CODES = Object.freeze([
     'invalid_argument',
     'unsupported',
