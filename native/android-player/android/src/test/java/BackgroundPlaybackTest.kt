@@ -3,6 +3,7 @@ package app.bilimusic.player
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -44,6 +45,7 @@ import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowMediaSession
+import org.robolectric.shadows.ShadowService
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowWindowManagerImpl
 import org.robolectric.util.ReflectionHelpers.ClassParameter
@@ -51,8 +53,18 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import androidx.media3.session.MediaSession as Media3Session
 
+@Implements(Service::class)
+class DetachedForegroundServiceShadow : ShadowService() {
+    @Implementation
+    override fun stopForeground(flags: Int) {
+        // Android cannot remove a notification through Service once DETACH drops the association.
+        if (flags == Service.STOP_FOREGROUND_REMOVE && !isLastForegroundNotificationAttached) return
+        super.stopForeground(flags)
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28, 35], manifest = Config.NONE, shadows = [RecordingMediaSessionShadow::class])
+@Config(sdk = [28, 35], manifest = Config.NONE, shadows = [RecordingMediaSessionShadow::class, DetachedForegroundServiceShadow::class])
 class BackgroundPlaybackTest {
     companion object {
         private val mixRevision = AtomicLong()
@@ -155,7 +167,7 @@ class BackgroundPlaybackTest {
     }
 
     @After fun cleanup() {
-        service.onDestroy()
+        PlaybackService.instance?.onDestroy()
         PlaybackService.configureMixWithOthersPreference(false, mixRevision.incrementAndGet())
         profile.delete()
         PlaybackService.audioEngineFactory = null
@@ -165,6 +177,69 @@ class BackgroundPlaybackTest {
         PlaybackService.controllerListener = null
         PlaybackService.queueData = null
         PlaybackService.profilePath = null
+    }
+
+    @Test fun stoppingPausedPlaybackRemovesTheDetachedNotificationWithoutRepublishingIt() {
+        load()
+        service.control("pause")
+        val manager = service.getSystemService(NotificationManager::class.java)
+        assertFalse(shadowOf(service).isLastForegroundNotificationAttached)
+        assertEquals(1001, manager.activeNotifications.single().id)
+
+        service.control("stop")
+        idle()
+        assertTrue("A queued playback update must not leave a notification after stop", manager.activeNotifications.isEmpty())
+        service.onDestroy()
+        idle()
+
+        assertTrue("Stopping playback must clear the detached notification", manager.activeNotifications.isEmpty())
+    }
+
+    @Test fun removingActivityTaskWhilePausedStopsTheServiceAndClearsTheDetachedNotification() {
+        load()
+        service.control("seek", 25.0)
+        idle()
+        service.control("pause")
+        idle()
+        val manager = service.getSystemService(NotificationManager::class.java)
+        assertEquals(1001, manager.activeNotifications.single().id)
+
+        service.onTaskRemoved(null)
+        val stopped = shadowOf(service).isStoppedBySelf
+        if (stopped) service.onDestroy()
+        idle()
+
+        assertTrue("Removing a paused task must stop the started service", stopped)
+        assertTrue(manager.activeNotifications.isEmpty())
+        assertNull(PlaybackService.instance)
+    }
+
+    @Test fun rejectedMediaButtonStartClearsItsTemporaryForegroundNotification() {
+        val start = mediaKeyIntent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+        val manager = service.getSystemService(NotificationManager::class.java)
+        assertTrue(manager.activeNotifications.isEmpty())
+
+        assertEquals(Service.START_NOT_STICKY, service.onStartCommand(start, 0, 2))
+        idle()
+
+        val shadow = shadowOf(service)
+        assertEquals(1001, shadow.lastForegroundNotificationId)
+        assertEquals(2, shadow.stopSelfResultId)
+        val titles = manager.activeNotifications.map { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE) }
+        assertTrue("Rejected media-button start left: $titles", titles.isEmpty())
+    }
+
+    @Test fun idleServicePublishesNoNotificationAndStopsForAnUnrecognizedStart() {
+        val manager = service.getSystemService(NotificationManager::class.java)
+        service.notifyLyricsChanged()
+        idle()
+        assertTrue(manager.activeNotifications.isEmpty())
+
+        for ((index, intent) in listOf(null, Intent(), Intent("unrecognized")).withIndex()) {
+            val startId = index + 1
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(intent, 0, startId))
+            assertEquals(startId, shadowOf(service).stopSelfResultId)
+        }
     }
 
     @Test fun webViewResumeReportsDestroyedPlaybackService() {
@@ -903,6 +978,8 @@ class BackgroundPlaybackTest {
         assertEquals("paused", service.snapshot().getString("status"))
         assertFalse(media.isPlaying)
         assertFalse(shadowOf(service).isForegroundStopped)
+        service.onTaskRemoved(null)
+        assertFalse(shadowOf(service).isStoppedBySelf)
         oldFocus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
         assertEquals("paused", service.snapshot().getString("status"))
         audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
@@ -991,6 +1068,8 @@ class BackgroundPlaybackTest {
         idle()
         service.control("pause")
         idle()
+        service.onTaskRemoved(null)
+        assertTrue(shadowOf(service).isStoppedBySelf)
         service.onDestroy()
         try {
             val app = org.robolectric.RuntimeEnvironment.getApplication()
@@ -1011,6 +1090,8 @@ class BackgroundPlaybackTest {
             val checkpoint = checkpointRequests.single()
             assertEquals("2", checkpoint.second.getString("trackId"))
             assertTrue(checkpoint.second.getLong("after") > 0)
+            service.onTaskRemoved(null)
+            assertFalse(shadowOf(service).isStoppedBySelf)
             service.resolved(checkpoint.first, JSONObject().put("kind", "resume-checkpoint").put("position", 70.0))
             idle()
             assertEquals(2, requests.size)

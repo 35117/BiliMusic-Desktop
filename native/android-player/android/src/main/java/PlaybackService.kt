@@ -407,6 +407,7 @@ class PlaybackService : MediaSessionService() {
         position: Double? = null,
         compatibleAudio: Boolean = false,
     ) {
+        if (stopping) return
         resumeCheckpointReply = null
         focusResume.cancel()
         resumeDuringResolution = if (refresh && !prepared) initialResumePolicy else null
@@ -740,7 +741,13 @@ class PlaybackService : MediaSessionService() {
         java.util.concurrent.Executors
             .newSingleThreadExecutor()
     private var artworkTask: java.util.concurrent.Future<*>? = null
+    private var stopping = false
     private var systemUpdateScheduled = false
+    private val systemUpdate =
+        Runnable {
+            systemUpdateScheduled = false
+            if (instance === this) updateSystemPlayback()
+        }
     private var lastSystemPosition = -10.0
     private var lastSystemStatus = ""
     private var mediaAdvancedAt = SystemClock.elapsedRealtime()
@@ -807,8 +814,13 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Media3 does not own our foreground notification or activity lifetime.
-        // Keep the started service available while resolving a track or waiting to resume.
+        if (status == "playing" || status == "buffering" || resolvingNative ||
+            focusResume.pending || resumeCheckpointReply != null
+        ) {
+            return
+        }
+        stopping = true
+        stopSelf()
     }
 
     override fun onCreate() {
@@ -918,7 +930,9 @@ class PlaybackService : MediaSessionService() {
 
             Intent.ACTION_MEDIA_BUTTON -> {
                 val key = intent.mediaButtonKey()
-                if (hasResumeTarget()) {
+                if (stopping) {
+                    stopRejectedMediaButtonStart(startId)
+                } else if (hasResumeTarget()) {
                     // Media3 on Android 11 and earlier can address the service via a foreground PendingIntent.
                     startPlaybackForeground()
                     key?.let(::handleMediaButton)
@@ -931,6 +945,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             "prepare" -> {
+                stopping = false
                 pausedPlayback = null
                 resumeCheckpointReply = null
                 mediaButtons.cancel()
@@ -977,6 +992,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             "load" -> {
+                stopping = false
                 pausedPlayback = null
                 mediaButtons.cancel()
                 load(intent)
@@ -985,12 +1001,20 @@ class PlaybackService : MediaSessionService() {
             "next", "previous", "toggle", "resume", "pause", "stop" -> {
                 controlFromMediaSession(intent.action!!, notification = true)
             }
+
+            else -> {
+                if (id.isEmpty() && resumeCheckpointReply == null && stopSelfResult(startId)) stopping = true
+            }
         }
         // Never restart silently after Android kills the process: saved URLs are temporary.
         return START_NOT_STICKY
     }
 
     private fun resumePausedPlayback(startId: Int) {
+        if (stopping) {
+            stopRejectedMediaButtonStart(startId)
+            return
+        }
         // A play request from the UI, or another system delivery, can win the race.
         if (hasResumeTarget() || resumeCheckpointReply != null) return
         val resume = pausedPlayback
@@ -1028,7 +1052,8 @@ class PlaybackService : MediaSessionService() {
     private fun stopRejectedMediaButtonStart(startId: Int) {
         // Fulfill the foreground start contract even if an account or queue change invalidated the checkpoint.
         startPlaybackForeground()
-        stopSelfResult(startId)
+        removePlaybackNotification()
+        if (stopSelfResult(startId)) stopping = true
     }
 
     private fun load(
@@ -1803,6 +1828,7 @@ class PlaybackService : MediaSessionService() {
         action: String,
         value: Double = 0.0,
     ) {
+        if (stopping) return
         when (action) {
             "next", "previous", "toggle", "resume", "resume-user", "pause", "stop" -> mediaButtons.cancel()
         }
@@ -1897,6 +1923,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             "stop" -> {
+                stopping = true
                 resumeCheckpointReply = null
                 pausedPlayback = null
                 cancelResolution()
@@ -2034,23 +2061,26 @@ class PlaybackService : MediaSessionService() {
         accountListening()
         // The app receives state first; OS presentation is coalesced separately.
         listener?.invoke(snapshot())
+        if (stopping) return
         if (!notify && status == lastSystemStatus && kotlin.math.abs(lastPosition - lastSystemPosition) < 5) return
         if (systemUpdateScheduled) return
         systemUpdateScheduled = true
-        handler.post {
-            systemUpdateScheduled = false
-            if (instance !== this) return@post
-            updateSystemPlayback()
-        }
+        handler.post(systemUpdate)
     }
 
     private fun updateSystemPlayback() {
+        val notifications = getSystemService(NotificationManager::class.java)
+        if (id.isEmpty() || stopping) {
+            notifications?.cancel(NOTIFICATION)
+            lastNotification = null
+            return
+        }
         lastSystemStatus = status
         lastSystemPosition = lastPosition
         updateSessionPlaybackState()
         val current = notificationState()
         if (current == lastNotification) return
-        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION, notification(current))
+        notifications?.notify(NOTIFICATION, notification(current))
         lastNotification = current
     }
 
@@ -2203,6 +2233,13 @@ class PlaybackService : MediaSessionService() {
         lastNotification = state
     }
 
+    private fun removePlaybackNotification() {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        // A detached notification is no longer associated with the foreground service.
+        getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION)
+        lastNotification = null
+    }
+
     private fun notification(state: NotificationState): Notification {
         val open =
             packageManager.getLaunchIntentForPackage(packageName)?.let {
@@ -2248,6 +2285,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        stopping = true
+        handler.removeCallbacks(systemUpdate)
+        systemUpdateScheduled = false
         removeAudioModeListener?.invoke()
         removeAudioModeListener = null
         val profile = listeningProfile
@@ -2293,7 +2333,7 @@ class PlaybackService : MediaSessionService() {
         controller = null
         unregisterReceiver(unplugged)
         instance = null
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        removePlaybackNotification()
         super.onDestroy()
     }
 }

@@ -84,7 +84,7 @@ import {themeActionLabel, themePreferenceLabel} from '../domain/theme'
 import {ThemeSystemIcon} from '../shared/ThemeSystemIcon'
 import {PlaylistButton, TrackMenuButton, TrackActionsHost} from '../features/library/TrackActions'
 import {showTrackMenu} from '../features/library/trackActionStore'
-import {isMobile} from '../services/platform'
+import {isMobile, isOHOS} from '../services/platform'
 import {PlayerProgress} from '../features/player/PlayerProgress'
 import {usePlaybackChapters} from '../features/chapters/usePlaybackChapters'
 import {ChapterTrigger} from '../features/chapters/ChapterTrigger'
@@ -752,6 +752,18 @@ export function App() {
         closeLibraryPage()
         return
       }
+      if (isOHOS) {
+        const settings = settingsActive ? settingsScroll.current : extensionsActive ? pluginScroll.current : null
+        const disclosures = Array.from(settings?.querySelectorAll<HTMLDetailsElement>('details[open]') ?? []).filter(disclosure => !disclosure.closest('[hidden]'))
+        const focused = document.activeElement?.closest<HTMLDetailsElement>('details[open]')
+        const disclosure = focused && disclosures.includes(focused) ? focused : disclosures.at(-1)
+        if (disclosure) {
+          event.preventDefault()
+          disclosure.open = false
+          if (disclosure === focused) disclosure.querySelector('summary')?.focus({preventScroll: true})
+          return
+        }
+      }
       if (extensionsActive) {
         event.preventDefault()
         closeExtensionsPage()
@@ -769,7 +781,7 @@ export function App() {
     }
     window.addEventListener('bilimusic-back', back)
     return () => window.removeEventListener('bilimusic-back', back)
-  }, [lyricsOpen, importOpen, searchFocused, libraryDetail, selectedCollection, submittedQuery, activeNav, extensionsActive, pluginId, miniMode, embeddedActive])
+  }, [lyricsOpen, importOpen, searchFocused, libraryDetail, selectedCollection, submittedQuery, activeNav, settingsActive, extensionsActive, pluginId, miniMode, embeddedActive])
 
   const browseInert = lyricsPresent
   const wideTabletDock = tabletPlayer && !compactPlayer
