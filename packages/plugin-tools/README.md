@@ -37,3 +37,5 @@ import {buildPluginArchive, readPluginArchive, validateManifestObject} from '@bi
 ```
 
 该入口附带 TypeScript 类型声明、声明映射和 source map；实现由 `tsc` 从 `core/*.ts` 构建到 `dist/`。
+
+市场图片用 `validateMarketplaceAssets(projectDirectory, id)` 发现并校验 `marketplace/icon.*` 与最多 8 张 `marketplace/screenshots/*`（单图 ≤3 MiB），返回可直接加入 registry 提交的二进制文件。把结果传给 `publishArtifact` 的 `options.marketplace` 后，图片与写有 `icon`/`screenshots` 的 `plugin.json` 一起提交；dry-run 只打印图片大小预览。
