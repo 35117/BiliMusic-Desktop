@@ -31,6 +31,7 @@ jobs:
           workspaces: src-tauri
       - run: npm ci
       - run: npm run lint
+      - run: npm run test:plugin-tools
       - run: npm run check:css-compat
       - run: npm run format:check
       - run: npm run security
