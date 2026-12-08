@@ -37,3 +37,11 @@ import {buildPluginArchive, readPluginArchive, validateManifestObject} from '@bi
 ```
 
 该入口附带 TypeScript 类型声明、声明映射和 source map；实现由 `tsc` 从 `core/*.ts` 构建到 `dist/`。
+
+契约与平台常量同样从 core 只读转发，供 Vite 适配器和作者 lint 读取：
+
+```js
+import {HOST_CONTRACTS, METHODS, PACKAGE_FORMAT, PLUGIN_PLATFORMS, PLUGIN_VIEW_TARGETS} from '@bilimusic/plugin-tools/core'
+```
+
+`HOST_CONTRACTS` 登记宿主消费的标准 provider 契约及其版本（例如 `catalog.video-search` → `1`）；`ContractName` 类型表示开放的跨插件契约命名空间。值与 SDK 是同一份冻结对象，不复制定义。
