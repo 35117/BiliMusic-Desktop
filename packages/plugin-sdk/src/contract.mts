@@ -8,6 +8,16 @@ export const PACKAGE_FORMAT = 'bmplugin/1'
 export const DESKTOP_PLATFORMS: readonly Platform[] = Object.freeze(['macos', 'windows', 'linux'])
 export const PLUGIN_PLATFORMS: readonly Platform[] = Object.freeze([...DESKTOP_PLATFORMS, 'ios', 'android', 'car', 'harmony'])
 
+export const HOST_CONTRACTS: Readonly<Record<string, number>> = Object.freeze({
+  'catalog.video-search': 1,
+  'catalog.recording-search': 1,
+  'catalog.lyrics-search': 1
+})
+
+// Open cross-plugin contract namespace: the host owns the names above and the
+// `bilimusic.*` prefix; third-party providers use `<plugin-id>.<name>`.
+export type ContractName = string & {readonly __contractName: true}
+
 export const ERROR_CODES: readonly ErrorCode[] = Object.freeze([
   'invalid_argument',
   'unsupported',
