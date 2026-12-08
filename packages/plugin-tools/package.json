@@ -23,7 +23,7 @@
     ".packed/plugin-sdk"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.core.json",
+    "build": "tsc -p ./core/tsconfig.json",
     "prepack": "npm run build && node pack-catalog.mjs",
     "postpack": "node -e \"require('node:fs').rmSync('.packed', {recursive:true,force:true})\""
   },

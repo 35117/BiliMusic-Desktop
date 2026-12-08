@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "npm run build:plugin-tools && node --test tests/*.test.mjs",
-    "build:plugin-tools": "tsc -p packages/plugin-tools/tsconfig.core.json",
+    "build:plugin-tools": "tsc -p packages/plugin-tools/core/tsconfig.json",
     "test:plugin-tools": "npm run build:plugin-tools && node --test packages/plugin-tools/*.test.mjs",
     "test:rust": "node scripts/rust-test.mjs",
     "lint": "node scripts/eslint-warning-budget.mjs",

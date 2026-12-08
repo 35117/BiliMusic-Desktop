@@ -14,14 +14,14 @@
     "sourceMap": true,
     "inlineSources": true,
     "types": ["node"],
-    "rootDir": "core",
-    "outDir": "dist",
-    "baseUrl": ".",
+    "rootDir": ".",
+    "outDir": "../dist",
     "paths": {
-      "@bilimusic/plugin-sdk": ["../plugin-sdk/sdk.d.mts"],
-      "@bilimusic/plugin-sdk/contract": ["../plugin-sdk/contract.d.mts"],
-      "@bilimusic/plugin-sdk/theme": ["../plugin-sdk/theme.d.mts"]
+      "@bilimusic/plugin-sdk": ["../../plugin-sdk/sdk.d.mts"],
+      "@bilimusic/plugin-sdk/contract": ["../../plugin-sdk/contract.d.mts"],
+      "@bilimusic/plugin-sdk/theme": ["../../plugin-sdk/theme.d.mts"]
     }
   },
-  "include": ["core/**/*.ts"]
+  "include": ["./**/*.ts"],
+  "exclude": ["dist"]
 }
