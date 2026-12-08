@@ -4,6 +4,8 @@
 export {buildPluginArchive, LIMITS, readPluginArchive} from './archive.js'
 export type {PluginArchive} from './archive.js'
 export {validateManifestObject} from './manifest.js'
+export {INTRODUCED_IN, NAME_MAX_BYTES, PERMISSIONS, SCOPE_MAX_BYTES, platformRules} from './permissions.js'
+export type {PermissionName, PermissionPlatform, PermissionRisk, PlatformRule} from './permissions.js'
 export {publishArtifact} from './publish.js'
 export type {AssetFetcher, PublishArtifactInput, PublishDependencies, PublishOptions, PublishResult} from './publish.js'
 export {mergeRelease, openSubmission} from './submission.js'

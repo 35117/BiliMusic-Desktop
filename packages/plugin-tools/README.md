@@ -37,3 +37,5 @@ import {buildPluginArchive, readPluginArchive, validateManifestObject} from '@bi
 ```
 
 该入口附带 TypeScript 类型声明、声明映射和 source map；实现由 `tsc` 从 `core/*.ts` 构建到 `dist/`。
+
+权限契约由 `core/permissions.ts` 只读转发 SDK 的 `permissions.mjs`：`PERMISSIONS`、`INTRODUCED_IN`、`platformRules` 及 `PermissionName` 等类型从 core 导出，不生成第二份定义。
