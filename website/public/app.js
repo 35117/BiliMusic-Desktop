@@ -108,7 +108,6 @@ async function loadContributors() {
       return item
     })
     $('#contributors-list').replaceChildren(...items)
-    $('#contributors-count').textContent = `· 共 ${contributors.length} 位`
     $('#contributors-section').hidden = false
   } catch {
     // Keep the open-source introduction visible if the contributor list is unavailable.
