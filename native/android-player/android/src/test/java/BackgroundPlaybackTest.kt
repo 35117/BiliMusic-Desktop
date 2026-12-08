@@ -457,6 +457,60 @@ class BackgroundPlaybackTest {
         assertEquals(.6f, player().volume, .000001f)
     }
 
+    @Test fun quietTrackBoostFollowsFocusSettingsAndSourceChanges() {
+        service.onStartCommand(
+            Intent(service, PlaybackService::class.java)
+                .setAction("load")
+                .putExtra("id", "1")
+                .putExtra("url", url)
+                .putExtra("loudnessGainDb", 5.0)
+                .putExtra("loudnessEnabled", true)
+                .putExtra("loudnessRevision", 2L),
+            0,
+            1,
+        )
+        idle()
+        assertEquals(1f, player().volume, 0f)
+        assertEquals(500, player().boostMillibels)
+
+        val focus = shadowOf(service.getSystemService(AudioManager::class.java)).lastAudioFocusRequest
+        focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertEquals(.2f, player().volume, 0f)
+        assertEquals(0, player().boostMillibels)
+        focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(500, player().boostMillibels)
+
+        val looper = shadowOf(android.os.Looper.getMainLooper())
+        service.configureLoudness(false, 3L)
+        assertEquals(500, player().boostMillibels)
+        looper.idleFor(java.time.Duration.ofMillis(140))
+        assertEquals(267, player().boostMillibels)
+        looper.idleFor(java.time.Duration.ofMillis(160))
+        assertEquals(0, player().boostMillibels)
+        service.configureLoudness(true, 4L)
+        assertEquals(0, player().boostMillibels)
+        looper.idleFor(java.time.Duration.ofMillis(140))
+        assertEquals(233, player().boostMillibels)
+        looper.idleFor(java.time.Duration.ofMillis(160))
+        assertEquals(500, player().boostMillibels)
+
+        val original = player()
+        var switched = false
+        service.switchSource("$url/replacement", "1", gainDb = 4.0) {
+            assertEquals(null, it)
+            switched = true
+        }
+        idle()
+        val candidate = field("sourceCandidate") as TestAudioEngine
+        assertEquals(0f, candidate.volume, 0f)
+        assertEquals(0, candidate.boostMillibels)
+        assertSame(original, player())
+        looper.idleFor(java.time.Duration.ofMillis(100))
+        assertTrue(switched)
+        assertSame(candidate, player())
+        assertEquals(400, player().boostMillibels)
+    }
+
     @Test fun completedTracksAdvanceWithoutAnyWebViewListener() {
         load()
         val onEnded = requireNotNull(player().onStateChanged)
@@ -1647,6 +1701,7 @@ private class TestAudioEngine(
         private set
     override var duration = 120_000L
     override var volume = 1f
+    override var boostMillibels = 0
     override var rate = 1f
         set(value) {
             moveTo(currentPosition)

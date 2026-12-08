@@ -46,7 +46,7 @@ import {useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboard
 import {useVisibilityRules} from '../services/contentVisibility'
 import {currentDisplayVersion} from '../shared/version'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
-import {UserRound, X, ArrowLeft, ArrowDownUp, Check, ChevronDown, ChevronRight, Heart, Home, Library, ListFilter, ListMusic, ListPlus, LoaderCircle, Trash2, Pause, Play, Plus, Search, SkipBack, SkipForward, Sparkles, Volume2, Waves, Sun, Moon} from '../shared/icons'
+import {UserRound, X, ArrowLeft, ArrowDownUp, Check, ChevronDown, ChevronRight, Heart, Home, Library, ListFilter, ListMusic, ListPlus, LoaderCircle, Trash2, Pause, Play, Plus, Search, SkipBack, SkipForward, Sparkles, Waves, Sun, Moon} from '../shared/icons'
 import {startPlaybackOnLaunch, usePlayerStore} from '../features/player/playerStore'
 import {installWindowShortcuts} from './windowShortcuts'
 import {connectMediaSession} from '../features/player/mediaSession'
@@ -78,7 +78,6 @@ import {ActionMenu} from '../shared/ActionMenu'
 import type {Playlist} from '../domain/library'
 import {PlayingMark} from '../shared/PlayingMark'
 import {Artwork} from '../shared/Artwork'
-import {RangeControl} from '../shared/RangeControl'
 import {useThemeStore, systemThemeSupported} from '../services/theme'
 import {themeActionLabel, themePreferenceLabel} from '../domain/theme'
 import {ThemeSystemIcon} from '../shared/ThemeSystemIcon'
@@ -91,6 +90,7 @@ import {ChapterTrigger} from '../features/chapters/ChapterTrigger'
 import {SidebarResizeHandle} from '../shared/SidebarResizeHandle'
 import {QueueResizeHandle} from '../shared/QueueResizeHandle'
 import {MiniPlayer} from '../features/player/MiniPlayer'
+import {DockVolume} from '../features/player/DockVolume'
 import {DesktopTitleBar} from '../shared/DesktopTitleBar'
 import {desktopChrome} from '../services/desktopWindow'
 import {getMiniPlayerMode, miniPlayerSupported, setMiniPlayerMode} from '../services/immersiveWindow'
@@ -510,8 +510,6 @@ export function App() {
   const toggleQueue = usePlayerStore(state => state.toggleQueue)
   const next = usePlayerStore(state => state.next)
   const previous = usePlayerStore(state => state.previous)
-  const volume = usePlayerStore(state => state.volume)
-  const setVolume = usePlayerStore(state => state.setVolume)
   const updatePlayerTrack = usePlayerStore(state => state.updateTrack)
   const [confirmQueueClear, setConfirmQueueClear] = useState(false)
   const clearQueue = usePlayerStore(state => state.clearQueue)
@@ -914,8 +912,7 @@ export function App() {
         {!expanded && (
           <div className="dock-tools">
             {(isMobile || immersiveDesktop) && <div id="lyrics-dock-actions" className="lyrics-dock-actions" inert={wideTabletDock && !lyricsOpen} />}
-            <Volume2 size={18} />
-            <RangeControl data-playback-space-range aria-label="音量" min="0" max="1" step="0.01" value={volume} onChange={event => setVolume(Number(event.target.value))} />
+            <DockVolume />
             {!isMobile && current && <ExtensionCommands placement="player.toolbar" getSelection={() => ({tracks: [current]})} />}
           </div>
         )}

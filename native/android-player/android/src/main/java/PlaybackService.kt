@@ -714,8 +714,9 @@ class PlaybackService : MediaSessionService() {
                 override fun run() {
                     if (player !== media) return
                     val now = SystemClock.elapsedRealtime()
-                    val level = outputGain.level(volume, if (focusDucked) .2f else 1f, now)
-                    media.volume = level
+                    val duck = if (focusDucked) .2f else 1f
+                    media.volume = outputGain.level(volume, duck, now)
+                    media.boostMillibels = outputGain.boostMillibels(volume, duck, now)
                     if (outputGain.active(now)) {
                         handler.postDelayed(this, 20)
                     } else {
