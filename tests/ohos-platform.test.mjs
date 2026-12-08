@@ -62,6 +62,8 @@ test('OHOS reuses native audio transport with real Tauri Channel delivery and pl
     assert.ok(audio.ohosPlaybackClock() >= 10)
     await audio.playOHOSAudio({id: 'song', title: '歌曲', artist: '歌手', album: '专辑', durationSeconds: 120}, 'http://127.0.0.1:1234/media', 4, 0.7, true, 'collection', 1.5)
     assert.deepEqual(calls.at(-1).args, {
+      mixWithOthersEnabled: false,
+      mixWithOthersRevision: 0,
       loudnessEnabled: false,
       loudnessRevision: 0,
       loudnessGainDb: 0,
@@ -78,6 +80,8 @@ test('OHOS reuses native audio transport with real Tauri Channel delivery and pl
       collectionRef: 'collection',
       rate: 1.5
     })
+    await audio.controlOHOSAudio('mix-with-others', 1, 42)
+    assert.deepEqual(calls.at(-1).args, {action: 'mix-with-others', value: 1, settingsRevision: 42})
     await audio.controlOHOSAudio('pause')
     assert.equal(calls.at(-1).args.action, 'pause')
   } finally {

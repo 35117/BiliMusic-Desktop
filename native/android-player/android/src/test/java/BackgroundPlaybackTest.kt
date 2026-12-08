@@ -48,11 +48,16 @@ import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowWindowManagerImpl
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import androidx.media3.session.MediaSession as Media3Session
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 35], manifest = Config.NONE, shadows = [RecordingMediaSessionShadow::class])
 class BackgroundPlaybackTest {
+    companion object {
+        private val mixRevision = AtomicLong()
+    }
+
     private lateinit var service: PlaybackService
     private lateinit var profile: File
     private val requests = mutableListOf<Pair<Long, JSONObject>>()
@@ -151,6 +156,7 @@ class BackgroundPlaybackTest {
 
     @After fun cleanup() {
         service.onDestroy()
+        PlaybackService.configureMixWithOthersPreference(false, mixRevision.incrementAndGet())
         profile.delete()
         PlaybackService.audioEngineFactory = null
         PlaybackService.listener = null
@@ -265,6 +271,77 @@ class BackgroundPlaybackTest {
         service.control("pause")
         service.control("resume")
         assertEquals(1f, player().volume, .000001f)
+    }
+
+    @Test fun liveMixingReleasesFocusAndIgnoresQueuedLossUntilDisabled() {
+        load()
+        val audio = shadowOf(service.getSystemService(AudioManager::class.java))
+        val focus = audio.lastAudioFocusRequest
+        focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        val revision = mixRevision.incrementAndGet()
+        PlaybackService.configureMixWithOthersPreference(true, revision)
+        assertSame(focus.audioFocusRequest, audio.lastAbandonedAudioFocusRequest)
+        for (loss in listOf(
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
+        )) {
+            focus.listener.onAudioFocusChange(loss)
+        }
+        assertTrue(player().isPlaying)
+        assertEquals(1f, player().volume, .000001f)
+        PlaybackService.configureMixWithOthersPreference(false, revision - 1)
+        assertSame(focus, audio.lastAudioFocusRequest)
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        PlaybackService.configureMixWithOthersPreference(false, mixRevision.incrementAndGet())
+        assertFalse(player().isPlaying)
+    }
+
+    @Test fun mixingWorksBeforeTheServiceStartsAndHeadphoneUnplugStillPauses() {
+        service.onDestroy()
+        PlaybackService.configureMixWithOthersPreference(true, mixRevision.incrementAndGet())
+        service = Robolectric.buildService(PlaybackService::class.java).create().get()
+        val audio = shadowOf(service.getSystemService(AudioManager::class.java))
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        load()
+        assertNull(audio.lastAudioFocusRequest)
+        service.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        idle()
+        assertFalse(player().isPlaying)
+    }
+
+    @Test fun mixingPausesForCallsAndManualPauseRevokesCallResume() {
+        PlaybackService.configureMixWithOthersPreference(true, mixRevision.incrementAndGet())
+        load()
+        val audio = service.getSystemService(AudioManager::class.java)
+
+        fun mode(value: Int) {
+            audio.mode = value
+            if (android.os.Build.VERSION.SDK_INT < 31) {
+                shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+            } else {
+                // ShadowAudioManager changes the mode without dispatching OnModeChangedListener.
+                PlaybackService::class.java
+                    .getDeclaredMethod("onAudioModeChanged", Int::class.javaPrimitiveType)
+                    .apply {
+                        isAccessible = true
+                    }.invoke(service, value)
+                idle()
+            }
+        }
+        mode(AudioManager.MODE_RINGTONE)
+        assertFalse(player().isPlaying)
+        mode(AudioManager.MODE_IN_COMMUNICATION)
+        assertFalse(player().isPlaying)
+        mode(AudioManager.MODE_NORMAL)
+        assertTrue(player().isPlaying)
+        mode(AudioManager.MODE_IN_CALL)
+        assertFalse(player().isPlaying)
+        service.control("resume")
+        assertFalse(player().isPlaying)
+        service.control("pause")
+        mode(AudioManager.MODE_NORMAL)
+        assertFalse(player().isPlaying)
     }
 
     @Test fun loudnessSurvivesFocusVolumeAndNativeQueueWithoutDoubleAttenuation() {

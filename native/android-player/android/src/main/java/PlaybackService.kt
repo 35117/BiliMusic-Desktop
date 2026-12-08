@@ -42,7 +42,30 @@ import java.util.concurrent.atomic.AtomicLong
 /** Audio lives outside the WebView so backgrounding and screen lock do not stop it. */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
+    private data class MixingPreference(
+        val enabled: Boolean = false,
+        val revision: Long = 0L,
+    )
+
     companion object {
+        private var mixingPreference = MixingPreference()
+
+        // Both the service lifecycle and plugin controls run on the main thread.
+        private fun rememberMixingPreference(
+            enabled: Boolean,
+            revision: Long,
+        ) {
+            if (revision > mixingPreference.revision) mixingPreference = MixingPreference(enabled, revision)
+        }
+
+        internal fun configureMixWithOthersPreference(
+            enabled: Boolean,
+            revision: Long,
+        ) {
+            rememberMixingPreference(enabled, revision)
+            instance?.configureMixWithOthers(mixingPreference.enabled, mixingPreference.revision)
+        }
+
         internal var audioEngineFactory: ((Context, Handler) -> AndroidAudioEngine)? = null
         var instance: PlaybackService? = null
         var listener: ((JSObject) -> Unit)? = null
@@ -109,6 +132,20 @@ class PlaybackService : MediaSessionService() {
     private lateinit var audioManager: AudioManager
     private var focus: AudioFocusRequest? = null
     private var hasAudioFocus = false
+    private var mixWithOthers = false
+    private var mixWithOthersRevision = 0L
+    private var callInterrupted = false
+    private var removeAudioModeListener: (() -> Unit)? = null
+    private val legacyCallCheck =
+        object : Runnable {
+            override fun run() {
+                if (!mixWithOthers || (!isPlaybackActive() && !callInterrupted)) return
+                onAudioModeChanged(audioManager.mode)
+                watchLegacyCallMode()
+            }
+        }
+    private val canPlayWithoutInterruption: Boolean
+        get() = hasAudioFocus || (mixWithOthers && !isCallAudioMode(audioManager.mode))
     private val playbackAttributes =
         AudioAttributes
             .Builder()
@@ -779,6 +816,13 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         instance = this
         audioManager = checkNotNull(getSystemService(AudioManager::class.java))
+        mixWithOthers = mixingPreference.enabled
+        mixWithOthersRevision = mixingPreference.revision
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val listener = AudioManager.OnModeChangedListener(::onAudioModeChanged)
+            audioManager.addOnModeChangedListener(mainExecutor, listener)
+            removeAudioModeListener = { audioManager.removeOnModeChangedListener(listener) }
+        }
         getSystemService(NotificationManager::class.java)?.createNotificationChannel(
             NotificationChannel(CHANNEL, "音乐播放", NotificationManager.IMPORTANCE_LOW).apply {
                 setSound(null, null)
@@ -1006,7 +1050,16 @@ class PlaybackService : MediaSessionService() {
         }
         diagnosticAccount = queue.accountSession
         diagnosticPlaying = false
-        if (!waitingForFocus) focusResume.cancel()
+        val newerMixingPreference = intent.getLongExtra("mixWithOthersRevision", 0L)
+        rememberMixingPreference(intent.getBooleanExtra("mixWithOthersEnabled", false), newerMixingPreference)
+        if (mixWithOthersRevision < mixingPreference.revision) {
+            mixWithOthers = mixingPreference.enabled
+            mixWithOthersRevision = mixingPreference.revision
+        }
+        if (!waitingForFocus) {
+            callInterrupted = false
+            focusResume.cancel()
+        }
         cancelSourceSwitch()
         savePosition(force = true)
         accountListening(true)
@@ -1120,7 +1173,7 @@ class PlaybackService : MediaSessionService() {
                         lastDuration = duration
                         updateMetadata()
                     }
-                    if (status == "buffering" && hasAudioFocus) {
+                    if (status == "buffering" && canPlayWithoutInterruption) {
                         if (!startReadyMedia(media)) return@state
                     }
                     if (status == "paused" && !focusResume.pending) stopForeground(STOP_FOREGROUND_DETACH)
@@ -1321,7 +1374,7 @@ class PlaybackService : MediaSessionService() {
                 return
             }
             lastAlignmentBaseline = null
-            if (status == "paused" || !hasAudioFocus) {
+            if (status == "paused" || !canPlayWithoutInterruption) {
                 if (warming) candidate.pause()
                 commit(false)
                 return
@@ -1336,7 +1389,7 @@ class PlaybackService : MediaSessionService() {
             sourceReadinessCheck =
                 object : Runnable {
                     override fun run() {
-                        if (!valid() || status == "paused" || !hasAudioFocus) {
+                        if (!valid() || status == "paused" || !canPlayWithoutInterruption) {
                             if (sourceCandidate === candidate) cancelSourceSwitch()
                             return
                         }
@@ -1497,7 +1550,46 @@ class PlaybackService : MediaSessionService() {
         return request
     }
 
+    private fun isPlaybackActive() = status == "playing" || status == "buffering"
+
+    private fun isCallAudioMode(mode: Int): Boolean =
+        mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION ||
+            mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_CALL_SCREENING
+
+    private fun watchLegacyCallMode() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
+        handler.removeCallbacks(legacyCallCheck)
+        handler.postDelayed(legacyCallCheck, 500L)
+    }
+
+    private fun onAudioModeChanged(mode: Int) {
+        if (instance !== this || !mixWithOthers) return
+        if (isCallAudioMode(mode) && isPlaybackActive()) {
+            callInterrupted = true
+            focusResume.interrupted(true)
+            pause()
+        } else if (mode == AudioManager.MODE_NORMAL && callInterrupted) {
+            callInterrupted = false
+            if (focusResume.regained()) control("resume")
+        }
+    }
+
+    private fun configureMixWithOthers(
+        enabled: Boolean,
+        revision: Long,
+    ) {
+        if (revision <= mixWithOthersRevision) return
+        mixWithOthersRevision = revision
+        if (mixWithOthers == enabled) return
+        mixWithOthers = enabled
+        val active = isPlaybackActive()
+        abandonFocus()
+        applyOutput()
+        if (active && !requestFocus(renew = true)) pause()
+    }
+
     private fun onFocusChange(change: Int) {
+        if (mixWithOthers) return
         android.util.Log.i("BiliMusicPlayback", "focus change=$change status=$status")
         val code =
             when (change) {
@@ -1539,10 +1631,23 @@ class PlaybackService : MediaSessionService() {
         hasAudioFocus = false
         focusDucked = false
         focusResume.cancel()
+        callInterrupted = false
+        handler.removeCallbacks(legacyCallCheck)
         request?.let(audioManager::abandonAudioFocusRequest)
     }
 
     private fun requestFocus(renew: Boolean = false): Boolean {
+        if (mixWithOthers) {
+            abandonFocus()
+            applyOutput()
+            watchLegacyCallMode()
+            if (isCallAudioMode(audioManager.mode)) {
+                callInterrupted = true
+                focusResume.interrupted(true)
+                return false
+            }
+            return true
+        }
         if (hasAudioFocus) return true
         val previous = focus
         // Android delivers focus changes asynchronously. A manual retry gets a
@@ -2143,6 +2248,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        removeAudioModeListener?.invoke()
+        removeAudioModeListener = null
         val profile = listeningProfile
         val track = nativeTrack
         if (status == "paused" && prepared && profile != null && track != null && track.optString("id") == id &&
