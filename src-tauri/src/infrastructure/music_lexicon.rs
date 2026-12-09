@@ -1,11 +1,13 @@
+use super::repositories::song_recognition::ArtistSongs;
 use flate2::bufread::GzDecoder;
+use icu_normalizer::ComposingNormalizer;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashSet},
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -18,6 +20,8 @@ const SCHEMA_VERSION: u32 = 1;
 const MAX_MANIFEST_BYTES: usize = 16 * 1024;
 const MAX_LEXICON_GZ_BYTES: usize = 4 * 1024 * 1024;
 const MAX_LEXICON_RAW_BYTES: usize = 16 * 1024 * 1024;
+const MAX_ARTIST_SONGS_BYTES: usize = 128 * 1024;
+const ARTIST_CATALOG_ENDPOINT: &str = "https://bilimusic.cn/api/v1/lexicon/artist-songs";
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(8);
 const MANIFEST_FILE: &str = "manifest.json";
@@ -34,6 +38,10 @@ pub struct Manifest {
     artist_count: usize,
     alias_count: usize,
     hot_song_count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    artist_song_artist_count: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    artist_song_count: Option<usize>,
     sha256: String,
     size: usize,
     file: String,
@@ -46,6 +54,8 @@ struct Payload {
     artists: Vec<String>,
     aliases: BTreeMap<String, String>,
     hot_songs: BTreeMap<String, String>,
+    #[serde(default)]
+    artist_songs: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Serialize)]
@@ -306,6 +316,18 @@ fn validate_payload(manifest: &Manifest, compressed: &[u8]) -> Result<String, &'
             .values()
             .chain(payload.hot_songs.values())
             .all(|name| names.contains(name))
+        || manifest
+            .artist_song_artist_count
+            .is_some_and(|count| count != payload.artist_songs.len())
+        || manifest.artist_song_count.is_some_and(|count| {
+            count != payload.artist_songs.values().map(Vec::len).sum::<usize>()
+        })
+        || !payload.artist_songs.iter().all(|(position, songs)| {
+            position
+                .parse::<usize>()
+                .is_ok_and(|index| index < payload.artists.len() && index.to_string() == *position)
+                && valid_songs(songs, 40)
+        })
     {
         return Err("词库内容与清单不匹配");
     }
@@ -394,7 +416,7 @@ async fn fetch_bounded(
     url: reqwest::Url,
     limit: usize,
 ) -> Result<Vec<u8>, &'static str> {
-    let mut response = client
+    let response = client
         .get(url)
         .header(reqwest::header::ACCEPT_ENCODING, "identity")
         .header(reqwest::header::CACHE_CONTROL, "no-cache")
@@ -402,6 +424,13 @@ async fn fetch_bounded(
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(|_| "词库官网或镜像暂不可用")?;
+    read_response(response, limit).await
+}
+
+async fn read_response(
+    mut response: reqwest::Response,
+    limit: usize,
+) -> Result<Vec<u8>, &'static str> {
     if response
         .content_length()
         .is_some_and(|length| length > limit as u64)
@@ -416,6 +445,91 @@ async fn fetch_bounded(
         bytes.extend_from_slice(&chunk);
     }
     Ok(bytes)
+}
+
+pub fn artist_catalog_key(artist: &str) -> Option<String> {
+    if !valid_catalog_text(artist, 64) {
+        return None;
+    }
+    let key: String = ComposingNormalizer::new_nfkc()
+        .normalize(artist)
+        .to_lowercase()
+        .chars()
+        .filter(|character| character.is_alphanumeric())
+        .collect();
+    (!key.is_empty()).then_some(key)
+}
+
+fn valid_catalog_text(value: &str, max: usize) -> bool {
+    !value.trim().is_empty() && value.chars().count() <= max && !value.chars().any(char::is_control)
+}
+
+fn valid_songs(songs: &[String], max: usize) -> bool {
+    !songs.is_empty()
+        && songs.len() <= max
+        && songs.iter().all(|song| valid_catalog_text(song, 120))
+}
+
+pub async fn fetch_artist_songs(
+    artist: &str,
+) -> Result<Option<(String, ArtistSongs)>, &'static str> {
+    static CLIENT: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
+    let client = CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .https_only(true)
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(Duration::from_secs(5))
+                .gzip(true)
+                .build()
+        })
+        .as_ref()
+        .map_err(|_| "无法初始化歌手曲目服务")?;
+    fetch_artist_catalog(client, ARTIST_CATALOG_ENDPOINT, artist).await
+}
+
+async fn fetch_artist_catalog(
+    client: &reqwest::Client,
+    endpoint: &str,
+    artist: &str,
+) -> Result<Option<(String, ArtistSongs)>, &'static str> {
+    #[derive(Deserialize)]
+    struct ArtistCatalog {
+        version: String,
+        #[serde(flatten)]
+        result: ArtistSongs,
+    }
+
+    let response = client
+        .get(endpoint)
+        .query(&[("artist", artist)])
+        .send()
+        .await
+        .map_err(|_| "歌手曲目服务暂不可用")?;
+    let status = response.status();
+    if !status.is_success() && status != reqwest::StatusCode::NOT_FOUND {
+        return Err("歌手曲目服务暂不可用");
+    }
+    let bytes = read_response(response, MAX_ARTIST_SONGS_BYTES).await?;
+    if status == reqwest::StatusCode::NOT_FOUND {
+        let body: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|_| "无效的歌手曲目响应")?;
+        return if body.get("error").and_then(serde_json::Value::as_str) == Some("未找到该歌手曲目")
+        {
+            Ok(None)
+        } else {
+            Err("歌手曲目服务暂不可用")
+        };
+    }
+    let catalog: ArtistCatalog =
+        serde_json::from_slice(&bytes).map_err(|_| "无效的歌手曲目响应")?;
+    if version(&catalog.version).is_none()
+        || artist_catalog_key(&catalog.result.artist).is_none()
+        || !valid_songs(&catalog.result.songs, 150)
+    {
+        return Err("无效的歌手曲目响应");
+    }
+    Ok(Some((catalog.version, catalog.result)))
 }
 
 async fn fetch_manifest(
@@ -472,6 +586,8 @@ mod tests {
             artist_count: 1,
             alias_count: 0,
             hot_song_count: 0,
+            artist_song_artist_count: None,
+            artist_song_count: None,
             sha256: ring::digest::digest(&ring::digest::SHA256, bytes)
                 .as_ref()
                 .iter()
@@ -483,6 +599,91 @@ mod tests {
     }
 
     const EXAMPLE: &[u8] = br#"{"schemaVersion":1,"artists":["Aimer"],"aliases":{},"hotSongs":{}}"#;
+
+    #[test]
+    fn checked_lexicon_validates_artist_song_indices_and_manifest_counts() {
+        let payload = br#"{"schemaVersion":1,"artists":["Aimer"],"aliases":{},"hotSongs":{},"artistSongs":{"0":["Ref:rain"]}}"#;
+        let compressed = gzip(payload);
+        let mut info = manifest("2026.12.09", &compressed);
+        info.artist_song_artist_count = Some(1);
+        info.artist_song_count = Some(1);
+        assert_eq!(
+            validate_payload(&info, &compressed).unwrap().as_bytes(),
+            payload
+        );
+        info.artist_song_count = Some(2);
+        assert!(validate_payload(&info, &compressed).is_err());
+        let invalid = gzip(br#"{"schemaVersion":1,"artists":["Aimer"],"aliases":{},"hotSongs":{},"artistSongs":{"1":["Ref:rain"]}}"#);
+        assert!(validate_payload(&manifest("2026.12.09", &invalid), &invalid).is_err());
+    }
+
+    #[tokio::test]
+    async fn artist_catalog_handles_gzip_negative_responses_and_the_decoded_size_cap() {
+        use axum::{
+            Router,
+            http::{StatusCode, header},
+            response::IntoResponse,
+            routing::get,
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let route = get(
+            |axum::extract::Query(query): axum::extract::Query<BTreeMap<String, String>>| async move {
+                match query.get("artist").map(String::as_str) {
+                    Some("周杰伦") => (
+                        [(header::CONTENT_ENCODING, "gzip")],
+                        gzip(
+                            r#"{"version":"2026.12.10.1","artist":"周杰伦","songs":["晴天"]}"#
+                                .as_bytes(),
+                        ),
+                    )
+                        .into_response(),
+                    Some("missing") => {
+                        (StatusCode::NOT_FOUND, r#"{"error":"未找到该歌手曲目"}"#).into_response()
+                    }
+                    Some("oversized") => (
+                        [(header::CONTENT_ENCODING, "gzip")],
+                        gzip(&vec![b' '; MAX_ARTIST_SONGS_BYTES + 1]),
+                    )
+                        .into_response(),
+                    _ => StatusCode::NOT_FOUND.into_response(),
+                }
+            },
+        );
+        let server = tokio::spawn(async move {
+            axum::serve(listener, Router::new().route("/", route))
+                .await
+                .unwrap();
+        });
+        let client = reqwest::Client::builder().gzip(true).build().unwrap();
+        let url = format!("http://{address}/");
+        let (version, result) = fetch_artist_catalog(&client, &url, "周杰伦")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(version, "2026.12.10.1");
+        assert_eq!(result.songs, ["晴天"]);
+        assert_eq!(
+            fetch_artist_catalog(&client, &url, "missing")
+                .await
+                .unwrap(),
+            None
+        );
+        assert!(
+            fetch_artist_catalog(&client, &url, "old website")
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            fetch_artist_catalog(&client, &url, "oversized")
+                .await
+                .unwrap_err(),
+            "词库响应超过大小限制"
+        );
+        assert_eq!(artist_catalog_key(" ＡＩＭＥＲ ").as_deref(), Some("aimer"));
+        assert_eq!(artist_catalog_key("Aimer\n"), None);
+        server.abort();
+    }
 
     #[test]
     fn compares_versions_numerically() {

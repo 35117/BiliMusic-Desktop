@@ -115,3 +115,68 @@ class LexiconTests(unittest.TestCase):
         with patch.object(lexicon, 'MAX_RAW', 4):
             with self.assertRaisesRegex(ValueError, 'decompressed lexicon exceeds'):
                 lexicon.decode_payload(gzip.compress(b'12345', mtime=0))
+
+    def test_musicbrainz_streams_ranked_titles_for_known_artists(self):
+        payload, _ = lexicon.build_lexicon([], [], {})
+        catalog = {'王菲': ['红豆']}
+        fixture = Path(__file__).parent / 'fixtures' / 'canonical_musicbrainz_data.csv'
+        lexicon.merge_musicbrainz(fixture, payload, catalog)
+        self.assertEqual(catalog, {'王菲': ['红豆', '色盲', '新曲,未发行'], '周杰伦': ['跨时代']})
+
+    def test_catalog_layers_share_version_aliases_and_ordered_gzip_ranges(self):
+        pages = [[(f'Selected Artist {number}', ()) for number in range(2500)]]
+        charts = [[('七里香', [('周杰倫', (), 1)]), ('联名曲', [('周杰伦', ()), ('王菲', ())])]]
+        payload, heat = lexicon.build_lexicon(pages, charts, {})
+        catalog = lexicon.build_catalog(payload, charts, {'Jay Chou': ['晴天', '七里香']},
+                                        {'周杰伦': ['搁浅', '晴天 (Live)']}, {'周杰伦': ['稻香']})
+        self.assertEqual(catalog, {'周杰伦': ['七里香', '联名曲', '晴天', '搁浅', '稻香'], '王菲': ['联名曲']})
+        lexicon.add_client_songs(payload, catalog)
+        with tempfile.TemporaryDirectory() as directory:
+            public = Path(directory) / 'public'
+            server = Path(directory) / 'server'
+            seed = Path(directory) / 'seed.json'
+            first = lexicon.write_outputs(public, payload, heat, seed, server, catalog)
+            info = lexicon.verify_catalog(public, server, first)
+            self.assertEqual(info['artistCount'], first['artistSongArtistCount'])
+            self.assertEqual(info['songCount'], first['artistSongCount'])
+            self.assertEqual(info['aliases']['jaychou'], '周杰伦')
+            data = (server / lexicon.CATALOG_DATA).read_bytes()
+            offset, length = info['entries']['周杰伦']
+            self.assertEqual(data[offset + 4:offset + 8], bytes(4))
+            self.assertEqual(json.loads(gzip.decompress(data[offset:offset + length])),
+                             {'version': first['version'], 'artist': '周杰伦', 'songs': catalog['周杰伦']})
+            self.assertEqual(lexicon.write_outputs(public, payload, heat, seed, server, catalog), first)
+            self.assertEqual((server / lexicon.CATALOG_DATA).read_bytes(), data)
+
+            # A long-tail-only change still invalidates both layers' version.
+            catalog['周杰伦'].append('红尘客栈')
+            second = lexicon.write_outputs(public, payload, heat, seed, server, catalog)
+            self.assertGreater(lexicon.version_tuple(second['version']), lexicon.version_tuple(first['version']))
+            self.assertEqual(first['sha256'], second['sha256'])
+            self.assertEqual(lexicon.verify_catalog(public, server, second)['version'], second['version'])
+            (server / lexicon.CATALOG_DATA).write_bytes(data)
+            with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                lexicon.verify_catalog(public, server, second)
+
+    def test_qq_song_batch_uses_pagination_and_falls_back_for_failed_artist(self):
+        def track(name, mid):
+            return {'name': name, 'singer': [{'mid': mid}]}
+
+        replies = [
+            {'one': {'code': 0, 'data': {'totalNum': 123, 'songList': [
+                {'songInfo': track('第一首歌', 'one')}, {'songInfo': track('无关歌曲', 'other')}]},},
+             'two': {'code': 429}},
+            {'one': {'code': 0, 'data': {'songList': [{'songInfo': track('第二首歌', 'one')}]}}},
+            {'two': {'code': 0, 'data': {'songlist': [track('备用歌曲', 'two')]}}},
+        ]
+        with patch.object(lexicon, 'qq_request', side_effect=replies) as request:
+            self.assertEqual(lexicon.qq_songs_batch(['one', 'two']),
+                             {'one': ['第一首歌', '第二首歌'], 'two': ['备用歌曲']})
+            pages = [call.args[0] for call in request.call_args_list]
+            self.assertEqual(pages[1]['one']['param']['begin'], 100)
+            self.assertEqual(pages[2]['two']['method'], 'get_singer_detail_info')
+
+    def test_netease_keeps_artist_id_and_alternate_display_spellings(self):
+        self.assertEqual(lexicon.netease_artist({'id': 12085562, 'name': '冯沁苑(买辣椒也用券)',
+                                                 'alias': ['LaJiao'], 'trans': ''}),
+                         ('冯沁苑', ('LaJiao', '', '买辣椒也用券'), 12085562))

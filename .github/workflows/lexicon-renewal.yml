@@ -38,7 +38,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           lexicon=website/public/music-lexicon
-          if ! git diff --quiet -- "$lexicon/lexicon-v1.json.gz"; then
+          catalog=website/data/music-lexicon
+          if ! git diff --quiet -- "$lexicon" "$catalog"; then
             change=$(python3 - <<'PY'
           import json
           from pathlib import Path
@@ -49,7 +50,7 @@ jobs:
           entry = {
               'kind': 'internal',
               'platforms': ['all'],
-              'summary': f'续订音乐词库 {version}，更新歌手、别名和热歌索引。',
+              'summary': f'续订音乐词库 {version}，更新客户端词库和服务端歌手曲目目录。',
           }
           with path.open('x', encoding='utf-8') as stream:
               json.dump(entry, stream, ensure_ascii=False, indent=2)
@@ -60,7 +61,7 @@ jobs:
             python3 scripts/release_changelog.py --check
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add -- "$lexicon/manifest.json" "$lexicon/lexicon-v1.json.gz" "$change"
+            git add -- "$lexicon/manifest.json" "$lexicon/lexicon-v1.json.gz" "$catalog/artist-songs.idx.json" "$catalog/artist-songs.dat" "$change"
             git commit -m 'chore(lexicon): renew music lexicon'
             git -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' push origin HEAD:refs/heads/main
           fi
@@ -110,7 +111,7 @@ jobs:
           if not token:
               raise SystemExit('Configure GITEE_TOKEN in release-production')
           source = subprocess.check_output([
-              'git', 'log', '-1', '--format=%H', '--', 'website/public/music-lexicon/lexicon-v1.json.gz',
+              'git', 'log', '-1', '--format=%H', '--', 'website/public/music-lexicon/manifest.json',
           ], text=True).strip()
           request = Request('https://gitee.com/api/v5/user', headers={'Authorization': 'Bearer ' + token})
           with WEBSITE_OPENER.open(request, timeout=8) as response:

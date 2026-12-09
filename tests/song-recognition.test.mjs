@@ -206,7 +206,7 @@ test('ambiguous lookups are bounded, deduplicated by provider and keep partial-s
 
 test('an offline alias guides the first lookup and a native refresh replaces the lexicon in memory', async () => {
   assert.deepEqual(api.songQueries({title: 'Offline Alias - Offline Song'}), [
-    {title: 'Offline Song', artist: 'Offline Alias'},
+    {title: 'Offline Song', artist: 'Offline Artist'},
     {title: 'Offline Alias', artist: 'Offline Song'}
   ])
   const title = 'Synthetic Voice Fixture - Synthetic Song Fixture'
@@ -354,10 +354,10 @@ test('recognizes listening scenes, bracketed artist, source quotes, and nearby p
   assert.deepEqual(api.firstSongQuery({title: '7854 Sea Mistt Beat-油壶&DrIft'}), {title: '7854 Sea Mistt Beat', artist: '油壶&DrIft'})
   assert.deepEqual(api.firstSongQuery({title: '【未录艺人】《好天气》MV'}), {title: '好天气', artist: '未录艺人'})
   assert.equal(api.assessSongRecognition({title: '【未录艺人】《好天气》MV'}).confidence, 'medium')
-  assert.deepEqual(api.assessSongRecognition({title: '《七里香》'}), {queries: [{title: '七里香', artist: '周杰伦'}], confidence: 'medium', compilation: false})
+  assert.deepEqual(api.assessSongRecognition({title: '《七里香》'}), {queries: [{title: '七里香', artist: '周杰伦'}], confidence: 'medium', compilation: false, detectedArtists: []})
   assert.equal(api.assessSongRecognition({title: '没格式的标题'}).confidence, 'low')
   assert.equal(api.assessSongRecognition({title: '没格式的标题', artist: '已知歌手'}).confidence, 'high')
-  assert.deepEqual(api.assessSongRecognition({title: '《晴天》+《七里香》串烧'}), {queries: [{title: '《晴天》+《七里香》串烧', artist: ''}], confidence: 'low', compilation: true})
+  assert.deepEqual(api.assessSongRecognition({title: '《晴天》+《七里香》串烧'}), {queries: [{title: '《晴天》+《七里香》串烧', artist: ''}], confidence: 'low', compilation: true, detectedArtists: []})
 })
 
 const cacheGet = 'plugin:song-recognition|recognition_cache_get'
@@ -488,4 +488,118 @@ test('lyrics and catalog lookups rank the verified performer above same-title re
   assert.equal(catalogItems[0].artistName, '星空乐队')
   assert.deepEqual(lyrics.verifiedQuery, {title: '更远的星系', artist: '星空乐队'})
   assert.equal(verifications, 1)
+})
+
+test('dual tries jointly resolve artist aliases, same-title artists and entries anywhere in noisy captions', () => {
+  api.loadMusicLexiconPayload(
+    JSON.stringify({
+      schemaVersion: 1,
+      version: '2026.12.10.1',
+      artists: ['周杰伦', '周深', '买辣椒也用券'],
+      aliases: {周董: '周杰伦', jaychou: '周杰伦'},
+      hotSongs: {起风了: '买辣椒也用券'},
+      artistSongs: {
+        0: ['光', '晴天', '说好不哭', '喜欢', 'Star', 'Go'],
+        1: ['晴天', '光亮', '我们'],
+        2: ['起风了']
+      }
+    })
+  )
+  assert.deepEqual(api.matchTitleEntitiesByGraph('“特别好听！”【周董】演唱《說好不哭》'), {
+    title: '说好不哭',
+    artist: '周杰伦',
+    confidence: 'high',
+    via: 'kg-pair',
+    detectedArtists: ['周杰伦'],
+    isCompilationTrap: false
+  })
+  assert.equal(api.matchTitleEntitiesByGraph('《晴天》').via, undefined)
+  assert.equal(api.matchTitleEntitiesByGraph('《晴天》周深').artist, '周深')
+  assert.equal(api.matchTitleEntitiesByGraph('《说好不哭》').via, 'kg-song')
+  assert.equal(api.matchTitleEntitiesByGraph('周杰倫 - 喜歡').title, '喜欢')
+  assert.equal(api.matchTitleEntitiesByGraph('周深《我们》').title, '我们')
+  for (const text of ['周深说我们的故事', '周杰伦很喜欢音乐', '周杰伦《光》', '周杰伦《Go》', '周杰伦 - Starlight', '周杰伦 - Megastar']) {
+    assert.equal(api.matchTitleEntitiesByGraph(text).via, undefined, text)
+  }
+  assert.deepEqual(api.firstSongQuery({title: '起风了-买辣椒也用券'}), {title: '起风了', artist: '买辣椒也用券'})
+  assert.deepEqual(api.firstSongQuery({title: '周董《說好不哭 (Live)》粤语翻唱'}), {title: '说好不哭 (Live) (Cover) (粤语)', artist: '周杰伦'})
+})
+
+test('work titles, spoken slogans and compilations cannot stand in for a song', () => {
+  assert.equal(api.matchTitleEntitiesByGraph('动画《说好不哭》周杰伦幕后花絮').via, undefined)
+  assert.equal(api.matchTitleEntitiesByGraph('周杰伦《说好不哭》片尾曲').via, undefined)
+  assert.equal(api.matchTitleEntitiesByGraph('动画《说好不哭》片尾曲「晴天」周深').title, '晴天')
+  assert.equal(api.matchTitleEntitiesByGraph('周深《光亮（《说好不哭》主题曲）》').title, '光亮')
+  assert.deepEqual(api.firstSongQuery({title: '华语不朽经典金曲《生僻标题》百万级豪装录音室试听'}), {title: '生僻标题', artist: ''})
+  for (const label of ['循环歌单', 'TOP 10', '1小时', '15 首', '新专辑 trailer', '采访', '花絮', 'Vlog']) {
+    const input = {title: `周董《说好不哭》 ${label}`, artist: '周杰伦'}
+    assert.equal(api.matchTitleEntitiesByGraph(input.title).isCompilationTrap, true, label)
+    assert.equal(api.assessSongRecognition(input).confidence, 'low', label)
+  }
+})
+
+test('accurate Stage 2 uses artist catalog and stores the verified identity before a provider search', async () => {
+  const calls = []
+  api.registerUserLexiconArtists(['长尾艺人'])
+  const command = 'plugin:song-recognition|music_lexicon_artist_songs'
+  globalThis.songIpc = async (name, args) => {
+    calls.push(name)
+    if (name === 'account_session') return 'artist-session'
+    if (name === cacheGet) return null
+    if (name === command) {
+      assert.deepEqual(args, {artist: '长尾艺人', lexiconVersion: '2026.12.10.1', expectedSession: 'artist-session', allowNetwork: true})
+      return {artist: '长尾艺人', songs: ['喜欢', '远方', '奔向远方']}
+    }
+    assert.equal(name, cachePut)
+    assert.equal(args.entry.provider, 'bilimusic')
+    assert.equal(args.expectedSession, 'artist-session')
+  }
+  api.setRecognitionMode('accurate')
+  const input = {title: '长尾艺人奔向远方'}
+  assert.equal(api.assessSongRecognition(input).confidence, 'low')
+  assert.deepEqual(api.assessSongRecognition(input).detectedArtists, ['长尾艺人'])
+  const resolved = await api.resolveSongQueries(input)
+  assert.deepEqual(resolved.queries[0], {title: '奔向远方', artist: '长尾艺人'})
+  assert.equal(resolved.source, 'online')
+  assert.deepEqual(calls, ['account_session', cacheGet, command, cachePut])
+  assert.equal(api.matchTitleEntitiesByGraph(input.title).via, 'kg-pair')
+  assert.equal(api.matchArtistCatalogInTitle('长尾艺人很喜欢你', '长尾艺人', ['喜欢']), undefined)
+  assert.equal(api.matchArtistCatalogInTitle('长尾艺人《奔向远方》歌单', '长尾艺人', ['奔向远方']), undefined)
+})
+
+test('artist catalog miss falls back to provider verification and a cancelled reply cannot register graph edges', async () => {
+  api.registerUserLexiconArtists(['山海艺人'])
+  const command = 'plugin:song-recognition|music_lexicon_artist_songs'
+  const title = '山海艺人演绎青山多远'
+  let calls = []
+  globalThis.songIpc = async name => {
+    calls.push(name)
+    if (name === 'account_session') return 'artist-session'
+    if (name === cacheGet) return null
+    if (name === command) return {artist: '山海艺人', songs: []}
+    assert.equal(name, 'metadata_catalog_search')
+    return []
+  }
+  assert.equal((await api.resolveSongQueries({title})).source, 'local')
+  assert.deepEqual(calls, ['account_session', cacheGet, command, 'metadata_catalog_search'])
+
+  calls = []
+  const abort = new AbortController()
+  const requested = Promise.withResolvers()
+  const reply = Promise.withResolvers()
+  globalThis.songIpc = async name => {
+    calls.push(name)
+    if (name === 'account_session') return 'artist-session'
+    if (name === cacheGet) return null
+    assert.equal(name, command)
+    requested.resolve()
+    return reply.promise
+  }
+  const resolving = api.resolveSongQueries({title, signal: abort.signal})
+  await requested.promise
+  abort.abort()
+  reply.resolve({artist: '山海艺人', songs: ['青山多远']})
+  assert.equal((await resolving).source, 'local')
+  assert.deepEqual(calls, ['account_session', cacheGet, command])
+  assert.equal(api.matchTitleEntitiesByGraph(title).via, undefined)
 })

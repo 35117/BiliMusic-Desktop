@@ -1,7 +1,8 @@
 import {invoke, isTauri} from '@tauri-apps/api/core'
 import {create} from 'zustand'
 import type {CatalogCandidate} from '../domain/library'
-import {assessSongRecognition, primarySongTitle, readableSongText, songEditSimilarity, songTextIdentity, songTitleIdentity, songVersionConflict, type SongQuery, type SongQueryInput, type SongRecognitionConfidence} from '../domain/songIdentity'
+import {assessSongRecognition, decodeSongText, primarySongTitle, readableSongText, songEditSimilarity, songTextIdentity, songTitleIdentity, songVersionConflict, versionSuffix, type SongQuery, type SongQueryInput, type SongRecognitionConfidence} from '../domain/songIdentity'
+import {getMusicLexiconStatus, matchArtistCatalogInTitle, registerCachedArtistSongs} from '../domain/musicLexicon'
 import {accountEpoch} from './accountScope'
 
 export type RecognitionMode = 'fast' | 'accurate'
@@ -23,7 +24,7 @@ export function setRecognitionMode(recognitionMode: RecognitionMode) {
   useSongRecognitionSettings.setState({recognitionMode})
 }
 
-type CachedSongRecognition = SongQuery & {cacheKey: string; sourceTitle: string; provider: 'netease'; confidence: 'high'; updatedAt: number}
+type CachedSongRecognition = SongQuery & {cacheKey: string; sourceTitle: string; provider: 'bilimusic' | 'netease'; confidence: 'high'; updatedAt: number}
 export type ResolveSongInput = SongQueryInput & {durationSeconds?: number; signal?: AbortSignal}
 type Resolution = {queries: SongQuery[]; confidence: SongRecognitionConfidence; source: 'local' | 'cache' | 'online'}
 
@@ -68,8 +69,29 @@ function verifiedQuery(candidate: CatalogCandidate | undefined, queries: SongQue
   if (queries.some(query => strongTitleMatch(query.title, candidate.trackName))) return {title: candidate.trackName.trim(), artist: candidate.artistName.trim()}
 }
 
+function fetchArtistSongs(artist: string, lexiconVersion: string, expectedSession: string, allowNetwork: boolean) {
+  return invoke<{artist: string; songs: string[]} | null>('plugin:song-recognition|music_lexicon_artist_songs', {artist, lexiconVersion, expectedSession, allowNetwork})
+}
+
+async function resolveFromArtistCatalog(input: ResolveSongInput, query: SongQuery, artist: string, session: string, online: boolean, valid: () => boolean): Promise<SongQuery | undefined> {
+  if (!artist) return
+  const {version} = getMusicLexiconStatus()
+  const result = await bounded(fetchArtistSongs(artist, version, session, online), input.signal, 5100)
+  if (!valid() || !result?.songs.length || getMusicLexiconStatus().version !== version) return
+  const match = matchArtistCatalogInTitle(decodeSongText(input.title), artist, result.songs)
+  registerCachedArtistSongs(result.artist, result.songs)
+  if (!match || (input.artist && query.artist && songTextIdentity(query.artist) !== songTextIdentity(match.artist))) return
+  return {title: match.title + versionSuffix(query.title, match.title), artist: result.artist}
+}
+
+async function resolveFromProvider(queries: SongQuery[], duration: number, signal?: AbortSignal) {
+  const {title, artist} = queries[0]
+  const items = await bounded(invoke<CatalogCandidate[]>('metadata_catalog_search', {title, artist, source: 'netease', verification: true}), signal)
+  return verifiedQuery(items?.[0], queries, duration)
+}
+
 export async function resolveSongQueries(input: ResolveSongInput): Promise<Resolution> {
-  const {queries, confidence, compilation} = assessSongRecognition(input)
+  const {queries, confidence, compilation, detectedArtists} = assessSongRecognition(input)
   const local: Resolution = {queries, confidence, source: 'local'}
   const mode = () => useSongRecognitionSettings.getState().recognitionMode
   if (mode() === 'fast' || confidence === 'high' || compilation || !queries[0]?.title.trim() || input.title.length > 512 || !isTauri()) return local
@@ -105,16 +127,12 @@ export async function resolveSongQueries(input: ResolveSongInput): Promise<Resol
     remember(cached)
     return resolved(cached, 'cache')
   }
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return local
-
-  const {title, artist} = queries[0]
-  const provider = 'netease'
-  const items = await bounded(invoke<CatalogCandidate[]>('metadata_catalog_search', {title, artist, source: provider, verification: true}), input.signal)
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false
+  const catalog = await resolveFromArtistCatalog(input, queries[0], detectedArtists[0], session, online, valid)
   if (!valid()) return local
-  const verified = verifiedQuery(items?.[0], queries, duration)
-  if (!verified) return local
-
-  const entry: CachedSongRecognition = {...verified, cacheKey, sourceTitle: input.title, provider, confidence: 'high', updatedAt: Date.now()}
+  const verified = catalog ?? (online ? await resolveFromProvider(queries, duration, input.signal) : undefined)
+  if (!verified || !valid()) return local
+  const entry: CachedSongRecognition = {...verified, cacheKey, sourceTitle: input.title, provider: catalog ? 'bilimusic' : 'netease', confidence: 'high', updatedAt: Date.now()}
   // The native write checks the session again while holding the database lock.
   await bounded(invoke('plugin:song-recognition|recognition_cache_put', {entry, expectedSession: session}), input.signal, 150)
   if (!valid()) return local

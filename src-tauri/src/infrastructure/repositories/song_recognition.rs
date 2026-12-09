@@ -21,9 +21,61 @@ pub struct UploaderAffinity {
     pub music_plays: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtistSongs {
+    pub artist: String,
+    pub songs: Vec<String>,
+}
+
+const DAY_MS: i64 = 86_400_000;
+
 pub struct SongRecognitionRepository;
 
 impl SongRecognitionRepository {
+    pub fn artist_songs(
+        c: &Connection,
+        artist_key: &str,
+        lexicon_version: &str,
+        now: i64,
+    ) -> rusqlite::Result<Option<ArtistSongs>> {
+        c.query_row(
+            "SELECT artist_name, songs_json FROM artist_songs_cache
+             WHERE artist_key=?1 AND updated_at <= ?3 AND (
+                (songs_json='[]' AND updated_at > ?3 - ?4)
+                OR (songs_json<>'[]' AND (lexicon_version=?2 OR updated_at > ?3 - ?5))
+             )",
+            params![artist_key, lexicon_version, now, DAY_MS, 14 * DAY_MS],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        )
+        .optional()
+        .map(|row| {
+            row.and_then(|(artist, json)| {
+                let songs = serde_json::from_str(&json).ok()?;
+                Some(ArtistSongs { artist, songs })
+            })
+        })
+    }
+
+    pub fn put_artist_songs(
+        c: &Connection,
+        artist_key: &str,
+        lexicon_version: &str,
+        result: &ArtistSongs,
+        updated_at: i64,
+    ) -> rusqlite::Result<()> {
+        let songs_json = serde_json::to_string(&result.songs)
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        c.execute(
+            "INSERT INTO artist_songs_cache(artist_key,artist_name,lexicon_version,songs_json,updated_at)
+             VALUES (?1,?2,?3,?4,?5)
+             ON CONFLICT(artist_key) DO UPDATE SET artist_name=excluded.artist_name,
+             lexicon_version=excluded.lexicon_version,songs_json=excluded.songs_json,updated_at=excluded.updated_at
+             WHERE excluded.updated_at >= artist_songs_cache.updated_at",
+            params![artist_key, result.artist, lexicon_version, songs_json, updated_at],
+        )?;
+        Ok(())
+    }
+
     pub fn get(c: &Connection, cache_key: &str) -> rusqlite::Result<Option<CachedSongRecognition>> {
         c.query_row(
             "SELECT cache_key,source_title,title,artist,provider,confidence,updated_at
@@ -100,6 +152,56 @@ impl SongRecognitionRepository {
 mod tests {
     use super::*;
     use crate::infrastructure::migrations::migrate;
+
+    #[test]
+    fn song_recognition_artist_cache_migrates_and_enforces_positive_and_negative_ttls() {
+        let c = Connection::open_in_memory().unwrap();
+        migrate(&c).unwrap();
+        c.execute_batch(
+            "DROP TABLE artist_songs_cache; DELETE FROM schema_migrations WHERE version=19;
+             PRAGMA user_version=18;
+             INSERT INTO song_recognition_cache VALUES ('keep','源','歌','歌手','netease','high',1);",
+        )
+        .unwrap();
+        migrate(&c).unwrap();
+        migrate(&c).unwrap();
+        assert_eq!(
+            SongRecognitionRepository::get(&c, "keep")
+                .unwrap()
+                .unwrap()
+                .title,
+            "歌"
+        );
+        let positive = ArtistSongs {
+            artist: "周杰伦".into(),
+            songs: vec!["晴天".into()],
+        };
+        let negative = ArtistSongs {
+            artist: "无此歌手".into(),
+            songs: vec![],
+        };
+        let version = "2026.12.10.2";
+        let next = "2026.12.11.1";
+        let now = DAY_MS * 30;
+        let get = |key, version, time| {
+            SongRecognitionRepository::artist_songs(&c, key, version, time).unwrap()
+        };
+        assert_eq!(get("jaychou", version, now), None);
+        SongRecognitionRepository::put_artist_songs(&c, "jaychou", version, &positive, now)
+            .unwrap();
+        SongRecognitionRepository::put_artist_songs(&c, "jaychou", next, &negative, now - 1)
+            .unwrap();
+        assert_eq!(
+            get("jaychou", version, now + 15 * DAY_MS),
+            Some(positive.clone())
+        );
+        assert_eq!(get("jaychou", next, now + 14 * DAY_MS - 1), Some(positive));
+        assert_eq!(get("jaychou", next, now + 14 * DAY_MS), None);
+        SongRecognitionRepository::put_artist_songs(&c, "missing", version, &negative, now)
+            .unwrap();
+        assert_eq!(get("missing", next, now + DAY_MS - 1), Some(negative));
+        assert_eq!(get("missing", version, now + DAY_MS), None);
+    }
 
     #[test]
     fn uploader_affinities_count_music_plays_and_saves_but_exclude_speech() {

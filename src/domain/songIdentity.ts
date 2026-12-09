@@ -1,5 +1,5 @@
 import {Converter} from 'opencc-js/t2cn'
-import {findLexiconArtists, lookupHotSongArtist, matchLexiconArtist, preferArtistBeforeSong} from './musicLexicon'
+import {analyzeTitleQuotes, findLexiconArtists, lookupHotSongArtist, matchLexiconArtist, matchTitleEntitiesByGraph, preferArtistBeforeSong, stripNestedWorkTitle} from './musicLexicon'
 const simplified = Converter({from: 't', to: 'cn'})
 export type ExternalSong = {title: string; artists: string[]; aliases?: string[]; durationSeconds?: number}
 
@@ -112,7 +112,7 @@ export function songVersionConflict(left: string, right: string) {
 }
 
 const editionLabels: Record<SongEdition, string> = {live: 'Live', cover: 'Cover', instrumental: 'Instrumental', orchestral: 'Orchestral', remix: 'Remix', sped: 'Sped Up', slowed: 'Slowed', remastered: 'Remastered', acoustic: 'Acoustic', short: 'Short Ver', cantonese: '粤语', mandarin: '国语'}
-function versionSuffix(text: string, alreadyIncluded = '') {
+export function versionSuffix(text: string, alreadyIncluded = '') {
   const included = songEditions(alreadyIncluded)
   return [...songEditions(text)]
     .filter(edition => !included.has(edition))
@@ -181,7 +181,7 @@ const cleanLabels = (text: string) =>
     .trim()
 const stripListeningPrefix = (text: string) =>
   text
-    .replace(/^百万级装备试听/, '')
+    .replace(/^百万(?:级)?(?:豪装)?(?:录音棚|录音室|装备|音响|音箱)(?:大声)?(?:试听|听)\s*/u, '')
     .replace(/^.*?(?:录音棚|录音室|音响|音箱|耳机)[里中]?(?:一起)?(?:大声)?(?:聆听|听)(?:一首)?\s*/, '')
     .replace(/^(?:带你|一起|一起来|来|今天来)?(?:欣赏|聆听)(?:一首)?\s*/, '')
     .replace(/^(?:一起来听|听一首|戴上耳机听)\s*/, '')
@@ -198,7 +198,16 @@ function artistNearSong(text: string): string {
     .trim()
   // A long caption is not artist metadata. Leave it unconstrained rather than
   // passing the uploader/channel or advertising copy as the singer.
-  if (!value || value.length > 60 || /(?:版|字幕)$/.test(value) || /(?:\b(?:remaster(?:ed)?|acoustic|studio|karaoke|edit|demo|version)\b|伴奏|钢琴|吉他|器乐|演奏)/i.test(value) || /[《》「」『』“”!?！？:：。]|(?:爆火|神曲|祝大家|节日|录音|翻唱|翻弹|推荐|合集|盘点|这首|歌曲|带你|私藏馆)/u.test(value)) return ''
+  if (
+    !value ||
+    value.length > 60 ||
+    /(?:版|字幕)$/.test(value) ||
+    /(?:\b(?:remaster(?:ed)?|acoustic|studio|karaoke|edit|demo|version)\b|伴奏|钢琴|吉他|器乐|演奏)/i.test(value) ||
+    /[《》「」『』“”!?！？:：。]/u.test(value) ||
+    /金曲|名曲|bgm|神曲|经典|火遍|全球|不朽|百万级|装备|试听|欧美|华语|粤语|日语|影视|片尾曲|主题曲|原声/iu.test(value) ||
+    /爆火|祝大家|节日|录音|翻唱|翻弹|推荐|合集|盘点|这首|歌曲|带你|私藏馆/u.test(value)
+  )
+    return ''
   return /^[\p{L}\p{N}\s·・.&/＋+_-]+$/u.test(value) ? value : ''
 }
 
@@ -209,14 +218,11 @@ function metadataArtist(track: SongQueryInput) {
 }
 
 export type SongRecognitionConfidence = 'high' | 'medium' | 'low'
-type RecognitionAssessment = {queries: SongQuery[]; confidence: SongRecognitionConfidence; compilation: boolean}
-const workQuotePrefix = /(?:动画|动漫|番剧|电影|电视剧|游戏|漫画|专辑|日剧|韩剧|国漫|影视|剧场版)$/u
-const workQuoteSuffix = /^(?:主题曲|片头曲|片尾曲|插曲)/u
-const compilationLabel = /串烧|联唱|连唱|组曲|合集|合辑|\b(?:medley|compilation)\b/iu
-const listeningSceneSuffix = /(?:在)?百万豪装录音棚大声听[\s!！。]*$/u
+type RecognitionAssessment = {queries: SongQuery[]; confidence: SongRecognitionConfidence; compilation: boolean; detectedArtists: string[]}
+const listeningSceneSuffix = /(?:在)?百万(?:级)?(?:豪装)?(?:录音棚|录音室|装备|音响|音箱).*$/u
 const artistCreditJoin = /\b(?:feat|ft|featuring)\.?(?=\s)|[、&,，/＋+]/iu
-const quotedSong = /《([^《》]+)》|「([^「」]+)」|『([^『』]+)』|“([^“”]+)”|"([^"\n]+)"/g
 const presentationWords = /无损|音质|歌词|画质|完整版|字幕|珍藏|名曲|\b(?:hi[ -]?res|[248]k)\b/iu
+const dashPair = /^(.{1,80}?)\s*[-–—]\s*(.{1,80})$/
 function cleanArtistName(name: string) {
   if (/^[\p{Script=Han}・·]{2,8}$/u.test(name)) return true
   const parts = name.split(' ')
@@ -233,7 +239,7 @@ function stripJapaneseTranslation(title: string) {
 function cleanPairSong(text: string) {
   const withoutResolution = text.replace(/ \d{3,4}p修复版$/iu, '')
   const video = /\bmv$/iu.test(withoutResolution) || /\p{Script=Han}mv$/iu.test(withoutResolution)
-  return primarySongTitle(video ? withoutResolution.slice(0, -2).trim() : text)
+  return stripJapaneseTranslation(primarySongTitle(video ? withoutResolution.slice(0, -2).trim() : withoutResolution))
 }
 
 function artistSide(text: string) {
@@ -307,14 +313,10 @@ function splitQuotedCredit(song: string) {
 }
 
 function assessment(title: string, artist: string, confidence: SongRecognitionConfidence, compilation = false): RecognitionAssessment {
-  return {queries: [{title, artist}], confidence, compilation}
+  return {queries: [{title, artist}], confidence, compilation, detectedArtists: []}
 }
 
-function recognizeQuoted(title: string, artist: string, match: RegExpMatchArray): RecognitionAssessment {
-  const payload = (match[1] || match[2] || match[3] || match[4] || match[5]).trim()
-  const start = match.index ?? 0
-  const before = title.slice(0, start)
-  const after = title.slice(start + match[0].length)
+function recognizeQuoted(payload: string, before: string, after: string, artist: string): RecognitionAssessment {
   const split = splitQuotedCredit(payload)
   const song = stripJapaneseTranslation(split?.title || payload)
   const near = artist || split ? undefined : artistAroundQuote(before, after)
@@ -350,11 +352,12 @@ function recognizePairWithoutArtist(left: string, right: string, cleaned: string
   const rightHit = artistSide(right)
   const hotOrientation = hotSongOrientation(left, right)
   const multipleSegments = /\s[-–—]\s/.test(right)
-  const disambiguated = hotOrientation !== undefined || !!leftHit !== !!rightHit
+  const disambiguated = hotOrientation !== undefined || !!leftHit !== !!rightHit || !!leftHit?.exact !== !!rightHit?.exact
   const confidence = !multipleSegments && disambiguated ? 'high' : 'low'
   const creditList = (side: string) => side.split(artistCreditJoin).length > 1 && !!artistNearSong(side)
   const defaultArtistFirst = creditList(left) !== creditList(right) ? creditList(left) : !/\s[-–—]\s/.test(cleaned)
-  const artistFirst = hotOrientation ?? (!!leftHit === !!rightHit ? defaultArtistFirst : !!leftHit)
+  const exactSide = !!leftHit?.exact !== !!rightHit?.exact ? !!leftHit?.exact : undefined
+  const artistFirst = hotOrientation ?? exactSide ?? (!!leftHit === !!rightHit ? defaultArtistFirst : !!leftHit)
   const candidate = artistFirst ? right : left
   const credit = artistFirst ? left : right
   const hit = artistFirst ? leftHit : rightHit
@@ -376,30 +379,50 @@ function recognizePlain(cleaned: string, artist: string): RecognitionAssessment 
   return assessment(primary, artist || lookupHotSongArtist(coreSongTitle(primary)), artist ? 'high' : 'low')
 }
 
-function isSourceQuote(title: string, match: RegExpMatchArray, multiple: boolean) {
-  const start = match.index ?? 0
-  const before = title
-    .slice(0, start)
-    .trimEnd()
-    .replace(/[:：]$/u, '')
-    .trimEnd()
-  return (multiple && workQuotePrefix.test(before)) || (before.lastIndexOf('(') > before.lastIndexOf(')') && workQuoteSuffix.test(title.slice(start + match[0].length).trimStart()))
+function hasCustomEdition(title: string) {
+  return [...title.matchAll(/\(([^()]+版)\)/gu)].some(([, label]) => !songEditions(label).size)
+}
+
+function addPairAlternative(result: RecognitionAssessment, caption: string, title: string, artist: string) {
+  const pair = dashPair.exec(caption)
+  if (!pair) return
+  const [, left, right] = pair.map(trimEdges)
+  const matches = (song: string, performer: string) => songTextIdentity(coreSongTitle(song)) === songTextIdentity(coreSongTitle(title)) && matchLexiconArtist(performer) === artist
+  if (matches(left, right)) result.queries.push({title: right, artist: left})
+  else if (matches(right, left)) result.queries.push({title: left, artist: right})
+}
+
+function recognizeStructure(title: string, artist: string): RecognitionAssessment {
+  const {
+    quotes,
+    songQuotes: [quote]
+  } = analyzeTitleQuotes(title)
+  if (quote) {
+    const before = title.slice(0, quote.start)
+    const after = title.slice(quote.end).replace(listeningSceneSuffix, '')
+    const beyondLabel = quote.leadingLabel ? dashPair.exec(after.trim()) : null
+    if (beyondLabel && artistSide(beyondLabel[2])) return recognizePair(beyondLabel, after.trim(), artist)
+    return recognizeQuoted(quote.text, before, after, artist)
+  }
+  const cleaned = trimEdges(stripListeningPrefix(title).replace(listeningSceneSuffix, '')) || title
+  const match = dashPair.exec(cleaned)
+  const result = match ? recognizePair(match, cleaned, artist) : recognizePlain(cleaned, artist)
+  if (quotes.some(item => item.work) && !match) return {...result, confidence: 'low'}
+  return result
 }
 
 export function assessSongRecognition(track: SongQueryInput): RecognitionAssessment {
-  const title = cleanLabels(numberedTitle(decodeSongText(track.title)))
+  const title = stripNestedWorkTitle(cleanLabels(numberedTitle(decodeSongText(track.title))))
   const artist = metadataArtist(track)
-  const quotes = [...title.matchAll(quotedSong)]
-  const songQuotes = quotes.filter(match => !isSourceQuote(title, match, quotes.length > 1))
-  const outsideQuotes = quotes.length ? title.replace(quotedSong, '') : title
-  if (songQuotes.length > 1 || (quotes.length > 1 && songQuotes.length === 0) || compilationLabel.test(outsideQuotes)) return assessment(title, artist, artist ? 'high' : 'low', true)
-  if (songQuotes.length === 1) return recognizeQuoted(title, artist, songQuotes[0])
-
-  const withoutSource = quotes.length ? title.replace(/\(([^()]*)\)/g, (whole, label: string) => (/[《「『]/u.test(label) ? '' : whole)) : title
-  const cleaned = trimEdges(stripListeningPrefix(withoutSource.replace(listeningSceneSuffix, '')))
-  const pair = /^(.{1,80}?)\s*[-–—]\s*(.{1,80})$/.exec(cleaned)
-  if (pair) return recognizePair(pair, cleaned, artist)
-  return recognizePlain(cleaned, artist)
+  const graph = matchTitleEntitiesByGraph(title)
+  const {detectedArtists, isCompilationTrap} = graph
+  if (isCompilationTrap) return {...assessment(title, artist, 'low', true), detectedArtists}
+  const compatibleArtist = !artist || songTextIdentity(matchLexiconArtist(artist) || artist) === songTextIdentity(graph.via ? graph.artist : '')
+  if (!graph.via || !compatibleArtist || hasCustomEdition(title)) return {...recognizeStructure(title, artist), detectedArtists}
+  const caption = stripListeningPrefix(title).replace(listeningSceneSuffix, '')
+  const result = assessment(graph.title + versionSuffix(caption, graph.title), artist || graph.artist, artist ? 'high' : graph.confidence)
+  if (graph.via === 'kg-pair' && !artist) addPairAlternative(result, caption, graph.title, graph.artist)
+  return {...result, detectedArtists}
 }
 
 export const songQueries = (track: SongQueryInput): SongQuery[] => assessSongRecognition(track).queries

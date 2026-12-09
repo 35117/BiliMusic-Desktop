@@ -333,6 +333,7 @@ dependencies = [
  "futures-util",
  "gtk",
  "httpdate",
+ "icu_normalizer",
  "image",
  "keyring",
  "libc",

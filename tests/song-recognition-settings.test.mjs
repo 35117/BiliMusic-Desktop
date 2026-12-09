@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createRequire} from 'node:module'
+import {readFile} from 'node:fs/promises'
 import {build} from 'esbuild'
 import {JSDOM} from 'jsdom'
 
@@ -48,7 +49,8 @@ test('settings disclosure renders the active mode, persists the toggle and repor
   try {
     const {SongRecognitionSettings} = load()
     const view = render(React.createElement(SongRecognitionSettings, {large: true}))
-    assert.match(view.getByText(/当前 精准/).textContent, /v2026\.12\.09\.1/)
+    const seed = JSON.parse(await readFile(new URL('../src/domain/musicLexiconSeed.json', import.meta.url), 'utf8'))
+    assert.ok(view.getByText(/当前 精准/).textContent.includes(`v${seed.version}`))
     const details = view.getByText('歌曲识别').closest('details')
     assert.equal(details.open, false)
     fireEvent.click(details.querySelector('summary'))
