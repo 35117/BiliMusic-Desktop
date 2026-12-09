@@ -30,6 +30,7 @@ fn main() {
         "recognition_cache_get",
         "recognition_cache_put",
         "recognition_user_artists",
+        "recognition_uploader_affinities",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().plugin("song-recognition", recognition))
         .expect("failed to build Tauri app");

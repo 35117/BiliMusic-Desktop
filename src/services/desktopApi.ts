@@ -25,12 +25,55 @@ import type {Track} from '../domain/track'
 import {attachSupplementalLyrics, candidateLines} from '../domain/lrc'
 import {rankCatalogCandidates, rankLyricCandidates} from './musicMatchRanking'
 import {lookupSongs} from './songLookup'
+import {songTextIdentity} from '../domain/songIdentity'
 
 export type DesktopCommandError = {code: string; message: string; retryable: boolean}
 export const FAVORITES_PLAYLIST_ID = 'system:favorites'
 export const FAVORITES_PLAYLIST: Playlist = {id: FAVORITES_PLAYLIST_ID, name: '我喜欢', description: '点击红心收藏的歌曲 · 默认歌单', trackCount: 0, isSystem: true}
 
 export const inDesktopShell = isTauri()
+
+type UploaderAffinity = {uploaderId: number; uploaderName: string; musicPlays: number}
+const EMPTY_UPLOADER_AFFINITIES: ReadonlyMap<string, number> = new Map()
+const UPLOADER_AFFINITIES_TTL_MS = 30_000
+let uploaderAffinityCache: {session: string; epoch: number; expires: number; request: Promise<ReadonlyMap<string, number>>} | undefined
+
+export async function loadRecognitionUploaderAffinities(): Promise<ReadonlyMap<string, number>> {
+  if (!inDesktopShell) return EMPTY_UPLOADER_AFFINITIES
+  const epoch = accountEpoch()
+  try {
+    const session = await invoke<string>('account_session')
+    if (!session || epoch !== accountEpoch()) return EMPTY_UPLOADER_AFFINITIES
+    let entry = uploaderAffinityCache
+    if (!entry || entry.epoch !== epoch || entry.session !== session || entry.expires <= Date.now()) {
+      const pending = {
+        session,
+        epoch,
+        expires: Infinity,
+        request: invoke<UploaderAffinity[]>('plugin:song-recognition|recognition_uploader_affinities', {expectedSession: session})
+          .then(rows => {
+            const affinities = new Map<string, number>()
+            for (const {uploaderId, uploaderName, musicPlays} of rows) {
+              if (!Number.isFinite(musicPlays) || musicPlays <= 0) continue
+              if (uploaderId > 0) affinities.set(`id:${uploaderId}`, musicPlays)
+              const name = songTextIdentity(uploaderName)
+              if (name) affinities.set(`name:${name}`, Math.max(affinities.get(`name:${name}`) ?? 0, musicPlays))
+            }
+            return affinities
+          })
+          .finally(() => {
+            pending.expires = Date.now() + UPLOADER_AFFINITIES_TTL_MS
+          })
+      }
+      uploaderAffinityCache = entry = pending
+    }
+    const affinities = await entry.request
+    return entry === uploaderAffinityCache && epoch === accountEpoch() ? affinities : EMPTY_UPLOADER_AFFINITIES
+  } catch {
+    return EMPTY_UPLOADER_AFFINITIES
+  }
+}
+
 const scopedCommands = new Set(
   'library_save_track library_update_metadata library_toggle_favorite library_history_presence library_remove_history lyrics_save lyrics_clear lyrics_save_with_metadata lyric_match_version lyrics_set_bias playlist_create playlist_add_track playlist_add_tracks playlist_remove_track playlist_remove_tracks playlist_delete playlist_rename playlist_reorder playlist_replace_video bili_linked_create bili_linked_folder bili_linked_refresh bili_linked_change bili_linked_remove_selected bili_linked_unlink search_history_clear download_remove_many download_track download_pause download_cancel mobile_export_download'.split(
     ' '

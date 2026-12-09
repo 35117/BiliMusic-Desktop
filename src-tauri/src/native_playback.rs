@@ -329,6 +329,7 @@ async fn resolve_inner(
                 Ok(VideoParts {
                     access: None,
                     play_count: None,
+                    comment_count: None,
                     published_at: track["publishedAt"].as_u64(),
                     bvid: bvid.to_owned(),
                     aid,

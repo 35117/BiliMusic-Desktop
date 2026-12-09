@@ -43,6 +43,59 @@ api.setRecognitionMode('fast')
 const lyric = (trackName = '红豆', artistName = '王菲', provider = 'netease', id = 1) => ({trackName, artistName, provider, id, syncedLyrics: '[00:01]红豆', duration: 240})
 const catalog = (trackName = '红豆', artistName = '王菲', source = '网易云', trackId = '1') => ({trackName, artistName, source, trackId, artworkUrl: 'https://example.com/cover.jpg'})
 
+test('uploader affinity cache expires, coalesces reads, and rejects stale account replies', async t => {
+  const previousWindow = globalThis.window
+  globalThis.window = new EventTarget()
+  t.after(() => {
+    globalThis.window = previousWindow
+  })
+  let now = 10_000,
+    session = 'profile-a',
+    reads = 0
+  t.mock.method(Date, 'now', () => now)
+  const waitForOldRead = Promise.withResolvers()
+  const releaseOldRead = Promise.withResolvers()
+  globalThis.songIpc = async (command, args) => {
+    if (command === 'account_session') return session
+    assert.equal(command, 'plugin:song-recognition|recognition_uploader_affinities')
+    assert.deepEqual(args, {expectedSession: session})
+    reads++
+    if (reads === 2) {
+      waitForOldRead.resolve()
+      await releaseOldRead.promise
+    } else if (session === 'unsupported') {
+      throw new Error('unknown command')
+    }
+    return [{uploaderId: 7, uploaderName: ' Ｍusic UP ', musicPlays: reads}]
+  }
+  const [first, concurrent] = await Promise.all([api.loadRecognitionUploaderAffinities(), api.loadRecognitionUploaderAffinities()])
+  assert.deepEqual(
+    [...first],
+    [
+      ['id:7', 1],
+      ['name:musicup', 1]
+    ]
+  )
+  assert.equal(first, concurrent)
+  assert.equal(reads, 1)
+
+  now += 31_000
+  const stale = api.loadRecognitionUploaderAffinities()
+  await waitForOldRead.promise
+  session = 'profile-b'
+  api.advanceAccountEpoch()
+  assert.equal((await api.loadRecognitionUploaderAffinities()).get('id:7'), 3)
+  releaseOldRead.resolve()
+  assert.equal((await stale).size, 0)
+
+  session = 'profile-a-new-session'
+  assert.equal((await api.loadRecognitionUploaderAffinities()).get('id:7'), 4)
+  session = 'unsupported'
+  assert.equal((await api.loadRecognitionUploaderAffinities()).size, 0)
+  assert.equal((await api.loadRecognitionUploaderAffinities()).size, 0)
+  assert.equal(reads, 5)
+})
+
 test('playlist, lyric and catalog matching share noisy title / entity recognition', async () => {
   for (const [title, uploader, song, singer] of [
     ['在百万豪装录音棚听王菲《红豆》', 'JLRS-LeoFM', '红豆', '王菲'],

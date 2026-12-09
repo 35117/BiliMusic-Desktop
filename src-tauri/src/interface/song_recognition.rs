@@ -2,7 +2,7 @@ use super::account::check_account_session;
 use super::error::CommandError;
 use crate::infrastructure::database::Database;
 use crate::infrastructure::repositories::song_recognition::{
-    CachedSongRecognition, SongRecognitionRepository,
+    CachedSongRecognition, SongRecognitionRepository, UploaderAffinity,
 };
 use tauri::State;
 
@@ -51,12 +51,23 @@ pub fn recognition_user_artists(
     SongRecognitionRepository::user_artists(&c).map_err(CommandError::database)
 }
 
+#[tauri::command]
+pub fn recognition_uploader_affinities(
+    database: State<'_, Database>,
+    expected_session: String,
+) -> Result<Vec<UploaderAffinity>, CommandError> {
+    let c = database.0.lock().map_err(CommandError::database)?;
+    check_account_session(&c, &expected_session)?;
+    SongRecognitionRepository::uploader_affinities(&c).map_err(CommandError::database)
+}
+
 pub fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("song-recognition")
         .invoke_handler(tauri::generate_handler![
             recognition_cache_get,
             recognition_cache_put,
-            recognition_user_artists
+            recognition_user_artists,
+            recognition_uploader_affinities
         ])
         .build()
 }
