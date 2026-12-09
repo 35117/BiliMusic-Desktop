@@ -1,8 +1,8 @@
 import {useMemo} from 'react'
-import {useQuery} from '@tanstack/react-query'
+import {useQuery, type QueryClient} from '@tanstack/react-query'
 import {invoke, isTauri} from '@tauri-apps/api/core'
 import {accountEpoch} from './accountScope'
-import {accountKeyAt} from './queryKeys'
+import {accountQueryKey, accountKeyAt} from './queryKeys'
 import type {Track} from '../domain/track'
 
 export type LinkedTrackOverrides = {coverUrl?: string; title?: string | null; artist?: string | null; album?: string | null}
@@ -39,4 +39,8 @@ export function useLinkedMatchedCovers(bvids: readonly string[]): LinkedMatchedC
       }
     }).data ?? emptyCovers
   )
+}
+
+export function refreshVideoTrackOverrides(client: QueryClient) {
+  void client.invalidateQueries({queryKey: accountQueryKey('library', 'linked-matched-covers')}, {cancelRefetch: false})
 }

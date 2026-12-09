@@ -41,6 +41,7 @@ function setup() {
     matches = []
   let job,
     list = [],
+    exactByVideo = new Map(),
     parts,
     counter = 0,
     changes = 0
@@ -70,7 +71,8 @@ function setup() {
       if (command === 'linked_batch_match_start') {
         if (args.bvids) {
           list = args.bvids
-          parts = args.tracks
+          exactByVideo = new Map(list.map(bvid => [bvid, args.tracks?.filter(track => track.bvid === bvid)]))
+          parts = exactByVideo.get(list[0])?.length ? exactByVideo.get(list[0]) : undefined
           job = {done: 0, total: list.length, matched: 0, skipped: 0, failed: 0, protected: 0, unmatched: 0, conflicts: 0}
         }
         job = {...job, runId: `run-${++counter}`, state: 'running', reason: undefined, retryAt: undefined}
@@ -107,8 +109,9 @@ function setup() {
       parts = parts.slice(1)
       return
     }
-    parts = undefined
     job.done++
+    const exact = exactByVideo.get(list[job.done])
+    parts = exact?.length ? exact : undefined
     if (job.done === job.total) job.state = 'completed'
   }
   function snapshot() {
@@ -220,5 +223,21 @@ test('a confirmed unavailable video is skipped and does not leave the entire job
   }
   await service.runLinkedMatch(folderId, callbacks(), {tracks: selected.slice(0, 2)})
   assert.deepEqual(h.matches, [`bilibili:${selected[1].source.bvid}:1`])
+  assert.equal(h.snapshot().state, 'completed')
+})
+
+test('a mixed linked job resolves whole videos and preserves the selected parts of neighboring videos', async () => {
+  const h = setup(),
+    service = h.reopen()
+  const whole = selected[0]
+  const {bvid} = selected[1].source
+  const part = {id: `bilibili:${bvid}:4`, source: {bvid, cid: 4}}
+  h.fixture.detail = async bvid => {
+    h.requests.push({bvid})
+    return {bvid, parts: [{cid: 1}, {cid: 2}, {cid: 3}]}
+  }
+  await service.runLinkedMatch(folderId, callbacks(), {tracks: [whole, part], selectedParts: [part]})
+  assert.deepEqual(h.requests, [{bvid: whole.source.bvid}])
+  assert.deepEqual(h.matches, [`bilibili:${whole.source.bvid}:1`, `bilibili:${whole.source.bvid}:2`, `bilibili:${whole.source.bvid}:3`, part.id])
   assert.equal(h.snapshot().state, 'completed')
 })

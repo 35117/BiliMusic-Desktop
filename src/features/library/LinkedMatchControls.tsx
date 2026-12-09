@@ -21,7 +21,7 @@ export function useLinkedMatchControls(folderId: number) {
     offline,
     epoch,
     canStart: !offline && !status?.working && status?.job?.state !== 'paused' && status?.job?.state !== 'running',
-    start: (tracks: Track[], partsOnly = false) => runLinkedMatch(folderId, callbacks, {tracks, partsOnly}),
+    start: (tracks: Track[], partsOnly = false, selectedParts?: Track[]) => runLinkedMatch(folderId, callbacks, {tracks, partsOnly, selectedParts}),
     resume: () => runLinkedMatch(folderId, callbacks)
   }
 }

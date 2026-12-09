@@ -59,7 +59,7 @@ export function loadLinkedMatch(folderId: number) {
   return request
 }
 
-export type LinkedMatchSelection = {tracks: Track[]; partsOnly?: boolean}
+export type LinkedMatchSelection = {tracks: Track[]; partsOnly?: boolean; selectedParts?: Track[]}
 
 export async function runLinkedMatch(folderId: number, callbacks: {onMatched: (track: Track) => void; onChanged: () => void}, selection?: LinkedMatchSelection) {
   if (running.has(folderId) || useLinkedMatchJobs.getState()[folderId]?.working || selection?.tracks.length === 0) return
@@ -85,11 +85,13 @@ export async function runLinkedMatch(folderId: number, callbacks: {onMatched: (t
     const session = await invoke<string>('account_session')
     check()
     run.session = session
+    // For each BV, Rust processes the provided tracks or resolves the whole video when no tracks were provided.
+    const exact = selection?.partsOnly ? selection.tracks : selection?.selectedParts
     const job = await invoke<Job>('linked_batch_match_start', {
       folderId,
       expectedSession: session,
       ...(selection && {bvids: [...new Set(selection.tracks.map(track => track.source.bvid))]}),
-      ...(selection?.partsOnly && {tracks: selection.tracks.map(toTrackInput)})
+      ...(exact?.length && {tracks: exact.map(toTrackInput)})
     })
     if (!current()) return
     run.job = job
