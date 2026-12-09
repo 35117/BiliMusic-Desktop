@@ -24,7 +24,7 @@ const mocks = {
   usePlaybackChapters: `export const usePlaybackChapters=()=>({items:[],directoryOpen:false});`,
   danmaku: `export const useLargeDanmaku=()=>({visible:false});export const LargeDanmakuSettings=()=>null;`,
   videoDiagnostics: `export const getDiagnosticVideoSource=(...args)=>globalThis.mediaLayout.loadVideo(...args);export const videoSourceIssue=cause=>({message:cause.message});`,
-  SyncedVideo: `import {createElement,useEffect} from 'react';export const SyncedVideo=({src,onReady,onFailed})=>{useEffect(()=>{onReady(src);globalThis.mediaLayout.failFrame=onFailed},[src,onReady,onFailed]);return createElement('video',{src});};`,
+  SyncedVideo: `import {createElement,useEffect} from 'react';export const SyncedVideo=({src,onReady,onFailed})=>{useEffect(()=>{onReady(src);globalThis.mediaLayout.failFrame=onFailed},[src,onReady,onFailed]);useEffect(()=>()=>{globalThis.mediaLayout.disposedVideo=src},[src]);return createElement('video',{src});};`,
   trackActionStore: `export const chooseTrackPlaylist=()=>{};`,
   desktopApi: `${['getDanmaku', 'getVideoSource', 'getStoredLyrics', 'clearStoredLyrics', 'enrichStoredLyricLines', 'getVideoParts', 'getVideoDescription', 'saveStoredLyrics', 'lyricMatchVersion', 'saveLyricsWithMetadata', 'searchMetadataCatalog', 'searchLyrics', 'setStoredLyricsBias'].map(n => 'export const ' + n + '=async()=>null;').join('')}export const commandErrorMessage=String;export const toTrackInput=track=>track;`
 }
@@ -334,7 +334,7 @@ async function fullscreenFixture(platform) {
     fullscreen: () => Boolean(query(large ? '.large-video.expanded' : '.lyrics-album-pane.video-fullscreen')),
     openFullscreen: () => fireEvent.click(query(large ? '.large-video-open' : '[aria-label="切换视频全屏"]')),
     closeFullscreen: () => fireEvent.click(query(large ? '.large-video-controls header button' : platform === 'phone' ? '[aria-label="退出全屏"]' : '[aria-label="切换视频全屏"]')),
-    showCover: () => fireEvent.click(query(large ? '[data-focus="player-video"]' : '.video-mode-toggle')),
+    showCover: () => fireEvent.click(query(large ? '[data-focus="player-music"]' : '.video-mode-toggle')),
     cover: () => Boolean(query(large ? '.large-player-cover' : '[data-media-mode="cover"]')),
     close,
     setTrack(track, {offline = false, status = 'paused'} = {}) {
@@ -359,6 +359,43 @@ async function fullscreenFixture(platform) {
     }
   }
 }
+
+test('car modes expose three stable controls and only video mounts the decoder', async t => {
+  const f = await fullscreenFixture('car')
+  t.after(() => f.cleanup())
+  await f.resolve(1)
+  const group = f.query('.large-player-modes')
+  const [music, lyrics, video] = [...group.querySelectorAll('button')]
+  assert.deepEqual(
+    [music, lyrics, video].map(button => button.textContent.trim()),
+    ['音乐', '歌词', '视频']
+  )
+  assert.equal(video.getAttribute('aria-pressed'), 'true')
+  const lyricStage = f.query('.large-lyrics')
+  fireEvent.click(lyrics)
+  assert.equal(lyrics.getAttribute('aria-pressed'), 'true')
+  assert.equal(video.getAttribute('aria-pressed'), 'false')
+  assert.equal(f.query('video'), null)
+  assert.equal(f.fixture.disposedVideo, '/video/1')
+  assert.equal(f.query('.large-player-info'), null)
+  assert.equal(f.query('.large-player-heading h1').textContent, f.fixture.state.current.title)
+  assert.equal(f.query('.large-lyrics'), lyricStage)
+  assert.ok(f.query('.large-player-footer .large-progress'))
+  assert.ok(f.query('.large-player-footer .large-controls'))
+  assert.ok(f.query('.large-player-footer [aria-label="队列"]'))
+  assert.ok(f.query('.large-player-footer [aria-label="匹配歌词"]'))
+  assert.equal(localStorage.getItem('lyrics-media-mode'), 'lyrics')
+  f.close()
+  f.setTrack(playbackTrack(2))
+  assert.equal(f.query('.large-player').dataset.mode, 'lyrics')
+  assert.equal(f.pending.has(2), false)
+  fireEvent.click(f.query('[data-focus="player-music"]'))
+  assert.ok(f.cover())
+  assert.equal(f.pending.has(2), false)
+  fireEvent.click(f.query('[data-focus="player-video"]'))
+  await f.resolve(2)
+  assert.equal(f.query('.large-player').dataset.mode, 'video')
+})
 
 for (const platform of ['desktop', 'phone', 'car']) {
   test(`${platform} fullscreen spans queue changes, pending video loads and stale failures`, async t => {
@@ -390,7 +427,11 @@ for (const platform of ['desktop', 'phone', 'car']) {
     f.setTrack(playbackTrack(5))
     await f.resolve(5)
     assert.equal(f.fullscreen(), false)
-    if (platform !== 'desktop') assert.deepEqual(f.fixture.native, [['videoFullscreen', 1], ['videoFullscreen', 0]])
+    if (platform !== 'desktop')
+      assert.deepEqual(f.fixture.native, [
+        ['videoFullscreen', 1],
+        ['videoFullscreen', 0]
+      ])
   })
 
   test(`${platform} exits fullscreen when video is unavailable, fails or the view closes`, async t => {
