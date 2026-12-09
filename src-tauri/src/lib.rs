@@ -121,6 +121,7 @@ pub fn run() {
             });
             tauri::async_runtime::block_on(bilibili.set_session_cookie(saved_cookie));
             app.manage(database);
+            app.manage(interface::playback::LoudnessSession::default());
             app.manage(interface::downloads::ActiveDownloads::default());
             app.manage(interface::recommendation::RecommendationState::new(
                 app.handle(),
@@ -286,6 +287,7 @@ pub fn run() {
             interface::commands::library_save_track,
             interface::playback::track_playback_url,
             interface::playback::track_playback_plan,
+            interface::playback::playback_configure_loudness,
             interface::commands::playlist_rename,
             interface::commands::library_tracks,
             interface::commands::library_recent,

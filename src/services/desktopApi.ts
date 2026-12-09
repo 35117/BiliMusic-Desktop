@@ -1,3 +1,4 @@
+import type {LoudnessMode} from './loudness'
 import type {DiagnosticSource} from './diagnostics'
 import {withTrackTitle} from '../domain/sourceTitle'
 import {sourceTrack} from '../domain/importedPresentation'
@@ -78,8 +79,11 @@ export async function getSearchSuggestions(keyword: string): Promise<string[]> {
 
 export const getPlaybackSource = (bvid: string, cid: number) => invoke<PlaybackSource>('bili_playback_source', {bvid, cid})
 export const getTrackPlaybackUrl = (track: Track, refresh = false, preferOnline = false) => invoke<string>('track_playback_url', {trackId: track.id, refresh, preferOnline})
-export const getTrackPlaybackPlan = (track: Track, refresh = false, preferOnline = false, offlineOnly = false) =>
-  invoke<{url: string; upgradeUrl?: string; loudnessGainDb?: number; source?: DiagnosticSource; requestedQuality?: number; actualQuality?: number; codec?: string}>('track_playback_plan', {trackId: track.id, refresh, preferOnline, ...(offlineOnly ? {offlineOnly} : {})})
+export type LoudnessWindowItem = {trackId: string; distance: number}
+type PlaybackLoudness = {mode: LoudnessMode; window: LoudnessWindowItem[]; queueKey: number; revision: number}
+export const configureLoudnessMode = (mode: LoudnessMode, trackId?: string, window?: LoudnessWindowItem[], queueKey?: number, revision?: number) => invoke<{gainDb: number}>('playback_configure_loudness', {mode, trackId, window, queueKey, revision})
+export const getTrackPlaybackPlan = (track: Track, refresh = false, preferOnline = false, offlineOnly = false, loudness?: PlaybackLoudness) =>
+  invoke<{url: string; upgradeUrl?: string; loudnessGainDb?: number; source?: DiagnosticSource; requestedQuality?: number; actualQuality?: number; codec?: string}>('track_playback_plan', {trackId: track.id, refresh, preferOnline, ...(offlineOnly ? {offlineOnly} : {}), loudness})
 export async function saveLibraryTrack(track: Track): Promise<Track> {
   if (!inDesktopShell) return track
   if (track.recommendationBinding) {

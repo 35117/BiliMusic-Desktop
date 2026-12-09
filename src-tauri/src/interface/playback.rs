@@ -1,11 +1,17 @@
 use super::error::CommandError;
-use crate::infrastructure::database::Database;
+use crate::domain::loudness::{
+    LoudnessDescriptor, LoudnessMode, resolve_local_target_lufs, window_weight,
+};
+use crate::infrastructure::database::{Database, account_session};
 use crate::infrastructure::media_proxy::MediaProxy;
 use crate::infrastructure::providers::bilibili::BilibiliProvider;
-use crate::infrastructure::repositories::library::{LibraryRepository, PlaybackCheckpoint};
-use crate::infrastructure::repositories::loudness::LoudnessRepository;
-use serde::Serialize;
-use tauri::State;
+use crate::infrastructure::repositories::library::{
+    LibraryRepository, PlaybackCheckpoint, TrackRecord,
+};
+use crate::infrastructure::repositories::loudness::{LoudnessRepository, MAX_WINDOW_ITEMS};
+use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
+use tauri::{Manager, State};
 
 #[tauri::command]
 pub fn collection_progress(
@@ -113,8 +119,6 @@ pub(crate) fn native_resume_checkpoint(
     app: &tauri::AppHandle,
     payload: serde_json::Value,
 ) -> serde_json::Value {
-    use serde::Deserialize;
-    use tauri::Manager;
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Request {
@@ -171,6 +175,195 @@ mod resume_checkpoint_tests {
     }
 }
 
+#[derive(Default)]
+pub struct LoudnessSession(Mutex<LoudnessSessionState>);
+
+#[derive(Clone, Default)]
+struct LoudnessSessionState {
+    mode: LoudnessMode,
+    queue_key: Option<u64>,
+    account: String,
+    previous_target_lufs: Option<f64>,
+    previous_track: Option<String>,
+    track_anchor: Option<f64>,
+    operation: u64,
+    revision: u64,
+    context_version: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoudnessWindowItem {
+    track_id: String,
+    distance: u32,
+}
+
+impl LoudnessSessionState {
+    fn accepts(&self, queue_key: Option<u64>, revision: Option<u64>) -> bool {
+        revision.is_none_or(|revision| revision >= self.revision)
+            && queue_key.is_none_or(|key| self.queue_key.is_none_or(|active| key >= active))
+    }
+
+    fn select(
+        &mut self,
+        account: &str,
+        mode: Option<LoudnessMode>,
+        queue_key: Option<u64>,
+        revision: Option<u64>,
+    ) {
+        let account_changed = self.account != account;
+        let mut context_changed = account_changed;
+        if account_changed {
+            self.account = account.to_owned();
+            self.queue_key = None;
+        }
+        let mut reset = account_changed;
+        if let Some(mode) = mode {
+            reset |= self.queue_key != queue_key;
+            reset |= mode != self.mode && (!mode.is_enabled() || self.mode == LoudnessMode::Local);
+            context_changed |= self.mode != mode
+                || self.queue_key != queue_key
+                || revision.is_some_and(|revision| revision != self.revision);
+            self.mode = mode;
+            self.queue_key = queue_key;
+            self.revision = revision.unwrap_or(self.revision);
+        }
+        if context_changed {
+            self.context_version += 1;
+        }
+        if reset {
+            self.previous_target_lufs = None;
+            self.previous_track = None;
+            self.track_anchor = None;
+        }
+    }
+
+    fn gain(
+        &mut self,
+        c: &rusqlite::Connection,
+        track: &TrackRecord,
+        descriptor: Option<&LoudnessDescriptor>,
+        window: Option<&[LoudnessWindowItem]>,
+    ) -> rusqlite::Result<f64> {
+        match self.mode {
+            LoudnessMode::Off => return Ok(0.0),
+            LoudnessMode::Global => return Ok(global_gain(descriptor)),
+            LoudnessMode::Local => {}
+        }
+        let mut samples: Vec<_> = descriptor
+            .into_iter()
+            .map(|d| (d.achievable_lufs(), window_weight(0)))
+            .collect();
+        if let Some(window) = window {
+            let neighbors: Vec<_> = window
+                .iter()
+                .take(MAX_WINDOW_ITEMS)
+                .filter(|item| item.track_id != track.id && (1..=3).contains(&item.distance))
+                .collect();
+            let ids: Vec<_> = neighbors.iter().map(|item| item.track_id.clone()).collect();
+            let mut cached = LoudnessRepository::get_for_track_ids(c, &ids)?;
+            for item in neighbors {
+                if let Some(d) = cached.remove(&item.track_id) {
+                    samples.push((d.achievable_lufs(), window_weight(item.distance as usize)));
+                }
+            }
+        } else {
+            let recent = LoudnessRepository::recent_achievable_lufs(c, &track.bvid, track.cid, 3)?;
+            samples.extend(
+                recent
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, lufs)| (lufs, window_weight(index + 1))),
+            );
+        }
+        // Re-resolving the same track (for example after an audio-quality change)
+        // must not consume another adjacent-track step.
+        if self.previous_track.as_deref() != Some(&track.id) {
+            self.track_anchor = self.previous_target_lufs;
+            self.previous_track = Some(track.id.clone());
+        }
+        let target = resolve_local_target_lufs(&samples, self.track_anchor);
+        self.previous_target_lufs = Some(target);
+        Ok(descriptor.map_or(0.0, |d| d.gain_db_for_target(target)))
+    }
+}
+
+fn global_gain(descriptor: Option<&LoudnessDescriptor>) -> f64 {
+    descriptor.map_or(0.0, LoudnessDescriptor::gain_db)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoudnessGain {
+    gain_db: f64,
+}
+
+#[tauri::command]
+pub fn playback_configure_loudness(
+    database: State<'_, Database>,
+    loudness: State<'_, LoudnessSession>,
+    mode: LoudnessMode,
+    track_id: Option<String>,
+    window: Option<Vec<LoudnessWindowItem>>,
+    queue_key: Option<u64>,
+    revision: Option<u64>,
+) -> Result<LoudnessGain, CommandError> {
+    let connection = database.0.lock().map_err(CommandError::database)?;
+    configure_loudness(
+        &connection,
+        &loudness,
+        mode,
+        track_id.as_deref(),
+        window.as_deref(),
+        queue_key,
+        revision,
+    )
+}
+
+fn configure_loudness(
+    c: &rusqlite::Connection,
+    loudness: &LoudnessSession,
+    mode: LoudnessMode,
+    track_id: Option<&str>,
+    window: Option<&[LoudnessWindowItem]>,
+    queue_key: Option<u64>,
+    revision: Option<u64>,
+) -> Result<LoudnessGain, CommandError> {
+    let account = account_session(c).map_err(CommandError::database)?;
+    let mut state = loudness.0.lock().map_err(CommandError::database)?;
+    if !state.accepts(queue_key, revision) {
+        return Ok(LoudnessGain { gain_db: 0.0 });
+    }
+    state.select(&account, Some(mode), queue_key, revision);
+    let gain_db = if let Some(id) = track_id
+        && let Some(track) = LibraryRepository::get(c, id).map_err(CommandError::database)?
+    {
+        let descriptor = LoudnessRepository::get_for_track_ids(c, &[id.to_owned()])
+            .map_err(CommandError::database)?;
+        state
+            .gain(
+                c,
+                &track,
+                descriptor.get(id),
+                Some(window.unwrap_or_default()),
+            )
+            .map_err(CommandError::database)?
+    } else {
+        0.0
+    };
+    Ok(LoudnessGain { gain_db })
+}
+
+struct PlanLoudness<'a> {
+    session: &'a LoudnessSession,
+    mode: Option<LoudnessMode>,
+    window: Option<Vec<LoudnessWindowItem>>,
+    queue_key: Option<u64>,
+    revision: Option<u64>,
+    current: Option<&'a (dyn Fn() -> bool + Sync)>,
+    expected_account: Option<&'a str>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackPlan {
@@ -187,15 +380,11 @@ pub struct PlaybackPlan {
     pub codec: Option<String>,
 }
 impl PlaybackPlan {
-    fn direct(
-        url: String,
-        loudness_gain_db: f64,
-        source: crate::infrastructure::diagnostics::Source,
-    ) -> Self {
+    fn direct(url: String, source: crate::infrastructure::diagnostics::Source) -> Self {
         Self {
             url,
             upgrade_url: None,
-            loudness_gain_db,
+            loudness_gain_db: 0.0,
             source,
             requested_quality: None,
             actual_quality: None,
@@ -234,56 +423,91 @@ pub async fn track_playback_url(
     .map(|plan| plan.url)
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackLoudnessOptions {
+    mode: LoudnessMode,
+    window: Vec<LoudnessWindowItem>,
+    queue_key: u64,
+    revision: u64,
+}
+
 #[tauri::command]
 pub async fn track_playback_plan(
-    database: State<'_, Database>,
-    provider: State<'_, BilibiliProvider>,
-    media_proxy: State<'_, MediaProxy>,
+    app: tauri::AppHandle,
     track_id: String,
     refresh: Option<bool>,
     prefer_online: Option<bool>,
     offline_only: Option<bool>,
+    loudness: Option<PlaybackLoudnessOptions>,
 ) -> Result<PlaybackPlan, CommandError> {
     let offline_only = offline_only.unwrap_or(false);
     let prefer_online = prefer_online.filter(|_| !offline_only);
-    playback_plan(PlaybackPlanRequest {
-        database: &database,
-        provider: &provider,
-        media_proxy: &media_proxy,
-        track_id,
-        refresh,
-        prefer_online,
-        startup: if prefer_online == Some(true) {
-            PlaybackStartup::Selected
-        } else {
-            PlaybackStartup::Progressive
+    let session = app.state::<LoudnessSession>();
+    playback_plan_with_loudness(
+        PlaybackPlanRequest {
+            database: &app.state::<Database>(),
+            provider: &app.state::<BilibiliProvider>(),
+            media_proxy: &app.state::<MediaProxy>(),
+            track_id,
+            refresh,
+            prefer_online,
+            startup: if prefer_online == Some(true) {
+                PlaybackStartup::Selected
+            } else {
+                PlaybackStartup::Progressive
+            },
+            offline_only,
         },
-        offline_only,
-    })
+        loudness.map(|options| PlanLoudness {
+            session: &session,
+            mode: Some(options.mode),
+            window: Some(options.window),
+            queue_key: Some(options.queue_key),
+            revision: Some(options.revision),
+            current: None,
+            expected_account: None,
+        }),
+    )
     .await
 }
 
-// Only the native mobile resolver calls this variant.
-#[cfg_attr(
-    not(any(target_os = "android", target_os = "ios", target_env = "ohos")),
-    allow(dead_code)
-)]
-pub(crate) async fn compatible_playback_plan(
-    database: State<'_, Database>,
-    provider: State<'_, BilibiliProvider>,
-    media_proxy: State<'_, MediaProxy>,
+// Native autoplay resolves against the configured session and recent measurements.
+#[cfg(any(test, target_os = "android", target_os = "ios", target_env = "ohos"))]
+pub(crate) async fn native_playback_plan(
+    app: &tauri::AppHandle,
     track_id: String,
+    refresh: bool,
+    offline_only: bool,
+    compatible: bool,
+    current: &(dyn Fn() -> bool + Sync),
+    expected_account: Option<&str>,
 ) -> Result<PlaybackPlan, CommandError> {
-    playback_plan(PlaybackPlanRequest {
-        database: &database,
-        provider: &provider,
-        media_proxy: &media_proxy,
-        track_id,
-        refresh: Some(true),
-        prefer_online: Some(true),
-        startup: PlaybackStartup::Compatible,
-        offline_only: false,
-    })
+    playback_plan_with_loudness(
+        PlaybackPlanRequest {
+            database: &app.state::<Database>(),
+            provider: &app.state::<BilibiliProvider>(),
+            media_proxy: &app.state::<MediaProxy>(),
+            track_id,
+            refresh: Some(refresh),
+            prefer_online: compatible.then_some(true),
+            startup: if compatible {
+                PlaybackStartup::Compatible
+            } else {
+                PlaybackStartup::Progressive
+            },
+            offline_only,
+        },
+        Some(PlanLoudness {
+            session: &app.state::<LoudnessSession>(),
+            mode: None,
+            window: None,
+            queue_key: None,
+            revision: None,
+            current: Some(current),
+            expected_account,
+        }),
+    )
     .await
 }
 
@@ -299,16 +523,124 @@ struct PlaybackPlanRequest<'a> {
 }
 
 async fn playback_plan(request: PlaybackPlanRequest<'_>) -> Result<PlaybackPlan, CommandError> {
+    playback_plan_with_loudness(request, None).await
+}
+
+async fn playback_plan_with_loudness(
+    request: PlaybackPlanRequest<'_>,
+    loudness: Option<PlanLoudness<'_>>,
+) -> Result<PlaybackPlan, CommandError> {
+    let PlaybackPlanRequest {
+        database,
+        ref track_id,
+        ..
+    } = request;
+    let (track, paths, account, operation) = {
+        let connection = database
+            .0
+            .lock()
+            .map_err(|_| CommandError::database("数据库正忙"))?;
+        let track = LibraryRepository::get(&connection, track_id)
+            .map_err(CommandError::database)?
+            .ok_or_else(|| CommandError::new("track_missing", "歌曲不存在", false))?;
+        let mut statement = connection.prepare("SELECT target_path FROM downloads WHERE track_id=?1 AND status='completed' ORDER BY updated_at DESC").map_err(CommandError::database)?;
+        let paths = statement
+            .query_map([track_id], |row| row.get::<_, String>(0))
+            .map_err(CommandError::database)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(CommandError::database)?;
+        let account = account_session(&connection).map_err(CommandError::database)?;
+        let operation = if let Some(options) = &loudness {
+            validate_loudness_scope(options, &account)?;
+            let mut state = options.session.0.lock().map_err(CommandError::database)?;
+            if !state.accepts(options.queue_key, options.revision) {
+                None
+            } else {
+                state.select(&account, options.mode, options.queue_key, options.revision);
+                state.operation += 1;
+                Some((state.operation, state.context_version))
+            }
+        } else {
+            None
+        };
+        (track, paths, account, operation)
+    };
+    let mut plan = source_plan(&request, &track, paths, &account).await?;
+    let fresh = if matches!(
+        plan.source,
+        crate::infrastructure::diagnostics::Source::Online
+    ) {
+        request
+            .provider
+            .cached_loudness(&track.bvid, track.cid)
+            .await
+    } else {
+        None
+    };
+    let connection = database.0.lock().map_err(CommandError::database)?;
+    let active_account = account_session(&connection).map_err(CommandError::database)?;
+    if active_account != account {
+        return Err(CommandError::new(
+            "account_changed",
+            "播放账号已变更，请重新播放",
+            false,
+        ));
+    }
+    if let Some(options) = &loudness {
+        validate_loudness_scope(options, &active_account)?;
+    }
+    if let Some(fresh) = &fresh {
+        let _ = LoudnessRepository::save_for_session(&connection, &account, fresh);
+    }
+    let descriptor = fresh.or_else(|| {
+        LoudnessRepository::get(&connection, &track.bvid, track.cid)
+            .ok()
+            .flatten()
+    });
+    plan.loudness_gain_db = global_gain(descriptor.as_ref());
+    if let Some(options) = loudness {
+        let mut state = options.session.0.lock().map_err(CommandError::database)?;
+        if operation == Some((state.operation, state.context_version)) && state.account == account {
+            plan.loudness_gain_db = state
+                .gain(
+                    &connection,
+                    &track,
+                    descriptor.as_ref(),
+                    options.window.as_deref(),
+                )
+                .unwrap_or(plan.loudness_gain_db);
+        } else if state.account == account {
+            // Return a usable gain without advancing the session for a superseded plan.
+            let mut detached = state.clone();
+            plan.loudness_gain_db = detached
+                .gain(
+                    &connection,
+                    &track,
+                    descriptor.as_ref(),
+                    options.window.as_deref(),
+                )
+                .unwrap_or(plan.loudness_gain_db);
+        }
+    }
+    Ok(plan)
+}
+
+async fn source_plan(
+    request: &PlaybackPlanRequest<'_>,
+    track: &TrackRecord,
+    paths: Vec<String>,
+    account: &str,
+) -> Result<PlaybackPlan, CommandError> {
     let PlaybackPlanRequest {
         database,
         provider,
         media_proxy,
-        track_id,
+        ref track_id,
         refresh,
         prefer_online,
         startup,
         offline_only,
-    } = request;
+    } = *request;
     use crate::infrastructure::diagnostics::Source;
     media_proxy.ensure_running().await.map_err(|_| {
         CommandError::new(
@@ -317,29 +649,6 @@ async fn playback_plan(request: PlaybackPlanRequest<'_>) -> Result<PlaybackPlan,
             true,
         )
     })?;
-    let (track, paths, mut loudness_gain_db, account_session) = {
-        let connection = database
-            .0
-            .lock()
-            .map_err(|_| CommandError::database("数据库正忙"))?;
-        let track = LibraryRepository::get(&connection, &track_id)
-            .map_err(CommandError::database)?
-            .ok_or_else(|| CommandError::new("track_missing", "歌曲不存在", false))?;
-        let mut statement = connection.prepare("SELECT target_path FROM downloads WHERE track_id=?1 AND status='completed' ORDER BY updated_at DESC").map_err(CommandError::database)?;
-        let paths = statement
-            .query_map([&track_id], |row| row.get::<_, String>(0))
-            .map_err(CommandError::database)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(CommandError::database)?;
-        let gain = LoudnessRepository::get(&connection, &track.bvid, track.cid)
-            .ok()
-            .flatten()
-            .map(|d| d.gain_db())
-            .unwrap_or(0.0);
-        let account_session = crate::infrastructure::database::account_session(&connection)
-            .map_err(CommandError::database)?;
-        (track, paths, gain, account_session)
-    };
     for path in paths
         .into_iter()
         .filter(|_| !prefer_online.unwrap_or(false))
@@ -350,11 +659,10 @@ async fn playback_plan(request: PlaybackPlanRequest<'_>) -> Result<PlaybackPlan,
             .is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0)
         {
             if !offline_only {
-                media_proxy.backfill_companions(&track, &account_session);
+                media_proxy.backfill_companions(track, account);
             }
             return Ok(PlaybackPlan::direct(
                 media_proxy.register_local(path).await,
-                loudness_gain_db,
                 Source::LocalDownload,
             ));
         }
@@ -368,17 +676,16 @@ async fn playback_plan(request: PlaybackPlanRequest<'_>) -> Result<PlaybackPlan,
     };
     if !prefer_online.unwrap_or(false)
         && let Some(url) = media_proxy
-            .complete_cached_audio(&track_id, quality.audio_id)
+            .complete_cached_audio(track_id, quality.audio_id)
             .await
     {
         if !offline_only {
-            media_proxy.backfill_companions(&track, &account_session);
+            media_proxy.backfill_companions(track, account);
         }
         return Ok(PlaybackPlan::direct(
             media_proxy
                 .platform_cached_url(url, track.duration_seconds)
                 .await,
-            loudness_gain_db,
             Source::Cache,
         ));
     }
@@ -417,25 +724,17 @@ async fn playback_plan(request: PlaybackPlanRequest<'_>) -> Result<PlaybackPlan,
             if prefer_online.unwrap_or(false) {
                 return Err(CommandError::audio_source(error));
             }
-            if let Some(url) = media_proxy.cached_audio(&track_id, quality.audio_id).await {
+            if let Some(url) = media_proxy.cached_audio(track_id, quality.audio_id).await {
                 return Ok(PlaybackPlan::direct(
                     media_proxy
                         .platform_cached_url(url, track.duration_seconds)
                         .await,
-                    loudness_gain_db,
                     Source::Cache,
                 ));
             }
             return Err(CommandError::audio_source(error));
         }
     };
-    if let Some(descriptor) = provider.cached_loudness(&track.bvid, track.cid).await {
-        loudness_gain_db = descriptor.gain_db();
-        if let Ok(connection) = database.0.lock() {
-            let _ =
-                LoudnessRepository::save_for_session(&connection, &account_session, &descriptor);
-        }
-    }
     let target_quality = source.quality_id;
     let target_codecs = source.codecs.clone();
     let target_codec = (!target_codecs.is_empty()).then(|| target_codecs.clone());
@@ -448,18 +747,18 @@ async fn playback_plan(request: PlaybackPlanRequest<'_>) -> Result<PlaybackPlan,
             requested_quality: Some(quality.audio_id),
             actual_quality: Some(target_quality),
             codec: target_codec,
-            ..PlaybackPlan::direct(url, loudness_gain_db, Source::Online)
+            ..PlaybackPlan::direct(url, Source::Online)
         });
     }
     let target_bandwidth = source.bandwidth;
     let target = media_proxy
         .register_scoped_audio(
-            &track_id,
+            track_id,
             &track.bvid,
             track.cid,
             quality.audio_id,
             source,
-            Some(&account_session),
+            Some(account),
         )
         .await;
     if let Some(initial) = initial {
@@ -471,12 +770,12 @@ async fn playback_plan(request: PlaybackPlanRequest<'_>) -> Result<PlaybackPlan,
         let initial_codecs = initial.codecs.clone();
         let url = media_proxy
             .register_scoped_audio(
-                &track_id,
+                track_id,
                 &track.bvid,
                 track.cid,
                 initial.quality_id,
                 initial,
-                Some(&account_session),
+                Some(account),
             )
             .await;
         let url = media_proxy
@@ -487,7 +786,7 @@ async fn playback_plan(request: PlaybackPlanRequest<'_>) -> Result<PlaybackPlan,
             requested_quality: Some(quality.audio_id),
             actual_quality: Some(initial_quality),
             codec: Some(initial_codecs),
-            ..PlaybackPlan::direct(url, loudness_gain_db, Source::Online)
+            ..PlaybackPlan::direct(url, Source::Online)
         })
     } else {
         let target = media_proxy
@@ -497,8 +796,96 @@ async fn playback_plan(request: PlaybackPlanRequest<'_>) -> Result<PlaybackPlan,
             requested_quality: Some(quality.audio_id),
             actual_quality: Some(target_quality),
             codec: target_codec,
-            ..PlaybackPlan::direct(target, loudness_gain_db, Source::Online)
+            ..PlaybackPlan::direct(target, Source::Online)
         })
+    }
+}
+
+fn validate_loudness_scope(options: &PlanLoudness<'_>, account: &str) -> Result<(), CommandError> {
+    if options.current.is_some_and(|current| !current())
+        || options
+            .expected_account
+            .is_some_and(|expected| expected != account)
+    {
+        return Err(CommandError::new(
+            "account_changed",
+            "播放账号已变更，请重新播放",
+            false,
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod loudness_playback_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn loudness_configuration_uses_achievable_loudness_and_rejects_old_contexts() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&c).unwrap();
+        let account = account_session(&c).unwrap();
+        for (id, cid, measured, peak) in [
+            ("current", 1, -20.0, -18.0),
+            ("neighbor", 2, -23.0, -8.0),
+            ("second", 3, -22.0, -7.0),
+        ] {
+            c.execute(
+                "INSERT INTO source_items(id,provider,bvid,cid,page,source_title) VALUES(?1,'bilibili','BVtest',?2,?2,'Sample')",
+                rusqlite::params![id, cid],
+            ).unwrap();
+            c.execute(
+                "INSERT INTO tracks(id,source_item_id,title,duration_seconds) VALUES(?1,?1,'Sample',120)",
+                [id],
+            ).unwrap();
+            let descriptor = LoudnessDescriptor::from_volume(
+                "BVtest",
+                cid,
+                &json!({"measured_i": measured, "measured_tp": peak}),
+            )
+            .unwrap();
+            LoudnessRepository::save_for_session(&c, &account, &descriptor).unwrap();
+        }
+        let session = LoudnessSession::default();
+        let window = [("neighbor", 2), ("second", 1)].map(|(id, distance)| LoudnessWindowItem {
+            track_id: id.into(),
+            distance,
+        });
+        let gain = |mode, key, rev| {
+            configure_loudness(
+                &c,
+                &session,
+                mode,
+                Some("current"),
+                Some(&window),
+                Some(key),
+                Some(rev),
+            )
+            .unwrap()
+            .gain_db
+        };
+        assert_eq!(gain(LoudnessMode::Off, 1, 1), 0.0);
+        assert_eq!(gain(LoudnessMode::Global, 1, 2), 1.0);
+        let local = gain(LoudnessMode::Local, 1, 3);
+        let expected_target =
+            resolve_local_target_lufs(&[(-14.0, 1.0), (-17.0, 0.60), (-17.0, 0.85)], None);
+        assert!((local - (expected_target + 20.0)).abs() < 1e-10);
+        assert_eq!(gain(LoudnessMode::Local, 1, 3), local);
+        assert_eq!(gain(LoudnessMode::Local, 2, 3), local);
+        assert_eq!(gain(LoudnessMode::Off, 1, 3), 0.0);
+        assert_eq!(gain(LoudnessMode::Global, 2, 2), 0.0);
+
+        let mut state = session.0.lock().unwrap();
+        assert_eq!(state.mode, LoudnessMode::Local);
+        assert_eq!(state.queue_key, Some(2));
+        let current = LibraryRepository::get(&c, "current").unwrap().unwrap();
+        let descriptor = LoudnessRepository::get(&c, &current.bvid, current.cid).unwrap();
+        let fallback_gain = state.gain(&c, &current, descriptor.as_ref(), None).unwrap();
+        assert!((fallback_gain - local).abs() < 1e-10);
+        state.select("new account session", None, None, None);
+        assert_eq!(state.previous_target_lufs, None);
+        assert_eq!(state.track_anchor, None);
     }
 }
 

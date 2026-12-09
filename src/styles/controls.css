@@ -769,7 +769,23 @@
   gap: 5px;
   padding: 6px 9px;
 }
+.loudness-mode-setting small {
+  white-space: normal;
+}
+.settings-card .loudness-options.theme-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.settings-card .loudness-options.theme-options > button {
+  padding: 6px 9px;
+}
 @media (max-width: 960px) {
+  .settings-card.loudness-mode-setting {
+    grid-template-columns: 42px minmax(0, 1fr);
+  }
+  .settings-card > .loudness-options.theme-options {
+    grid-column: 1 / -1;
+    margin-left: 0;
+  }
   /* The capsule moves to its own row: sharing the line with the description
      squeezed the text into a one-character column. */
   .settings-card:has(> .theme-options > button:nth-child(3)) {
@@ -778,6 +794,11 @@
   .settings-card:has(> .theme-options > button:nth-child(3)) > .theme-options {
     grid-column: 1 / -1;
     margin-left: 0;
+  }
+}
+@media (pointer: coarse) {
+  .settings-card .loudness-options.theme-options > button {
+    min-height: 44px;
   }
 }
 @media (hover: hover) {

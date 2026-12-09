@@ -66,7 +66,7 @@ export function LargeSettings({onOpenExtensions, onOpenPluginSettings, loginRequ
       </details>
       <div className="large-settings-common">
         <ResumeSettings />
-        <LoudnessSettings />
+        <LoudnessSettings large />
         {isMobile && !isIOS && <AudioFocusSettings />}
         <SystemTitleLyricsSettings />
       </div>

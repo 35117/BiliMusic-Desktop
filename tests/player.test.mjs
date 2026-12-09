@@ -5,7 +5,8 @@ import {build} from 'esbuild'
 
 const output = await build({
   stdin: {
-    contents: "export * from './src/features/player/playerStore'; export {useContentVisibility} from './src/services/contentVisibility'; export {indexOfflineTracks,useOfflinePlayback} from './src/features/player/offlinePlayback'; export {setLoudnessPreference,useLoudnessSettings} from './src/services/loudness'",
+    contents:
+      "export * from './src/features/player/playerStore'; export {useContentVisibility} from './src/services/contentVisibility'; export {indexOfflineTracks,useOfflinePlayback} from './src/features/player/offlinePlayback'; export {setLoudnessMode,setLoudnessPreference,useLoudnessSettings} from './src/services/loudness'",
     resolveDir: process.cwd()
   },
   bundle: true,
@@ -40,7 +41,8 @@ const output = await build({
       export const recordPlayedTrack = track => globalThis.testApi.record(track);
       export const getVideoParts = async () => ({ parts: [] });
       export const getTrackPlaybackUrl = (track, refresh) => globalThis.testApi.resolve(track, refresh);
-      export const getTrackPlaybackPlan = async (t,r,p,o) => globalThis.testApi.plan ? globalThis.testApi.plan(t,r,p,o) : ({url:await getTrackPlaybackUrl(t,r)});
+      export const configureLoudnessMode = async (...args) => globalThis.testApi.configureLoudness?.(...args) ?? {gainDb: 0};
+      export const getTrackPlaybackPlan = async (t,r,p,o,l) => globalThis.testApi.plan ? globalThis.testApi.plan(t,r,p,o,l) : ({url:await getTrackPlaybackUrl(t,r)});
     `
         }))
       }
@@ -1145,6 +1147,47 @@ test('late gain plans cannot change a newer track, and latest toggle wins during
   await loading
   assert.equal(audio[0].volume, 0.7)
   assert.equal(store.getState().status, 'playing')
+  listeners.pagehide()
+})
+
+test('a local plan uses the latest queue neighbors when the queue changes during resolution', async () => {
+  const {store, audio, listeners, module} = setup()
+  module.setLoudnessMode('local')
+  const source = deferred()
+  const entered = deferred()
+  const configured = []
+  testApi.configureLoudness = (mode, id, window) => {
+    configured.push({mode, id, window})
+    return {gainDb: -9}
+  }
+  testApi.plan = async (_track, _refresh, _preferOnline, _offline, loudness) => {
+    entered.resolve(loudness)
+    return source.promise
+  }
+  const items = Array.from({length: 9}, (_, index) => track(String(index + 1)))
+  const loading = store.getState().playFromList(items, '5')
+  assert.deepEqual(
+    (await entered.promise).window.map(item => item.trackId),
+    ['2', '3', '4', '6', '7', '8']
+  )
+  store.getState().removeFromQueue('4')
+  source.resolve({url: 'local://reordered', loudnessGainDb: -3})
+  await loading
+  assert.deepEqual(configured, [
+    {
+      mode: 'local',
+      id: '5',
+      window: [
+        ['1', 3],
+        ['2', 2],
+        ['3', 1],
+        ['6', 1],
+        ['7', 2],
+        ['8', 3]
+      ].map(([trackId, distance]) => ({trackId, distance}))
+    }
+  ])
+  assert.ok(Math.abs(audio[0].volume - 0.7 * Math.pow(10, -9 / 20)) < 1e-9)
   listeners.pagehide()
 })
 
