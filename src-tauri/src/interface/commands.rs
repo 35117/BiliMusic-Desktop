@@ -908,6 +908,7 @@ pub async fn metadata_catalog_search(
     title: String,
     artist: String,
     source: Option<String>,
+    verification: Option<bool>,
 ) -> Result<Vec<CatalogCandidate>, CommandError> {
     if title.trim().is_empty() {
         return Err(CommandError::validation("请先填写歌曲名"));
@@ -915,6 +916,15 @@ pub async fn metadata_catalog_search(
     let source = source.as_deref().unwrap_or("auto");
     if !["auto", "netease", "qq", "itunes", "musicbrainz"].contains(&source) {
         return Err(CommandError::validation("不支持的歌曲信息来源"));
+    }
+    if verification.unwrap_or(false) {
+        if !["netease", "qq"].contains(&source) {
+            return Err(CommandError::validation("不支持的歌曲识别来源"));
+        }
+        return provider
+            .verify_top(title.trim(), artist.trim(), source)
+            .await
+            .map_err(CommandError::provider);
     }
     provider
         .search(title.trim(), artist.trim(), source)

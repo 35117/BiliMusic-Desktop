@@ -4,7 +4,7 @@ import {build} from 'esbuild'
 import {createRequire} from 'node:module'
 const compiled = await build({
   stdin: {
-    contents: `export * from './src/domain/songIdentity'; export * from './src/services/desktopApi'; export * from './src/services/accountScope'; export * from './src/services/externalSongMatch'; export * from './src/services/musicMatchRanking'; export * from './src/features/lyrics/lyricSearchQuery'; export * from './src/services/musicLexicon'`,
+    contents: `export * from './src/domain/songIdentity'; export * from './src/services/desktopApi'; export * from './src/services/accountScope'; export * from './src/services/externalSongMatch'; export * from './src/services/musicMatchRanking'; export * from './src/features/lyrics/lyricSearchQuery'; export * from './src/services/musicLexicon'; export * from './src/services/songRecognition'; export * from './src/domain/musicLexicon'`,
     resolveDir: process.cwd()
   },
   bundle: true,
@@ -39,6 +39,7 @@ const compiled = await build({
 const module = {exports: {}}
 new Function('require', 'module', 'exports', compiled.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports)
 const api = module.exports
+api.setRecognitionMode('fast')
 const lyric = (trackName = '红豆', artistName = '王菲', provider = 'netease', id = 1) => ({trackName, artistName, provider, id, syncedLyrics: '[00:01]红豆', duration: 240})
 const catalog = (trackName = '红豆', artistName = '王菲', source = '网易云', trackId = '1') => ({trackName, artistName, source, trackId, artworkUrl: 'https://example.com/cover.jpg'})
 
@@ -162,14 +163,21 @@ test('an offline alias guides the first lookup and a native refresh replaces the
   globalThis.window = {setInterval, clearInterval, addEventListener() {}, removeEventListener() {}}
   globalThis.songIpc = async (command, args) => {
     queries.push([command, args])
-    return command === 'music_lexicon_load' ? null : {status: 'updated', payloadJson}
+    if (command === 'music_lexicon_load') return null
+    if (command === 'plugin:song-recognition|recognition_user_artists') return ['Native Override Fixture']
+    return {status: 'updated', payloadJson}
   }
   assert.equal(api.firstSongQuery({title}).title, 'Synthetic Voice Fixture')
   const stop = api.startMusicLexiconChecks()
   try {
     await new Promise(resolve => setImmediate(resolve))
-    assert.deepEqual(queries, [['music_lexicon_load', undefined], ['music_lexicon_check_update', {force: false}]])
+    assert.deepEqual(queries, [
+      ['music_lexicon_load', undefined],
+      ['plugin:song-recognition|recognition_user_artists', undefined],
+      ['music_lexicon_check_update', {force: false}]
+    ])
     assert.deepEqual(api.firstSongQuery({title}), {title: 'Synthetic Song Fixture', artist: 'Synthetic Voice Fixture'})
+    assert.equal(api.findLexiconArtists('试听 Native Override Fixture')[0].artist, 'Native Override Fixture')
   } finally {
     stop()
     globalThis.window = previousWindow
@@ -214,6 +222,7 @@ test('account changes discard late results and never launch another orientation'
         })
       }
       const pending = kind === 'lyrics' ? api.searchLyrics('王菲 - 红豆') : api.searchMetadataCatalog('王菲 - 红豆', '')
+      await Promise.resolve()
       api.advanceAccountEpoch()
       api.advanceAccountEpoch() // A -> B -> A is still a new session.
       finish()
@@ -233,4 +242,197 @@ test('official markers and numbered prefixes keep the same matches without neste
     assert.equal(api.firstSongQuery({title}).title, expected, title)
   assert.equal(api.firstSongQuery({title: 'P1 红豆'}).title, 'P1 红豆')
   assert.ok(api.coreSongTitle('【' + 'official '.repeat(3000) + 'mv】x').endsWith('x'))
+})
+
+test('Trie canonicalizes aliases and Traditional Chinese, maps original spans and keeps longest matches', () => {
+  api.loadMusicLexiconPayload(
+    JSON.stringify({
+      schemaVersion: 1,
+      version: '2026.12.09.1',
+      artists: ['周杰伦', '杰伦', 'Ado', 'IU', 'Sea', 'Michael Jackson', 'Jackson', 'ANZA'],
+      aliases: {'周董': '周杰伦', 'ＭＪ': 'Michael Jackson'},
+      hotSongs: {'七里香': '周杰伦', '晴天': '周杰伦'}
+    }),
+    'cached'
+  )
+  assert.deepEqual(api.getMusicLexiconStatus(), {version: '2026.12.09.1', source: 'cached', artistCount: 8, aliasCount: 2, hotSongCount: 2})
+  assert.deepEqual(api.findLexiconArtists('audio studio shadow seadog'), [])
+  assert.deepEqual(api.findLexiconArtists('歌ＩＵ / Ado_1, Ado'), [
+    {start: 1, end: 3, artist: 'IU', length: 2},
+    {start: 13, end: 16, artist: 'Ado', length: 3}
+  ])
+  assert.deepEqual(api.findLexiconArtists('𝕏 周杰倫和周董 - ＭＪ'), [
+    {start: 3, end: 6, artist: '周杰伦', length: 3},
+    {start: 7, end: 9, artist: '周杰伦', length: 2},
+    {start: 12, end: 14, artist: 'Michael Jackson', length: 2}
+  ])
+  assert.deepEqual(
+    api.findLexiconArtists('Michael Jackson').map(hit => hit.artist),
+    ['Michael Jackson']
+  )
+  api.registerUserLexiconArtists(['笙霧樂隊 feat. Drift'])
+  assert.equal(api.findLexiconArtists('舊歌：笙霧樂隊')[0].artist, '笙霧樂隊')
+  api.registerUserLexiconArtists([], true)
+  assert.equal(api.findLexiconArtists('笙霧樂隊').length, 0)
+  assert.equal(api.lookupHotSongArtist('七里。香（現場版 (2021)）！'), '周杰伦')
+  assert.equal(api.lookupHotSongArtist('晴天'), '')
+})
+
+test('recognizes listening scenes, bracketed artist, source quotes, and nearby performer credits', () => {
+  api.registerUserLexiconArtists(['司南', '吴雨霏', '房东的猫', '油壶', 'DrIft'])
+  for (const [title, song, artist] of [
+    ['司南《冬眠》百万豪装录音棚大声听', '冬眠', '司南'],
+    ['在百万豪装录音棚大声听 仙剑奇侠传ost 吴雨霏《生生世世爱》【Hi-res】', '生生世世爱', '吴雨霏'],
+    ['【房东的猫】《下一站茶山刘》MV', '下一站茶山刘', '房东的猫'],
+    ['【4K极品画质】TV动画《魔卡少女樱》OP2「扉をあけて/ANZA」MAD', '扉をあけて', 'ANZA'],
+    ['【4K珍藏】剧场版《魔卡少女樱》OP2「ANZA/扉をあけて」MAD', '扉をあけて', 'ANZA'],
+    ['【Hi-Res无损音质】｜《晴天》- 周杰伦 - ‘故事的小黄花’', '晴天', '周杰伦'],
+    ['【无损音乐4K MV】《晴天》—周杰伦', '晴天', '周杰伦'],
+    ['【中英歌词/完整版/无限大】「Billie Jean」- Michael Jackson', 'Billie Jean', 'Michael Jackson'],
+    ['《Whatever Happens》- Michael Jackson, Ado also mentioned', 'Whatever Happens', 'Michael Jackson'],
+    ['推荐周杰伦和司南《冬眠》', '冬眠', '司南'],
+    ['7854 Sea Mistt Beat-油壶&DrIft', '7854 Sea Mistt Beat', '油壶&DrIft']
+  ]) {
+    const result = api.assessSongRecognition({title})
+    assert.deepEqual(result.queries[0], {title: song, artist}, title)
+    assert.equal(result.confidence, 'high', title)
+  }
+  api.registerUserLexiconArtists([], true)
+  assert.deepEqual(api.firstSongQuery({title: '7854 Sea Mistt Beat-油壶&DrIft'}), {title: '7854 Sea Mistt Beat', artist: '油壶&DrIft'})
+  assert.deepEqual(api.firstSongQuery({title: '【未录艺人】《好天气》MV'}), {title: '好天气', artist: '未录艺人'})
+  assert.equal(api.assessSongRecognition({title: '【未录艺人】《好天气》MV'}).confidence, 'medium')
+  assert.deepEqual(api.assessSongRecognition({title: '《七里香》'}), {queries: [{title: '七里香', artist: '周杰伦'}], confidence: 'medium', compilation: false})
+  assert.equal(api.assessSongRecognition({title: '没格式的标题'}).confidence, 'low')
+  assert.equal(api.assessSongRecognition({title: '没格式的标题', artist: '已知歌手'}).confidence, 'high')
+  assert.deepEqual(api.assessSongRecognition({title: '《晴天》+《七里香》串烧'}), {queries: [{title: '《晴天》+《七里香》串烧', artist: ''}], confidence: 'low', compilation: true})
+})
+
+const cacheGet = 'plugin:song-recognition|recognition_cache_get'
+const cachePut = 'plugin:song-recognition|recognition_cache_put'
+const stageTwoInput = {title: '《偏远星系》', durationSeconds: 200}
+const stageTwoResult = {...catalog('偏远星系', '星空乐队'), durationSeconds: 220}
+
+test('fast mode and high-confidence accurate queries skip all Stage 2 IPC', async () => {
+  globalThis.songIpc = async () => assert.fail('Stage 2 should not use IPC')
+  api.setRecognitionMode('fast')
+  assert.equal((await api.resolveSongQueries(stageTwoInput)).source, 'local')
+  api.setRecognitionMode('accurate')
+  assert.equal((await api.resolveSongQueries({title: '周杰伦《晴天》'})).source, 'local')
+  assert.equal((await api.resolveSongQueries({title: '《晴天》《七里香》串烧'})).source, 'local')
+})
+
+test('accurate mode saves a verified top candidate, reuses memory and reads SQLite after a new session', async () => {
+  const calls = []
+  let row
+  globalThis.songIpc = async (command, args) => {
+    calls.push(command)
+    if (command === 'account_session') return 'test-session'
+    if (command === cacheGet) return row
+    if (command === cachePut) {
+      assert.equal(args.expectedSession, 'test-session')
+      row = args.entry
+      return
+    }
+    assert.deepEqual(args, {title: '偏远星系', artist: '', source: 'netease', verification: true})
+    return [stageTwoResult]
+  }
+  assert.deepEqual(await api.resolveSongQueries(stageTwoInput), {
+    queries: [
+      {title: '偏远星系', artist: '星空乐队'},
+      {title: '偏远星系', artist: ''}
+    ],
+    confidence: 'high',
+    source: 'online'
+  })
+  assert.deepEqual(calls, ['account_session', cacheGet, 'metadata_catalog_search', cachePut])
+  assert.equal(row.sourceTitle, stageTwoInput.title)
+  calls.length = 0
+  assert.equal((await api.resolveSongQueries(stageTwoInput)).source, 'cache')
+  assert.deepEqual(calls, [])
+  api.advanceAccountEpoch()
+  assert.equal((await api.resolveSongQueries(stageTwoInput)).source, 'cache')
+  assert.deepEqual(calls, ['account_session', cacheGet])
+})
+
+test('verification rejects mismatched, edition-conflicting, or duration-incompatible results and does not use a lower-ranked result', async () => {
+  for (const candidate of [
+    {...stageTwoResult, trackName: '无关星系'},
+    {...stageTwoResult, trackName: '偏远星系 (Live)'},
+    {...stageTwoResult, durationSeconds: 231},
+    {...stageTwoResult, durationSeconds: undefined}
+  ]) {
+    let searches = 0
+    globalThis.songIpc = async command => {
+      if (command === 'account_session') return 'test-session'
+      if (command === cacheGet) return null
+      assert.equal(command, 'metadata_catalog_search')
+      searches++
+      return [candidate, stageTwoResult]
+    }
+    const result = await api.resolveSongQueries({...stageTwoInput, title: '《偏远星系》【4K】'})
+    assert.deepEqual(result, {queries: [{title: '偏远星系', artist: ''}], confidence: 'low', source: 'local'})
+    assert.equal(searches, 1)
+  }
+})
+
+test('offline and cancelled lookups fall back to local, without writing a late verification', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {onLine: false}})
+  const input = {...stageTwoInput, title: '《偏远星系》【高清】'}
+  const calls = []
+  let complete
+  let searched
+  const started = new Promise(resolve => {
+    searched = resolve
+  })
+  globalThis.songIpc = async command => {
+    calls.push(command)
+    if (command === 'account_session') return 'test-session'
+    if (command === cacheGet) return null
+    searched()
+    return new Promise(resolve => {
+      complete = resolve
+    })
+  }
+  try {
+    assert.equal((await api.resolveSongQueries(input)).source, 'local')
+    assert.deepEqual(calls, ['account_session', cacheGet])
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'navigator', original)
+    else delete globalThis.navigator
+  }
+  const abort = new AbortController()
+  const result = api.resolveSongQueries({...input, signal: abort.signal})
+  await started
+  abort.abort()
+  assert.equal((await result).source, 'local')
+  complete([stageTwoResult])
+  await Promise.resolve()
+  assert(!calls.includes(cachePut))
+})
+
+test('lyrics and catalog lookups rank the verified performer above same-title results', async () => {
+  let row
+  let verifications = 0
+  globalThis.songIpc = async (command, args) => {
+    if (command === 'account_session') return 'lookup-session'
+    if (command === cacheGet) return row
+    if (command === cachePut) {
+      row = args.entry
+      return
+    }
+    if (args.verification) {
+      verifications++
+      return [{...catalog('更远的星系', '星空乐队'), durationSeconds: 220}]
+    }
+    if (command === 'lyrics_search') return {candidates: [lyric('更远的星系', '其他歌手', 'qq', 1), lyric('更远的星系', '星空乐队', 'netease', 2)]}
+    return [catalog('更远的星系', '其他歌手', 'QQ', '1'), catalog('更远的星系', '星空乐队', '网易云', '2')]
+  }
+  const title = '《更远的星系》'
+  const lyrics = await api.searchLyrics(title, '', false, undefined, {durationSeconds: 220})
+  const catalogItems = await api.searchMetadataCatalog(title, '', 'auto', undefined, 220)
+  assert.equal(lyrics.candidates[0].artistName, '星空乐队')
+  assert.equal(catalogItems[0].artistName, '星空乐队')
+  assert.deepEqual(lyrics.verifiedQuery, {title: '更远的星系', artist: '星空乐队'})
+  assert.equal(verifications, 1)
 })

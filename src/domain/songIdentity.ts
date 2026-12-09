@@ -1,5 +1,5 @@
 import {Converter} from 'opencc-js/t2cn'
-import {preferArtistBeforeSong} from './musicLexicon'
+import {findLexiconArtists, lookupHotSongArtist, matchLexiconArtist, preferArtistBeforeSong} from './musicLexicon'
 const simplified = Converter({from: 't', to: 'cn'})
 export type ExternalSong = {title: string; artists: string[]; aliases?: string[]; durationSeconds?: number}
 
@@ -165,8 +165,13 @@ const numberedTitle = (text: string) =>
     .trim()
 // Only remove presentation labels. Brackets can also contain the actual song name.
 const presentationA = /^(?:私藏馆|音乐分享|音乐推荐|每日一歌|每日推荐|经典老歌|高音质|无损音质|无损|HiRes)[\s\p{P}\p{N}A-Z]*$/iu
-const presentationB = /^(?:Hi-Res|[48]K|高清|歌词版|纯享版|完整版|中字|中英字幕|双语字幕|MV|官方音源)[\s\p{P}\p{N}A-Z]*$/iu
-const isPresentation = (text: string) => presentationA.test(text) || presentationB.test(text)
+const presentationB = /^(?:Hi[ -]?Res|[248]K|高清|歌词版|纯享版|完整版|中字|中英字幕|双语字幕|MV|官方音源|官方MV)/iu
+const presentationDetail = /无损|音质|音乐|极品|画质|珍藏|修复|重制|收藏|超清|高清/gu
+function isPresentation(text: string) {
+  if (presentationA.test(text)) return true
+  const prefix = presentationB.exec(text)?.[0]
+  return !!prefix && /^[\s\p{P}\p{N}A-Z]*$/iu.test(text.slice(prefix.length).replace(presentationDetail, ''))
+}
 const cleanLabels = (text: string) =>
   text
     .replace(/【([^】【]*)】|\[([^[\]]*)\]|\(([^()]*)\)/g, (all: string, a?: string, b?: string, c?: string) => {
@@ -176,7 +181,8 @@ const cleanLabels = (text: string) =>
     .trim()
 const stripListeningPrefix = (text: string) =>
   text
-    .replace(/^.*?(?:录音棚|录音室|音响|音箱|耳机)[里中]?(?:一起)?(?:聆听|听)(?:一首)?\s*/, '')
+    .replace(/^百万级装备试听/, '')
+    .replace(/^.*?(?:录音棚|录音室|音响|音箱|耳机)[里中]?(?:一起)?(?:大声)?(?:聆听|听)(?:一首)?\s*/, '')
     .replace(/^(?:带你|一起|一起来|来|今天来)?(?:欣赏|聆听)(?:一首)?\s*/, '')
     .replace(/^(?:一起来听|听一首|戴上耳机听)\s*/, '')
 
@@ -202,59 +208,201 @@ function metadataArtist(track: SongQueryInput) {
   return artist && !/^(?:未知|歌手未知|未知歌手|unknown(?: artist)?)$/i.test(artist) && (!uploader || songTextIdentity(artist) !== songTextIdentity(uploader)) ? artist : ''
 }
 
-export function songQueries(track: SongQueryInput): SongQuery[] {
+export type SongRecognitionConfidence = 'high' | 'medium' | 'low'
+type RecognitionAssessment = {queries: SongQuery[]; confidence: SongRecognitionConfidence; compilation: boolean}
+const workQuotePrefix = /(?:动画|动漫|番剧|电影|电视剧|游戏|漫画|专辑|日剧|韩剧|国漫|影视|剧场版)$/u
+const workQuoteSuffix = /^(?:主题曲|片头曲|片尾曲|插曲)/u
+const compilationLabel = /串烧|联唱|连唱|组曲|合集|合辑|\b(?:medley|compilation)\b/iu
+const listeningSceneSuffix = /(?:在)?百万豪装录音棚大声听[\s!！。]*$/u
+const artistCreditJoin = /\b(?:feat|ft|featuring)\.?(?=\s)|[、&,，/＋+]/iu
+const quotedSong = /《([^《》]+)》|「([^「」]+)」|『([^『』]+)』|“([^“”]+)”|"([^"\n]+)"/g
+const presentationWords = /无损|音质|歌词|画质|完整版|字幕|珍藏|名曲|\b(?:hi[ -]?res|[248]k)\b/iu
+function cleanArtistName(name: string) {
+  if (/^[\p{Script=Han}・·]{2,8}$/u.test(name)) return true
+  const parts = name.split(' ')
+  return parts.length <= 3 && parts.every(part => /^[A-Z][a-zA-Z.'’]+$/.test(part))
+}
+
+function stripJapaneseTranslation(title: string) {
+  const start = title.lastIndexOf('(')
+  if (start <= 0 || !title.endsWith(')') || !/^\p{Script=Han}+$/u.test(title.slice(start + 1, -1))) return title
+  const core = title.slice(0, start).trim()
+  return /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(core) ? core : title
+}
+
+function cleanPairSong(text: string) {
+  const withoutResolution = text.replace(/ \d{3,4}p修复版$/iu, '')
+  const video = /\bmv$/iu.test(withoutResolution) || /\p{Script=Han}mv$/iu.test(withoutResolution)
+  return primarySongTitle(video ? withoutResolution.slice(0, -2).trim() : text)
+}
+
+function artistSide(text: string) {
+  const clean = trimEdges(cleanLabels(text))
+  const exact = matchLexiconArtist(clean)
+  if (exact) return {artist: exact, exact: true}
+  const credits = clean.split(artistCreditJoin)
+  if (credits.length > 1 && credits.every(credit => matchLexiconArtist(credit))) return {artist: clean, exact: true}
+  // A short name in a long song title does not establish the pair's orientation.
+  for (const hit of findLexiconArtists(clean)) {
+    if (songTextIdentity(clean.slice(hit.start, hit.end)).length >= songTextIdentity(clean).length * 0.7) return {artist: hit.artist, exact: false}
+  }
+}
+
+function artistAfterQuote(after: string) {
+  const clean = trimEdges(after.replace(listeningSceneSuffix, ''))
+  const creditEnd = clean.startsWith('(') ? clean.indexOf(')') : -1
+  const tail = clean.slice(creditEnd + 1).trimStart()
+  // Inspect the original separator before trimEdges removes it.
+  const separator = /^[-—–:：]|^(?:原唱|演唱)[:：]?/u
+  const separated =
+    separator.test(tail) ||
+    separator.test(
+      after
+        .trim()
+        .replace(/^[|丨]/u, '')
+        .trimStart()
+    )
+  return {text: trimEdges(tail.replace(separator, '')), separated}
+}
+
+function bracketedArtist(left: string) {
+  const position = '】])'.indexOf(left.at(-1) || ' ')
+  const open = position >= 0 ? left.lastIndexOf('【[('[position]) : -1
+  const label = open >= 0 ? left.slice(open + 1, -1).trim() : ''
+  return label && !isPresentation(label) ? label : ''
+}
+
+function artistAroundQuote(before: string, after: string) {
+  const left = trimEdges(stripListeningPrefix(before))
+  const right = artistAfterQuote(after)
+  const bracketed = bracketedArtist(left)
+  const canonical = bracketed ? matchLexiconArtist(bracketed) : ''
+  if (canonical) return {artist: canonical, confident: true}
+
+  const leftRule = artistNearSong(left)
+  const rightRule = right.separated ? artistNearSong(right.text) : ''
+  const fullCredit = [leftRule, rightRule].find(name => name && name.split(artistCreditJoin).length > 1 && artistSide(name)?.exact)
+  if (fullCredit) return {artist: fullCredit, confident: true}
+
+  const hits = [
+    ...findLexiconArtists(left).map(hit => ({...hit, distance: trimEdges(left.slice(hit.end)).length})),
+    ...findLexiconArtists(right.text)
+      .filter(hit => right.separated || hit.start === 0)
+      .map(hit => ({...hit, distance: trimEdges(right.text.slice(0, hit.start)).length}))
+  ].sort((a, b) => a.distance - b.distance || b.length - a.length)
+  if (hits[0] && (hits[0].distance === 0 || (!cleanArtistName(leftRule) && !cleanArtistName(rightRule)))) return {artist: hits[0].artist, confident: true}
+  const artist = leftRule || rightRule
+  if (artist) return {artist, confident: cleanArtistName(artist) && !presentationWords.test(artist)}
+  const plausible = bracketed && !presentationWords.test(bracketed) ? artistNearSong(bracketed) : ''
+  return {artist: plausible.length <= 24 ? plausible : '', confident: false}
+}
+
+function splitQuotedCredit(song: string) {
+  const parts = song.split('/').map(part => part.trim())
+  if (parts.length !== 2 || parts.some(part => !part)) return
+  const left = artistSide(parts[0])
+  const right = artistSide(parts[1])
+  if (left?.exact && !right?.exact) return {title: parts[1], artist: left.artist}
+  if (right?.exact && !left?.exact) return {title: parts[0], artist: right.artist}
+}
+
+function assessment(title: string, artist: string, confidence: SongRecognitionConfidence, compilation = false): RecognitionAssessment {
+  return {queries: [{title, artist}], confidence, compilation}
+}
+
+function recognizeQuoted(title: string, artist: string, match: RegExpMatchArray): RecognitionAssessment {
+  const payload = (match[1] || match[2] || match[3] || match[4] || match[5]).trim()
+  const start = match.index ?? 0
+  const before = title.slice(0, start)
+  const after = title.slice(start + match[0].length)
+  const split = splitQuotedCredit(payload)
+  const song = stripJapaneseTranslation(split?.title || payload)
+  const near = artist || split ? undefined : artistAroundQuote(before, after)
+  const singer = artist || split?.artist || near?.artist || lookupHotSongArtist(coreSongTitle(song))
+  let confidence: SongRecognitionConfidence = singer ? 'medium' : 'low'
+  if (artist || split || near?.confident) confidence = 'high'
+  // Version information outside the quotes survives presentation cleanup.
+  return assessment((song || payload) + versionSuffix(before + ' ' + after, song), singer, confidence)
+}
+
+function recognizePair(pair: RegExpExecArray, cleaned: string, artist: string): RecognitionAssessment {
+  const left = trimEdges(pair[1])
+  const right = trimEdges(pair[2])
+  if (!left || !right) return assessment(cleaned, artist, artist ? 'high' : 'low')
+  if (artist) return assessment(songWithExplicitArtist(left, right, cleaned, artist), artist, 'high')
+  return recognizePairWithoutArtist(left, right, cleaned)
+}
+
+function songWithExplicitArtist(left: string, right: string, cleaned: string, artist: string) {
+  const identity = songTextIdentity(artist)
+  if (songTextIdentity(left) === identity) return right
+  if (songTextIdentity(right) === identity) return left
+  return cleaned
+}
+
+function hotSongOrientation(first: string, second: string) {
+  if (preferArtistBeforeSong(first, second)) return true
+  if (preferArtistBeforeSong(second, first)) return false
+}
+
+function recognizePairWithoutArtist(left: string, right: string, cleaned: string): RecognitionAssessment {
+  const leftHit = artistSide(left)
+  const rightHit = artistSide(right)
+  const hotOrientation = hotSongOrientation(left, right)
+  const multipleSegments = /\s[-–—]\s/.test(right)
+  const disambiguated = hotOrientation !== undefined || !!leftHit !== !!rightHit
+  const confidence = !multipleSegments && disambiguated ? 'high' : 'low'
+  const creditList = (side: string) => side.split(artistCreditJoin).length > 1 && !!artistNearSong(side)
+  const defaultArtistFirst = creditList(left) !== creditList(right) ? creditList(left) : !/\s[-–—]\s/.test(cleaned)
+  const artistFirst = hotOrientation ?? (!!leftHit === !!rightHit ? defaultArtistFirst : !!leftHit)
+  const candidate = artistFirst ? right : left
+  const credit = artistFirst ? left : right
+  const hit = artistFirst ? leftHit : rightHit
+  const singer = hit?.exact ? credit : hit?.artist || credit
+  const result = assessment(cleanPairSong(candidate) || candidate, singer, confidence)
+  if (songTitleIdentity(result.queries[0].title) !== songTitleIdentity(credit) || songTextIdentity(singer) !== songTextIdentity(candidate)) result.queries.push({title: credit, artist: candidate})
+  return result
+}
+
+function recognizePlain(cleaned: string, artist: string): RecognitionAssessment {
+  // Avoid splitting on bare whitespace in English song and artist names.
+  const colon = /^([^:：]{1,40})[:：]\s*(\S.*)$/.exec(cleaned)
+  const trailingArtist = /^(.+?)\(([^()]+)\)$/.exec(cleaned)
+  const primary = primarySongTitle(cleaned)
+  const leading = colon ? artistNearSong(colon[1]) : ''
+  const trailing = trailingArtist && !versionSuffix(trailingArtist[2]) && !isPresentation(trailingArtist[2]) ? artistNearSong(trailingArtist[2]) : ''
+  if (colon && leading) return assessment(colon[2], artist || matchLexiconArtist(leading) || leading, artist ? 'high' : 'medium')
+  if (primary === cleaned && trailingArtist && trailing) return assessment(trailingArtist[1].trim(), artist || matchLexiconArtist(trailing) || trailing, artist ? 'high' : 'medium')
+  return assessment(primary, artist || lookupHotSongArtist(coreSongTitle(primary)), artist ? 'high' : 'low')
+}
+
+function isSourceQuote(title: string, match: RegExpMatchArray, multiple: boolean) {
+  const start = match.index ?? 0
+  const before = title
+    .slice(0, start)
+    .trimEnd()
+    .replace(/[:：]$/u, '')
+    .trimEnd()
+  return (multiple && workQuotePrefix.test(before)) || (before.lastIndexOf('(') > before.lastIndexOf(')') && workQuoteSuffix.test(title.slice(start + match[0].length).trimStart()))
+}
+
+export function assessSongRecognition(track: SongQueryInput): RecognitionAssessment {
   const title = cleanLabels(numberedTitle(decodeSongText(track.title)))
   const artist = metadataArtist(track)
-  const queries: SongQuery[] = []
-  const add = (song: string, singer = artist) => {
-    const next = {title: trimEdges(song), artist: singer}
-    if (next.title && !queries.some(q => songTitleIdentity(q.title) === songTitleIdentity(next.title) && songTextIdentity(q.artist) === songTextIdentity(next.artist))) queries.push(next)
-  }
+  const quotes = [...title.matchAll(quotedSong)]
+  const songQuotes = quotes.filter(match => !isSourceQuote(title, match, quotes.length > 1))
+  const outsideQuotes = quotes.length ? title.replace(quotedSong, '') : title
+  if (songQuotes.length > 1 || (quotes.length > 1 && songQuotes.length === 0) || compilationLabel.test(outsideQuotes)) return assessment(title, artist, artist ? 'high' : 'low', true)
+  if (songQuotes.length === 1) return recognizeQuoted(title, artist, songQuotes[0])
 
-  // Require exactly one quoted song: medleys and multi-song compilations must
-  // not silently receive the lyrics of just their first song.
-  const quotes = [...title.matchAll(/《([^《》]+)》|「([^「」]+)」|『([^『』]+)』|“([^“”]+)”|"([^"\n]+)"/g)]
-  if (quotes.length === 1) {
-    const match = quotes[0]
-    const song = (match[1] || match[2] || match[3] || match[4] || match[5]).trim()
-    const before = title.slice(0, match.index)
-    const after = title.slice(match.index + match[0].length)
-    const afterArtist = /^\s*(?:[-—–:：]|原唱[:：]?|演唱[:：]?)\s*(\S.*)$/.exec(after)
-    const inferredArtist = artistNearSong(before) || (afterArtist ? artistNearSong(afterArtist[1]) : '')
-    // Version information outside the quotes must not disappear during cleanup.
-    add(song + versionSuffix(before + ' ' + after, song), artist || inferredArtist)
-    return queries
-  }
-  if (quotes.length > 1) return [{title, artist}]
-
-  const cleaned = trimEdges(stripListeningPrefix(title))
-  // A separator is ambiguous: both “song - singer” and “singer - song” occur.
+  const withoutSource = quotes.length ? title.replace(/\(([^()]*)\)/g, (whole, label: string) => (/[《「『]/u.test(label) ? '' : whole)) : title
+  const cleaned = trimEdges(stripListeningPrefix(withoutSource.replace(listeningSceneSuffix, '')))
   const pair = /^(.{1,80}?)\s*[-–—]\s*(.{1,80})$/.exec(cleaned)
-  if (pair) {
-    const [, left, right] = pair
-    if (artist) {
-      if (songTextIdentity(left) === songTextIdentity(artist)) add(right)
-      else if (songTextIdentity(right) === songTextIdentity(artist)) add(left)
-      else add(cleaned)
-    } else if (/\s[-–—]\s/.test(cleaned) && !preferArtistBeforeSong(left, right)) {
-      add(left, right)
-      add(right, left)
-    } else {
-      add(right, left)
-      add(left, right)
-    }
-  } else {
-    // Other common wrappers: 王菲：红豆 / 红豆（王菲）. Avoid arbitrary
-    // splitting on whitespace, which would damage English song/artist names.
-    const colon = /^([^:：]{1,40})[:：]\s*(\S.*)$/.exec(cleaned)
-    const trailingArtist = /^(.+?)\(([^()]+)\)$/.exec(cleaned)
-    if (colon && artistNearSong(colon[1])) add(colon[2], artist || artistNearSong(colon[1]))
-    else if (primarySongTitle(cleaned) !== cleaned) add(primarySongTitle(cleaned))
-    else if (trailingArtist && !versionSuffix(trailingArtist[2]) && !isPresentation(trailingArtist[2]) && artistNearSong(trailingArtist[2])) add(trailingArtist[1], artist || artistNearSong(trailingArtist[2]))
-    else add(cleaned)
-  }
-  return queries.length ? queries.slice(0, 2) : [{title, artist}]
+  if (pair) return recognizePair(pair, cleaned, artist)
+  return recognizePlain(cleaned, artist)
 }
+
+export const songQueries = (track: SongQueryInput): SongQuery[] => assessSongRecognition(track).queries
 export const firstSongQuery = (track: SongQueryInput) => songQueries(track)[0]
 
 export type RecognizedSong = {

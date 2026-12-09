@@ -1,3 +1,4 @@
+import {SongRecognitionSettings} from './SongRecognitionSettings'
 import {ThemeSettings} from './ThemeSettings'
 import {TextSizeSettings} from './TextSizeSettings'
 import {PluginThemeSetting} from './PluginThemeSetting'
@@ -97,6 +98,7 @@ export function SettingsView({embedded = false, onOpenExtensions, onOpenPluginSe
         <div className="settings-group-body">
           <LocalDataSettings />
           <AutoMatchLinkedSetting />
+          <SongRecognitionSettings />
           <SettingsDisclosure
             icon={attention ? <TriangleAlert className="sync-warning-icon" /> : <Cloud />}
             title={<span className="sync-entry-title">云同步{attention && <span className="sync-warning-label">待处理</span>}</span>}

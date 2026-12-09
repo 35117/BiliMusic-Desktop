@@ -26,15 +26,15 @@ export async function metadataForLyric(lyric: LyricCandidate): Promise<MetadataP
 type MatchJob = {folderId: number; runId: string; bvid: string; session: string}
 type MatchResult = {outcome: 'matched'; track: Track} | {outcome: 'protected' | 'unmatched' | 'conflict' | 'failed'}
 
-export async function matchBatchTrack(track: Track, check: () => void, allowNewTracks: boolean, job?: MatchJob): Promise<MatchResult> {
+export async function matchBatchTrack(track: Track, check: () => void, allowNewTracks: boolean, job?: MatchJob, signal?: AbortSignal): Promise<MatchResult> {
   check()
   const before = await invoke<{session: string; lyricToken: string | null; protected: boolean; trackExists?: boolean}>('batch_match_snapshot', {trackId: track.id, ...(allowNewTracks && {allowMissing: true})})
   check()
   if (job && job.session !== before.session) throw new DOMException('账号已切换', 'AbortError')
   if (before.protected) return {outcome: 'protected'}
-  const result = await searchLyrics(track.title, track.artist, false, track.source)
+  const result = await searchLyrics(track.title, track.artist, false, track.source, {durationSeconds: track.durationSeconds, signal})
   check()
-  const lyric = chooseAutomaticLyrics(track, result.candidates)
+  const lyric = (result.verifiedQuery && chooseAutomaticLyrics(track, result.candidates, result.verifiedQuery)) || chooseAutomaticLyrics(track, result.candidates)
   if (!lyric) return {outcome: result.warning ? 'failed' : 'unmatched'}
   const metadata = await metadataForLyric(lyric)
   check()
@@ -72,7 +72,7 @@ export async function matchTracksAutomatically(tracks: Track[], signal: AbortSig
     for (const track of unique) {
       check()
       try {
-        const result = await matchBatchTrack(track, check, allowNewTracks)
+        const result = await matchBatchTrack(track, check, allowNewTracks, undefined, signal)
         switch (result.outcome) {
           case 'matched':
             state.matched++

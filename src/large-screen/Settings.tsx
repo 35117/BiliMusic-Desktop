@@ -1,3 +1,4 @@
+import {SongRecognitionSettings} from '../features/settings/SongRecognitionSettings'
 import {ThemeSettings} from '../features/settings/ThemeSettings'
 import {TextSizeSettings} from '../features/settings/TextSizeSettings'
 import {PluginThemeSetting} from '../features/settings/PluginThemeSetting'
@@ -44,6 +45,7 @@ export function LargeSettings({onOpenExtensions, onOpenPluginSettings, loginRequ
         <DiagnosticsSettings large />
         <FeedbackSettings />
         <LocalDataSettings large />
+        <SongRecognitionSettings large />
         {isAndroid && (
           <SettingsDisclosure icon={<Download />} title="下载目录" description="管理下载音乐的保存文件夹">
             <AndroidDownloadDestinationField />

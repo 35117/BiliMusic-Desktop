@@ -21,7 +21,7 @@ type Job = BatchMatchProgress & {
 type Update = {kind: 'resolve'; bvid: string; tracks: TrackInput[]} | {kind: 'skipVideo'; bvid: string; outcome: 'skipped' | 'failed'} | {kind: 'finishTrack'; bvid: string; trackId: string; outcome: TrackOutcome} | {kind: 'pause'; reason: PauseReason; retryAt?: number} | {kind: 'cancel'}
 type FolderStatus = {job?: Job | null; working?: boolean; error?: string}
 type StatusMap = Record<number, FolderStatus | undefined>
-type Run = {epoch: number; stopped: boolean; session?: string; job?: Job; stopping?: Promise<void>}
+type Run = {epoch: number; controller: AbortController; stopped: boolean; session?: string; job?: Job; stopping?: Promise<void>}
 
 export const useLinkedMatchJobs = create<StatusMap>(() => ({}))
 const running = new Map<number, Run>()
@@ -30,6 +30,7 @@ const updateStatus = (folderId: number, status: FolderStatus) => useLinkedMatchJ
 
 if (typeof window !== 'undefined')
   window.addEventListener('bilimusic-account-changing', () => {
+    for (const run of running.values()) run.controller.abort()
     running.clear()
     loading.clear()
     useLinkedMatchJobs.setState({}, true)
@@ -63,7 +64,7 @@ export type LinkedMatchSelection = {tracks: Track[]; partsOnly?: boolean; select
 
 export async function runLinkedMatch(folderId: number, callbacks: {onMatched: (track: Track) => void; onChanged: () => void}, selection?: LinkedMatchSelection) {
   if (running.has(folderId) || useLinkedMatchJobs.getState()[folderId]?.working || selection?.tracks.length === 0) return
-  const run: Run = {epoch: accountEpoch(), stopped: false}
+  const run: Run = {epoch: accountEpoch(), controller: new AbortController(), stopped: false}
   const current = () => run.epoch === accountEpoch() && running.get(folderId) === run
   const check = () => {
     if (!current() || run.stopped) throw new DOMException('匹配已暂停', 'AbortError')
@@ -124,7 +125,7 @@ export async function runLinkedMatch(folderId: number, callbacks: {onMatched: (t
       }
       const input = tracks[0]
       const track = fromStoredTrack({...input, sourceDisplayTitle: input.title, sourceVideoTitle: input.sourceTitle, liked: false})
-      const result = await matchBatchTrack(track, check, true, {folderId, runId: job.runId, bvid, session})
+      const result = await matchBatchTrack(track, check, true, {folderId, runId: job.runId, bvid, session}, run.controller.signal)
       if (result.outcome === 'matched' || result.outcome === 'conflict') {
         if (result.outcome === 'matched') {
           changed = true
@@ -190,6 +191,7 @@ export function pauseLinkedMatch(folderId: number) {
   const run = running.get(folderId)
   if (!run) return
   run.stopped = true
+  run.controller.abort()
   return pauseRun(folderId, run)
 }
 

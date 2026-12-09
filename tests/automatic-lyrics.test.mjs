@@ -148,10 +148,10 @@ test('automatic lookup searches the extracted metadata and saves once', async ()
 })
 
 test('one failed orientation can try the other without accepting unrelated metadata', async () => {
-  const result = await automaticLookup({...track, title: '田馥甄 - 小幸运'}, candidate, {failFirst: true})
+  const result = await automaticLookup({...track, title: '未知曲名 - 未收录歌手'}, {...candidate, trackName: '未收录歌手', artistName: '未知曲名'}, {failFirst: true})
   assert.deepEqual(result.queries, [
-    {title: '田馥甄', artist: '小幸运'},
-    {title: '小幸运', artist: '田馥甄'}
+    {title: '未知曲名', artist: '未收录歌手'},
+    {title: '未收录歌手', artist: '未知曲名'}
   ])
   assert.equal(result.writes, 1)
 })

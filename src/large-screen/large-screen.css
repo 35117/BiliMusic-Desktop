@@ -684,7 +684,8 @@ html[data-layout="large"],html[data-layout="large"] body,html[data-layout="large
 [data-layout="large"] .list-sort-menu>button[role="menuitemradio"] { min-height:var(--large-target);font-size:var(--text-rem-1); }
 [data-layout="large"] .list-sort-menu>button[role="menuitemradio"]>small { font-size:var(--text-rem-0-8); }
 .large-settings-common .update-settings .update-status { font-size:var(--text-15); }
-.large-settings-common .update-settings button,.large-settings-common .diagnostics-settings-actions button { min-height:44px;padding:10px 18px;border:1px solid var(--ui-button-border, var(--line));border-radius:12px;color:var(--ui-button-ink, var(--ink));background:var(--ui-button-surface, var(--panel));font:inherit; }
+.large-settings-common .update-settings button,.large-settings-common .diagnostics-settings-actions button,.large-settings-common .song-recognition-lexicon > button { padding:10px 18px;border:1px solid var(--ui-button-border, var(--line));border-radius:12px;color:var(--ui-button-ink, var(--ink));background:var(--ui-button-surface, var(--panel));font:inherit; }
+.large-settings-common .update-settings button,.large-settings-common .diagnostics-settings-actions button { min-height:44px; }
 .large-settings-common .update-settings button { gap:0;white-space:nowrap; }
 .large-settings-common .update-settings button>svg { margin-right:6px; }
 .large-settings-common .diagnostics-settings-actions button { white-space:nowrap; }

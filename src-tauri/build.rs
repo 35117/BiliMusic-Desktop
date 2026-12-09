@@ -26,5 +26,11 @@ fn main() {
         println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
         println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", manifest.display());
     }
-    tauri_build::build()
+    let recognition = tauri_build::InlinedPlugin::new().commands(&[
+        "recognition_cache_get",
+        "recognition_cache_put",
+        "recognition_user_artists",
+    ]);
+    tauri_build::try_build(tauri_build::Attributes::new().plugin("song-recognition", recognition))
+        .expect("failed to build Tauri app");
 }

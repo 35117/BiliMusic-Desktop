@@ -49,6 +49,7 @@ fn show_main_window(app: &tauri::AppHandle) {
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(infrastructure::update_install::UpdateState::default())
+        .plugin(interface::song_recognition::plugin())
         .manage(infrastructure::music_lexicon::MusicLexiconState::default());
     #[cfg(all(desktop, not(target_env = "ohos")))]
     let builder = builder.plugin(

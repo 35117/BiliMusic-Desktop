@@ -108,6 +108,27 @@
 [data-layout="large"] .settings-disclosure-note,
 [data-layout="large"] .settings-disclosure-error { font-size: var(--text-rem-0-9); }
 
+.song-recognition-lexicon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: var(--text-12);
+  line-height: 1.5;
+}
+.song-recognition-lexicon > div { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
+.settings-card .song-recognition-lexicon small { white-space: normal; color: var(--muted); margin: 0; }
+.song-recognition-lexicon > button { flex: none; }
+@media (pointer: coarse) {
+  .song-recognition-lexicon > button { min-height: 44px; }
+}
+[data-layout="large"] .song-recognition-lexicon { font-size: var(--text-rem-0-9); }
+
 input.settings-range-slider[type="range"] {
   display: block;
   width: 100%;

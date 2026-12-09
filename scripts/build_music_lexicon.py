@@ -556,11 +556,13 @@ def write_outputs(output, payload, hot_order, seed_path):
         manifest = manifest_for(payload, data, previous, datetime.now(timezone.utc))
         write_atomic(output / FILE, data)
         write_atomic(output / 'manifest.json', compact_json(manifest) + b'\n')
+    manifest = verify(output)
     if seed_path is not None:
         seed = bundled_seed(payload, hot_order)
+        seed['version'] = manifest['version']
         validate_payload(seed)
         write_atomic(seed_path, compact_json(seed) + b'\n')
-    return verify(output)
+    return manifest
 
 
 def main():

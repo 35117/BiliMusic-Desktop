@@ -172,11 +172,11 @@ export async function updateStoredMetadata(trackId: string, patch: MetadataPatch
   return fromStoredTrack(await write<StoredTrack>('library_update_metadata', {trackId, patch}))
 }
 
-export async function searchLyrics(title: string, artist?: string, forceRefresh = false, source?: {uploaderName?: string}): Promise<LyricSearchResult> {
+export async function searchLyrics(title: string, artist?: string, forceRefresh = false, source?: {uploaderName?: string}, recognition?: {durationSeconds?: number; signal?: AbortSignal; resolvedQuery?: boolean}): Promise<LyricSearchResult> {
   if (!inDesktopShell) return {candidates: []}
   const epoch = accountEpoch()
   const result = await lookupSongs(
-    {title, artist, source},
+    {title, artist, source, ...recognition},
     async query => {
       const found = await invoke<LyricSearchResult>('lyrics_search', {...query, forceRefresh})
       return {items: found.candidates, warning: found.warning}
@@ -184,7 +184,7 @@ export async function searchLyrics(title: string, artist?: string, forceRefresh 
     item => `${item.provider}:${item.id}`,
     () => epoch === accountEpoch()
   )
-  return {warning: result.warning, candidates: rankLyricCandidates(result.items, title, artist, 0, result.queries)}
+  return {warning: result.warning, candidates: rankLyricCandidates(result.items, title, artist, recognition?.durationSeconds, result.queries, result.verifiedQuery), ...(result.verifiedQuery && {verifiedQuery: result.verifiedQuery})}
 }
 
 const lyricSupplements = new Map<string, Promise<LyricCandidate | null>>()
@@ -333,18 +333,18 @@ export async function replacePlaylistVideo(playlistId: string, previous: string,
 }
 export const deletePlaylist = (playlistId: string) => write<void>('playlist_delete', {playlistId})
 export const renamePlaylist = (playlistId: string, name: string) => write<void>('playlist_rename', {playlistId, name})
-export async function searchMetadataCatalog(title: string, artist: string, source: CatalogSource = 'auto', context?: {uploaderName?: string}): Promise<CatalogCandidate[]> {
+export async function searchMetadataCatalog(title: string, artist: string, source: CatalogSource = 'auto', context?: {uploaderName?: string}, durationSeconds?: number): Promise<CatalogCandidate[]> {
   if (!inDesktopShell) return []
   const epoch = accountEpoch()
   const result = await lookupSongs(
-    {title, artist, source: context},
+    {title, artist, source: context, durationSeconds},
     async query => ({
       items: await invoke<CatalogCandidate[]>('metadata_catalog_search', {...query, source})
     }),
     item => `${item.source}:${item.trackId}`,
     () => epoch === accountEpoch()
   )
-  return rankCatalogCandidates(result.items, title, artist, result.queries)
+  return rankCatalogCandidates(result.items, title, artist, result.queries, result.verifiedQuery)
 }
 export async function listDownloads(): Promise<DownloadRecord[]> {
   if (!inDesktopShell) return []
