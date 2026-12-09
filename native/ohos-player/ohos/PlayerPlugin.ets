@@ -512,8 +512,10 @@ export class PlayerPlugin {
     if (command === 'secret') return this.secret(args);
     if (command === 'observe_listening') { this.listeningObserved = true; return new EmptyResult(); }
     if (command === 'open_url') {
-      if (!args.url?.startsWith('https://bilimusic.cn/')) throw new Error('Unsupported URL');
-      await this.context.startAbility({ action: 'ohos.want.action.viewData', uri: args.url }); return new EmptyResult();
+      const url = args.url;
+      const allowed = ['https://bilimusic.cn/', 'https://space.bilibili.com/', 'https://www.bilibili.com/', 'https://qm.qq.com/'];
+      if (!url || !allowed.some((origin: string) => url.startsWith(origin))) throw new Error('Unsupported URL');
+      await this.context.startAbility({ action: 'ohos.want.action.viewData', uri: url }); return new EmptyResult();
     }
     if (command === 'play') { await this.play(args); return new EmptyResult(); }
     if (command === 'control') { await this.control(args); return new EmptyResult(); }

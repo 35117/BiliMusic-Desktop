@@ -1175,12 +1175,34 @@ pub async fn feedback_open_link(
     app: tauri::AppHandle,
     destination: &str,
 ) -> Result<(), CommandError> {
-    let url = match destination {
-        "author" => "https://space.bilibili.com/295967580",
-        "website" => "https://bilimusic.cn/",
-        _ => return Err(CommandError::validation("未知的联系入口")),
-    };
-    open_external_page(&app, url).await
+    open_external_page(&app, feedback_link_url(destination)?).await
+}
+
+fn feedback_link_url(destination: &str) -> Result<&'static str, CommandError> {
+    match destination {
+        "author" => Ok("https://space.bilibili.com/295967580"),
+        "website" => Ok("https://bilimusic.cn/"),
+        "group" => Ok("https://qm.qq.com/q/zZSxVQpwf6"),
+        _ => Err(CommandError::validation("未知的联系入口")),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn feedback_link_resolves_named_destinations_only() {
+    assert_eq!(
+        feedback_link_url("group").ok(),
+        Some("https://qm.qq.com/q/zZSxVQpwf6")
+    );
+    assert_eq!(
+        feedback_link_url("author").ok(),
+        Some("https://space.bilibili.com/295967580")
+    );
+    assert_eq!(
+        feedback_link_url("website").ok(),
+        Some("https://bilimusic.cn/")
+    );
+    assert!(feedback_link_url("https://qm.qq.com/").is_err());
 }
 
 async fn open_external_page(app: &tauri::AppHandle, url: &'static str) -> Result<(), CommandError> {

@@ -97,6 +97,9 @@ test('home and market serve the new plugin sections with versioned assets', asyn
   try {
     const home = await (await fetch(url)).text()
     assert.match(home, /id="features"[\s\S]*id="plugins"[\s\S]*id="download"/)
+    assert.equal([...home.matchAll(/<img src="\/assets\/qq-community\.jpg\?v=2" alt="BiliMusic QQ 2 群二维码（群号 1137265499）" width="576" height="1024"/g)].length, 2)
+    for (const id of ['copy-qq-btn', 'copy-qq-modal-btn']) assert.ok(home.includes(`id="${id}" data-qq="1137265499"`))
+    assert.match(home, /class="qr-dialog-actions">\s*<a [^>]*href="https:\/\/qm\.qq\.com\/q\/zZSxVQpwf6" target="_blank" rel="noopener noreferrer">打开 QQ 加群 ↗<\/a>/)
     assert.match(home, /开放插件生态/)
     assert.match(home, /隔离沙箱中按声明授权运行/)
     assert.match(home, /官方与社区插件清晰署名/)
@@ -112,7 +115,7 @@ test('home and market serve the new plugin sections with versioned assets', asyn
     assert.deepEqual(commands, ['npm install @bilimusic/plugin-sdk @bilimusic/plugin-tools', 'npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.0', 'npx bilimusic-plugin dev my-plugin', 'npx bilimusic-plugin publish my-plugin --release-url &lt;GitHub Release .bmplugin URL&gt;'])
 
     for (const [page, asset, content] of [
-      [home, 'style.css?v=contributors-3', /\.plugin-capabilities/],
+      [home, 'style.css?v=qq-group-2', /\.plugin-capabilities/],
       [home, 'app.js?v=contributors-2', /copy-command\.js\?v=1/],
       [market, 'style.css?v=contributors-3', /\.command-copy/],
       [market, 'plugins.css?v=7', /\.plugin-ownership-badge/],
