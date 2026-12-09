@@ -262,7 +262,7 @@ class PlayerPlugin: Plugin {
     private var resumeSeekPending = false
     private var didFinishTrack = false
     private var listeners: [UInt64: Channel] = [:]
-    private var repeatMode = "off"
+    private var repeatMode = "all"
     private let shuffleDeck = ShuffleDeck()
     private var shuffled = false
     private var autoResume = true

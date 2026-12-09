@@ -576,7 +576,7 @@ export const usePlayerStore = create<PlayerState>()(
       resumeThresholdSeconds: 0,
       setResumeThreshold: value => set({resumeThresholdSeconds: normalizeResumeThreshold(value)}),
       shuffled: false,
-      repeatMode: 'off',
+      repeatMode: 'all',
       play: async (track, startAt, refreshing = false, checkpointAt, originPlayback = false, expired) => {
         track = withTrackTitle(track)
         if (accountResetting) return

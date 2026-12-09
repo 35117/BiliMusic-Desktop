@@ -1,5 +1,5 @@
 import type {LyricLine, StoredLyrics} from './lyrics'
-import {parseLrc} from './lrc'
+import {parseLrc, wordsMatchLyricLine} from './lrc'
 const isStoredLine = (line: unknown): line is LyricLine => {
   if (!line || typeof line !== 'object') return false
   const value = line as {timeMs?: unknown; text?: unknown}
@@ -16,8 +16,7 @@ export function storedLyricLines(stored: StoredLyrics): LyricLine[] {
       .map(line => {
         const original = source.find(item => item.timeMs === line.timeMs && item.text === line.text)
         const words = original?.words ?? line.words
-        const valid =
-          words?.length && words.map(word => word.text).join('') === line.text && words.every((word, index) => Number.isFinite(word.startTimeMs) && Number.isFinite(word.endTimeMs) && word.endTimeMs > word.startTimeMs && word.startTimeMs >= line.timeMs && (!index || word.startTimeMs >= words[index - 1].endTimeMs))
+        const valid = wordsMatchLyricLine(words, line.timeMs, line.text)
         return {...line, words: valid ? words : undefined, ...(original?.endTimeMs !== undefined ? {endTimeMs: original.endTimeMs} : {})}
       })
       .sort((a, b) => a.timeMs - b.timeMs)

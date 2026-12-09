@@ -23,7 +23,10 @@ import {useLargeDanmaku, LargeDanmakuSettings} from './danmaku'
 import {SyncedVideo} from '../features/lyrics/SyncedVideo'
 import {getDiagnosticVideoSource, videoSourceIssue} from '../features/lyrics/videoDiagnostics'
 import {createVideoRefreshScope} from '../features/lyrics/videoRecovery'
+import {canPlayLyricsVideo} from '../features/lyrics/lyricsMediaMode'
 import {CopyPlaybackDiagnostics, PlaybackErrorText} from '../features/player/PlaybackError'
+import {isPlaybackOffline, useOfflinePlayback} from '../features/player/offlinePlayback'
+import type {PlaybackIssue} from '../features/player/playbackIssue'
 import {VideoStartup} from '../features/lyrics/VideoStartup'
 import {WordLyric} from '../features/lyrics/WordLyric'
 import {hasTimedLyrics, lyricSupplementModes, nextLyricSupplement, type LyricSupplement} from '../domain/lrc'
@@ -161,10 +164,12 @@ export function LargePlayer({
   const [replacingVideo, setReplacingVideo] = useState<Track | null>(null)
   const current = usePlayerStore(s => s.current),
     error = usePlayerStore(s => s.error)
-  const playbackFailed = usePlayerStore(s => s.status === 'error')
+  const status = usePlayerStore(s => s.status)
+  const playbackFailed = status === 'error'
+  const offline = isPlaybackOffline(useOfflinePlayback(s => s.offline))
   useSourceTitleMetadata(current)
-  const [video, setVideo] = useState(() => localStorage.getItem('lyrics-media-mode') === 'video')
-  const [fullscreen, setFullscreen] = useState(false),
+  const [videoPreferred, setVideoPreferred] = useState(() => localStorage.getItem('lyrics-media-mode') === 'video')
+  const [fullscreenRequested, setFullscreen] = useState(false),
     [settings, setSettings] = useState(false),
     [revision, setRevision] = useState(0)
   const trigger = useRef<HTMLButtonElement>(null),
@@ -198,6 +203,38 @@ export function LargePlayer({
       setStageSize(previous => (previous.width === width && previous.height === height ? previous : {width, height}))
     })
   }, [hasTrack, density, wideMedia])
+  const epoch = accountEpoch(),
+    playbackSession = usePlayerStore(logicalPlaybackIdentity)
+  const trackId = current?.id,
+    bvid = current?.source.bvid || '',
+    cid = current?.source.cid || 0
+  const canPlayVideo = videoPreferred && canPlayLyricsVideo(current, offline, status === 'resolving')
+  // eslint-disable-next-line react-hooks/use-memo -- createVideoRefreshScope is a factory keyed by these values.
+  const videoRefresh = useMemo(createVideoRefreshScope, [epoch, playbackSession, trackId, bvid, cid, revision, canPlayVideo])
+  useLayoutEffect(() => videoRefresh.activate(), [videoRefresh])
+  const [readyFrame, setReadyFrame] = useState<{scope: typeof videoRefresh; url: string}>()
+  const ready = useCallback((url: string) => setReadyFrame({scope: videoRefresh, url}), [videoRefresh, setReadyFrame])
+  const [failedFrame, setFailedFrame] = useState<{scope: typeof videoRefresh; issue: PlaybackIssue}>()
+  const fail = useCallback(
+    (issue: PlaybackIssue) => {
+      if (epoch === accountEpoch() && playbackSession === logicalPlaybackIdentity() && !isPlaybackOffline()) setFailedFrame({scope: videoRefresh, issue})
+    },
+    [epoch, playbackSession, videoRefresh]
+  )
+  const sourceKey = accountKeyAt(epoch, 'large-video', trackId, bvid, cid, revision)
+  const source = useQuery({
+    queryKey: sourceKey,
+    queryFn: () => getDiagnosticVideoSource(bvid, cid),
+    enabled: canPlayVideo && cid > 0,
+    retry: false
+  })
+  const sourceFailure = source.isError && !source.data && !source.isFetching ? videoSourceIssue(source.error) : null
+  const frameFailure = failedFrame?.scope === videoRefresh ? failedFrame.issue : null
+  const videoFailure = canPlayVideo ? frameFailure ?? sourceFailure : null
+  const mediaIssue = error || videoFailure
+  const video = canPlayVideo && !videoFailure
+  if (fullscreenRequested && !video) setFullscreen(false)
+  const fullscreen = fullscreenRequested && video
   const videoRatio = videoAspect.trackId === current?.id ? videoAspect.ratio : 16 / 9
   const coverRatio = coverAspect && coverAspect.url === current?.coverUrl ? coverAspect.ratio : 1
   const mediaFit = fitMediaFrame(stageSize.width, stageSize.height, wideMedia && !video ? coverRatio : videoRatio)
@@ -205,7 +242,8 @@ export function LargePlayer({
   useLayoutEffect(() => {
     if (!fullscreen) {
       if (wasFullscreen.current) {
-        trigger.current?.focus({preventScroll: true})
+        const target = trigger.current ?? player.current?.querySelector<HTMLButtonElement>('[data-focus="player-video"]')
+        target?.focus({preventScroll: true})
       }
       wasFullscreen.current = false
       return
@@ -215,32 +253,14 @@ export function LargePlayer({
     if (!shown) document.querySelector<HTMLElement>('.large-video-surface')?.focus({preventScroll: true})
     else if (!document.activeElement?.closest('.large-video-controls')) document.querySelector<HTMLElement>('.large-video-controls button')?.focus({preventScroll: true})
   }, [fullscreen, shown, settings])
-  const epoch = accountEpoch(),
-    playbackSession = usePlayerStore(logicalPlaybackIdentity)
-  const trackId = current?.id,
-    bvid = current?.source.bvid || '',
-    cid = current?.source.cid || 0
-  // The dependency list is the scope's invalidation key, not a capture set;
-  // an inline callback would make exhaustive-deps report all seven as unused.
-  // eslint-disable-next-line react-hooks/use-memo -- createVideoRefreshScope is a factory keyed by these values.
-  const videoRefresh = useMemo(createVideoRefreshScope, [epoch, playbackSession, trackId, bvid, cid, revision, video])
-  useLayoutEffect(() => videoRefresh.activate(), [videoRefresh])
-  const [readyFrame, setReadyFrame] = useState<{scope: typeof videoRefresh; url: string}>()
-  const ready = useCallback((url: string) => setReadyFrame({scope: videoRefresh, url}), [videoRefresh, setReadyFrame])
-  const source = useQuery({
-    queryKey: accountKeyAt(epoch, 'large-video', trackId, revision),
-    queryFn: () => getDiagnosticVideoSource(bvid, cid),
-    enabled: video && Boolean(trackId && cid > 0),
-    retry: false
-  })
   const reloadVideo = useCallback(
     (compatible: boolean) =>
       videoRefresh.refresh(
-        () => video && epoch === accountEpoch() && playbackSession === logicalPlaybackIdentity(),
+        () => video && !isPlaybackOffline() && epoch === accountEpoch() && playbackSession === logicalPlaybackIdentity(),
         () => getDiagnosticVideoSource(bvid, cid, true, compatible || isAndroid, source.data?.diagnostic),
         fresh => {
           setReadyFrame(undefined)
-          sourceClient.setQueryData(accountKeyAt(epoch, 'large-video', trackId, revision), fresh)
+          sourceClient.setQueryData(accountKeyAt(epoch, 'large-video', trackId, bvid, cid, revision), fresh)
         }
       ),
     [videoRefresh, video, epoch, playbackSession, bvid, cid, source.data?.diagnostic, sourceClient, trackId, revision, setReadyFrame]
@@ -294,26 +314,13 @@ export function LargePlayer({
     </button>
   )
   if (!current) return <header className="large-player-header">{backButton}</header>
-  const videoFailure = source.error && videoSourceIssue(source.error)
   const frame = (
     <>
-      {source.data && <SyncedVideo key={current.id} onReload={reloadVideo} src={source.data.videoUrl} poster={current.coverUrl} track={current} codecs={source.data.codecs} diagnostic={source.data.diagnostic} active={video} onReady={ready} />}
-      {videoFailure && (
-        <div className="video-error" role="alert">
-          <PlaybackErrorText issue={videoFailure} />
-          <div className="playback-issue-actions">
-            <button type="button" onClick={() => void source.refetch()}>
-              重试
-            </button>
-            <CopyPlaybackDiagnostics issue={videoFailure} track={current} />
-          </div>
-        </div>
-      )}
-      {!source.data && !source.error && <VideoStartup key={current.id} poster={current.coverUrl} message="正在准备画面…" />}
+      {source.data ? <SyncedVideo key={current.id} onReload={reloadVideo} src={source.data.videoUrl} poster={current.coverUrl} track={current} codecs={source.data.codecs} diagnostic={source.data.diagnostic} active onReady={ready} onFailed={fail} /> : <VideoStartup key={current.id} poster={current.coverUrl} message="正在准备画面…" />}
     </>
   )
   return (
-    <div ref={player} className={`large-player${fullscreen ? ' is-fullscreen' : ''}`} data-density={density} data-wide-media={wideMedia || undefined} data-media-error={error ? true : undefined}>
+    <div ref={player} className={`large-player${fullscreen ? ' is-fullscreen' : ''}`} data-density={density} data-wide-media={wideMedia || undefined} data-media-error={mediaIssue ? true : undefined}>
       <LyricsBackdrop cover={current.coverUrl} />
       <header className="large-player-header">
         {backButton}
@@ -321,17 +328,17 @@ export function LargePlayer({
           <button
             data-focus="player-video"
             data-focus-down={video ? 'video-fullscreen' : undefined}
-            aria-label={video ? '封面' : '视频'}
-            aria-pressed={video}
+            aria-label={videoPreferred ? '封面' : '视频'}
+            aria-pressed={videoPreferred}
             onClick={() => {
-              const next = !video
-              setVideo(next)
+              const next = !videoPreferred
+              setVideoPreferred(next)
               setFullscreen(false)
               localStorage.setItem('lyrics-media-mode', next ? 'video' : 'cover')
             }}
           >
-            {video ? <Music2 /> : <MonitorPlay />}
-            <span>{video ? '封面' : '视频'}</span>
+            {videoPreferred ? <Music2 /> : <MonitorPlay />}
+            <span>{videoPreferred ? '封面' : '视频'}</span>
           </button>
           <ChapterTrigger model={chapters} variant="text" />
           <button aria-label="队列" onClick={onQueue}>
@@ -450,16 +457,22 @@ export function LargePlayer({
           </div>
           <LargeProgress chapters={chapters.items} />
           <LargeControls />
-          {error && (
+          {mediaIssue && (
             <div className="large-error" role="alert">
-              <PlaybackErrorText issue={error} />
+              <PlaybackErrorText issue={mediaIssue} />
               <div className="playback-issue-actions">
-                {playbackFailed && (
-                  <button type="button" onClick={() => void usePlayerStore.getState().toggle()}>
+                {(!error || playbackFailed) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (error) void usePlayerStore.getState().toggle()
+                      else setRevision(value => value + 1)
+                    }}
+                  >
                     重试
                   </button>
                 )}
-                <CopyPlaybackDiagnostics issue={error} track={current} />
+                <CopyPlaybackDiagnostics issue={mediaIssue} track={current} />
               </div>
             </div>
           )}

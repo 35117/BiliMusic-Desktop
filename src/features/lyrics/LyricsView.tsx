@@ -60,7 +60,7 @@ import {CopyPlaybackDiagnostics, PlaybackErrorText} from '../player/PlaybackErro
 import type {PlaybackIssue} from '../player/playbackIssue'
 import {VideoStartup} from './VideoStartup'
 import {isPlaybackOffline, useOfflinePlayback} from '../player/offlinePlayback'
-import {nextLyricsMediaPreference, shouldLoadLyricsVideo, type LyricsMediaMode} from './lyricsMediaMode'
+import {canPlayLyricsVideo, nextLyricsMediaPreference, shouldLoadLyricsVideo, type LyricsMediaMode} from './lyricsMediaMode'
 import {Heart} from '../../shared/icons'
 import {accountEpoch} from '../../services/accountScope'
 import {createBiasWriter, roundedLyricBias} from './biasWriter'
@@ -143,6 +143,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     return titleAvailable && accountEpoch() === titleEpoch && logicalPlaybackIdentity() === titlePlayback && active?.source.cid === current?.source.cid && Boolean(active && bilibiliVideoLink(active.source) === titleLink)
   }
   const bvid = current?.source.provider === 'bilibili' ? current.source.bvid : ''
+  const cid = current?.source.cid || 0
   const videoDetail = useSourceTitleMetadata(current)
   const season = videoDetail?.season || current?.sourceTitleContext?.season
   const coverUrl = current?.coverUrl || videoDetail?.coverUrl
@@ -162,17 +163,28 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const scrollContentRef = useRef<HTMLDivElement>(null)
   const offline = isPlaybackOffline(useOfflinePlayback(state => state.offline))
   const [videoOfflineNotice, setVideoOfflineNotice] = useState(false)
-  const videoScope = `${titleEpoch}:${titlePlayback}:${current?.id ?? ''}`
+  const videoScope = `${titleEpoch}:${titlePlayback}:${current?.id ?? ''}:${bvid}:${cid}`
   const [mediaPreference, setMediaPreference] = useState<LyricsMediaMode>(() => (localStorage.getItem('lyrics-media-mode') === 'video' ? 'video' : 'cover'))
   const [videoFailedScope, setVideoFailedScope] = useState<string>()
   const [videoIssue, setVideoIssue] = useState<{scope: string; issue: PlaybackIssue}>()
   const videoSelected = mediaPreference === 'video'
   const videoToggleLabel = videoSelected ? '显示封面' : '播放视频'
-  const mediaMode = bvid && !offline && videoFailedScope !== videoScope ? mediaPreference : 'cover'
+  // Keep the selected surface while the current track's source and frame load.
+  const mediaMode = canPlayLyricsVideo(current, offline, status === 'resolving') && videoFailedScope !== videoScope ? mediaPreference : 'cover'
   const artworkFit = useArtworkFit(coverUrl, mediaMode === 'cover', compact)
   const [videoSource, setVideoSource] = useState<{scope: string; url: string; codecs: string; revision: number; diagnostic: VideoDiagnosticTrace} | null>(null)
   const videoUrl = videoSource?.scope === videoScope ? videoSource?.url || '' : ''
-  const [readyVideoUrl, setReadyVideoUrl] = useState('')
+  const [readyVideo, setReadyVideo] = useState<{scope: string; url: string}>()
+  const markVideoReady = useCallback((url: string) => setReadyVideo({scope: videoScope, url}), [videoScope])
+  const failVideo = useCallback(
+    (issue: PlaybackIssue) => {
+      if (titleEpoch !== accountEpoch() || titlePlayback !== logicalPlaybackIdentity() || isPlaybackOffline()) return
+      setVideoSource(source => (source?.scope === videoScope ? null : source))
+      setVideoFailedScope(videoScope)
+      setVideoIssue({scope: videoScope, issue})
+    },
+    [titleEpoch, titlePlayback, videoScope, setVideoFailedScope, setVideoIssue]
+  )
   const videoCover = useRef<HTMLDivElement>(null)
   const mediaFade = useRef<Animation | undefined>(undefined)
   useLayoutEffect(
@@ -210,8 +222,8 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     }
   }, [videoFullscreen])
   useEffect(() => {
-    if (!open || mediaMode !== 'video') setVideoFullscreen(false)
-  }, [open, mediaMode, setVideoFullscreen])
+    if (fullscreenRequested && (!open || mediaMode !== 'video')) setVideoFullscreen(false)
+  }, [fullscreenRequested, open, mediaMode, setVideoFullscreen])
   const [danmakuVisible, setDanmakuVisible] = useState(() => localStorage.getItem('danmakuVisible') !== 'false')
   const [danmakuSize, setDanmakuSize] = useState(() => Number(localStorage.getItem('danmakuSize') || 1))
   const [danmakuOpacity, setDanmakuOpacity] = useState(() => Number(localStorage.getItem('danmakuOpacity') || 0.8))
@@ -365,7 +377,6 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   })
   useEffect(() => {
     if (open) return
-    setVideoFullscreen(false)
     void biasWriter.flush()
   }, [open, biasWriter])
   const lyricRequest = useRef(0)
@@ -374,7 +385,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   useEffect(() => {
     const subscription = listen('media-proxy-restarted', () => {
       setVideoSource(null)
-      setReadyVideoUrl('')
+      setReadyVideo(undefined)
       setVideoRetry(value => value + 1)
     }).catch(() => undefined)
     return () => {
@@ -449,22 +460,19 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     setSeasonOpen(false)
     setPartsOpen(false)
     setControlsShown(false)
-    setVideoFullscreen(false)
     setCommentsOpen(false)
     setChooserOpen(false)
     setEditing(null)
     setBiasOpen(false)
-    setVideoFailedScope(undefined)
-    setVideoIssue(undefined)
   }, [current?.id])
 
   useEffect(() => {
     const request = ++videoRequest.current,
       epoch = accountEpoch()
-    if (!current || !bvid || !shouldLoadLyricsVideo(mediaPreference, isPlaybackOffline(offline), open, current.source.cid)) return
+    if (!bvid || !shouldLoadLyricsVideo(mediaPreference, offline, open, cid)) return
     const existing = videoSource?.scope === videoScope ? videoSource : undefined
     if (existing?.revision === videoRetry) return
-    void getDiagnosticVideoSource(bvid, current.source.cid)
+    void getDiagnosticVideoSource(bvid, cid)
       .then(source => {
         if (request !== videoRequest.current || epoch !== accountEpoch() || titlePlayback !== logicalPlaybackIdentity() || isPlaybackOffline()) return
         setVideoFailedScope(undefined)
@@ -479,22 +487,22 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     return () => {
       ++videoRequest.current
     }
-  }, [open, videoScope, current?.source.cid, bvid, mediaPreference, offline, videoRetry])
+  }, [open, videoScope, cid, bvid, mediaPreference, offline, videoRetry])
 
   const reloadVideo = useCallback(
     async (compatible: boolean) => {
-      if (!current || isPlaybackOffline() || !videoSelected) return
+      if (!bvid || !shouldLoadLyricsVideo(mediaPreference, isPlaybackOffline(), open, cid) || titleEpoch !== accountEpoch() || titlePlayback !== logicalPlaybackIdentity()) return false
       const request = ++videoRequest.current,
         epoch = accountEpoch()
-      const source = await getDiagnosticVideoSource(current.source.bvid, current.source.cid, true, compatible, videoSource?.scope === videoScope ? videoSource.diagnostic : undefined)
-      if (request !== videoRequest.current || epoch !== accountEpoch() || titlePlayback !== logicalPlaybackIdentity() || isPlaybackOffline()) return
-      setReadyVideoUrl('')
+      const source = await getDiagnosticVideoSource(bvid, cid, true, compatible, videoSource?.scope === videoScope ? videoSource.diagnostic : undefined)
+      if (request !== videoRequest.current || epoch !== accountEpoch() || titlePlayback !== logicalPlaybackIdentity() || isPlaybackOffline()) return false
+      setReadyVideo(undefined)
       setVideoSource({scope: videoScope, url: source.videoUrl, codecs: source.codecs, revision: videoRetry, diagnostic: source.diagnostic})
     },
-    [videoScope, videoRetry, videoSelected, videoSource?.diagnostic]
+    [bvid, cid, mediaPreference, open, titleEpoch, titlePlayback, videoScope, videoRetry, videoSource]
   )
 
-  const videoReady = Boolean(videoUrl && readyVideoUrl === videoUrl)
+  const videoReady = Boolean(videoUrl && readyVideo?.scope === videoScope && readyVideo.url === videoUrl)
   useEffect(() => {
     if (isMobile && mediaMode === 'video' && videoReady) revealControls()
   }, [mediaMode, videoReady, videoFullscreen, revealControls])
@@ -508,7 +516,6 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     setControlsShown(shown => !shown)
     setControlsTouched(Date.now())
   }
-  const cid = current?.source.cid || 0
   const danmaku = useQuery({
     queryKey: ['video-danmaku', cid],
     queryFn: () => getDanmaku(cid),
@@ -534,7 +541,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
       ++videoRequest.current
       setVideoOfflineNotice(false)
       setVideoSource(null)
-      setReadyVideoUrl('')
+      setReadyVideo(undefined)
       setVideoFailedScope(undefined)
       setVideoIssue(undefined)
       setError('')
@@ -1062,7 +1069,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
       <div className={videoFullscreen ? 'lyrics-album-pane video-fullscreen' : 'lyrics-album-pane'}>
         <div className="lyrics-media" ref={artworkFit.stage}>
           <div ref={videoCover} style={artworkFit.style} className={mediaMode === 'video' ? 'lyrics-cover video-active' : 'lyrics-cover'} data-swipe-cover={swipeCover || undefined} data-media-mode={mediaMode} {...(swipeCover ? coverDrag : {})}>
-            {videoUrl && videoSelected && !offline && <SyncedVideo key={current?.id} onReload={reloadVideo} src={videoUrl} poster={coverUrl} track={current} codecs={videoSource?.codecs} diagnostic={videoSource?.diagnostic} active={mediaMode === 'video'} suspended={!open} onReady={setReadyVideoUrl} />}
+            {videoUrl && mediaMode === 'video' && <SyncedVideo key={videoScope} onReload={reloadVideo} src={videoUrl} poster={coverUrl} track={current} codecs={videoSource?.codecs} diagnostic={videoSource?.diagnostic} active suspended={!open} onReady={markVideoReady} onFailed={failVideo} />}
             {mediaMode === 'video' ? (
               <>
                 {!videoUrl && <VideoStartup key={current.id} poster={coverUrl} message={open ? '正在解析视频线路…' : undefined} />}
