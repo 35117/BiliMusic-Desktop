@@ -27,10 +27,12 @@ impl CoverPreview {
             registered: false,
         };
         enable_custom_thumbnail(preview.hwnd)?;
+        sync_window_icons(main, preview.hwnd);
         unsafe { taskbar.RegisterTab(preview.hwnd, main) }?;
         preview.registered = true;
         unsafe {
             taskbar.SetTabOrder(preview.hwnd, HWND::default())?;
+            taskbar.SetTabActive(preview.hwnd, main, 0)?;
             taskbar.SetTabProperties(preview.hwnd, STPF_USEAPPPEEKALWAYS)?;
             taskbar.ThumbBarAddButtons(preview.hwnd, buttons)?;
         }
@@ -84,6 +86,31 @@ fn create_window() -> Result<HWND> {
     let error = Error::from_thread();
     let _ = unsafe { DestroyWindow(hwnd) };
     Err(error)
+}
+
+fn sync_window_icons(main: HWND, proxy: HWND) {
+    for (kind, class_index) in [(ICON_SMALL, GCLP_HICONSM), (ICON_BIG, GCLP_HICON)] {
+        let kind_param = Some(WPARAM(kind as usize));
+        let mut icon = unsafe { SendMessageW(main, WM_GETICON, kind_param, None) }.0;
+        if icon == 0 && kind == ICON_SMALL {
+            let small2 = Some(WPARAM(ICON_SMALL2 as usize));
+            icon = unsafe { SendMessageW(main, WM_GETICON, small2, None) }.0;
+        }
+        if icon == 0 {
+            #[cfg(target_pointer_width = "64")]
+            {
+                icon = unsafe { GetClassLongPtrW(main, class_index) } as isize;
+            }
+            #[cfg(target_pointer_width = "32")]
+            {
+                icon = unsafe { GetClassLongW(main, class_index) } as isize;
+            }
+        }
+        if icon != 0 {
+            // The proxy borrows the icon from the main window or its class.
+            unsafe { SendMessageW(proxy, WM_SETICON, kind_param, Some(LPARAM(icon))) };
+        }
+    }
 }
 
 fn enable_custom_thumbnail(hwnd: HWND) -> Result<()> {
