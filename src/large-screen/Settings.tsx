@@ -1,3 +1,4 @@
+import {ThemeSettings} from '../features/settings/ThemeSettings'
 import {TextSizeSettings} from '../features/settings/TextSizeSettings'
 import {PluginThemeSetting} from '../features/settings/PluginThemeSetting'
 import {PluginIconThemeSetting} from '../features/settings/PluginIconThemeSetting'
@@ -14,7 +15,7 @@ import {accountQueryKey, accountQueryFilter, resetAccountQueries} from '../servi
 import {useEffect, useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {QRCodeSVG} from 'qrcode.react'
-import {Cloud, Download, HardDrive, LogOut, Moon, QrCode, Sun, UserRound} from '../shared/icons'
+import {Cloud, Download, HardDrive, LogOut, QrCode, Sun, UserRound} from '../shared/icons'
 import {commandErrorMessage, generateLoginQr, getAccountProfile, inDesktopShell, logoutBilibili, pollLoginQr} from '../services/desktopApi'
 import type {QrLogin} from '../domain/account'
 import {resetPlayerForAccount} from '../features/player/playerStore'
@@ -24,16 +25,11 @@ import {UpdateSettings} from '../features/settings/UpdateSettings'
 import {ResumeSettings} from '../features/settings/ResumeSettings'
 import {PlaybackCacheSettings} from '../features/settings/PlaybackCacheSettings'
 import {SyncSettings} from '../features/sync/SyncSettings'
-import {systemThemeSupported, useThemeStore} from '../services/theme'
-import {ThemeSystemIcon} from '../shared/ThemeSystemIcon'
 import {useSyncAttention} from '../services/syncAttention'
 import {LargeDialog} from './LargeDialog'
 import {Failure} from './Library'
 
 export function LargeSettings({onOpenExtensions, onOpenPluginSettings, loginRequested}: {readonly onOpenExtensions: () => void; readonly onOpenPluginSettings: () => void; readonly loginRequested: boolean}) {
-  const themePreference = useThemeStore(s => s.preference),
-    setTheme = useThemeStore(s => s.setTheme),
-    followsSystem = systemThemeSupported()
   const attention = useSyncAttention(s => s.library || s.statistics)
   const [size, setSize] = useState(() => Number(localStorage.getItem('large-ui-size')) || 1)
   const [lyrics, setLyrics] = useState(() => Number(localStorage.getItem('large-lyrics-size')) || 1)
@@ -65,7 +61,7 @@ export function LargeSettings({onOpenExtensions, onOpenPluginSettings, loginRequ
         <SyncSettings embedded />
       </details>
       <div className="large-settings-common">
-        <ResumeSettings />
+        <ResumeSettings large />
         <LoudnessSettings large />
         {isMobile && !isIOS && <AudioFocusSettings />}
         <SystemTitleLyricsSettings />
@@ -82,25 +78,8 @@ export function LargeSettings({onOpenExtensions, onOpenPluginSettings, loginRequ
       </details>
       <section className="large-setting-section large-surface">
         <h2>外观与显示</h2>
-        <div className="large-setting-row">
-          <span>主题</span>
-          <div className="large-options">
-            <button aria-pressed={themePreference === 'light'} onClick={() => setTheme('light')}>
-              <Sun />
-              明亮
-            </button>
-            <button aria-pressed={themePreference === 'dark'} onClick={() => setTheme('dark')}>
-              <Moon />
-              深色
-            </button>
-            {followsSystem && (
-              <button aria-pressed={themePreference === 'system'} onClick={() => setTheme('system')}>
-                <ThemeSystemIcon />
-                跟随系统
-              </button>
-            )}
-          </div>
-        </div>
+        <ThemeSettings large />
+        <TextSizeSettings large />
         <PluginThemeSetting large />
         <PluginIconThemeSetting large />
         <div className="large-setting-row">
@@ -121,7 +100,6 @@ export function LargeSettings({onOpenExtensions, onOpenPluginSettings, loginRequ
             ))}
           </div>
         </div>
-        <TextSizeSettings large />
         <div className="large-setting-row">
           <span>歌词字号</span>
           <div className="large-options">

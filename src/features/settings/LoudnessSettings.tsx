@@ -2,6 +2,7 @@ import {useState} from 'react'
 import {AudioLines} from '../../shared/icons'
 import {useLoudnessSettings, setLoudnessMode, type LoudnessMode} from '../../services/loudness'
 import {applyLoudnessSetting} from '../player/playerStore'
+import {SettingsDisclosure} from './SettingsDisclosure'
 import {commandErrorMessage} from '../../services/userErrors'
 
 const modes = [
@@ -12,6 +13,7 @@ const modes = [
 
 export function LoudnessSettings({large = false}: {readonly large?: boolean}) {
   const mode = useLoudnessSettings(state => state.mode)
+  const current = modes.find(option => option.mode === mode) ?? modes[0]
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const select = async (next: LoudnessMode) => {
@@ -29,22 +31,20 @@ export function LoudnessSettings({large = false}: {readonly large?: boolean}) {
   }
 
   return (
-    <section className="settings-card loudness-mode-setting">
-      <div className="settings-icon">
-        <AudioLines />
-      </div>
-      <div>
-        <strong id="loudness-label">响度均衡</strong>
-        <small>{modes.find(option => option.mode === mode)?.description}</small>
-        {error && <small role="alert">{error}</small>}
-      </div>
-      <div className={large ? 'large-options loudness-options' : 'theme-options loudness-options'} role="group" aria-labelledby="loudness-label">
+    <SettingsDisclosure icon={<AudioLines aria-hidden="true" />} title="响度均衡" description={`当前 ${current.label}`} summaryFocus={large ? 'loudness-disclosure' : undefined} className={large ? 'loudness-mode-setting loudness-mode-setting-large' : 'loudness-mode-setting'}>
+      <div className="theme-options loudness-options" role="group" aria-label="响度均衡模式">
         {modes.map(option => (
           <button key={option.mode} type="button" className={mode === option.mode ? 'selected' : undefined} aria-pressed={mode === option.mode} aria-disabled={busy || undefined} data-focus={large ? `loudness-${option.mode}` : undefined} onClick={() => void select(option.mode)}>
             {option.label}
           </button>
         ))}
       </div>
-    </section>
+      <p className="settings-disclosure-note">{current.description}</p>
+      {error && (
+        <p className="settings-disclosure-error" role="alert">
+          {error}
+        </p>
+      )}
+    </SettingsDisclosure>
   )
 }
