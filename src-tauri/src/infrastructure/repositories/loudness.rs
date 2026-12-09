@@ -1,9 +1,6 @@
 use crate::domain::loudness::LoudnessDescriptor;
 use crate::infrastructure::database::account_session;
-use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
-use std::collections::HashMap;
-
-pub const MAX_WINDOW_ITEMS: usize = 16;
+use rusqlite::{Connection, OptionalExtension, params};
 
 pub struct LoudnessRepository;
 impl LoudnessRepository {
@@ -29,63 +26,6 @@ impl LoudnessRepository {
             )?;
         }
         Ok(descriptor)
-    }
-    pub fn get_for_track_ids(
-        c: &Connection,
-        track_ids: &[String],
-    ) -> rusqlite::Result<HashMap<String, LoudnessDescriptor>> {
-        let track_ids = &track_ids[..track_ids.len().min(MAX_WINDOW_ITEMS)];
-        if track_ids.is_empty() {
-            return Ok(HashMap::new());
-        }
-        let placeholders = vec!["?"; track_ids.len()].join(",");
-        let mut statement = c.prepare(&format!(
-            "SELECT t.id, s.bvid, s.cid, lc.descriptor_json FROM tracks t
-             JOIN source_items s ON s.id=t.source_item_id AND s.provider='bilibili'
-             JOIN loudness_cache lc ON lc.bvid=s.bvid AND lc.cid=s.cid
-             WHERE t.id IN ({placeholders})"
-        ))?;
-        let mut rows = statement.query(params_from_iter(track_ids))?;
-        let mut descriptors = HashMap::new();
-        while let Some(row) = rows.next()? {
-            if let Some(descriptor) = Self::read_descriptor(row, 1)? {
-                descriptors.insert(row.get(0)?, descriptor);
-            }
-        }
-        Ok(descriptors)
-    }
-
-    pub fn recent_achievable_lufs(
-        c: &Connection,
-        exclude_bvid: &str,
-        exclude_cid: i64,
-        limit: usize,
-    ) -> rusqlite::Result<Vec<f64>> {
-        let mut statement = c.prepare(
-            "SELECT bvid,cid,descriptor_json FROM loudness_cache
-             WHERE NOT (bvid=?1 AND cid=?2) ORDER BY accessed_at DESC,rowid DESC",
-        )?;
-        let mut rows = statement.query(params![exclude_bvid, exclude_cid])?;
-        let mut samples = Vec::new();
-        while samples.len() < limit {
-            let Some(row) = rows.next()? else { break };
-            if let Some(descriptor) = Self::read_descriptor(row, 0)? {
-                samples.push(descriptor.achievable_lufs());
-            }
-        }
-        Ok(samples)
-    }
-
-    fn read_descriptor(
-        row: &rusqlite::Row<'_>,
-        offset: usize,
-    ) -> rusqlite::Result<Option<LoudnessDescriptor>> {
-        let bvid: String = row.get(offset)?;
-        let cid = row.get(offset + 1)?;
-        let raw: String = row.get(offset + 2)?;
-        Ok(serde_json::from_str::<LoudnessDescriptor>(&raw)
-            .ok()
-            .filter(|d| d.valid_for(&bvid, cid)))
     }
 
     pub fn save_for_session(

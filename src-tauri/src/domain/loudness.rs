@@ -9,10 +9,11 @@ const MAX_BOOST_DB: f64 = 6.0;
 // Keep boosted peaks at <= -2.0 dBTP predicted (<= -1.4 dBTP actual) for zero inter-sample clipping.
 const BOOST_CEILING_DBTP: f64 = -2.0;
 
+pub const LOCAL_HISTORY_CAPACITY: usize = 6;
 pub const LOCAL_MIN_LUFS: f64 = -22.0;
 pub const LOCAL_MAX_LUFS: f64 = -13.5;
 pub const LOCAL_MAX_WEIGHT: f64 = 0.75;
-pub const LOCAL_PRIOR_STRENGTH: f64 = 1.2;
+pub const LOCAL_PRIOR_STRENGTH: f64 = 1.5;
 pub const LOCAL_MAX_STEP_DB: f64 = 1.2;
 pub const LOCAL_QUANTILE: f64 = 0.35;
 pub const LOCAL_DISPERSION_K: f64 = 0.25;
@@ -33,10 +34,8 @@ impl LoudnessMode {
 }
 
 pub fn window_weight(distance: usize) -> f64 {
-    [1.0, 0.85, 0.60, 0.35]
-        .get(distance)
-        .copied()
-        .unwrap_or(0.0)
+    const WEIGHTS: [f64; LOCAL_HISTORY_CAPACITY + 1] = [0.60, 1.0, 0.85, 0.70, 0.55, 0.40, 0.25];
+    WEIGHTS.get(distance).copied().unwrap_or(0.0)
 }
 
 pub fn resolve_local_target_lufs(samples: &[(f64, f64)], previous_target: Option<f64>) -> f64 {
@@ -193,6 +192,17 @@ mod tests {
     }
 
     #[test]
+    fn local_loudness_weights_current_and_six_played_tracks() {
+        assert_eq!(
+            std::array::from_fn::<_, 8, _>(window_weight),
+            [0.60, 1.0, 0.85, 0.70, 0.55, 0.40, 0.25, 0.0]
+        );
+        assert_eq!(window_weight(usize::MAX), 0.0);
+        let cold_start = resolve_local_target_lufs(&[(-13.5, window_weight(0))], None);
+        assert!((cold_start - (-19.0 + 0.75 * (0.60 / 2.10) * 5.5)).abs() < 1e-10);
+    }
+
+    #[test]
     fn local_loudness_filters_invalid_samples_and_clamps_achievable_values() {
         assert_eq!(resolve_local_target_lufs(&[], None), TARGET_LUFS);
         let invalid = [
@@ -213,7 +223,7 @@ mod tests {
     #[test]
     fn local_loudness_averages_the_quantile_boundary_and_blends_with_global_prior() {
         let samples = [(-14.0, 13.0), (-22.0, 7.0)];
-        let expected = TARGET_LUFS + 0.75 / (1.0 + 0.25 * 4.0) * (20.0 / 21.2);
+        let expected = TARGET_LUFS + 0.75 / (1.0 + 0.25 * 4.0) * (20.0 / 21.5);
         assert!((resolve_local_target_lufs(&samples, None) - expected).abs() < 1e-10);
     }
 
@@ -224,13 +234,13 @@ mod tests {
         let homogeneous_target = resolve_local_target_lufs(&homogeneous, None);
         let mixed_target = resolve_local_target_lufs(&mixed, None);
         assert!(mixed_target > TARGET_LUFS);
-        assert!(homogeneous_target - mixed_target > 1.0);
+        assert!(homogeneous_target - mixed_target > 0.9);
     }
 
     #[test]
     fn local_loudness_resists_one_extreme_quiet_outlier() {
         let samples = [(-70.0, 1.0), (-14.0, 1.0), (-14.0, 1.0), (-14.0, 1.0)];
-        assert!(resolve_local_target_lufs(&samples, None) > -17.1);
+        assert!(resolve_local_target_lufs(&samples, None) > -17.2);
     }
 
     #[test]

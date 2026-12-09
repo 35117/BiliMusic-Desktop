@@ -21,7 +21,7 @@ import {iosListenerAge, restartIOSAudioObservation, syncIOSQueue, type IOSAudioS
 import {create} from 'zustand'
 import {persist} from 'zustand/middleware'
 import type {Track} from '../../domain/track'
-import {configureLoudnessMode, getTrackPlaybackPlan, inDesktopShell, recordPlayedTrack, type LoudnessWindowItem} from '../../services/desktopApi'
+import {configureLoudnessMode, getTrackPlaybackPlan, inDesktopShell, recordPlayedTrack} from '../../services/desktopApi'
 import {videoDetailFromTrack} from '../../services/mediaSources'
 import {getVideoPages} from '../../services/videoPages'
 import {getVideoParts} from '../../services/desktopApi'
@@ -128,23 +128,11 @@ export async function applyAudioFocusSetting() {
   await controlMobileAudio('mix-with-others', mixWithOthers ? 1 : 0, revision)
 }
 
-export function loudnessWindowFor(queue: readonly Pick<Track, 'id'>[], trackId: string): LoudnessWindowItem[] {
-  const index = queue.findIndex(track => track.id === trackId)
-  if (index < 0) return []
-  const neighbors: LoudnessWindowItem[] = []
-  for (let offset = -3; offset <= 3; offset++) {
-    const track = queue[index + offset]
-    if (track && track.id !== trackId) neighbors.push({trackId: track.id, distance: Math.abs(offset)})
-  }
-  return neighbors
-}
-
-let loudnessQueueVersion = Date.now()
 let loudnessApplyRequest = 0
 
-function playbackLoudness(trackId: string) {
+function playbackLoudness() {
   const {mode, revision} = useLoudnessSettings.getState()
-  return {mode, revision, window: mode === 'local' ? loudnessWindowFor(usePlayerStore.getState().queue, trackId) : [], queueKey: loudnessQueueVersion}
+  return {mode, revision}
 }
 
 export async function applyLoudnessSetting() {
@@ -156,11 +144,9 @@ export async function applyLoudnessSetting() {
   const request = playRequest
   const epoch = accountEpoch()
   const operation = ++loudnessApplyRequest
-  const queueKey = loudnessQueueVersion
-  const valid = () => operation === loudnessApplyRequest && epoch === accountEpoch() && setting.revision === useLoudnessSettings.getState().revision && queueKey === loudnessQueueVersion
-  const window = trackId && setting.mode === 'local' ? loudnessWindowFor(usePlayerStore.getState().queue, trackId) : undefined
+  const valid = () => operation === loudnessApplyRequest && epoch === accountEpoch() && setting.revision === useLoudnessSettings.getState().revision
   const nativeTrackSession = trackId ? nativeLyricPlaybackSession(trackId) : undefined
-  const result = await configureLoudnessMode(setting.mode, trackId, window, queueKey, setting.revision)
+  const result = await configureLoudnessMode(setting.mode, trackId, setting.revision)
   if (!valid()) return
   const activeTrack = trackId && request === playRequest && identity === logicalPlaybackIdentity() && isLoadedTrack(trackId)
   const gain = safeGainDb(result.gainDb)
@@ -175,15 +161,15 @@ export async function applyLoudnessSetting() {
   if (valid()) await controlMobileAudio('loudness', setting.enabled ? 1 : 0, setting.revision)
 }
 
-// Mode or queue selection may change while the source is resolving.
+// The loudness mode may change while the source is resolving.
 async function refreshPlanGain(trackId: string, initialGain: number | undefined, initialOptions: ReturnType<typeof playbackLoudness>, valid: () => boolean) {
   let gain = initialGain
   let options = initialOptions
   while (valid()) {
-    const latest = playbackLoudness(trackId)
-    if (sameLoudnessContext(options, latest)) break
+    const latest = playbackLoudness()
+    if (options.revision === latest.revision) break
     try {
-      gain = (await configureLoudnessMode(latest.mode, trackId, latest.window, latest.queueKey, latest.revision)).gainDb
+      gain = (await configureLoudnessMode(latest.mode, trackId, latest.revision)).gainDb
     } catch {
       gain = undefined
     }
@@ -192,17 +178,6 @@ async function refreshPlanGain(trackId: string, initialGain: number | undefined,
   return {gain, options}
 }
 
-function sameLoudnessWindow(a: LoudnessWindowItem[], b: LoudnessWindowItem[]) {
-  return a.length === b.length && a.every((item, index) => item.trackId === b[index].trackId && item.distance === b[index].distance)
-}
-
-function sameLoudnessContext(a: ReturnType<typeof playbackLoudness>, b: ReturnType<typeof playbackLoudness>) {
-  return a.revision === b.revision && a.queueKey === b.queueKey && sameLoudnessWindow(a.window, b.window)
-}
-
-function refreshLoudnessQueue() {
-  if (useLoudnessSettings.getState().mode === 'local') void applyLoudnessSetting().catch(() => undefined)
-}
 const controlScope = createOperationScope()
 let playRequest = 0
 let logicalPlaybackVersion = 0
@@ -341,7 +316,6 @@ export function updatePlaybackFavorites(changes: ReadonlyMap<string, boolean>) {
 export function adoptSeasonQueue(intent: number, selectedId: string, tracks: Track[], title: string, collectionRef?: string, visibilityManaged?: boolean) {
   const state = usePlayerStore.getState()
   if (intent !== queueIntent || state.current?.id !== selectedId || !tracks.some(track => track.id === selectedId)) return
-  ++loudnessQueueVersion
   usePlayerStore.setState({
     queueBase: tracks,
     queueOrigins: Object.fromEntries(tracks.map(track => [track.id, listVisibilityOrigins(track, {collectionRef, visibilityManaged})])),
@@ -352,7 +326,6 @@ export function adoptSeasonQueue(intent: number, selectedId: string, tracks: Tra
   })
   reprojectVisibility()
   switchCollectionContext(collectionRef)
-  refreshLoudnessQueue()
 }
 
 async function restartDetachedAndroid(track: Track, valid: () => boolean, position: number | undefined, observedAt?: number) {
@@ -459,7 +432,6 @@ export function resetPlayerForAccount() {
   flushPosition()
   controlScope.invalidate()
   advanceAccountEpoch()
-  ++loudnessQueueVersion
   playbackTrace = undefined
   ++queueIntent
   ++playRequest
@@ -713,7 +685,7 @@ export const usePlayerStore = create<PlayerState>()(
           const updatedBase = base.map(item => (item.id === storedTrack.id && !(offline && isOfflineVideoRow(item)) ? storedTrack : item))
           const queueBase = uniqueTracks(representedByVideo ? updatedBase : [...updatedBase, storedTrack])
           set({current: storedTrack, queue, queueBase, durationSeconds: storedTrack.durationSeconds, progressSeconds: desktopSeekRevision !== seekRevision ? get().progressSeconds : 0})
-          const loudness = playbackLoudness(storedTrack.id)
+          const loudness = playbackLoudness()
           const [plan, accountSession] = await Promise.all([
             getTrackPlaybackPlan(storedTrack, refreshing || previous.status === 'error', false, useOfflinePlayback.getState().offline, loudness),
             isMobile
@@ -849,7 +821,6 @@ export const usePlayerStore = create<PlayerState>()(
         const {current, status, queue: oldQueue, queueSource: oldSource} = get()
         const keepPlaying = selected.id === current?.id && status !== 'error' && (loadedTrackId === current.id || status === 'resolving')
         const changed = oldSource?.collectionRef !== queueSource?.collectionRef || oldSource?.kind !== queueSource?.kind || oldSource?.title !== queueSource?.title || oldQueue.length !== queue.length || oldQueue.some((track, index) => track.id !== queue[index].id)
-        if (changed) ++loudnessQueueVersion
         set({
           playNextEntries: undefined,
           queue: current ? queue.map(item => (item.id === current.id ? {...item, ...current, resolveParts: item.resolveParts} : item)) : queue,
@@ -862,7 +833,6 @@ export const usePlayerStore = create<PlayerState>()(
         if (!keepPlaying || resumeCheckpoint) await get().play(selected, resumeCheckpoint ? undefined : startAt, false, resumeCheckpoint ? startAt : undefined, true)
         else {
           switchCollectionContext(queueSource?.collectionRef)
-          if (changed) refreshLoudnessQueue()
           if (startAt !== undefined && loadedTrackId === selected.id) {
             if (startAt === 0 || oldSource?.collectionRef !== queueSource?.collectionRef) get().seek(startAt)
           }
@@ -933,10 +903,8 @@ export const usePlayerStore = create<PlayerState>()(
       },
       clearQueue: () => {
         ++queueIntent
-        ++loudnessQueueVersion
         switchCollectionContext()
         set({queue: [], queueBase: [], queueOrigins: {}, playNextEntries: undefined, queueReversed: false, queueSource: undefined})
-        refreshLoudnessQueue()
       },
       reverseQueue: () => {
         ++queueIntent
@@ -1630,11 +1598,6 @@ useOfflinePlayback.subscribe((state, previous) => {
 useContentVisibility.subscribe((state, previous) => {
   if (state.rules !== previous.rules && state.session) reprojectVisibility()
 })
-usePlayerStore.subscribe((state, previous) => {
-  const id = state.current?.id
-  if (!id || id !== previous.current?.id || id !== loadedTrackId || state.queue === previous.queue || useLoudnessSettings.getState().mode !== 'local') return
-  if (!sameLoudnessWindow(loudnessWindowFor(state.queue, id), loudnessWindowFor(previous.queue, id))) refreshLoudnessQueue()
-})
 if (isMobile)
   usePlayerStore.subscribe((state, previous) => {
     if (state.queue !== previous.queue || state.repeatMode !== previous.repeatMode || state.shuffled !== previous.shuffled || state.resumeThresholdSeconds !== previous.resumeThresholdSeconds || state.queueSource !== previous.queueSource || state.playNextEntries !== previous.playNextEntries) {
@@ -1692,7 +1655,7 @@ export async function reloadCurrentAudioSource() {
   const trace = startPlaybackDiagnosticTrace(trackDiagnosticDetails(track, usePlayerStore.getState().queueSource))
   trace.emit('quality-switch', 'started')
   try {
-    const loudness = playbackLoudness(track.id)
+    const loudness = playbackLoudness()
     const plan = await getTrackPlaybackPlan(track, true, true, useOfflinePlayback.getState().offline, loudness)
     const {gain, options} = await refreshPlanGain(track.id, plan.loudnessGainDb, loudness, valid)
     trace.update({source: plan.source, codec: plan.codec, requestedQuality: plan.requestedQuality, actualQuality: plan.actualQuality})
@@ -1744,7 +1707,7 @@ async function switchDesktopSource(url: string, valid: () => boolean, gainDb?: n
     previous?.pause()
     previous?.removeAttribute('src')
     previous?.load()
-    if (context && loadedTrackId && sameLoudnessContext(context, playbackLoudness(loadedTrackId))) trackGainDb = safeGainDb(gainDb)
+    if (context?.revision === playbackLoudness().revision) trackGainDb = safeGainDb(gainDb)
     applyDesktopOutput(desktopGain.active())
     candidate.muted = false
     usePlayerStore.setState({status: candidate.paused ? 'paused' : 'playing', progressSeconds: candidate.currentTime, error: null})

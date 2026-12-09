@@ -1,6 +1,7 @@
 use super::error::CommandError;
 use crate::domain::loudness::{
-    LoudnessDescriptor, LoudnessMode, resolve_local_target_lufs, window_weight,
+    LOCAL_HISTORY_CAPACITY, LoudnessDescriptor, LoudnessMode, resolve_local_target_lufs,
+    window_weight,
 };
 use crate::infrastructure::database::{Database, account_session};
 use crate::infrastructure::media_proxy::MediaProxy;
@@ -8,9 +9,11 @@ use crate::infrastructure::providers::bilibili::BilibiliProvider;
 use crate::infrastructure::repositories::library::{
     LibraryRepository, PlaybackCheckpoint, TrackRecord,
 };
-use crate::infrastructure::repositories::loudness::{LoudnessRepository, MAX_WINDOW_ITEMS};
+use crate::infrastructure::repositories::loudness::LoudnessRepository;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{Manager, State};
 
 #[tauri::command]
@@ -175,116 +178,111 @@ mod resume_checkpoint_tests {
     }
 }
 
+const LOCAL_SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
 #[derive(Default)]
 pub struct LoudnessSession(Mutex<LoudnessSessionState>);
 
 #[derive(Clone, Default)]
 struct LoudnessSessionState {
     mode: LoudnessMode,
-    queue_key: Option<u64>,
     account: String,
+    played_history: VecDeque<(String, f64)>,
+    current_track: Option<(String, Option<f64>)>,
+    last_activity: Option<Instant>,
     previous_target_lufs: Option<f64>,
-    previous_track: Option<String>,
     track_anchor: Option<f64>,
     operation: u64,
     revision: u64,
     context_version: u64,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LoudnessWindowItem {
-    track_id: String,
-    distance: u32,
-}
-
 impl LoudnessSessionState {
-    fn accepts(&self, queue_key: Option<u64>, revision: Option<u64>) -> bool {
+    fn accepts(&self, revision: Option<u64>) -> bool {
         revision.is_none_or(|revision| revision >= self.revision)
-            && queue_key.is_none_or(|key| self.queue_key.is_none_or(|active| key >= active))
     }
 
-    fn select(
-        &mut self,
-        account: &str,
-        mode: Option<LoudnessMode>,
-        queue_key: Option<u64>,
-        revision: Option<u64>,
-    ) {
+    fn select(&mut self, account: &str, mode: Option<LoudnessMode>, revision: Option<u64>) {
         let account_changed = self.account != account;
-        let mut context_changed = account_changed;
-        if account_changed {
-            self.account = account.to_owned();
-            self.queue_key = None;
+        let mode = mode.unwrap_or(self.mode);
+        let mode_changed = self.mode != mode;
+        let revision = revision.unwrap_or(self.revision);
+        if account_changed || (mode_changed && !mode.is_enabled()) {
+            self.reset_history();
         }
-        let mut reset = account_changed;
-        if let Some(mode) = mode {
-            reset |= self.queue_key != queue_key;
-            reset |= mode != self.mode && (!mode.is_enabled() || self.mode == LoudnessMode::Local);
-            context_changed |= self.mode != mode
-                || self.queue_key != queue_key
-                || revision.is_some_and(|revision| revision != self.revision);
-            self.mode = mode;
-            self.queue_key = queue_key;
-            self.revision = revision.unwrap_or(self.revision);
-        }
-        if context_changed {
-            self.context_version += 1;
-        }
-        if reset {
+        if mode_changed {
             self.previous_target_lufs = None;
-            self.previous_track = None;
             self.track_anchor = None;
         }
+        if account_changed {
+            self.account = account.to_owned();
+        }
+        if account_changed || mode_changed || self.revision != revision {
+            self.context_version += 1;
+        }
+        self.mode = mode;
+        self.revision = revision;
+    }
+
+    fn reset_history(&mut self) {
+        self.played_history.clear();
+        self.current_track = None;
+        self.last_activity = None;
+        self.previous_target_lufs = None;
+        self.track_anchor = None;
     }
 
     fn gain(
         &mut self,
-        c: &rusqlite::Connection,
-        track: &TrackRecord,
+        track_id: &str,
         descriptor: Option<&LoudnessDescriptor>,
-        window: Option<&[LoudnessWindowItem]>,
-    ) -> rusqlite::Result<f64> {
-        match self.mode {
-            LoudnessMode::Off => return Ok(0.0),
-            LoudnessMode::Global => return Ok(global_gain(descriptor)),
-            LoudnessMode::Local => {}
+        now: Instant,
+    ) -> f64 {
+        if self
+            .last_activity
+            .is_some_and(|last| now.saturating_duration_since(last) > LOCAL_SESSION_IDLE_TIMEOUT)
+        {
+            self.reset_history();
         }
-        let mut samples: Vec<_> = descriptor
-            .into_iter()
-            .map(|d| (d.achievable_lufs(), window_weight(0)))
-            .collect();
-        if let Some(window) = window {
-            let neighbors: Vec<_> = window
-                .iter()
-                .take(MAX_WINDOW_ITEMS)
-                .filter(|item| item.track_id != track.id && (1..=3).contains(&item.distance))
-                .collect();
-            let ids: Vec<_> = neighbors.iter().map(|item| item.track_id.clone()).collect();
-            let mut cached = LoudnessRepository::get_for_track_ids(c, &ids)?;
-            for item in neighbors {
-                if let Some(d) = cached.remove(&item.track_id) {
-                    samples.push((d.achievable_lufs(), window_weight(item.distance as usize)));
-                }
+        self.last_activity = Some(now);
+        if !self.mode.is_enabled() {
+            return 0.0;
+        }
+
+        let achievable = descriptor.map(LoudnessDescriptor::achievable_lufs);
+        match &mut self.current_track {
+            Some((id, measured)) if id == track_id => {
+                *measured = measured.or(achievable);
             }
-        } else {
-            let recent = LoudnessRepository::recent_achievable_lufs(c, &track.bvid, track.cid, 3)?;
-            samples.extend(
-                recent
-                    .into_iter()
+            _ => {
+                if let Some((id, Some(lufs))) = self
+                    .current_track
+                    .replace((track_id.to_owned(), achievable))
+                {
+                    self.played_history.push_front((id, lufs));
+                    self.played_history.truncate(LOCAL_HISTORY_CAPACITY);
+                }
+                self.track_anchor = self.previous_target_lufs;
+            }
+        }
+
+        if self.mode != LoudnessMode::Local {
+            return global_gain(descriptor);
+        }
+
+        let samples: Vec<_> = achievable
+            .into_iter()
+            .map(|lufs| (lufs, window_weight(0)))
+            .chain(
+                self.played_history
+                    .iter()
                     .enumerate()
-                    .map(|(index, lufs)| (lufs, window_weight(index + 1))),
-            );
-        }
-        // Re-resolving the same track (for example after an audio-quality change)
-        // must not consume another adjacent-track step.
-        if self.previous_track.as_deref() != Some(&track.id) {
-            self.track_anchor = self.previous_target_lufs;
-            self.previous_track = Some(track.id.clone());
-        }
+                    .map(|(index, (_, lufs))| (*lufs, window_weight(index + 1))),
+            )
+            .collect();
         let target = resolve_local_target_lufs(&samples, self.track_anchor);
         self.previous_target_lufs = Some(target);
-        Ok(descriptor.map_or(0.0, |d| d.gain_db_for_target(target)))
+        descriptor.map_or(0.0, |d| d.gain_db_for_target(target))
     }
 }
 
@@ -304,20 +302,10 @@ pub fn playback_configure_loudness(
     loudness: State<'_, LoudnessSession>,
     mode: LoudnessMode,
     track_id: Option<String>,
-    window: Option<Vec<LoudnessWindowItem>>,
-    queue_key: Option<u64>,
     revision: Option<u64>,
 ) -> Result<LoudnessGain, CommandError> {
     let connection = database.0.lock().map_err(CommandError::database)?;
-    configure_loudness(
-        &connection,
-        &loudness,
-        mode,
-        track_id.as_deref(),
-        window.as_deref(),
-        queue_key,
-        revision,
-    )
+    configure_loudness(&connection, &loudness, mode, track_id.as_deref(), revision)
 }
 
 fn configure_loudness(
@@ -325,29 +313,20 @@ fn configure_loudness(
     loudness: &LoudnessSession,
     mode: LoudnessMode,
     track_id: Option<&str>,
-    window: Option<&[LoudnessWindowItem]>,
-    queue_key: Option<u64>,
     revision: Option<u64>,
 ) -> Result<LoudnessGain, CommandError> {
     let account = account_session(c).map_err(CommandError::database)?;
     let mut state = loudness.0.lock().map_err(CommandError::database)?;
-    if !state.accepts(queue_key, revision) {
+    if !state.accepts(revision) {
         return Ok(LoudnessGain { gain_db: 0.0 });
     }
-    state.select(&account, Some(mode), queue_key, revision);
+    state.select(&account, Some(mode), revision);
     let gain_db = if let Some(id) = track_id
         && let Some(track) = LibraryRepository::get(c, id).map_err(CommandError::database)?
     {
-        let descriptor = LoudnessRepository::get_for_track_ids(c, &[id.to_owned()])
-            .map_err(CommandError::database)?;
-        state
-            .gain(
-                c,
-                &track,
-                descriptor.get(id),
-                Some(window.unwrap_or_default()),
-            )
-            .map_err(CommandError::database)?
+        let descriptor =
+            LoudnessRepository::get(c, &track.bvid, track.cid).map_err(CommandError::database)?;
+        state.gain(id, descriptor.as_ref(), Instant::now())
     } else {
         0.0
     };
@@ -357,8 +336,6 @@ fn configure_loudness(
 struct PlanLoudness<'a> {
     session: &'a LoudnessSession,
     mode: Option<LoudnessMode>,
-    window: Option<Vec<LoudnessWindowItem>>,
-    queue_key: Option<u64>,
     revision: Option<u64>,
     current: Option<&'a (dyn Fn() -> bool + Sync)>,
     expected_account: Option<&'a str>,
@@ -427,8 +404,6 @@ pub async fn track_playback_url(
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackLoudnessOptions {
     mode: LoudnessMode,
-    window: Vec<LoudnessWindowItem>,
-    queue_key: u64,
     revision: u64,
 }
 
@@ -462,8 +437,6 @@ pub async fn track_playback_plan(
         loudness.map(|options| PlanLoudness {
             session: &session,
             mode: Some(options.mode),
-            window: Some(options.window),
-            queue_key: Some(options.queue_key),
             revision: Some(options.revision),
             current: None,
             expected_account: None,
@@ -472,7 +445,7 @@ pub async fn track_playback_plan(
     .await
 }
 
-// Native autoplay resolves against the configured session and recent measurements.
+// Native autoplay resolves against the same session as frontend playback.
 #[cfg(any(test, target_os = "android", target_os = "ios", target_env = "ohos"))]
 pub(crate) async fn native_playback_plan(
     app: &tauri::AppHandle,
@@ -501,8 +474,6 @@ pub(crate) async fn native_playback_plan(
         Some(PlanLoudness {
             session: &app.state::<LoudnessSession>(),
             mode: None,
-            window: None,
-            queue_key: None,
             revision: None,
             current: Some(current),
             expected_account,
@@ -553,10 +524,10 @@ async fn playback_plan_with_loudness(
         let operation = if let Some(options) = &loudness {
             validate_loudness_scope(options, &account)?;
             let mut state = options.session.0.lock().map_err(CommandError::database)?;
-            if !state.accepts(options.queue_key, options.revision) {
+            if !state.accepts(options.revision) {
                 None
             } else {
-                state.select(&account, options.mode, options.queue_key, options.revision);
+                state.select(&account, options.mode, options.revision);
                 state.operation += 1;
                 Some((state.operation, state.context_version))
             }
@@ -601,25 +572,11 @@ async fn playback_plan_with_loudness(
     if let Some(options) = loudness {
         let mut state = options.session.0.lock().map_err(CommandError::database)?;
         if operation == Some((state.operation, state.context_version)) && state.account == account {
-            plan.loudness_gain_db = state
-                .gain(
-                    &connection,
-                    &track,
-                    descriptor.as_ref(),
-                    options.window.as_deref(),
-                )
-                .unwrap_or(plan.loudness_gain_db);
+            plan.loudness_gain_db = state.gain(&track.id, descriptor.as_ref(), Instant::now());
         } else if state.account == account {
             // Return a usable gain without advancing the session for a superseded plan.
             let mut detached = state.clone();
-            plan.loudness_gain_db = detached
-                .gain(
-                    &connection,
-                    &track,
-                    descriptor.as_ref(),
-                    options.window.as_deref(),
-                )
-                .unwrap_or(plan.loudness_gain_db);
+            plan.loudness_gain_db = detached.gain(&track.id, descriptor.as_ref(), Instant::now());
         }
     }
     Ok(plan)
@@ -821,15 +778,137 @@ mod loudness_playback_tests {
     use super::*;
     use serde_json::json;
 
+    fn descriptor(cid: i64, measured: f64, peak: f64) -> LoudnessDescriptor {
+        LoudnessDescriptor::from_volume(
+            "BVtest",
+            cid,
+            &json!({"measured_i": measured, "measured_tp": peak}),
+        )
+        .unwrap()
+    }
+
     #[test]
-    fn loudness_configuration_uses_achievable_loudness_and_rejects_old_contexts() {
+    fn loudness_history_follows_play_order_and_keeps_six_previous_tracks() {
+        let mut state = LoudnessSessionState::default();
+        let now = Instant::now();
+        let measurement = descriptor(1, -20.0, -18.0);
+        let played = [
+            "playlist-a:4",
+            "playlist-a:8",
+            "search:2",
+            "playlist-b:1",
+            "playlist-b:9",
+            "playlist-a:4",
+            "shuffle:11",
+            "search:1",
+        ];
+        for (index, id) in played.iter().enumerate() {
+            let anchor = state.previous_target_lufs;
+            state.select("account", Some(LoudnessMode::Local), Some(1));
+            state.gain(id, Some(&measurement), now);
+            assert_eq!(state.track_anchor, anchor);
+            let expected: Vec<_> = played[..index]
+                .iter()
+                .rev()
+                .take(LOCAL_HISTORY_CAPACITY)
+                .map(|id| (id.to_string(), -14.0))
+                .collect();
+            assert!(state.played_history.iter().eq(&expected));
+        }
+    }
+
+    #[test]
+    fn loudness_same_track_resolution_does_not_repeat_the_slew_step() {
+        let mut state = LoudnessSessionState::default();
+        let now = Instant::now();
+        let measurement = descriptor(1, -20.0, -18.0);
+        state.select("account", Some(LoudnessMode::Local), Some(1));
+        state.gain("previous", Some(&measurement), now);
+        // Seed a quiet prior so the next target hits the slew limit.
+        state.previous_target_lufs = Some(-22.0);
+        let initial_gain = state.gain("current", Some(&measurement), now);
+        assert_eq!(state.track_anchor, Some(-22.0));
+        assert_eq!(state.previous_target_lufs, Some(-20.8));
+        assert_eq!(state.gain("current", Some(&measurement), now), initial_gain);
+        assert_eq!(state.track_anchor, Some(-22.0));
+        assert_eq!(state.previous_target_lufs, Some(-20.8));
+        assert_eq!(state.played_history, [("previous".into(), -14.0)]);
+    }
+
+    #[test]
+    fn loudness_resets_on_account_change_idle_and_off() {
+        let mut state = LoudnessSessionState::default();
+        let now = Instant::now();
+        let measurement = descriptor(1, -20.0, -18.0);
+        state.select("first", Some(LoudnessMode::Local), Some(1));
+        let cold_gain = state.gain("first", Some(&measurement), now);
+        state.gain(
+            "second",
+            Some(&measurement),
+            now + LOCAL_SESSION_IDLE_TIMEOUT,
+        );
+        assert_eq!(state.played_history, [("first".into(), -14.0)]);
+        assert!(state.track_anchor.is_some());
+
+        let expired = now + LOCAL_SESSION_IDLE_TIMEOUT * 2 + Duration::from_millis(1);
+        assert_eq!(state.gain("second", Some(&measurement), expired), cold_gain);
+        assert!(state.played_history.is_empty());
+        assert_eq!(state.track_anchor, None);
+        state.gain("third", Some(&measurement), expired);
+        assert_eq!(state.played_history, [("second".into(), -14.0)]);
+
+        state.select("second", None, None);
+        assert!(state.played_history.is_empty());
+        assert_eq!(state.current_track, None);
+        assert_eq!(state.previous_target_lufs, None);
+        assert_eq!(state.track_anchor, None);
+        assert_eq!(state.last_activity, None);
+        assert_eq!(state.gain("third", Some(&measurement), expired), cold_gain);
+        state.gain("fourth", Some(&measurement), expired);
+
+        state.select("second", Some(LoudnessMode::Off), Some(2));
+        assert!(state.played_history.is_empty());
+        assert_eq!(state.current_track, None);
+        assert_eq!(state.previous_target_lufs, None);
+        assert_eq!(state.track_anchor, None);
+        assert_eq!(state.gain("off", Some(&measurement), expired), 0.0);
+        state.select("second", Some(LoudnessMode::Local), Some(3));
+        assert_eq!(state.gain("next", Some(&measurement), expired), cold_gain);
+        assert!(state.played_history.is_empty());
+    }
+
+    #[test]
+    fn loudness_unmeasured_tracks_are_skipped_and_late_measurements_are_kept() {
+        let mut state = LoudnessSessionState::default();
+        let now = Instant::now();
+        let measurement = descriptor(1, -20.0, -18.0);
+        state.select("account", Some(LoudnessMode::Local), Some(1));
+        state.gain("measured", Some(&measurement), now);
+        assert_eq!(state.gain("unknown", None, now), 0.0);
+        assert_eq!(state.played_history, [("measured".into(), -14.0)]);
+        assert_eq!(state.gain("late", None, now), 0.0);
+        assert_eq!(state.played_history, [("measured".into(), -14.0)]);
+        let anchor = state.track_anchor;
+        state.gain("late", Some(&measurement), now);
+        assert_eq!(state.current_track, Some(("late".into(), Some(-14.0))));
+        assert_eq!(state.track_anchor, anchor);
+        assert_eq!(state.gain("late", None, now), 0.0);
+        state.gain("next", Some(&measurement), now);
+        assert_eq!(
+            state.played_history,
+            [("late".into(), -14.0), ("measured".into(), -14.0)]
+        );
+    }
+
+    #[test]
+    fn loudness_live_configuration_reuses_played_history_and_rejects_old_revisions() {
         let c = rusqlite::Connection::open_in_memory().unwrap();
         crate::infrastructure::migrations::migrate(&c).unwrap();
         let account = account_session(&c).unwrap();
         for (id, cid, measured, peak) in [
             ("current", 1, -20.0, -18.0),
-            ("neighbor", 2, -23.0, -8.0),
-            ("second", 3, -22.0, -7.0),
+            ("played", 2, -23.0, -8.0),
+            ("unplayed", 3, -22.0, -22.0),
         ] {
             c.execute(
                 "INSERT INTO source_items(id,provider,bvid,cid,page,source_title) VALUES(?1,'bilibili','BVtest',?2,?2,'Sample')",
@@ -839,53 +918,35 @@ mod loudness_playback_tests {
                 "INSERT INTO tracks(id,source_item_id,title,duration_seconds) VALUES(?1,?1,'Sample',120)",
                 [id],
             ).unwrap();
-            let descriptor = LoudnessDescriptor::from_volume(
-                "BVtest",
-                cid,
-                &json!({"measured_i": measured, "measured_tp": peak}),
-            )
-            .unwrap();
-            LoudnessRepository::save_for_session(&c, &account, &descriptor).unwrap();
+            LoudnessRepository::save_for_session(&c, &account, &descriptor(cid, measured, peak))
+                .unwrap();
         }
         let session = LoudnessSession::default();
-        let window = [("neighbor", 2), ("second", 1)].map(|(id, distance)| LoudnessWindowItem {
-            track_id: id.into(),
-            distance,
-        });
-        let gain = |mode, key, rev| {
-            configure_loudness(
-                &c,
-                &session,
-                mode,
-                Some("current"),
-                Some(&window),
-                Some(key),
-                Some(rev),
-            )
-            .unwrap()
-            .gain_db
+        let gain = |mode, id, rev| {
+            configure_loudness(&c, &session, mode, Some(id), Some(rev))
+                .unwrap()
+                .gain_db
         };
-        assert_eq!(gain(LoudnessMode::Off, 1, 1), 0.0);
-        assert_eq!(gain(LoudnessMode::Global, 1, 2), 1.0);
-        let local = gain(LoudnessMode::Local, 1, 3);
-        let expected_target =
-            resolve_local_target_lufs(&[(-14.0, 1.0), (-17.0, 0.60), (-17.0, 0.85)], None);
+        gain(LoudnessMode::Global, "played", 1);
+        assert_eq!(gain(LoudnessMode::Global, "current", 1), 1.0);
+        let expected_target = resolve_local_target_lufs(&[(-14.0, 0.60), (-17.0, 1.0)], None);
+        let local = gain(LoudnessMode::Local, "current", 2);
         assert!((local - (expected_target + 20.0)).abs() < 1e-10);
-        assert_eq!(gain(LoudnessMode::Local, 1, 3), local);
-        assert_eq!(gain(LoudnessMode::Local, 2, 3), local);
-        assert_eq!(gain(LoudnessMode::Off, 1, 3), 0.0);
-        assert_eq!(gain(LoudnessMode::Global, 2, 2), 0.0);
+        assert_eq!(gain(LoudnessMode::Local, "current", 2), local);
+        assert_eq!(gain(LoudnessMode::Off, "current", 1), 0.0);
 
-        let mut state = session.0.lock().unwrap();
+        assert_eq!(gain(LoudnessMode::Global, "current", 3), 1.0);
+        {
+            let state = session.0.lock().unwrap();
+            assert_eq!(state.previous_target_lufs, None);
+            assert_eq!(state.track_anchor, None);
+            assert_eq!(state.played_history, [("played".into(), -17.0)]);
+        }
+        assert_eq!(gain(LoudnessMode::Local, "current", 4), local);
+        let state = session.0.lock().unwrap();
         assert_eq!(state.mode, LoudnessMode::Local);
-        assert_eq!(state.queue_key, Some(2));
-        let current = LibraryRepository::get(&c, "current").unwrap().unwrap();
-        let descriptor = LoudnessRepository::get(&c, &current.bvid, current.cid).unwrap();
-        let fallback_gain = state.gain(&c, &current, descriptor.as_ref(), None).unwrap();
-        assert!((fallback_gain - local).abs() < 1e-10);
-        state.select("new account session", None, None, None);
-        assert_eq!(state.previous_target_lufs, None);
-        assert_eq!(state.track_anchor, None);
+        assert_eq!(state.current_track, Some(("current".into(), Some(-14.0))));
+        assert_eq!(state.played_history, [("played".into(), -17.0)]);
     }
 }
 

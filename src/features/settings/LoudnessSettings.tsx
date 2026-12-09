@@ -7,7 +7,7 @@ import {commandErrorMessage} from '../../services/userErrors'
 const modes = [
   {mode: 'off', label: '关闭', description: '保持视频原本音量'},
   {mode: 'global', label: '标准', description: '对齐统一响度标准，跨歌单混播最一致'},
-  {mode: 'local', label: '动态', description: '随邻近曲目自适应过渡，保留更自然响度'}
+  {mode: 'local', label: '动态', description: '随近期播放轨迹自适应过渡，保留更自然响度'}
 ] as const
 
 export function LoudnessSettings({large = false}: {readonly large?: boolean}) {

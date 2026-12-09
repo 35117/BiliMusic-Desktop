@@ -127,3 +127,22 @@ test('loudness defaults off and persists as an independent device preference', a
     globalThis.localStorage = saved
   }
 })
+
+test('playback commands send loudness mode and revision with the track ID', async () => {
+  const {configureLoudnessMode, getTrackPlaybackPlan} = await load('src/services/desktopApi.ts')
+  const saved = globalThis.window
+  const calls = []
+  globalThis.window = {__TAURI_INTERNALS__: {invoke: (command, args) => calls.push({command, args})}}
+  try {
+    const track = {id: 'bilibili:BVtest:1'}
+    const loudness = {mode: 'local', revision: 42}
+    await getTrackPlaybackPlan(track, false, false, false, loudness)
+    await configureLoudnessMode(loudness.mode, track.id, loudness.revision)
+    assert.deepEqual(calls, [
+      {command: 'track_playback_plan', args: {trackId: track.id, refresh: false, preferOnline: false, loudness}},
+      {command: 'playback_configure_loudness', args: {mode: 'local', trackId: track.id, revision: 42}}
+    ])
+  } finally {
+    globalThis.window = saved
+  }
+})

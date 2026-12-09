@@ -1150,44 +1150,36 @@ test('late gain plans cannot change a newer track, and latest toggle wins during
   listeners.pagehide()
 })
 
-test('a local plan uses the latest queue neighbors when the queue changes during resolution', async () => {
+test('queue changes preserve a resolving gain plan and a mode change updates the loaded track', async () => {
   const {store, audio, listeners, module} = setup()
-  module.setLoudnessMode('local')
+  module.setLoudnessMode('global')
   const source = deferred()
   const entered = deferred()
   const configured = []
-  testApi.configureLoudness = (mode, id, window) => {
-    configured.push({mode, id, window})
+  testApi.configureLoudness = (...args) => {
+    configured.push(args)
     return {gainDb: -9}
   }
   testApi.plan = async (_track, _refresh, _preferOnline, _offline, loudness) => {
     entered.resolve(loudness)
     return source.promise
   }
-  const items = Array.from({length: 9}, (_, index) => track(String(index + 1)))
-  const loading = store.getState().playFromList(items, '5')
-  assert.deepEqual(
-    (await entered.promise).window.map(item => item.trackId),
-    ['2', '3', '4', '6', '7', '8']
-  )
-  store.getState().removeFromQueue('4')
+  const items = ['1', '2', '3'].map(track)
+  const loading = store.getState().playFromList(items, '2')
+  const options = await entered.promise
+  assert.deepEqual(options, {mode: 'global', revision: options.revision})
+  store.getState().removeFromQueue('1')
   source.resolve({url: 'local://reordered', loudnessGainDb: -3})
   await loading
-  assert.deepEqual(configured, [
-    {
-      mode: 'local',
-      id: '5',
-      window: [
-        ['1', 3],
-        ['2', 2],
-        ['3', 1],
-        ['6', 1],
-        ['7', 2],
-        ['8', 3]
-      ].map(([trackId, distance]) => ({trackId, distance}))
-    }
-  ])
-  assert.ok(Math.abs(audio[0].volume - 0.7 * Math.pow(10, -9 / 20)) < 1e-9)
+  await store.getState().playFromList([items[1], track('4')], '2')
+  assert.deepEqual(configured, [])
+  assert.ok(Math.abs(audio[0].volume - 0.7 * Math.pow(10, -3 / 20)) < 1e-9)
+
+  module.setLoudnessMode('local')
+  await module.applyLoudnessSetting()
+  const [[, , revision]] = configured
+  assert.deepEqual(configured, [['local', '2', revision]])
+  assert.ok(revision > options.revision)
   listeners.pagehide()
 })
 
