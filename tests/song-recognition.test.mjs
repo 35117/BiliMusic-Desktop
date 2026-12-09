@@ -4,7 +4,7 @@ import {build} from 'esbuild'
 import {createRequire} from 'node:module'
 const compiled = await build({
   stdin: {
-    contents: `export * from './src/domain/songIdentity'; export * from './src/services/desktopApi'; export * from './src/services/accountScope'; export * from './src/services/externalSongMatch'; export * from './src/services/musicMatchRanking'; export * from './src/features/lyrics/lyricSearchQuery'`,
+    contents: `export * from './src/domain/songIdentity'; export * from './src/services/desktopApi'; export * from './src/services/accountScope'; export * from './src/services/externalSongMatch'; export * from './src/services/musicMatchRanking'; export * from './src/features/lyrics/lyricSearchQuery'; export * from './src/services/musicLexicon'`,
     resolveDir: process.cwd()
   },
   bundle: true,
@@ -17,6 +17,21 @@ const compiled = await build({
       setup(builder) {
         builder.onResolve({filter: /^@tauri-apps\/api\/core$/}, () => ({path: 'core', namespace: 'mock'}))
         builder.onLoad({filter: /.*/, namespace: 'mock'}, () => ({contents: `export const isTauri=()=>true; export const invoke=(command,args)=>globalThis.songIpc(command,args); export class Channel {}`}))
+      }
+    },
+    {
+      name: 'offline-lexicon',
+      setup(builder) {
+        builder.onResolve({filter: /musicLexiconSeed\.json$/}, () => ({path: 'seed', namespace: 'lexicon'}))
+        builder.onLoad({filter: /.*/, namespace: 'lexicon'}, () => ({
+          loader: 'json',
+          contents: JSON.stringify({
+            schemaVersion: 1,
+            artists: ['Offline Artist'],
+            aliases: {offlinealias: 'Offline Artist'},
+            hotSongs: {offlinesong: 'Offline Artist'}
+          })
+        }))
       }
     }
   ]
@@ -133,6 +148,32 @@ test('ambiguous lookups are bounded, deduplicated by provider and keep partial-s
   assert.equal((await api.searchMetadataCatalog('王菲 - 红豆', '', 'qq')).length, 2)
   assert.equal(calls.length, 2)
   assert(calls.every(call => call.source === 'qq'))
+})
+
+test('an offline alias guides the first lookup and a native refresh replaces the lexicon in memory', async () => {
+  assert.deepEqual(api.songQueries({title: 'Offline Alias - Offline Song'}), [
+    {title: 'Offline Song', artist: 'Offline Alias'},
+    {title: 'Offline Alias', artist: 'Offline Song'}
+  ])
+  const title = 'Synthetic Voice Fixture - Synthetic Song Fixture'
+  const queries = []
+  const payloadJson = JSON.stringify({schemaVersion: 1, artists: ['Synthetic Voice Fixture'], aliases: {}, hotSongs: {syntheticsongfixture: 'Synthetic Voice Fixture'}})
+  const previousWindow = globalThis.window
+  globalThis.window = {setInterval, clearInterval, addEventListener() {}, removeEventListener() {}}
+  globalThis.songIpc = async (command, args) => {
+    queries.push([command, args])
+    return command === 'music_lexicon_load' ? null : {status: 'updated', payloadJson}
+  }
+  assert.equal(api.firstSongQuery({title}).title, 'Synthetic Voice Fixture')
+  const stop = api.startMusicLexiconChecks()
+  try {
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(queries, [['music_lexicon_load', undefined], ['music_lexicon_check_update', {force: false}]])
+    assert.deepEqual(api.firstSongQuery({title}), {title: 'Synthetic Song Fixture', artist: 'Synthetic Voice Fixture'})
+  } finally {
+    stop()
+    globalThis.window = previousWindow
+  }
 })
 
 test('query failures keep successful results; all failures keep the original error', async () => {

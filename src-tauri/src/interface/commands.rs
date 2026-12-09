@@ -2,6 +2,7 @@ use super::account::check_account_session;
 use crate::domain::track::SourceIdentity;
 use crate::infrastructure::database::Database;
 use crate::infrastructure::media_proxy::MediaProxy;
+use crate::infrastructure::music_lexicon::{CheckResult, LoadedLexicon, MusicLexiconState};
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 use crate::infrastructure::providers::bilibili::FeedPage;
 pub(super) use crate::infrastructure::providers::bilibili::valid_bvid;
@@ -1153,6 +1154,37 @@ pub async fn app_check_update(
     state: State<'_, crate::infrastructure::update_install::UpdateState>,
 ) -> Result<crate::infrastructure::updates::UpdateRelease, CommandError> {
     state.check(&app).await.map_err(CommandError::provider)
+}
+
+#[tauri::command]
+pub async fn music_lexicon_load(
+    window: tauri::WebviewWindow,
+    state: State<'_, MusicLexiconState>,
+) -> Result<Option<LoadedLexicon>, CommandError> {
+    use tauri::Manager;
+    if window.label() != "main" {
+        return Ok(None);
+    }
+    let Ok(directory) = window.path().app_data_dir() else {
+        return Ok(None);
+    };
+    Ok(state.load(directory.join("music-lexicon")).await)
+}
+
+#[tauri::command]
+pub async fn music_lexicon_check_update(
+    window: tauri::WebviewWindow,
+    state: State<'_, MusicLexiconState>,
+    force: bool,
+) -> Result<CheckResult, CommandError> {
+    use tauri::Manager;
+    if window.label() != "main" {
+        return Ok(CheckResult::failed(None, "当前窗口无法检查词库更新"));
+    }
+    let Ok(directory) = window.path().app_data_dir() else {
+        return Ok(CheckResult::failed(None, "无法访问应用数据目录"));
+    };
+    Ok(state.check(directory.join("music-lexicon"), force).await)
 }
 
 #[tauri::command]

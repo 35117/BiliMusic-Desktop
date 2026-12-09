@@ -1,4 +1,5 @@
 import {Converter} from 'opencc-js/t2cn'
+import {preferArtistBeforeSong} from './musicLexicon'
 const simplified = Converter({from: 't', to: 'cn'})
 export type ExternalSong = {title: string; artists: string[]; aliases?: string[]; durationSeconds?: number}
 
@@ -235,7 +236,7 @@ export function songQueries(track: SongQueryInput): SongQuery[] {
       if (songTextIdentity(left) === songTextIdentity(artist)) add(right)
       else if (songTextIdentity(right) === songTextIdentity(artist)) add(left)
       else add(cleaned)
-    } else if (/\s[-–—]\s/.test(cleaned)) {
+    } else if (/\s[-–—]\s/.test(cleaned) && !preferArtistBeforeSong(left, right)) {
       add(left, right)
       add(right, left)
     } else {

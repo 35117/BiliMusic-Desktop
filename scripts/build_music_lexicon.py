@@ -1,0 +1,592 @@
+#!/usr/bin/env python3
+"""Build the schema-v1 lexicon using public artist lists and charts."""
+
+import argparse
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import gzip
+from hashlib import sha256
+from html import unescape
+from http.client import HTTPException
+from io import BytesIO
+import json
+import logging
+from pathlib import Path
+import re
+import tempfile
+import zlib
+import unicodedata
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / 'website/public/music-lexicon'
+SEED = ROOT / 'src/domain/musicLexiconSeed.json'
+FILE = 'lexicon-v1.json.gz'
+SCHEMA = 1
+MIN_ARTISTS = 1000
+MAX_HOT_SONGS = 12000
+MAX_MANIFEST = 16 * 1024
+MAX_GZIP = 4 * 1024 * 1024
+MAX_RAW = 16 * 1024 * 1024
+QQ_AREAS = {-100: 40, 200: 25, 2: 20, 4: 20, 5: 20, 3: 15}
+QQ_TOP_IDS = (26, 27, 62, 4, 28, 5, 59, 61, 3, 16, 17, 72, 60, 67)
+APPLE_STOREFRONTS = ('cn', 'tw', 'hk', 'jp', 'kr', 'us')
+NETEASE = 'https://music.163.com'
+NETEASE_CATEGORIES = tuple(region + kind for region in (1000, 2000, 6000, 7000, 4000)
+                           for kind in (1, 2, 3))
+
+CURATED = {
+    '王菲': ('Faye Wong', '王靖雯'),
+    '周杰伦': ('周杰倫', 'Jay Chou'),
+    '陈奕迅': ('陳奕迅', 'Eason Chan'),
+    '林俊杰': ('林俊傑', 'JJ Lin'),
+    '邓紫棋': ('鄧紫棋', 'G.E.M.', 'GEM', 'G.E.M.邓紫棋', 'G.E.M.鄧紫棋'),
+    '周华健': ('周華健', 'Emil Chau', 'Wakin Chau'),
+    '张学友': ('張學友', 'Jacky Cheung'),
+    '刘德华': ('劉德華', 'Andy Lau'),
+    '张国荣': ('張國榮', 'Leslie Cheung'),
+    '梅艳芳': ('梅艷芳', 'Anita Mui'),
+    '张惠妹': ('張惠妹', 'A-Mei', 'Amit', '阿密特'),
+    '蔡依林': ('Jolin Tsai',),
+    '孙燕姿': ('孫燕姿', 'Stefanie Sun'),
+    '梁静茹': ('梁靜茹', 'Fish Leong'),
+    '陶喆': ('陶吉吉', 'David Tao'),
+    '许嵩': ('許嵩', 'Vae'),
+    '王力宏': ('Leehom Wang', 'Wang Leehom'),
+    '罗大佑': ('羅大佑', 'Lo Ta-yu'),
+    '李宗盛': ('Jonathan Lee',),
+    '邓丽君': ('鄧麗君', 'Teresa Teng'),
+    '林忆莲': ('林憶蓮', 'Sandy Lam'),
+    '陈慧娴': ('陳慧嫻', 'Priscilla Chan'),
+    '吴雨霏': ('吳雨霏', 'Kary Ng'),
+    '杨千嬅': ('楊千嬅', 'Miriam Yeung'),
+    '郑秀文': ('鄭秀文', 'Sammi Cheng'),
+    '谢安琪': ('謝安琪', 'Kay Tse'),
+    '容祖儿': ('容祖兒', 'Joey Yung'),
+    '林宥嘉': ('Yoga Lin',),
+    '黄霄雲': ('黃霄雲', '黄霄云'),
+    '周深': ('Charlie Zhou', 'Zhou Shen'),
+    '毛不易': ('Mao Buyi',),
+    '陈粒': ('陳粒',),
+    '房东的猫': ('房東的貓',),
+    '五月天': ('Mayday',),
+    '苏打绿': ('蘇打綠', 'Sodagreen', '鱼丁糸', '魚丁糸'),
+    '草东没有派对': ('草東沒有派對', 'No Party For Cao Dong'),
+    '逃跑计划': ('逃跑計劃', 'Escape Plan'),
+    '紫雨林': ('Jaurim', '자우림'),
+    'IU': ('李知恩', '아이유'),
+    'GD': ('G-Dragon', '权志龙', '權志龍', '지드래곤'),
+    'BTS': ('防弹少年团', '防彈少年團', '방탄소년단'),
+    'EXO': ('엑소',),
+    'S.H.E': ('SHE',),
+    'A-Lin': ('黄丽玲', '黃麗玲'),
+    'YOASOBI': ('ヨアソビ',),
+    'Ado': ('アド',),
+    'LiSA': ('织部里沙', '織部里沙'),
+    'Aimer': ('エメ',),
+    'Eve': ('イブ',),
+    'ANZA': ('大山アンザ', '大山安座'),
+    '宇多田ヒカル': ('宇多田光', 'Hikaru Utada'),
+    '米津玄師': ('米津玄师', 'Kenshi Yonezu', 'ハチ'),
+    '椎名林檎': ('Sheena Ringo',),
+    '久石譲': ('久石让', '久石讓', 'Joe Hisaishi'),
+    '坂本龍一': ('坂本龙一', 'Ryuichi Sakamoto'),
+    '澤野弘之': ('泽野弘之', 'Hiroyuki Sawano'),
+    '中島美嘉': ('中岛美嘉', 'Mika Nakashima'),
+    '初音ミク': ('初音未来', 'Hatsune Miku'),
+    '花譜': ('花谱', 'KAF'),
+    'ReoNa': (), 'ClariS': (), 'ZARD': (), 'RADWIMPS': (),
+    'Venoflame': (), '司南': (), '洛天依': (), '陈致逸': ('陳致逸', 'Yu-Peng Chen'),
+    'Taylor Swift': ('泰勒·斯威夫特', '泰勒絲'),
+    'Michael Jackson': ('迈克尔·杰克逊', '麥可·傑克森'),
+    'The Beatles': ('披头士乐队', '披頭四樂團'),
+    'Linkin Park': ('林肯公园', '聯合公園'),
+    'M2M': (), 'Sia': (), 'K/DA': (), 'U2': (), 'AC/DC': (), 'CL': (),
+}
+SHORT_ARTISTS = {'IU', 'GD', 'CL', 'S.H.E', 'SHE', 'EXO', 'BTS', 'Eve', 'Ado',
+                 'M2M', 'Sia', 'K/DA', 'U2', 'AC/DC', 'A-Lin', 'G.E.M.'}
+STOP_WORDS = """
+群星 华语群星 華語群星 众星 眾星 合唱 合唱团 合唱團 未知 未知歌手 不详 不詳 匿名 纯音乐 純音樂
+轻音乐 輕音樂 伴奏 原声 原聲 原声带 原聲帶 音乐 音樂 歌手 现场 現場 官方 翻唱 原唱 电台 電台
+合集 串烧 串燒 大声 大聲 精灵 精靈 故事 回忆 回憶 青春 世界 时间 時間 未来 未來 梦想 夢想
+快乐 快樂 幸福 孤独 孤獨 温柔 溫柔 声音 聲音 录音棚 錄音棚 录音室 錄音室 电影 電影 动画 動畫
+动漫 動漫 游戏 遊戲 国语 國語 粤语 粵語 日语 日語 英语 英語 韩语 韓語 完整 高清 无损 無損 字幕
+推荐 推薦 分享 钢琴 鋼琴 吉他 提琴 黑胶 黑膠 演奏 乐队 樂隊 乐团 樂團 音效 孤单 孤單 版本 合作
+混音 重制 重製 主题曲 主題曲 插曲 片头曲 片頭曲 片尾曲 音质 音質 新歌 老歌 经典 經典 流行
+摇滚 搖滾 说唱 說唱 电音 電音 民谣 民謠 国风 國風 古风 古風 纯享 純享 治愈 治癒 放松 放鬆
+演唱会 演唱會 音乐节 音樂節 精选 精選 直播 节目 節目 舞台 评论 評論 视频 視頻 音频 音頻 歌曲
+翻译 翻譯 歌词 歌詞 小样 小樣 简介 簡介 剪辑 剪輯 预告 預告 主题 主題 测试 測試 背景 月亮 太阳
+太陽 白云 白雲 蓝天 藍天 星空 小雨 大海 清风 清風 微风 微風 春天 夏天 秋天 冬天 晚安 你好 谢谢 謝謝
+sea sun day man boy girl red blue max top hot new one two air sky ice cat dog fox pop rock rap
+love time life home star moon rain wind fire soul mind free real true best live ost mv dj mc op ed
+tv ai 4k 8k hd hq cover remix music band audio video sound voice piano dream light night world
+water stone magic radio track album final first black white green super ultra various unknown
+instrumental soundtrack official acoustic original karaoke lyrics lyric mix edit version artists
+artist singer studio production records test theme none null summer winter autumn spring snow
+art beat echo flow dark wild hope heart lost zero neon sunshine angel cloud city good cool demo
+"""
+ARTIST_PUNCTUATION = re.compile(r"""[\[\](){}<>《》〈〉「」『』【】〔〕〖〗“”‘’"'«»]""")
+SONG_SUFFIX = re.compile(
+    r'\s*(?:\(([^()]*)\)|\[([^\[\]]*)\]|[-–—]\s+([^-–—]+))$')
+SONG_VERSION = re.compile(
+    r'^(?:live\b.*|remix\b.*|acoustic\b.*|instrumental\b.*|remaster(?:ed)?\b.*|'
+    r'(?:album|original|single|radio|studio|demo) (?:version|edit)|'
+    r'.+\b(?:remix|version|edit)|(?:现场|現場|演唱会|演唱會|伴奏|纯音乐|純音樂|重制|重製|'
+    r'翻唱|原唱|录音室|錄音室)(?:版|版本)?(?:\s*.*)?)$', re.IGNORECASE)
+
+
+def clean(value):
+    return ' '.join(unicodedata.normalize('NFKC', unescape(value)).split()) if isinstance(value, str) else ''
+
+
+def key(value):
+    return ''.join(char for char in clean(value).lower() if char.isalnum())
+
+
+BLOCKED_KEYS = {key(name) for name in STOP_WORDS.split()} | {
+    'variousartists', 'unknownartist', 'originalsoundtrack', 'backgroundmusic', 'bgm'
+}
+SHORT_KEYS = {key(name) for name in SHORT_ARTISTS}
+
+
+def artist_name(value):
+    name = clean(value)
+    normalized = key(name)
+    if (not 0 < len(name) <= 32 or ARTIST_PUNCTUATION.search(name)
+            or any(unicodedata.category(char).startswith('C') for char in name)
+            or not any(char.isalpha() for char in normalized) or normalized in BLOCKED_KEYS
+            or (len(normalized) <= 2 and normalized not in SHORT_KEYS
+                and (len(normalized) == 1 or normalized.isascii()))):
+        return ''
+    return name
+
+
+def song_key(value):
+    title = clean(value)
+    while match := SONG_SUFFIX.search(title):
+        suffix = next(part for part in match.groups() if part is not None)
+        if not SONG_VERSION.fullmatch(suffix.strip()):
+            break
+        title = title[:match.start()]
+    normalized = key(title)
+    if (3 <= len(normalized) <= 120 and normalized not in BLOCKED_KEYS
+            and any(char.isalpha() for char in normalized)):
+        return normalized
+    return ''
+
+
+def get_json(url, referer, timeout=8):
+    request = Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; BiliMusic Lexicon/1)',
+                                    'Referer': referer, 'Accept': 'application/json'})
+    with urlopen(request, timeout=timeout) as response:
+        body = response.read(MAX_RAW + 1)
+    if len(body) > MAX_RAW:
+        raise ValueError('source response exceeds size limit')
+    return json.loads(body)
+
+
+def qq_json(module, method, params):
+    request = {'req': {'module': module, 'method': method, 'param': params}}
+    url = 'https://u.y.qq.com/cgi-bin/musicu.fcg?' + urlencode({'data': json.dumps(request)})
+    response = get_json(url, 'https://y.qq.com/')['req']
+    if response['code'] != 0:
+        raise ValueError(f"QQ status {response['code']}")
+    return response['data']
+
+
+def safe_fetch(label, fetch, *args):
+    try:
+        rows = fetch(*args)
+        if not rows:
+            logging.warning('%s returned no entries', label)
+        return rows
+    except (OSError, HTTPException, EOFError, ValueError, TypeError, KeyError, AttributeError) as error:
+        logging.warning('%s: %s', label, error)
+        return []
+
+
+def qq_artists(area, page):
+    rows = qq_json('Music.SingerListServer', 'get_singer_list', {
+        'area': area, 'sex': -100, 'genre': -100, 'index': -100,
+        'sin': (page - 1) * 80, 'cur_page': page,
+    })['singerlist']
+    artists = []
+    for row in rows:
+        name = clean(row['singer_name'])
+        # QQ appends a translation in parentheses on some regional lists.
+        match = re.fullmatch(r'(.+?) \(([^()]+)\)', name)
+        if match and any(ord(char) > 127 for char in name):
+            base, translated = match.groups()
+            if artist_name(base) and artist_name(translated):
+                artists.append((base, (translated,)))
+                continue
+        artists.append((name, ()))
+    return artists
+
+
+def netease_artist(row):
+    return row['name'], (*row.get('alias', []), row.get('trans', ''))
+
+
+def netease_artists(offset):
+    url = f'{NETEASE}/api/artist/top?offset={offset}&limit=100'
+    return [netease_artist(row) for row in get_json(url, NETEASE)['artists']]
+
+
+def netease_category_artists(category):
+    url = f'{NETEASE}/api/artist/list?categoryCode={category}&offset=0&limit=70'
+    return [netease_artist(row) for row in get_json(url, NETEASE)['artists']]
+
+
+def netease_chart_list():
+    rows = get_json(f'{NETEASE}/api/toplist', NETEASE)['list']
+    # Keep the leading charts and make room for music categories further down the feed.
+    primary = rows[:7]
+    categories = re.compile(r'ACG|日语|欧美|韩语|说唱|粤语|古风|国风|电音|摇滚|民谣|抖音')
+    ordered = primary + [row for row in rows[7:] if categories.search(row['name'])] + rows[7:]
+    return list(dict.fromkeys(row['id'] for row in ordered))[:45]
+
+
+def netease_chart(chart_id):
+    data = get_json(f'{NETEASE}/api/playlist/detail?id={chart_id}', NETEASE)
+    return [(row['name'], [netease_artist(artist) for artist in row['artists']])
+            for row in data['result']['tracks']]
+
+
+def qq_chart(chart_id):
+    data = qq_json('musicToplist.ToplistInfoServer', 'GetDetail',
+                   {'topid': chart_id, 'offset': 0, 'num': 100})
+    return [(row['name'], [(artist['name'], ()) for artist in row['singer']])
+            for row in data['songInfoList']]
+
+
+def apple_chart(store):
+    url = f'https://rss.marketingtools.apple.com/api/v2/{store}/music/most-played/100/songs.json'
+    data = get_json(url, 'https://rss.marketingtools.apple.com/', timeout=4)
+    # The feed has a display credit instead of separate artist IDs. Leave
+    # visible collaborations out of the single-artist title index.
+    collaboration = re.compile(r'\s(?:&|x|\+|feat\.?|ft\.?)\s|[、×,]', re.IGNORECASE)
+    return [(row['name'], [] if collaboration.search(row['artistName']) else [(row['artistName'], ())])
+            for row in data['feed']['results']]
+
+
+def fetch_all(pool, jobs):
+    futures = [pool.submit(safe_fetch, *job) for job in jobs]
+    return [future.result() for future in futures]
+
+
+def collect(existing):
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        chart_list = pool.submit(safe_fetch, 'NetEase toplist', netease_chart_list)
+        # Interleave regions by page so the popularity-based seed represents each region.
+        qq_jobs = [(f'QQ singers {area}, page {page}', qq_artists, area, page)
+                   for page in range(1, max(QQ_AREAS.values()) + 1)
+                   for area, pages in QQ_AREAS.items() if page <= pages]
+        ne_jobs = [(f'NetEase artists offset {offset}', netease_artists, offset)
+                   for offset in range(0, 1000, 100)]
+        artist_pages = fetch_all(pool, ne_jobs + qq_jobs)
+        chart_jobs = [
+            *((f'NetEase chart {chart_id}', netease_chart, chart_id) for chart_id in chart_list.result()),
+            *((f'QQ chart {chart_id}', qq_chart, chart_id) for chart_id in QQ_TOP_IDS),
+            *((f'Apple Music {store}', apple_chart, store) for store in APPLE_STOREFRONTS),
+        ]
+        charts = fetch_all(pool, chart_jobs)
+        netease_pages = artist_pages[:len(ne_jobs)]
+        if sum(map(len, netease_pages)) < 1000:
+            category_jobs = [(f'NetEase artist category {category}', netease_category_artists, category)
+                             for category in NETEASE_CATEGORIES]
+            category_pages = fetch_all(pool, category_jobs)
+            logging.info('NetEase category fallback: %d/%d feeds, %d rows',
+                         sum(map(bool, category_pages)), len(category_pages), sum(map(len, category_pages)))
+            artist_pages.extend(category_pages)
+        for label, pages in (('NetEase artists', netease_pages),
+                             ('QQ artists', artist_pages[len(ne_jobs):len(ne_jobs) + len(qq_jobs)]),
+                             ('Charts', charts)):
+            logging.info('%s: %d/%d feeds, %d rows', label, sum(map(bool, pages)),
+                         len(pages), sum(map(len, pages)))
+        payload, hot_order = build_lexicon(artist_pages, charts, existing)
+        if len(payload['artists']) < 10000:
+            # The regional lists overlap with the global list. Fill the remaining places
+            # from subsequent popularity-ranked global pages when the baseline falls short.
+            extra_jobs = [(f'QQ singers -100, page {page}', qq_artists, -100, page)
+                          for page in range(41, 81)]
+            extra_pages = fetch_all(pool, extra_jobs)
+            logging.info('QQ supplemental artists: %d/%d feeds, %d rows',
+                         sum(map(bool, extra_pages)), len(extra_pages), sum(map(len, extra_pages)))
+            for page in extra_pages:
+                artist_pages.append(page)
+                payload, hot_order = build_lexicon(artist_pages, charts, existing)
+                if len(payload['artists']) >= 10000:
+                    break
+        return payload, hot_order
+
+
+def build_lexicon(artist_pages, charts, existing):
+    artists = {}
+    curated = {}
+    claims = defaultdict(set)
+
+    def add_artist(raw_name, aliases=()):
+        name = artist_name(raw_name)
+        if not name:
+            return
+        canonical = key(name)
+        if canonical in curated:
+            return
+        artists.setdefault(canonical, name)
+        for alias in aliases:
+            if alias := artist_name(alias):
+                normalized = key(alias)
+                if normalized != canonical:
+                    claims[normalized].add(canonical)
+
+    for name, aliases in CURATED.items():
+        add_artist(name)
+        for alias in aliases:
+            if alias := artist_name(alias):
+                normalized = key(alias)
+                if normalized != key(name):
+                    curated[normalized] = key(name)
+
+    # Preserve historical canonicals before considering new, possibly noisy alias claims.
+    old_names = {key(name): name for name in existing.get('artists', [])}
+    for name in old_names.values():
+        add_artist(name)
+    for alias, name in existing.get('aliases', {}).items():
+        if artist_name(alias) and key(name) in artists:
+            claims[key(alias)].add(key(name))
+
+    # Establish the directory's identities first. Resolve chart-only aliases against it
+    # without letting a translated chart credit create a second canonical entry.
+    for page in artist_pages:
+        for name, aliases in page:
+            add_artist(name, aliases)
+
+    def alias_targets():
+        return {
+            alias: next(iter(targets)) for alias, targets in claims.items()
+            if len(targets) == 1 and alias not in artists
+        } | curated
+
+    directory_aliases = alias_targets()
+    titles = defaultdict(set)
+    heat = Counter()
+    for chart in charts:
+        seen = set()
+        for rank, (title, credits) in enumerate(chart, start=1):
+            credited_keys = set()
+            for name, aliases in credits:
+                normalized = key(artist_name(name))
+                canonical = directory_aliases.get(normalized, normalized)
+                if canonical == normalized:
+                    add_artist(name, aliases)
+                credited_keys.add(canonical)
+            normalized_title = song_key(title)
+            if not normalized_title:
+                continue
+            titles[normalized_title].update(credited_keys or {''})
+            if normalized_title not in seen:
+                heat[normalized_title] += 1000 // rank
+                seen.add(normalized_title)
+
+    aliases = alias_targets()
+    hot_songs = {}
+    for title, credits in titles.items():
+        resolved = {aliases.get(credit, credit) for credit in credits}
+        if len(resolved) == 1:
+            canonical = next(iter(resolved))
+            if canonical in artists:
+                hot_songs[title] = artists[canonical]
+    hot_order = sorted(hot_songs, key=lambda title: (-heat[title], title))
+    for title, name in existing.get('hotSongs', {}).items():
+        canonical = aliases.get(key(name), key(name))
+        if title and title not in titles and song_key(title) == title and canonical in artists:
+            hot_songs[title] = artists[canonical]
+            hot_order.append(title)
+    hot_order = hot_order[:MAX_HOT_SONGS]
+
+    # Update the front from current feed ranks and keep prior order for artists
+    # absent from the directories.
+    order = dict.fromkeys(key(name) for name in CURATED)
+    for page in artist_pages:
+        order.update(dict.fromkeys(key(name) for name, _ in page))
+    order.update(dict.fromkeys(artists))
+    payload = {
+        'schemaVersion': SCHEMA,
+        'artists': [artists[canonical] for canonical in order if canonical in artists],
+        'aliases': {alias: artists[canonical] for alias, canonical in sorted(aliases.items())},
+        'hotSongs': {title: hot_songs[title] for title in sorted(hot_order)},
+    }
+    return payload, hot_order
+
+
+def bundled_seed(payload, hot_order):
+    hot_titles = hot_order[:800]
+    # Reserve space for chart entrants, then fill the rest in directory order.
+    required = {payload['hotSongs'][title] for title in hot_titles}
+    ranked = [artist for artist in payload['artists'] if artist not in required]
+    included = required | set(ranked[:2500 - len(required)])
+    artists = [artist for artist in payload['artists'] if artist in included]
+    artist_rank = {name: index for index, name in enumerate(artists)}
+    aliases = payload['aliases']
+    priority = dict.fromkeys(key(alias) for names in CURATED.values() for alias in names)
+    priority.update(dict.fromkeys(sorted(aliases, key=lambda alias: artist_rank.get(aliases[alias], len(artists)))))
+    seed_aliases = [alias for alias in priority if aliases.get(alias) in artist_rank][:800]
+    return {
+        'schemaVersion': SCHEMA,
+        'artists': artists,
+        'aliases': {alias: aliases[alias] for alias in seed_aliases},
+        'hotSongs': {title: payload['hotSongs'][title] for title in hot_titles},
+    }
+
+
+def compact_json(value):
+    return json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()
+
+
+def compressed_payload(payload):
+    buffer = BytesIO()
+    with gzip.GzipFile(fileobj=buffer, mode='wb', compresslevel=9, mtime=0) as stream:
+        stream.write(compact_json(payload))
+    return buffer.getvalue()
+
+
+def decode_payload(data):
+    if len(data) > MAX_GZIP:
+        raise ValueError('compressed lexicon exceeds size limit')
+    with gzip.GzipFile(fileobj=BytesIO(data)) as stream:
+        raw = stream.read(MAX_RAW + 1)
+    if len(raw) > MAX_RAW:
+        raise ValueError('decompressed lexicon exceeds size limit')
+    payload = json.loads(raw)
+    validate_payload(payload)
+    return payload
+
+
+def validate_payload(payload):
+    if not isinstance(payload, dict) or type(payload.get('schemaVersion')) is not int or payload['schemaVersion'] != SCHEMA:
+        raise ValueError('unsupported lexicon schema')
+    artists = payload['artists']
+    if not isinstance(artists, list) or any(not name or artist_name(name) != name for name in artists):
+        raise ValueError('invalid artists')
+    canonical = {key(name) for name in artists}
+    if len(canonical) != len(artists):
+        raise ValueError('invalid artists')
+    names = set(artists)
+    for alias, name in payload['aliases'].items():
+        if alias in canonical or not artist_name(alias) or key(alias) != alias or name not in names:
+            raise ValueError('invalid artist alias')
+    for title, name in payload['hotSongs'].items():
+        if not title or song_key(title) != title or name not in names:
+            raise ValueError('invalid hot song')
+
+
+def counts(payload):
+    return {f'{singular}Count': len(payload[plural]) for singular, plural in (
+        ('artist', 'artists'), ('alias', 'aliases'), ('hotSong', 'hotSongs'))}
+
+
+def version_tuple(value):
+    if not re.fullmatch(r'[0-9]{4}\.[0-9]{2}\.[0-9]{2}(?:\.[0-9]+)?', value):
+        raise ValueError('invalid version format')
+    parts = tuple(map(int, value.split('.')))
+    return (*parts, 0) if len(parts) == 3 else parts
+
+
+def manifest_for(payload, data, previous, now):
+    day = (now.year, now.month, now.day, 0)
+    previous_version = version_tuple(previous['version']) if previous else day
+    year, month, date, build = max(day, previous_version)
+    return {
+        'schemaVersion': SCHEMA, 'version': f'{year:04}.{month:02}.{date:02}.{build + 1}',
+        'generatedAt': now.isoformat(timespec='seconds').replace('+00:00', 'Z'),
+        **counts(payload), 'sha256': sha256(data).hexdigest(), 'size': len(data), 'file': FILE,
+    }
+
+
+def verify(output):
+    with (output / 'manifest.json').open('rb') as stream:
+        raw_manifest = stream.read(MAX_MANIFEST + 1)
+    if len(raw_manifest) > MAX_MANIFEST:
+        raise ValueError('manifest exceeds size limit')
+    manifest = json.loads(raw_manifest)
+    if (type(manifest['schemaVersion']) is not int or manifest['schemaVersion'] != SCHEMA
+            or manifest['file'] != FILE):
+        raise ValueError('unsupported manifest schema or filename')
+    version_tuple(manifest['version'])
+    datetime.fromisoformat(manifest['generatedAt'].replace('Z', '+00:00'))
+    with (output / FILE).open('rb') as stream:
+        data = stream.read(MAX_GZIP + 1)
+    if len(data) > MAX_GZIP or len(data) != manifest['size'] or sha256(data).hexdigest() != manifest['sha256']:
+        raise ValueError('lexicon size or SHA-256 mismatch')
+    payload = decode_payload(data)
+    if (len(payload['artists']) < MIN_ARTISTS
+            or any(manifest[field] != value for field, value in counts(payload).items())):
+        raise ValueError('lexicon count mismatch')
+    return manifest
+
+
+def write_atomic(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(data)
+            stream.close()
+            temporary.chmod(0o644)
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def write_outputs(output, payload, hot_order, seed_path):
+    data = compressed_payload(payload)
+    if len(data) > MAX_GZIP or len(compact_json(payload)) > MAX_RAW:
+        raise ValueError('generated lexicon exceeds client size limits')
+    previous = None
+    unchanged = False
+    if (output / 'manifest.json').exists():
+        previous = verify(output)
+        # The chart data can be unchanged even if a different zlib version
+        # produces different compressed bytes.
+        unchanged = decode_payload((output / FILE).read_bytes()) == payload
+    if not unchanged:
+        manifest = manifest_for(payload, data, previous, datetime.now(timezone.utc))
+        write_atomic(output / FILE, data)
+        write_atomic(output / 'manifest.json', compact_json(manifest) + b'\n')
+    if seed_path is not None:
+        seed = bundled_seed(payload, hot_order)
+        validate_payload(seed)
+        write_atomic(seed_path, compact_json(seed) + b'\n')
+    return verify(output)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--merge-existing', type=Path, metavar='LEXICON_GZ')
+    parser.add_argument('--no-seed', action='store_true')
+    parser.add_argument('--verify', action='store_true', help='verify hosted artifacts without network access')
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
+    try:
+        if args.verify:
+            manifest = verify(OUTPUT)
+        else:
+            existing = {}
+            if args.merge_existing:
+                with args.merge_existing.open('rb') as stream:
+                    existing = decode_payload(stream.read(MAX_GZIP + 1))
+            payload, heat = collect(existing)
+            validate_payload(payload)
+            if len(payload['artists']) < MIN_ARTISTS:
+                raise ValueError(f"only {len(payload['artists'])} artists after filtering, require {MIN_ARTISTS}")
+            manifest = write_outputs(OUTPUT, payload, heat, None if args.no_seed else SEED)
+        print(compact_json(manifest).decode())
+    except (OSError, zlib.error, EOFError, ValueError, TypeError, KeyError, AttributeError) as error:
+        parser.exit(1, f'error: {error}\n')
+
+
+if __name__ == '__main__':
+    main()

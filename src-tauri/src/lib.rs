@@ -47,8 +47,9 @@ fn show_main_window(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder =
-        tauri::Builder::default().manage(infrastructure::update_install::UpdateState::default());
+    let builder = tauri::Builder::default()
+        .manage(infrastructure::update_install::UpdateState::default())
+        .manage(infrastructure::music_lexicon::MusicLexiconState::default());
     #[cfg(all(desktop, not(target_env = "ohos")))]
     let builder = builder.plugin(
         tauri_plugin_updater::Builder::new()
@@ -276,6 +277,8 @@ pub fn run() {
             #[cfg(desktop)]
             interface::diagnostics::diagnostics_save_report,
             interface::commands::app_check_update,
+            interface::commands::music_lexicon_load,
+            interface::commands::music_lexicon_check_update,
             infrastructure::update_install::app_download_update,
             infrastructure::update_install::app_install_update,
             interface::commands::app_open_download_page,

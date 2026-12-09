@@ -21,6 +21,10 @@ const origin = new URL(process.env.PUBLIC_ORIGIN || `http://localhost:${port}`).
 const root = resolve(fileURLToPath(new URL('./public/', import.meta.url)))
 const pluginRegistry = resolve(process.env.PLUGIN_REGISTRY_PATH || resolve(root, 'plugin-registry'))
 const pluginRegistryMetadataFiles = new Set(['index.json', 'catalog.json', 'index-v2.json', 'catalog-v2.json', 'index-v3.json', 'catalog-v3.json', 'trust.json', 'index-v4.json', 'catalog-v4.json', 'trust-desktop.json'])
+const musicLexiconFiles = new Map([
+  ['/music-lexicon/manifest.json', {type: 'application/json; charset=utf-8', cache: 'no-cache'}],
+  ['/music-lexicon/lexicon-v1.json.gz', {type: 'application/gzip', cache: 'public, max-age=86400'}]
+])
 const publisherName = '[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?'
 const pluginName = `${publisherName}\\.${publisherName}`
 const pluginPagePath = new RegExp(`^/plugins(?:/${pluginName}|/authors/${publisherName})?/?$`)
@@ -93,6 +97,9 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify(data))
   }
   try {
+    const rawPath = req.url.split('?', 1)[0]
+    const lexiconFile = musicLexiconFiles.get(rawPath)
+    if (!lexiconFile && /^\/music-lexicon(?:[/\\]|$)/.test(rawPath)) throw new HttpError(404, '页面不存在。')
     // Versioned API leaves room for future account/sync services; retain original paths for existing clients.
     const path = new URL(req.url, 'http://localhost').pathname.replace(/^\/api\/v1(?=\/)/, '/api')
     if (path === '/api/feedback') return json(404, {message: '页面不存在。'})
@@ -286,6 +293,9 @@ const server = http.createServer(async (req, res) => {
     let relative = decodeURIComponent(path).replace(/^\/+/, '')
     let directory = root
     let registryFile = false
+    if (!lexiconFile && (relative === 'music-lexicon' || relative.startsWith('music-lexicon/'))) {
+      throw new HttpError(404, '页面不存在。')
+    }
     if (path === '/') relative = 'index.html'
     if (/^\/admin\/feedback\/?$/.test(path)) relative = 'feedback-admin.html'
     if (pluginPagePath.test(path)) relative = 'plugins.html'
@@ -304,7 +314,7 @@ const server = http.createServer(async (req, res) => {
     if (!file.startsWith(directory + sep) || relative.split('/').some(x => x.startsWith('.'))) throw new HttpError(404, '页面不存在。')
     let info, metadataBytes
     try {
-      if (registryFile && pluginRegistryMetadataFiles.has(relative)) {
+      if (lexiconFile || (registryFile && pluginRegistryMetadataFiles.has(relative))) {
         // Mirrors can preserve mtimes when replacing signed metadata of the same size.
         const metadata = await open(file, 'r')
         try {
@@ -324,14 +334,19 @@ const server = http.createServer(async (req, res) => {
     const etag = metadataBytes ? `"${createHash('sha256').update(metadataBytes).digest('hex')}"` : `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`
     const isHtml = ext === '.html'
     const isAsset = relative.startsWith('assets/') || Boolean(parsedUrl.searchParams.get('v'))
-    const cacheControl = registryFile ? (relative.startsWith('packages/') ? 'public, max-age=31536000, immutable' : 'no-cache') : adminPage ? 'no-store' : isHtml ? 'no-cache' : isAsset ? 'public, max-age=86400, stale-while-revalidate=604800' : 'public, max-age=3600'
+    const cacheControl = lexiconFile?.cache ?? (registryFile ? (relative.startsWith('packages/') ? 'public, max-age=31536000, immutable' : 'no-cache') : adminPage ? 'no-store' : isHtml ? 'no-cache' : isAsset ? 'public, max-age=86400, stale-while-revalidate=604800' : 'public, max-age=3600')
     const headers = {
-      'Content-Type': mime[ext] || 'application/octet-stream',
+      'Content-Type': lexiconFile?.type ?? (mime[ext] || 'application/octet-stream'),
       'Cache-Control': cacheControl,
       'ETag': etag,
       'Last-Modified': info.mtime.toUTCString()
     }
-    if (req.headers['if-none-match'] === etag) {
+    const ifNoneMatch = req.headers['if-none-match']
+    const lexiconMatch = lexiconFile && ifNoneMatch?.split(',').some(tag => {
+      const candidate = tag.trim().replace(/^W\//, '')
+      return candidate === '*' || candidate === etag
+    })
+    if (ifNoneMatch === etag || lexiconMatch) {
       res.writeHead(304, headers)
       res.end()
       return
