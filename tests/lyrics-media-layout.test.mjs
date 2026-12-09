@@ -13,9 +13,9 @@ const mocks = {
   platform: `export const isMobile=globalThis.mediaLayout.mobile,isIOS=false,isOHOS=false,isAndroid=isMobile,isLargeScreen=false;`,
   ScrollingTrackTitle: `import {createElement} from 'react';export const ScrollingTrackTitle=({enabled})=>createElement('h1',{'data-marquee-enabled':enabled});`,
   useCompactLayout: `export const useCompactLayout=()=>globalThis.mediaLayout.compact;export const useTabletWidth=()=>!globalThis.mediaLayout.compact;`,
-  playerStore: `export const usePlayerStore=selector=>selector(globalThis.mediaLayout.state);usePlayerStore.getState=()=>globalThis.mediaLayout.state;export const logicalPlaybackIdentity=()=>globalThis.mediaLayout.session,playbackClock=()=>0,playbackRates=[1],reloadCurrentAudioSource=()=>{};`,
+  playerStore: `export const usePlayerStore=selector=>selector(globalThis.mediaLayout.state);usePlayerStore.getState=()=>globalThis.mediaLayout.state;export const logicalPlaybackIdentity=()=>globalThis.mediaLayout.session,playbackClock=()=>globalThis.mediaLayout.state.progressSeconds,playbackRates=[1],reloadCurrentAudioSource=()=>{};`,
   floatingLyrics: `export const useFloatingLyrics=selector=>selector({error:''});`,
-  useBiliSubtitles: `export const useBiliSubtitles=()=>({choices:[],toggle(){},active:false,preferred:false});`,
+  useBiliSubtitles: `export const useBiliSubtitles=()=>({choices:[],toggle(){},active:Boolean(globalThis.mediaLayout.captions),preferred:false,lines:globalThis.mediaLayout.captions});`,
   useAutoLyricAlignment: `export const useAutoLyricAlignment=()=>({busy:false,message:'',failed:false});`,
   useSourceTitleMetadata: `export const useSourceTitleMetadata=()=>null;`,
   useArtworkFit: `export const useArtworkFit=()=>({stage:{current:null},onRatio(){}});`,
@@ -287,11 +287,11 @@ const playbackTrack = (cid, extra = {}) => ({
   ...extra
 })
 
-async function fullscreenFixture(platform) {
+async function fullscreenFixture(platform, captions) {
   const large = platform === 'car'
   const {LyricsView, LargePlayer} = await mediaModule(platform !== 'desktop', large)
   const dom = new JSDOM('<main></main>', {url: 'http://localhost', pretendToBeVisual: true})
-  const globals = ['window', 'document', 'localStorage', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'HTMLVideoElement', 'ResizeObserver']
+  const globals = ['window', 'document', 'localStorage', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'HTMLElement', 'HTMLVideoElement', 'ResizeObserver']
   const previous = globals.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
   for (const name of globals) {
     Object.defineProperty(globalThis, name, {configurable: true, writable: true, value: name === 'window' ? dom.window : dom.window[name]})
@@ -301,10 +301,18 @@ async function fullscreenFixture(platform) {
     disconnect() {}
   }
   window.matchMedia = media => ({media, matches: media === '(prefers-reduced-motion: reduce)', addEventListener() {}, removeEventListener() {}})
+  dom.window.HTMLElement.prototype.scrollTo = function ({top}) {
+    this.scrollTop = top
+  }
   localStorage.setItem('lyrics-media-mode', 'video')
   const fixture = globalThis.mediaLayout
   fixture.compact = platform === 'phone'
   fixture.state = {current: playbackTrack(1), status: 'paused', durationSeconds: 240, progressSeconds: 0, repeatMode: 'all'}
+  fixture.captions = captions
+  fixture.state.seek = seconds => {
+    fixture.state.progressSeconds = seconds
+  }
+  fixture.state.toggle = () => {}
   fixture.session = 1
   fixture.native = []
   const pending = new Map()
@@ -337,6 +345,10 @@ async function fullscreenFixture(platform) {
     showCover: () => fireEvent.click(query(large ? '[data-focus="player-music"]' : '.video-mode-toggle')),
     cover: () => Boolean(query(large ? '.large-player-cover' : '[data-media-mode="cover"]')),
     close,
+    setPosition(seconds) {
+      fixture.state.progressSeconds = seconds
+      view.rerender(tree(true))
+    },
     setTrack(track, {offline = false, status = 'paused'} = {}) {
       fixture.state.current = track
       fixture.state.status = status
@@ -482,5 +494,45 @@ for (const platform of ['desktop', 'phone', 'car']) {
     assert.equal(f.fullscreen(), false)
     assert.ok(f.cover())
     assert.equal(localStorage.getItem('lyrics-media-mode'), 'cover')
+  })
+}
+
+for (const platform of ['phone', 'car']) {
+  test(`the ${platform} lyrics viewport mounts only nearby cues and seeks using the browsed global index`, async t => {
+    const lines = Array.from({length: 20_000}, (_, index) => ({timeMs: index * 1500, endTimeMs: index * 1500 + 1200, text: `片段 ${index}`}))
+    const f = await fullscreenFixture(platform, lines)
+    t.after(() => f.cleanup())
+    const car = platform === 'car'
+    if (car) fireEvent.click(f.query('.large-player-modes > button:nth-child(2)'))
+    f.setPosition(6000)
+    const scroller = f.query(car ? '.large-lyric-window' : '.lyrics-scroll')
+    const selector = '[data-lyric-index]'
+    const row = index => scroller.querySelector(`[data-lyric-index="${index}"]`)
+    await waitFor(() => assert.ok(row(4000)?.classList.contains('active')))
+    assert.equal(row(0), null)
+    assert.equal(scroller.querySelectorAll(selector).length, 160)
+
+    // jsdom has no layout. Supply row rectangles and simulate a scroll large
+    // enough to leave the mounted window and land well inside a spacer.
+    const height = 400
+    const pitch = car ? 50 : 60
+    const ratio = car ? 0.5 : 0.42
+    Object.defineProperty(scroller, 'clientHeight', {value: height})
+    const prototype = scroller.ownerDocument.defaultView.HTMLElement.prototype
+    const originalRect = prototype.getBoundingClientRect
+    prototype.getBoundingClientRect = function () {
+      if (!this.hasAttribute('data-lyric-index')) return originalRect.call(this)
+      const top = Number(this.dataset.lyricIndex) * pitch - scroller.scrollTop
+      return {top, bottom: top + pitch, height: pitch}
+    }
+    scroller.scrollTop = 4000 * pitch - height * ratio + pitch / 2
+    fireEvent.wheel(scroller, {deltaY: 100})
+    scroller.scrollTop = 12_000 * pitch - height * ratio + pitch / 2
+    fireEvent.scroll(scroller)
+    assert.equal(row(4000), null)
+    assert.equal(scroller.querySelectorAll(selector).length, 160)
+    assert.match(row(12_000).textContent, /片段 12000/)
+    fireEvent.click(row(12_000))
+    assert.equal(f.fixture.state.progressSeconds, 18_000)
   })
 }

@@ -8,7 +8,7 @@ import {useVisibilityRules} from '../../services/contentVisibility'
 import {accountQueryKey} from '../../services/queryKeys'
 import {useQueryClient} from '@tanstack/react-query'
 import {ExtensionCommands} from '../plugins/Contributions'
-import {Captions, Download, FileText, FolderPlus, ListMusic, ListVideo, Pencil, Play, RefreshCw, Trash2} from '../../shared/icons'
+import {Captions, Download, FileText, FolderPlus, ListChecks, ListMusic, ListVideo, Pencil, Play, RefreshCw, Trash2} from '../../shared/icons'
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 import type {Track} from '../../domain/track'
@@ -148,6 +148,18 @@ export function TrackActionsHost() {
             }}
           >
             <small>{menu.track.title}</small>
+            {menu.startSelection && (
+              <button
+                role="menuitem"
+                onClick={() => {
+                  closeMenu()
+                  menu.startSelection?.()
+                }}
+              >
+                <ListChecks size={17} />
+                多选
+              </button>
+            )}
             {menu.removeDownload && (
               <button
                 role="menuitem"
@@ -187,7 +199,7 @@ export function TrackActionsHost() {
                 }}
               >
                 <ListVideo size={15} />
-                {menu.linkedVideo ? '查看分 P' : '查看选集'}
+                {menu.linkedVideo ? '查看分 P' : '查看分集'}
               </button>
             )}
             {menu.replaceVideo && (

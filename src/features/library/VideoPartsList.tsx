@@ -33,6 +33,7 @@ export function VideoPartsList({
   videoCollection = false,
   locateCurrent = false,
   onOpenParts,
+  onStartSelection,
   playbackTracks = tracks,
   queueSource,
   totalCount,
@@ -61,6 +62,7 @@ export function VideoPartsList({
   readonly videoCollection?: boolean
   readonly locateCurrent?: boolean
   readonly onOpenParts?: (track: Track) => void
+  readonly onStartSelection?: () => void
   readonly queueSource?: QueueSource
   readonly playbackTracks?: Track[]
   readonly tracks: Track[]
@@ -125,6 +127,11 @@ export function VideoPartsList({
   const standaloneSelection = useTrackSelection(videoCollection ? [] : visibleTracks.map(withOverrides))
   const multipart = useMultipartSelection(videoCollection ? visibleTracks.map(track => (known.has(track.source.bvid) || track.partCount === 1 ? withOverrides(track) : {...withOverrides(track), resolveParts: true})) : [], known)
   const selection = videoCollection ? multipart : standaloneSelection
+  const startSelection = (id?: string) => {
+    onStartSelection?.()
+    if (id === undefined) selection.enter()
+    else selection.enterWith(id)
+  }
   const resolveTracks: ResolveSelectedTracks = async (selected, current) => {
     const result = await resolveSelectedTracks(selected, current)
     return result && {...result, tracks: result.tracks.filter(include).map(withOverrides)}
@@ -138,7 +145,7 @@ export function VideoPartsList({
     <div className="video-parts-actions inline-action-group">
       {extraListActions}
       {scope && <VisibilityControls scope={scope} rules={rules} shown={manage} exitLabel={toolbar ? '完成' : undefined} onShow={shown => setShownScope(shown ? scope : undefined)} tracks={managementTracks} hiddenCount={tracks.filter(rowHidden).length} />}
-      <button type="button" className="collection-flat-button inline-action" aria-label="多选" title="多选" disabled={!visibleTracks.length} onClick={selection.enter}>
+      <button type="button" className="collection-flat-button inline-action" aria-label="多选" title="多选" disabled={!visibleTracks.length} onClick={() => startSelection()}>
         <ListChecks />
         <span>多选</span>
       </button>
@@ -208,6 +215,7 @@ export function VideoPartsList({
               selecting={selection.selecting}
               checked={videoCollection ? multipart.state(track) : standaloneSelection.ids.has(track.id)}
               onSelect={() => selection.toggle(track.id)}
+              startSelection={() => startSelection(track.id)}
               multipart={videoCollection && selection.selecting ? multipart : undefined}
               knownParts={known.get(track.source.bvid)}
               expanded={expandedVideo === track.source.bvid}
@@ -243,6 +251,7 @@ function VideoPartsRow({
   selecting,
   checked,
   onSelect,
+  startSelection,
   multipart,
   knownParts,
   expanded,
@@ -267,6 +276,7 @@ function VideoPartsRow({
   readonly selecting: boolean
   readonly checked: boolean | 'mixed'
   readonly onSelect: () => void
+  readonly startSelection: () => void
   readonly multipart?: MultipartSelection
   readonly knownParts?: Track[]
   readonly expanded: boolean
@@ -304,7 +314,7 @@ function VideoPartsRow({
       void usePlayerStore.getState().playFromList(queue, target.id, queueSource)
     }
   }
-  const actions = {openParts, play, visibilityScope, editLyrics}
+  const actions = {openParts, play, visibilityScope, editLyrics, startSelection}
   const duration = track.durationSeconds || (count === 1 ? pages?.[0]?.durationSeconds : undefined)
   const title = videoCollection && !track.titleOverridden ? track.videoTitle || track.title : track.title
   const disclosure = useMultipartDisclosure(title, expanded, onExpand, `expand-${track.id}`)
@@ -314,8 +324,7 @@ function VideoPartsRow({
     event.preventDefault()
     event.stopPropagation()
     if (selecting) return
-    if (isMobile && openParts) openParts()
-    else showTrackMenu(event, actionTrack, undefined, playbackTracks, actions)
+    showTrackMenu(event, actionTrack, undefined, playbackTracks, actions)
   }
   const rowActions = (
     <TrackSelectionSlot selecting={selecting} checked={checked} title={title} onSelect={onSelect}>

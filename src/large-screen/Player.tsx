@@ -31,6 +31,7 @@ import {VideoStartup} from '../features/lyrics/VideoStartup'
 import {WordLyric} from '../features/lyrics/WordLyric'
 import {hasTimedLyrics, lyricSupplementModes, nextLyricSupplement, type LyricSupplement} from '../domain/lrc'
 import {storedLyricLines, lyricAt} from '../domain/lyricTimeline'
+import {useLyricWindow} from '../features/lyrics/useLyricWindow'
 import {useBiliSubtitles} from '../features/lyrics/useBiliSubtitles'
 import {useAutoLyricAlignment} from '../features/lyrics/useAutoLyricAlignment'
 import {roundedLyricBias} from '../features/lyrics/biasWriter'
@@ -700,6 +701,7 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
   const viewport = useRef<HTMLElement>(null),
     scroll = useRef<HTMLDivElement>(null),
     [viewportSize, setViewportSize] = useState({width: 0, height: 0, fontSize: 0})
+  const [windowBrowsing, setWindowBrowsing] = useState(false)
   const browsing = useRef(false),
     resumeTimer = useRef(0),
     [browseRevision, setBrowseRevision] = useState(0)
@@ -707,10 +709,16 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
   const resumeFollowing = () => {
     clearTimeout(resumeTimer.current)
     browsing.current = false
+    setWindowBrowsing(false)
     setFocusedIndex(null)
     setBrowseRevision(n => n + 1)
   }
   const pauseFollowing = () => {
+    if (!browsing.current && lyricRange.windowed && scroll.current) {
+      scroll.current.scrollTo({top: scroll.current.scrollTop, behavior: 'instant'})
+      lyricRange.updateBrowse()
+      setWindowBrowsing(true)
+    }
     browsing.current = true
     clearTimeout(resumeTimer.current)
   }
@@ -734,7 +742,7 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
   }, [density, fullStage, lines.length])
   useEffect(() => {
     resumeFollowing()
-  }, [track.id, stored.data, fullStage])
+  }, [track.id, stored.data, captions.lines, fullStage])
   useEffect(() => {
     setChooserOpen(false)
     setBiasOpen(false)
@@ -771,6 +779,7 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
     }
   }
   const rowHeight = Math.max(44, (viewportHeight - (rows - 1) * 6) / rows)
+  const lyricRange = useLyricWindow(lines, focusedIndex ?? index, windowBrowsing, scroll, rowHeight + 6, 0.5)
   const lastCentered = useRef('')
   useLayoutEffect(() => {
     if (!timed || browsing.current) return
@@ -784,10 +793,11 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
     // Lyrics follow the song, so line changes stay smooth even under reduced
     // motion (the car edition runs with "best performance" a lot). Only the
     // first centering of a new track/lyric identity jumps.
-    if (lastCentered.current === identity) container.scrollTo({top: next, behavior: 'smooth'})
+    const distant = lyricRange.windowed && Math.abs(next - container.scrollTop) > container.clientHeight * 3
+    if (lastCentered.current === identity && !distant) container.scrollTo({top: next, behavior: 'smooth'})
     else container.scrollTop = next
     lastCentered.current = identity
-  }, [timed, index, focusedIndex, lines, viewportWidth, viewportHeight, fontSize, rows, supplementMode, browseRevision, track.id, fullStage])
+  }, [timed, index, focusedIndex, lines, viewportWidth, viewportHeight, fontSize, rows, supplementMode, browseRevision, track.id, fullStage, lyricRange.windowed])
   const tools = (
     <div className="large-lyrics-tools">
       {!captions.lines && supplementModes.length > 1 && (
@@ -826,6 +836,7 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
           className="large-lyric-window"
           role="presentation"
           data-supplement={supplementMode}
+          data-windowed={lyricRange.windowed || undefined}
           style={{'--large-lyric-row-height': `${rowHeight}px`, '--large-lyric-inset': `${timed ? Math.max(0, (viewportHeight - rowHeight) / 2) : 0}px`} as CSSProperties}
           onPointerDown={e => {
             gesture.current = {y: e.clientY, moved: false}
@@ -846,7 +857,10 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
             resumeLater()
           }}
           onScroll={() => {
-            if (browsing.current) resumeLater()
+            if (browsing.current) {
+              lyricRange.updateBrowse()
+              resumeLater()
+            }
           }}
           onClickCapture={e => {
             if (gesture.current.moved && e.detail > 0) {
@@ -865,31 +879,37 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
             e.stopPropagation()
             clearTimeout(resumeTimer.current)
             browsing.current = false
+            setWindowBrowsing(false)
             destination.focus({preventScroll: true})
             setFocusedIndex(next)
           }}
         >
-          {lines.map((line, at) => (
-            <Line
-              key={`${at}:${line.timeMs}`}
-              data-lyric-index={at}
-              className={`large-lyric-line${timed && at === index ? ' active' : timed && at < index ? ' past' : ''}`}
-              aria-current={timed && at === index ? 'true' : undefined}
-              onClick={
-                timed
-                  ? () => {
-                      resumeFollowing()
-                      usePlayerStore.getState().seek((line.timeMs + bias) / 1000)
-                    }
-                  : undefined
-              }
-            >
-              <span className="large-lyric-original">
-                <WordLyric line={line} active={timed && at === index} timeMs={clock()} clock={playing ? clock : undefined} />
-              </span>
-              {supplementMode !== 'off' && line[supplementMode] && <span className="large-lyric-secondary">{line[supplementMode]}</span>}
-            </Line>
-          ))}
+          {lyricRange.topSpacerPx > 0 && <div aria-hidden="true" style={{flex: 'none', height: lyricRange.topSpacerPx - 6}} />}
+          {lines.slice(lyricRange.start, lyricRange.end).map((line, offset) => {
+            const at = lyricRange.start + offset
+            return (
+              <Line
+                key={`${at}:${line.timeMs}`}
+                data-lyric-index={at}
+                className={`large-lyric-line${timed && at === index ? ' active' : timed && at < index ? ' past' : ''}`}
+                aria-current={timed && at === index ? 'true' : undefined}
+                onClick={
+                  timed
+                    ? () => {
+                        resumeFollowing()
+                        usePlayerStore.getState().seek((line.timeMs + bias) / 1000)
+                      }
+                    : undefined
+                }
+              >
+                <span className="large-lyric-original">
+                  <WordLyric line={line} active={timed && at === index} timeMs={clock()} clock={playing ? clock : undefined} />
+                </span>
+                {supplementMode !== 'off' && line[supplementMode] && <span className="large-lyric-secondary">{line[supplementMode]}</span>}
+              </Line>
+            )
+          })}
+          {lyricRange.bottomSpacerPx > 0 && <div aria-hidden="true" style={{flex: 'none', height: lyricRange.bottomSpacerPx - 6}} />}
         </div>
       ) : (
         <div className="large-lyrics-empty">

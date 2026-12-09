@@ -631,6 +631,7 @@ html[data-layout="large"],html[data-layout="large"] body,html[data-layout="large
 .large-card-art>.artwork[data-artwork-wide] { border:0; }
 .large-lyric-window { position:relative;display:flex;flex-direction:column;align-items:stretch;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;padding-top:var(--large-lyric-inset,0px);padding-bottom:var(--large-lyric-inset,0px);touch-action:pan-y; }
 .large-lyric-window::-webkit-scrollbar { display:none; }
+.large-lyric-window[data-windowed] { overflow-anchor:none; }
 [data-layout="large"] .large-lyric-window>.large-lyric-line { flex:none;width:100%;min-height:var(--large-lyric-row-height,64px)!important;max-height:none;overflow:visible;touch-action:pan-y; }
 .large-lyric-window>.large-lyric-line.active .large-lyric-original { color:var(--lyric-active,var(--cyan)); }
 

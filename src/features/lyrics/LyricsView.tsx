@@ -67,6 +67,7 @@ import {createBiasWriter, roundedLyricBias} from './biasWriter'
 import {LyricsBiasControl} from './LyricsBiasControl'
 import {useAutoLyricAlignment} from './useAutoLyricAlignment'
 import {createLyricSpringController, lyricAnchorRatio, lyricInterludeState, lyricLineVisual, lyricScrollTarget} from './appleLyricMotion'
+import {useLyricWindow} from './useLyricWindow'
 
 const danmakuDensityLabels = ['1/8', '1/4', '1/2', '全屏']
 
@@ -158,7 +159,8 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const [loading, setLoading] = useState(false)
   const subtitles = useBiliSubtitles()
   const [error, setError] = useState('')
-  const lineRefs = useRef<Array<HTMLParagraphElement | null>>([])
+  const lineRefs = useRef(new Map<number, HTMLParagraphElement>())
+  const getLine = (index: number) => lineRefs.current.get(index)
   const scrollRef = useRef<HTMLDivElement>(null)
   const scrollContentRef = useRef<HTMLDivElement>(null)
   const offline = isPlaybackOffline(useOfflinePlayback(state => state.offline))
@@ -272,6 +274,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   }, [])
   const springRef = useRef<ReturnType<typeof createLyricSpringController> | null>(null)
   if (!springRef.current) springRef.current = createLyricSpringController()
+  const releaseFollowMotion = useCallback(() => springRef.current?.releaseForUserScroll(), [])
   const prevActiveRef = useRef(-1)
   const anchorRatio = lyricAnchorRatio(compact)
   const anchorRatioRef = useRef(anchorRatio)
@@ -285,32 +288,6 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     },
     []
   )
-  const updateBrowseLine = () => {
-    if (!scrollRef.current) return
-    browseActivityRef.current = Date.now()
-    const scroll = scrollRef.current,
-      anchor = scroll.getBoundingClientRect().top + scroll.clientHeight * anchorRatioRef.current
-    let closest = -1,
-      distance = Infinity
-    lineRefs.current.forEach((line, index) => {
-      if (!line) {
-        return
-      }
-      const rect = line.getBoundingClientRect(),
-        delta = Math.abs(rect.top + rect.height / 2 - anchor)
-      if (delta < distance) {
-        distance = delta
-        closest = index
-      }
-    })
-    setBrowseIndex(closest)
-  }
-  const browseLyrics = () => {
-    springRef.current?.releaseForUserScroll()
-    browseActivityRef.current = Date.now()
-    setBrowsingLyrics(true)
-    updateBrowseLine()
-  }
   const [hoveredLine, setHoveredLine] = useState<number | null>(null)
   const [biasActivity, setBiasActivity] = useState(0)
   const storedRef = useRef(stored)
@@ -624,6 +601,34 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const clockIndex = useLyricClockIndex(displayLines, liveClock?.() ?? lyricTimeMs, liveClock)
   // Hold the highlighted line through gaps until the next line starts.
   const activeIndex = subtitles.lines || syncedLyrics ? clockIndex : -1
+  const lyricRange = useLyricWindow(displayLines, timingPreview ? (hoveredLine ?? activeIndex) : activeIndex, browsingLyrics, scrollRef, compact ? 60 : 72, anchorRatio, releaseFollowMotion)
+  const browseTarget = lyricRange.windowed ? lyricRange.browseIndex : browseIndex
+  const updateBrowseLine = () => {
+    const scroll = scrollRef.current
+    if (!scroll) return
+    browseActivityRef.current = Date.now()
+    if (lyricRange.windowed) {
+      lyricRange.updateBrowse()
+      return
+    }
+    const anchor = scroll.getBoundingClientRect().top + scroll.clientHeight * anchorRatioRef.current
+    let closest = -1,
+      distance = Infinity
+    lineRefs.current.forEach((line, index) => {
+      const rect = line.getBoundingClientRect(),
+        delta = Math.abs(rect.top + rect.height / 2 - anchor)
+      if (delta < distance || (delta === distance && index < closest)) {
+        distance = delta
+        closest = index
+      }
+    })
+    setBrowseIndex(closest)
+  }
+  const browseLyrics = () => {
+    releaseFollowMotion()
+    setBrowsingLyrics(true)
+    updateBrowseLine()
+  }
   const interludeBefore = usePlayerStore(state => (open && clickableLyrics && !browsingLyrics ? lyricInterludeState(displayLines, state.progressSeconds * 1000 - biasMs)?.beforeIndex : undefined))
 
   useLayoutEffect(() => {
@@ -632,7 +637,6 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     prevActiveRef.current = -1
     instantCenter.current = true
     seekCenter.current = false
-    lineRefs.current.length = displayLines.length
     springRef.current?.stop()
   }, [current?.id, displayLines])
   useEffect(() => {
@@ -661,7 +665,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
       const active = content?.querySelector<HTMLParagraphElement>('p.active')
       if (content && active && !scroll.matches('.lyrics-timing-preview:hover')) {
         const target = lyricScrollTarget(content.offsetTop + active.offsetTop, active.offsetHeight, scroll.clientHeight, ratio)
-        springRef.current?.animate(scroll, content, target, lineRefs.current, -1, -1, true)
+        springRef.current?.animate(scroll, content, target, getLine, -1, -1, true)
       }
     }
     const observer = new ResizeObserver(syncSpacers)
@@ -682,18 +686,19 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     // drops the decorative per-line cascade; lyrics.css drops the rest.
     const instant = instantCenter.current || seekChangedLine || biasOpen
     if (seekChangedLine) seekCenter.current = false
-    const line = lineRefs.current[activeIndex]
+    const line = getLine(activeIndex)
     if (line) {
       const target = lyricScrollTarget(content.offsetTop + line.offsetTop, line.offsetHeight, scroll.clientHeight, anchorRatio)
       const currentTime = displayLines[activeIndex].timeMs
       const previousTime = displayLines[activeIndex - 1]?.timeMs ?? -Infinity
       const nextTime = displayLines[activeIndex + 1]?.timeMs ?? Infinity
       const intervalMs = Math.min(currentTime - previousTime, nextTime - currentTime) / usePlayerStore.getState().rate
-      springRef.current?.animate(scroll, content, target, lineRefs.current, activeIndex, prevActiveRef.current, instant, intervalMs, reduced || isOHOS)
+      const distant = lyricRange.windowed && Math.abs(target - scroll.scrollTop) > scroll.clientHeight * 3
+      springRef.current?.animate(scroll, content, target, getLine, activeIndex, prevActiveRef.current, instant || distant, intervalMs, reduced || isOHOS)
       prevActiveRef.current = activeIndex
       instantCenter.current = false
     } else if (activeIndex < 0 && displayLines.length > 0 && (instant || prevActiveRef.current >= 0)) {
-      springRef.current?.animate(scroll, content, 0, lineRefs.current, -1, -1, true)
+      springRef.current?.animate(scroll, content, 0, getLine, -1, -1, true)
       prevActiveRef.current = -1
       instantCenter.current = false
     }
@@ -1198,7 +1203,8 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
         onPointerLeave={() => setHoveredLine(null)}
         className={`lyrics-scroll${timingPreview ? ' lyrics-timing-preview' : ''}`}
         data-browsing={browsingLyrics || undefined}
-        aria-live="polite"
+        style={lyricRange.windowed ? ({'--lyric-window-top': `${lyricRange.topSpacerPx}px`, '--lyric-window-bottom': `${lyricRange.bottomSpacerPx}px`} as CSSProperties) : undefined}
+        aria-live={lyricRange.windowed ? undefined : 'polite'}
       >
         {loading && !displayLines.length ? (
           <div className="lyrics-status">
@@ -1207,7 +1213,8 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
           </div>
         ) : displayLines.length ? (
           <div className="lyric-scroll-content" ref={scrollContentRef}>
-            {displayLines.map((line, index) => {
+            {displayLines.slice(lyricRange.start, lyricRange.end).map((line, offset) => {
+              const index = lyricRange.start + offset
               const visual = lyricLineVisual(index, activeIndex, browsingLyrics || timingPreview)
               const showInterlude = interludeBefore === index && index > activeIndex
               const active = index === activeIndex
@@ -1238,12 +1245,14 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
                   {showInterlude && <LyricInterlude lines={displayLines} biasMs={biasMs} />}
                   <p
                     ref={node => {
-                      lineRefs.current[index] = node
+                      if (node) lineRefs.current.set(index, node)
+                      else lineRefs.current.delete(index)
                     }}
+                    data-lyric-index={lyricRange.windowed ? index : undefined}
                     style={{'--lyric-blur': isOHOS ? undefined : `${visual.blurPx}px`, '--lyric-opacity': String(visual.opacity)} as CSSProperties}
                     data-lyric-clickable={clickableLyrics || undefined}
                     data-playback-space-pointer={(!timingPreview && clickableLyrics) || undefined}
-                    className={`${index === activeIndex ? 'active' : index < activeIndex ? 'past' : ''}${timingPreview && hoveredLine === index ? ' timing-target' : ''}${browsingLyrics && clickableLyrics && browseIndex === index ? ' browse-target' : ''}`}
+                    className={`${index === activeIndex ? 'active' : index < activeIndex ? 'past' : ''}${timingPreview && hoveredLine === index ? ' timing-target' : ''}${browsingLyrics && clickableLyrics && browseTarget === index ? ' browse-target' : ''}`}
                     onPointerEnter={
                       timingPreview
                         ? event => {
@@ -1260,7 +1269,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
                       </span>
                       {supplementMode !== 'off' && line[supplementMode] && <span className="lyric-secondary">{line[supplementMode]}</span>}
                     </span>
-                    {browsingLyrics && clickableLyrics && browseIndex === index && (
+                    {browsingLyrics && clickableLyrics && browseTarget === index && (
                       <button
                         type="button"
                         data-playback-space-pointer
