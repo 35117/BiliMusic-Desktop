@@ -4,8 +4,8 @@
 //! the implementation contains no second copy of a limit. Changing a value
 //! means changing the document, the issue and this table in the same review.
 //! Parameters that only the upload, GC and migration paths can enforce
-//! (write payload, object count, GC grace, migration headroom) are added here
-//! together with the code that consumes them.
+//! (upload TTL, write payload, object count, GC grace, migration headroom) are
+//! added here together with the code that consumes them.
 
 /// Largest UTF-8 encoded object key, in bytes. Longer keys are rejected with
 /// `invalid_argument` before they reach SQLite.
@@ -22,6 +22,3 @@ pub(super) const DEFAULT_QUOTA_BYTES: u64 = 20 * 1024 * 1024;
 /// Upper bound for one chunk. The final chunk of an object may be shorter; the
 /// host picks the 1 MiB chunk size and the 256 KiB floor when it writes.
 pub(super) const MAX_CHUNK_BYTES: u64 = 4 * 1024 * 1024;
-
-/// How long an unfinished upload keeps its temporary data.
-pub(super) const UPLOAD_TTL_SECONDS: i64 = 24 * 60 * 60;

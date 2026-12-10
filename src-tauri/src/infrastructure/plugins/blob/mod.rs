@@ -18,13 +18,9 @@ mod schema;
 
 use rusqlite::Connection;
 use std::{
-    collections::HashSet,
     fs,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
 };
-
-use params::UPLOAD_TTL_SECONDS;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BlobError {
@@ -43,8 +39,10 @@ pub struct BlobStorage {
 
 impl BlobStorage {
     /// Creates the directory layout and the metadata database, then drops
-    /// uploads that outlived `UPLOAD_TTL_SECONDS` together with temporary
-    /// files that no upload row references (for example after a crash).
+    /// every unfinished upload and its temporary file. An upload only lives in
+    /// the process that created it: the SDK has no resume call, so rows and
+    /// files left by a crash or a previous launch can never be finished and
+    /// only occupy quota until the TTL task would expire them.
     ///
     /// Startup treats a failure as "Blob unavailable" and keeps the rest of the
     /// app running; no plugin content is touched.
@@ -78,48 +76,24 @@ impl BlobStorage {
     }
 
     fn clean_uploads(&self, connection: &Connection) -> Result<(), BlobError> {
-        let cutoff = now() - UPLOAD_TTL_SECONDS;
         connection
-            .execute("DELETE FROM blob_upload WHERE created_at <= ?1", [cutoff])
+            .execute("DELETE FROM blob_upload", [])
             .map_err(BlobError::Database)?;
-        let mut statement = connection
-            .prepare("SELECT id FROM blob_upload")
-            .map_err(BlobError::Database)?;
-        let live: HashSet<String> = statement
-            .query_map([], |row| row.get(0))
-            .map_err(BlobError::Database)?
-            .collect::<rusqlite::Result<_>>()
-            .map_err(BlobError::Database)?;
-        drop(statement);
         for entry in fs::read_dir(self.upload_root()).map_err(BlobError::Io)? {
-            let path = entry.map_err(BlobError::Io)?.path();
-            let live_file = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| live.contains(name));
-            if !live_file {
-                remove_leftover(&path);
-            }
+            remove_leftover(&entry.map_err(BlobError::Io)?.path());
         }
         Ok(())
     }
 }
 
-/// Upload bodies are host-chosen names, so anything unrecognized, including a
-/// stray directory, is garbage from an interrupted upload.
+/// Upload bodies are host-chosen names, so anything left in `uploads/` after a
+/// crash, including a stray directory, is garbage.
 fn remove_leftover(path: &Path) {
     if path.is_dir() {
         let _ = fs::remove_dir_all(path);
     } else {
         let _ = fs::remove_file(path);
     }
-}
-
-fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_secs() as i64)
-        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -273,23 +247,19 @@ mod tests {
     }
 
     #[test]
-    fn initialize_drops_expired_uploads_and_orphaned_temp_files() {
+    fn initialize_drops_unfinished_uploads_and_their_files() {
         let root = TemporaryRoot::new();
         root.storage();
         let connection = root.connection();
-        let now = now();
-        let upload = |id: &str, created_at: i64| {
-            connection
-                .execute(
-                    "INSERT INTO blob_upload (id, plugin_id, namespace, key, created_at)
-                     VALUES (?1, 'demo.plugin', 'notes', 'body', ?2)",
-                    params![id, created_at],
-                )
-                .unwrap();
-            fs::write(root.0.join("uploads").join(id), b"partial").unwrap();
-        };
-        upload("live", now);
-        upload("expired", now - UPLOAD_TTL_SECONDS - 1);
+        connection
+            .execute(
+                "INSERT INTO blob_upload (id, plugin_id, namespace, key, created_at)
+                 VALUES ('abandoned', 'demo.plugin', 'notes', 'body', 0)",
+                [],
+            )
+            .unwrap();
+        let abandoned = root.0.join("uploads").join("abandoned");
+        fs::write(&abandoned, b"partial").unwrap();
         let orphan = root.0.join("uploads").join("orphan");
         fs::write(&orphan, b"partial").unwrap();
         drop(connection);
@@ -297,16 +267,11 @@ mod tests {
         root.storage();
 
         let connection = root.connection();
-        let uploads: Vec<String> = connection
-            .prepare("SELECT id FROM blob_upload")
-            .unwrap()
-            .query_map([], |row| row.get(0))
-            .unwrap()
-            .collect::<rusqlite::Result<_>>()
+        let uploads: i64 = connection
+            .query_row("SELECT count(*) FROM blob_upload", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(uploads, ["live"]);
-        assert!(root.0.join("uploads").join("live").is_file());
-        assert!(!root.0.join("uploads").join("expired").exists());
+        assert_eq!(uploads, 0);
+        assert!(!abandoned.exists());
         assert!(!orphan.exists());
     }
 }
