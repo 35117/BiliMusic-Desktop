@@ -2,6 +2,7 @@ mod desktop;
 mod desktop_trust;
 mod executable_package;
 mod icon_themes;
+pub(crate) mod limits_generated;
 mod permissions_generated;
 mod private_storage;
 pub(crate) mod providers;
@@ -14,7 +15,7 @@ mod webview;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 #[cfg(test)]
-use schema::PACKAGE_LIMIT;
+use limits_generated::MANIFEST_BYTES;
 use schema::{Catalog, Contribution, Entry, Package, Release, verify_package};
 use semver::Version;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -377,7 +378,7 @@ impl PluginRegistry {
         let mut downloaded = None;
         for origin in &self.origins {
             if let Some(bytes) = self
-                .fetch(origin, &path, release.size.min(PACKAGE_LIMIT))
+                .fetch(origin, &path, release.size.min(MANIFEST_BYTES))
                 .await
                 && let Some(package) = verify_package(&bytes, entry, release)
             {

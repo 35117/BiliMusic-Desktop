@@ -9,7 +9,7 @@ import {buildProject, sdkRoot, testProject, validateProject} from './project.mjs
 
 const templates = fileURLToPath(new URL('./templates', import.meta.url))
 const {HOST_API_VERSION, PLUGIN_PLATFORMS, validateManifest} = contract
-const distribution = ['LICENSE', 'contract.mjs', 'contract.d.mts', 'dist', 'package.json', 'permissions.mjs', 'permissions.d.mts', 'sdk.mjs', 'sdk.d.mts', 'view.mjs', 'view.d.mts', 'theme.mjs', 'theme.d.mts', 'webview.mjs', 'webview.d.mts']
+const distribution = ['LICENSE', 'contract.mjs', 'contract.d.mts', 'dist', 'limits.mjs', 'limits.d.mts', 'package.json', 'permissions.mjs', 'permissions.d.mts', 'sdk.mjs', 'sdk.d.mts', 'view.mjs', 'view.d.mts', 'theme.mjs', 'theme.d.mts', 'webview.mjs', 'webview.d.mts']
 const json = value => `${JSON.stringify(value, null, 2)}\n`
 const publishHelp = `publish [project] [--release-url https://…/plugin.bmplugin] [--repo owner/name]
   [--author-name name] [--repository https://…] [--support-url https://…]

@@ -1,3 +1,4 @@
+use super::limits_generated;
 use super::permissions_generated::{PERMISSIONS, static_platform_permission};
 use super::schema::{self, Author, Platform, Revocation};
 use super::service::ServiceDescriptor;
@@ -11,9 +12,6 @@ use std::{
     sync::Arc,
 };
 
-pub(super) const ARCHIVE_LIMIT: usize = 16 * 1024 * 1024;
-const CONTENT_LIMIT: usize = 64 * 1024 * 1024;
-const FILE_LIMIT: usize = 2048;
 const BMPLUGIN: &str = "bmplugin/1";
 const DECLARATION: &str = "declaration/1";
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
@@ -293,7 +291,7 @@ impl DesktopRelease {
             && (self.dependencies.is_empty() || self.host_api_version == 2 && self.executable())
             && valid_dependencies(&self.dependencies, &self.platforms)
             && schema::lower_hex(&self.sha256, 64)
-            && (1..=ARCHIVE_LIMIT).contains(&self.size);
+            && (1..=limits_generated::ARCHIVE_BYTES).contains(&self.size);
         common
             && match (self.format.as_str(), self.host_api_version) {
                 (BMPLUGIN, 1 | 2) => {
@@ -305,7 +303,7 @@ impl DesktopRelease {
                 }
                 (DECLARATION, 1) => {
                     self.min_web_view.is_none()
-                        && self.size <= schema::PACKAGE_LIMIT
+                        && self.size <= limits_generated::MANIFEST_BYTES
                         && self.permissions.is_array()
                 }
                 _ => true,
@@ -508,7 +506,7 @@ pub(super) fn verify_executable(
     }
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
     if archive.is_empty()
-        || archive.len() > FILE_LIMIT
+        || archive.len() > limits_generated::FILE_COUNT
         || archive.has_duplicate_names()
         || archive.has_overlapping_entries().ok()?
     {
@@ -516,7 +514,7 @@ pub(super) fn verify_executable(
     }
     let mut resources = BTreeMap::new();
     let mut paths = BTreeSet::new();
-    let mut remaining = CONTENT_LIMIT;
+    let mut remaining = limits_generated::EXPANDED_BYTES;
     for index in 0..archive.len() {
         let mut item = archive.by_index(index).ok()?;
         let path = std::str::from_utf8(item.name_raw()).ok()?.to_owned();
@@ -535,7 +533,7 @@ pub(super) fn verify_executable(
             return None;
         }
         let limit = if path == "manifest.json" {
-            remaining.min(schema::PACKAGE_LIMIT)
+            remaining.min(limits_generated::MANIFEST_BYTES)
         } else {
             remaining
         };
