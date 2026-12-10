@@ -10,7 +10,7 @@ use crate::{
         repositories::{
             collections::{self, Collection},
             library::{LibraryRepository, MetadataOverrideSource, TrackInput},
-            lyrics::{LyricsRepository, SaveLyricsInput, StoredLyrics},
+            lyrics::{LyricBiasSource, LyricsRepository, SaveLyricsInput, StoredLyrics},
             playlists::{FAVORITES_PLAYLIST_ID, PlaylistRepository},
             track_cleanup::collect_unreferenced,
         },
@@ -360,8 +360,14 @@ fn update_lyrics(
             if milliseconds.unsigned_abs() > 86_400_000 {
                 return Err(invalid("歌词偏移超出范围"));
             }
-            LyricsRepository::set_bias_if_current(c, id, milliseconds, &current)
-                .map_err(database_error)
+            LyricsRepository::set_bias_if_current(
+                c,
+                id,
+                milliseconds,
+                LyricBiasSource::Manual,
+                &current,
+            )
+            .map_err(database_error)
         }
     }
 }

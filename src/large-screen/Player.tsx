@@ -683,7 +683,7 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
     client.setQueryData(key, latest)
     if (latest) window.dispatchEvent(new CustomEvent('bilimusic-lyric-bias', {detail: latest}))
   }
-  const autoAlignment = useAutoLyricAlignment({track, stored: stored.data, lines, enabled: biasOpen && canAdjustBias && !biasBusy, onAligned: () => setBiasError(''), onConflict: applyBiasConflict})
+  const autoAlignment = useAutoLyricAlignment({track, stored: stored.data, lines, enabled: false, manualEnabled: biasOpen && canAdjustBias && !biasBusy, biasOpen, onAligned: () => setBiasError(''), onConflict: applyBiasConflict})
   const [supplementPreference, setSupplementPreference] = useState<LyricSupplement>(() => {
     const saved = localStorage.getItem('lyrics-supplement')
     return saved === 'romanization' || saved === 'translation' ? saved : 'off'
@@ -767,7 +767,7 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
     setBiasBusy(true)
     setBiasError('')
     try {
-      const next = await setStoredLyricsBias(track.id, roundedLyricBias(stored.data.biasMs + delta), stored.data)
+      const next = await setStoredLyricsBias(track.id, roundedLyricBias(stored.data.biasMs + delta), stored.data, 'manual')
       if (valid()) window.dispatchEvent(new CustomEvent('bilimusic-lyrics-updated', {detail: next}))
     } catch (error) {
       if (valid()) {
@@ -810,7 +810,13 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
         <span>匹配歌词</span>
       </button>
       {canAdjustBias && (
-        <button aria-label="歌词偏移" onClick={() => setBiasOpen(true)}>
+        <button
+          aria-label="歌词偏移"
+          onClick={() => {
+            autoAlignment.openBiasEditor()
+            setBiasOpen(true)
+          }}
+        >
           <SlidersHorizontal />
           <span>歌词偏移</span>
         </button>

@@ -305,14 +305,14 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   }
   const [biasWriter] = useState(() => {
     return createBiasWriter(
-      (expected, value) => setStoredLyricsBias(expected.trackId, value, expected),
+      (expected, value) => setStoredLyricsBias(expected.trackId, value, expected, 'manual'),
       (expected, _, error) => {
         const current = storedRef.current
         setBiasSaveError(Boolean(error) && !(error instanceof LyricBiasConflict))
         if (error instanceof LyricBiasConflict) {
           applyBiasConflict(error.lyrics)
         } else if (error && current) {
-          const restored = {...current, biasMs: expected.biasMs}
+          const restored = {...current, biasMs: expected.biasMs, biasSource: expected.biasSource}
           storedRef.current = restored
           setStored(restored)
           window.dispatchEvent(new CustomEvent('bilimusic-lyric-bias', {detail: restored}))
@@ -375,9 +375,10 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
       const lyrics = (event as CustomEvent<StoredLyrics>).detail
       if (lyrics.trackId !== current?.id) return
       ++lyricRequest.current
+      const previous = storedRef.current
       storedRef.current = lyrics
       setStored(lyrics)
-      setLines(storedLyricLines(lyrics))
+      if (previous?.writeToken !== lyrics.writeToken || previous?.parsedJson !== lyrics.parsedJson) setLines(storedLyricLines(lyrics))
       setLoading(false)
       setError('')
     }
@@ -567,7 +568,9 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     track: current,
     stored,
     lines,
-    enabled: biasOpen && syncedLyrics && !subtitles.lines,
+    enabled: false,
+    manualEnabled: biasOpen && syncedLyrics && !subtitles.lines,
+    biasOpen,
     onConflict: latest => {
       if (storedRef.current === stored) applyBiasConflict(latest)
     },
@@ -709,7 +712,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     if (!current || !lyrics || lyrics.trackId !== current.id || autoAlignment.busy) return
     const epoch = accountEpoch(),
       playback = usePlayerStore.getState().current
-    const next = {...lyrics, biasMs: roundedLyricBias(lyrics.biasMs + delta)}
+    const next: StoredLyrics = {...lyrics, biasMs: roundedLyricBias(lyrics.biasMs + delta), biasSource: 'manual'}
     storedRef.current = next
     window.dispatchEvent(new CustomEvent('bilimusic-lyric-bias', {detail: next}))
     setStored(next)
@@ -1036,6 +1039,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
                       onClick={() => {
                         close()
                         setHoveredLine(null)
+                        autoAlignment.openBiasEditor()
                         setBiasOpen(true)
                         setBiasActivity(Date.now())
                       }}

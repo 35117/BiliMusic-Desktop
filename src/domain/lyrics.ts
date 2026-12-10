@@ -18,7 +18,9 @@ export type LyricCandidate = {
   romanizedLyrics?: string
 }
 export type LyricSearchResult = {candidates: LyricCandidate[]; warning?: string; verifiedQuery?: SongQuery}
-export type StoredLyrics = {trackId: string; provider: string; providerLyricId: string; rawText: string; parsedJson: string; biasMs: number; selectedManually: boolean; writeToken?: string; accountSession?: string}
+export type LyricBiasSource = 'none' | 'auto' | 'manual'
+
+export type StoredLyrics = {trackId: string; provider: string; providerLyricId: string; rawText: string; parsedJson: string; biasMs: number; biasSource: LyricBiasSource; selectedManually: boolean; writeToken?: string; accountSession?: string}
 
 export const lyricsWereCleared = (lyrics?: StoredLyrics | null) => lyrics?.provider === 'local' && lyrics.providerLyricId === 'cleared'
 

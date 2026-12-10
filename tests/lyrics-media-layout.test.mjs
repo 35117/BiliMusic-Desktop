@@ -16,7 +16,7 @@ const mocks = {
   playerStore: `export const usePlayerStore=selector=>selector(globalThis.mediaLayout.state);usePlayerStore.getState=()=>globalThis.mediaLayout.state;export const logicalPlaybackIdentity=()=>globalThis.mediaLayout.session,playbackClock=()=>globalThis.mediaLayout.state.progressSeconds,playbackRates=[1],reloadCurrentAudioSource=()=>{};`,
   floatingLyrics: `export const useFloatingLyrics=selector=>selector({error:''});`,
   useBiliSubtitles: `export const useBiliSubtitles=()=>({choices:[],toggle(){},active:Boolean(globalThis.mediaLayout.captions),preferred:false,lines:globalThis.mediaLayout.captions});`,
-  useAutoLyricAlignment: `export const useAutoLyricAlignment=()=>({busy:false,message:'',failed:false});`,
+  useAutoLyricAlignment: `export const useAutoLyricAlignment=()=>({busy:false,message:'',failed:false,openBiasEditor(){}});`,
   useSourceTitleMetadata: `export const useSourceTitleMetadata=()=>null;`,
   useArtworkFit: `export const useArtworkFit=()=>({stage:{current:null},onRatio(){}});`,
   mobileAudio: `export const controlMobileAudio=async(...args)=>globalThis.mediaLayout.native?.push(args);`,

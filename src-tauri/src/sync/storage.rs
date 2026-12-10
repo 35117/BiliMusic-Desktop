@@ -1,4 +1,5 @@
 use super::model::*;
+use crate::infrastructure::repositories::lyrics::LyricBiasSource;
 use crate::infrastructure::repositories::track_cleanup::{
     self, LOCAL_TRACK_REFERENCE, SAVED_TRACK_REFERENCE,
 };
@@ -305,7 +306,23 @@ pub fn export(c: &Connection, uid: &str, history: bool) -> Result<Snapshot, Stri
                 },
             );
         }
-        let lyric=c.query_row("SELECT provider,provider_lyric_id,bias_ms,selected_manually FROM lyrics WHERE track_id=?1",[&id],|r|Ok(json!({"id":id,"provider":r.get::<_,String>(0)?,"providerLyricId":r.get::<_,Option<String>>(1)?,"biasMs":r.get::<_,i64>(2)?,"manual":r.get::<_,bool>(3)?}))).optional().map_err(|e|e.to_string())?;
+        let lyric = c.query_row(
+            "SELECT provider,provider_lyric_id,bias_ms,selected_manually,bias_source FROM lyrics WHERE track_id=?1",
+            [&id],
+            |r| {
+                let bias_ms: i64 = r.get(2)?;
+                let bias_source: LyricBiasSource = r.get(4)?;
+                let mut fields = json!({
+                    "id": id, "provider": r.get::<_,String>(0)?, "providerLyricId": r.get::<_,Option<String>>(1)?,
+                    "biasMs": bias_ms, "manual": r.get::<_,bool>(3)?,
+                });
+                // Existing snapshots already represent these two cases through biasMs.
+                if bias_source != LyricBiasSource::from_legacy(bias_ms) {
+                    fields["biasSource"] = json!(bias_source);
+                }
+                Ok(fields)
+            },
+        ).optional().map_err(|e|e.to_string())?;
         if let Some(lyric) = lyric.filter(|v| v["provider"] != "bilibili") {
             s.records.insert(
                 format!("lyric:{id}"),
@@ -394,7 +411,7 @@ pub fn apply_with_inferred_tracks(
                 && s.records.contains_key(&key)
                 && !inferred.contains(&key)
             {
-                tx.execute("INSERT OR REPLACE INTO sync_lyric_archive(track_id,provider,provider_lyric_id,raw_text,parsed_json,bias_ms,selected_manually,updated_at) SELECT track_id,provider,provider_lyric_id,raw_text,parsed_json,bias_ms,selected_manually,updated_at FROM lyrics WHERE track_id=?1",[&id])?;
+                tx.execute("INSERT OR REPLACE INTO sync_lyric_archive(track_id,provider,provider_lyric_id,raw_text,parsed_json,bias_ms,selected_manually,updated_at,bias_source) SELECT track_id,provider,provider_lyric_id,raw_text,parsed_json,bias_ms,selected_manually,updated_at,bias_source FROM lyrics WHERE track_id=?1",[&id])?;
                 tx.execute("DELETE FROM lyrics WHERE track_id=?1", [&id])?;
             }
         }
@@ -581,7 +598,19 @@ pub fn apply_with_inferred_tracks(
                     )?;
                 }
                 "lyric" => {
-                    tx.execute("INSERT INTO lyrics(track_id,provider,provider_lyric_id,raw_text,parsed_json,bias_ms,selected_manually) VALUES(?1,?2,?3,'','[]',?4,?5) ON CONFLICT(track_id) DO UPDATE SET raw_text=CASE WHEN lyrics.provider=excluded.provider AND lyrics.provider_lyric_id IS excluded.provider_lyric_id THEN lyrics.raw_text ELSE '' END,parsed_json=CASE WHEN lyrics.provider=excluded.provider AND lyrics.provider_lyric_id IS excluded.provider_lyric_id THEN lyrics.parsed_json ELSE '[]' END,provider=excluded.provider,provider_lyric_id=excluded.provider_lyric_id,bias_ms=excluded.bias_ms,selected_manually=excluded.selected_manually",params![text(r,"id"),text(r,"provider"),optional(r,"providerLyricId"),number(r,"biasMs"),r.fields.get("manual").and_then(Value::as_bool).unwrap_or(false)])?;
+                    let bias_ms = number(r, "biasMs");
+                    let bias_source = LyricBiasSource::parse(text(r, "biasSource"))
+                        .unwrap_or_else(|| LyricBiasSource::from_legacy(bias_ms));
+                    tx.execute(
+                        "INSERT INTO lyrics(track_id,provider,provider_lyric_id,raw_text,parsed_json,bias_ms,selected_manually,bias_source)
+                         VALUES(?1,?2,?3,'','[]',?4,?5,?6)
+                         ON CONFLICT(track_id) DO UPDATE SET
+                           raw_text=CASE WHEN lyrics.provider=excluded.provider AND lyrics.provider_lyric_id IS excluded.provider_lyric_id THEN lyrics.raw_text ELSE '' END,
+                           parsed_json=CASE WHEN lyrics.provider=excluded.provider AND lyrics.provider_lyric_id IS excluded.provider_lyric_id THEN lyrics.parsed_json ELSE '[]' END,
+                           provider=excluded.provider,provider_lyric_id=excluded.provider_lyric_id,
+                           bias_ms=excluded.bias_ms,selected_manually=excluded.selected_manually,bias_source=excluded.bias_source",
+                        params![text(r,"id"),text(r,"provider"),optional(r,"providerLyricId"),bias_ms,r.fields.get("manual").and_then(Value::as_bool).unwrap_or(false),bias_source.as_str()],
+                    )?;
                 }
                 _ => {}
             }

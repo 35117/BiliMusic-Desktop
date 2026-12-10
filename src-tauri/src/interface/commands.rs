@@ -17,7 +17,7 @@ use crate::infrastructure::repositories::library::{
     LibraryRepository, MetadataPatch, TrackInput, TrackRecord,
 };
 use crate::infrastructure::repositories::lyrics::{
-    LyricsRepository, SaveLyricsInput, StoredLyrics,
+    LyricBiasSource, LyricsRepository, SaveLyricsInput, StoredLyrics,
 };
 use crate::infrastructure::repositories::playlists::{
     FAVORITES_PLAYLIST_ID, PlaylistRecord, PlaylistRepository,
@@ -1075,26 +1075,50 @@ pub fn lyrics_set_bias(
     track_id: String,
     bias_ms: i64,
     expected: StoredLyrics,
+    bias_source: Option<LyricBiasSource>,
 ) -> Result<LyricBiasWrite, CommandError> {
-    if bias_ms.unsigned_abs() > crate::infrastructure::repositories::lyrics::MAX_SAFE_BIAS_MS {
-        return Err(CommandError::validation("歌词偏移数值无效"));
-    }
     let connection = database
         .0
         .lock()
         .map_err(|_| CommandError::database("数据库正忙"))?;
-    check_account_session(&connection, &expected_account_session)?;
-    check_account_session(&connection, &expected.account_session)?;
+    write_lyric_bias(
+        &connection,
+        &expected_account_session,
+        &track_id,
+        bias_ms,
+        &expected,
+        bias_source,
+    )
+}
+
+fn write_lyric_bias(
+    connection: &rusqlite::Connection,
+    expected_account_session: &str,
+    track_id: &str,
+    bias_ms: i64,
+    expected: &StoredLyrics,
+    bias_source: Option<LyricBiasSource>,
+) -> Result<LyricBiasWrite, CommandError> {
+    if bias_ms.unsigned_abs() > crate::infrastructure::repositories::lyrics::MAX_SAFE_BIAS_MS {
+        return Err(CommandError::validation("歌词偏移数值无效"));
+    }
+    check_account_session(connection, expected_account_session)?;
+    check_account_session(connection, &expected.account_session)?;
     if expected.track_id != track_id {
         return Err(CommandError::validation("歌词与当前曲目不一致"));
     }
-    if let Some(lyrics) =
-        LyricsRepository::set_bias_if_current(&connection, &track_id, bias_ms, &expected)
-            .map_err(CommandError::database)?
+    if let Some(lyrics) = LyricsRepository::set_bias_if_current(
+        connection,
+        track_id,
+        bias_ms,
+        bias_source.unwrap_or(LyricBiasSource::Manual),
+        expected,
+    )
+    .map_err(CommandError::database)?
     {
         return Ok(LyricBiasWrite::Saved { lyrics });
     }
-    let lyrics = LyricsRepository::get(&connection, &track_id).map_err(CommandError::database)?;
+    let lyrics = LyricsRepository::get(connection, track_id).map_err(CommandError::database)?;
     Ok(LyricBiasWrite::Conflict { lyrics })
 }
 
@@ -1103,6 +1127,56 @@ pub fn lyrics_set_bias(
 pub enum LyricBiasWrite {
     Saved { lyrics: StoredLyrics },
     Conflict { lyrics: Option<StoredLyrics> },
+}
+
+#[cfg(test)]
+#[test]
+fn lyric_bias_command_persists_auto_and_manual_zero_and_rejects_stale_source() {
+    let c = rusqlite::Connection::open_in_memory().unwrap();
+    crate::infrastructure::migrations::migrate(&c).unwrap();
+    c.execute_batch(
+        "INSERT INTO source_items(id,provider,bvid,cid) VALUES('track','bilibili','BV1',1);
+         INSERT INTO tracks(id,source_item_id,title) VALUES('track','track','Song');
+         INSERT INTO lyrics(track_id,provider,raw_text,parsed_json) VALUES('track','qq','[00:01]line','[]');",
+    ).unwrap();
+    let original = LyricsRepository::get(&c, "track").unwrap().unwrap();
+    let write = |bias, source, expected| {
+        write_lyric_bias(
+            &c,
+            &original.account_session,
+            "track",
+            bias,
+            expected,
+            source,
+        )
+        .unwrap()
+    };
+    let LyricBiasWrite::Saved { lyrics: auto } = write(0, Some(LyricBiasSource::Auto), &original)
+    else {
+        panic!("automatic alignment should be saved");
+    };
+    assert_eq!(auto.bias_ms, 0);
+    assert_eq!(auto.bias_source, LyricBiasSource::Auto);
+    assert_eq!(auto.write_token, original.write_token);
+    assert!(matches!(
+        write(300, None, &original),
+        LyricBiasWrite::Conflict { .. }
+    ));
+    let LyricBiasWrite::Saved { lyrics: adjusted } =
+        write(500, Some(LyricBiasSource::Manual), &auto)
+    else {
+        panic!("manual adjustment should be saved");
+    };
+    assert_eq!(adjusted.bias_ms, 500);
+    assert_eq!(adjusted.bias_source, LyricBiasSource::Manual);
+    assert!(matches!(
+        write(0, None, &adjusted),
+        LyricBiasWrite::Saved { .. }
+    ));
+    let reset = LyricsRepository::get(&c, "track").unwrap().unwrap();
+    assert_eq!(reset.bias_ms, 0);
+    assert_eq!(reset.bias_source, LyricBiasSource::Manual);
+    assert_eq!(serde_json::to_value(reset).unwrap()["biasSource"], "manual");
 }
 
 #[tauri::command]

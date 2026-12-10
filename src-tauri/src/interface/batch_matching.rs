@@ -10,7 +10,7 @@ use crate::{
                 LibraryRepository, MetadataOverride, MetadataOverrideSource, MetadataPatch,
                 TrackInput, TrackRecord,
             },
-            lyrics::{LyricsRepository, SaveLyricsInput, StoredLyrics},
+            lyrics::{LyricBiasSource, LyricsRepository, SaveLyricsInput, StoredLyrics},
         },
     },
     interface::error::CommandError,
@@ -76,13 +76,16 @@ fn token(lyrics: &StoredLyrics) -> String {
             &lyrics.raw_text,
             &lyrics.parsed_json,
             lyrics.bias_ms,
+            lyrics.bias_source,
             lyrics.selected_manually,
         ))
         .expect("lyric snapshot serializes"),
     )
 }
 pub(super) fn protected_lyrics(lyrics: &StoredLyrics) -> bool {
-    lyrics.selected_manually || lyrics.bias_ms != 0 || lyrics.provider == "local"
+    lyrics.selected_manually
+        || lyrics.bias_source == LyricBiasSource::Manual
+        || lyrics.provider == "local"
 }
 fn protected_metadata(metadata: Option<&MetadataOverride>, overwrite_legacy: bool) -> bool {
     match metadata.map(|row| row.source) {
@@ -146,7 +149,7 @@ fn preflight(c: &Connection, track_ids: &[String]) -> Result<BatchMatchPreflight
         "WITH classified AS (
              SELECT m.source,
                     COALESCE(m.source='manual', 0) OR COALESCE(
-                        l.selected_manually<>0 OR l.bias_ms<>0 OR l.provider='local', 0
+                        l.selected_manually<>0 OR l.bias_source='manual' OR l.provider='local', 0
                     ) AS protected
              FROM (SELECT DISTINCT value FROM json_each(?1)) ids
              LEFT JOIN metadata_overrides m ON m.track_id=ids.value
@@ -329,7 +332,7 @@ pub(super) fn apply_pair(
     }
     LibraryRepository::write_metadata(c, track_id, metadata, MetadataOverrideSource::Auto)
         .map_err(CommandError::database)?;
-    LyricsRepository::save_automatic_match(c, track_id, lyrics).map_err(CommandError::database)?;
+    LyricsRepository::save(c, track_id, lyrics, false).map_err(CommandError::database)?;
     Ok(true)
 }
 
@@ -617,15 +620,18 @@ mod tests {
     #[test]
     fn lyric_protection_takes_priority_over_rematchable_metadata() {
         for source in [MetadataOverrideSource::Legacy, MetadataOverrideSource::Auto] {
-            for (manual, bias, provider) in
-                [(true, 0, "qq"), (false, -250, "qq"), (false, 0, "local")]
-            {
+            for (manual, bias, bias_source, provider) in [
+                (true, 0, "none", "qq"),
+                (false, 0, "manual", "qq"),
+                (false, -250, "manual", "qq"),
+                (false, 0, "none", "local"),
+            ] {
                 let c = db();
                 LibraryRepository::write_metadata(&c, TRACK, &metadata(), source).unwrap();
                 c.execute(
-                    "INSERT INTO lyrics(track_id,provider,raw_text,parsed_json,bias_ms,selected_manually)
-                     VALUES(?1,?2,'lyrics','[]',?3,?4)",
-                    params![TRACK, provider, bias, manual],
+                    "INSERT INTO lyrics(track_id,provider,raw_text,parsed_json,bias_ms,selected_manually,bias_source)
+                     VALUES(?1,?2,'lyrics','[]',?3,?4,?5)",
+                    params![TRACK, provider, bias, manual, bias_source],
                 ).unwrap();
                 assert_eq!(preflight(&c, &[TRACK.into()]).unwrap().legacy, 0);
                 assert_eq!(preflight(&c, &[TRACK.into()]).unwrap().protected, 1);
@@ -1048,6 +1054,48 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn automatic_bias_allows_a_rematch_but_invalidates_an_older_prepare() {
+        for bias_ms in [0, -250] {
+            let c = db();
+            LibraryRepository::write_metadata(
+                &c,
+                TRACK,
+                &metadata(),
+                MetadataOverrideSource::Legacy,
+            )
+            .unwrap();
+            let lyrics_before = LyricsRepository::save(&c, TRACK, &lyrics("77"), false).unwrap();
+            let before = snapshot(&c, TRACK, false, true, false).unwrap();
+            LyricsRepository::set_bias_if_current(
+                &c,
+                TRACK,
+                bias_ms,
+                LyricBiasSource::Auto,
+                &lyrics_before,
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(
+                preflight(&c, &[TRACK.into()]).unwrap(),
+                BatchMatchPreflight {
+                    total: 1,
+                    protected: 0,
+                    legacy: 1
+                }
+            );
+            let prepared = snapshot(&c, TRACK, false, true, false).unwrap();
+            assert!(!prepared.protected);
+            assert_ne!(before.lyric_token, prepared.lyric_token);
+            assert_ne!(before.pair_version, prepared.pair_version);
+            assert!(!apply_with_legacy(&c, &before, true).unwrap());
+            assert!(apply_with_legacy(&c, &prepared, true).unwrap());
+            let saved = LyricsRepository::get(&c, TRACK).unwrap().unwrap();
+            assert_eq!(saved.bias_ms, 0);
+            assert_eq!(saved.bias_source, LyricBiasSource::None);
+        }
+    }
+
     #[test]
     fn existing_bias_and_a_concurrent_bias_adjustment_are_preserved() {
         let c = db();
