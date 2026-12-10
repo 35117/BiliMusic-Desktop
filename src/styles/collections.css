@@ -410,7 +410,10 @@
 .confirm-removal-dialog { overflow-wrap:break-word; }
 :root[data-layout="large"] .confirm-removal-dialog { width:460px;max-width:100%;max-height:80vh; }
 .confirm-removal-dialog .ui-btn { min-height:44px; }
-.legacy-match-dialog footer { flex-wrap:wrap; }
+.collection-dialog.legacy-match-dialog > header h3 { font-size:var(--text-17); }
+.legacy-match-dialog > p { margin:0;font-size:var(--text-13);line-height:1.6; }
+.legacy-match-dialog > footer { flex-wrap:wrap; }
+.legacy-match-dialog > footer > .ui-btn { font-size:var(--text-13); }
 :root[data-layout="large"] .legacy-match-dialog { align-self:center;border-radius:18px; }
 :root[data-layout="large"] .legacy-match-dialog footer > .ui-btn {
   min-height:var(--large-target,44px);

@@ -214,6 +214,13 @@ img { -webkit-user-drag: none; }
 .track-context-menu > small { display: block; padding: 8px; font-size: var(--text-10); color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .track-context-menu button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px; border: 0; border-radius: 6px; background: transparent; color: inherit; text-align: left; cursor: pointer; font-size: var(--text-12); }
 .track-context-menu button:hover,.track-context-menu button:focus-visible { background: var(--line); outline: none; }
+.track-context-menu button:disabled { opacity:.48;cursor:default;background:transparent; }
+.library-toast.track-auto-match-toast {
+  max-width:min(360px,calc(100% - 48px));
+  min-height:44px;
+  bottom:calc(98px + var(--safe-area-bottom,0px));
+  overflow-wrap:anywhere;
+}
 
 .stage-scroll[hidden] { display: none; }
 .update-settings .update-status { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-size: var(--text-11); line-height: 1.6; color: var(--muted); }

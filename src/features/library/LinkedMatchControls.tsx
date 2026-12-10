@@ -5,7 +5,7 @@ import {useQueryClient} from '@tanstack/react-query'
 import type {Track} from '../../domain/track'
 import {accountEpoch} from '../../services/accountScope'
 import {biliPauseMessage, openBiliVerification, type BiliPause} from '../../services/biliRequestStatus'
-import {cancelLinkedMatch, linkedMatchTrackIds, loadLinkedMatch, pauseLinkedMatch, runLinkedMatch, useLinkedMatchJobs} from '../../services/linkedBatchMatching'
+import {cancelLinkedMatch, linkedMatchPreflight, loadLinkedMatch, pauseLinkedMatch, runLinkedMatch, useLinkedMatchJobs} from '../../services/linkedBatchMatching'
 import {commandErrorMessage} from '../../services/userErrors'
 import {useOfflinePlayback} from '../player/offlinePlayback'
 import {linkedMatchCallbacks} from './linkedMatchCallbacks'
@@ -29,7 +29,7 @@ export function useLinkedMatchControls(folderId: number) {
       setFeedback(undefined)
       const selection = {tracks, partsOnly, selectedParts}
       try {
-        const overwriteLegacy = await legacy.confirm(() => linkedMatchTrackIds(selection))
+        const overwriteLegacy = await legacy.confirm(current => linkedMatchPreflight(selection, current))
         if (overwriteLegacy !== undefined && epoch === accountEpoch()) {
           await runLinkedMatch(folderId, linkedMatchCallbacks(client), selection, overwriteLegacy)
         }

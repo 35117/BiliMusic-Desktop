@@ -121,12 +121,31 @@ impl LyricsRepository {
         lyrics: &SaveLyricsInput,
         manual: bool,
     ) -> rusqlite::Result<StoredLyrics> {
+        Self::save_selection(connection, track_id, lyrics, manual, false)
+    }
+
+    pub fn save_automatic_match(
+        connection: &Connection,
+        track_id: &str,
+        lyrics: &SaveLyricsInput,
+    ) -> rusqlite::Result<StoredLyrics> {
+        Self::save_selection(connection, track_id, lyrics, false, true)
+    }
+
+    fn save_selection(
+        connection: &Connection,
+        track_id: &str,
+        lyrics: &SaveLyricsInput,
+        manual: bool,
+        reset_bias: bool,
+    ) -> rusqlite::Result<StoredLyrics> {
         connection.execute(
             "INSERT INTO lyrics (track_id,provider,provider_lyric_id,raw_text,parsed_json,selected_manually)
              VALUES (?1,?6,?2,?3,?4,?5)
              ON CONFLICT(track_id) DO UPDATE SET provider=excluded.provider,provider_lyric_id=excluded.provider_lyric_id,
-               raw_text=excluded.raw_text,parsed_json=excluded.parsed_json,selected_manually=excluded.selected_manually,updated_at=CURRENT_TIMESTAMP",
-            params![track_id, lyrics.provider_lyric_id, lyrics.raw_text, lyrics.parsed_json, manual, lyrics.provider],
+               raw_text=excluded.raw_text,parsed_json=excluded.parsed_json,selected_manually=excluded.selected_manually,
+               bias_ms=CASE WHEN ?7 THEN 0 ELSE lyrics.bias_ms END,updated_at=CURRENT_TIMESTAMP",
+            params![track_id, lyrics.provider_lyric_id, lyrics.raw_text, lyrics.parsed_json, manual, lyrics.provider, reset_bias],
         )?;
         Self::get(connection, track_id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)
     }

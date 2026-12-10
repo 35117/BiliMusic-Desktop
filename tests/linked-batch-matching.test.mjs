@@ -21,7 +21,7 @@ const {
           contents: {
             '@tauri-apps/api/core': 'export const invoke = (...args) => fixture.invoke(...args); export const isTauri = () => true',
             './accountScope': 'export const accountEpoch = () => fixture.epoch',
-            './batchMatching': 'export const matchBatchTrack = (...args) => fixture.match(...args); export const notifyBatchLyrics = async () => {}',
+            './batchMatching': 'export const matchBatchTrack = (...args) => fixture.match(...args); export const notifyBatchLyrics = async () => {}; export const batchMatchPreflight = (...args) => fixture.preflight(...args)',
             './desktopApi': 'export const getVideoParts = (...args) => fixture.detail(...args); export const toTrackInput = track => ({ id:track.id, bvid:track.source.bvid, cid:track.source.cid }); export const fromStoredTrack = input => input',
             './collectionTrack': 'export const toTrack = (detail, part) => ({ id: `bilibili:${detail.bvid}:${part.cid}`, source: { bvid:detail.bvid, cid:part.cid } })'
           }[path]

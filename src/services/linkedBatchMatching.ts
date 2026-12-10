@@ -2,12 +2,13 @@ import {invoke, isTauri} from '@tauri-apps/api/core'
 import {create} from 'zustand'
 import type {Track} from '../domain/track'
 import {accountEpoch} from './accountScope'
-import {matchBatchTrack, notifyBatchLyrics, type BatchMatchProgress} from './batchMatching'
+import {batchMatchPreflight, matchBatchTrack, notifyBatchLyrics, type BatchMatchProgress} from './batchMatching'
 import {biliRequestPause, isUnavailableBiliVideo, type BiliPause} from './biliRequestStatus'
 import {toTrack} from './collectionTrack'
 import {fromStoredTrack, getVideoParts, toTrackInput} from './desktopApi'
 import {getLinkedMatchedCovers} from './linkedMatchedCovers'
 import {commandErrorMessage, isConnectionError} from './userErrors'
+import {getVideoPages} from './videoPages'
 
 type TrackInput = ReturnType<typeof toTrackInput>
 type PauseReason = BiliPause['reason'] | 'network' | 'other' | 'user'
@@ -64,13 +65,29 @@ export function loadLinkedMatch(folderId: number) {
 
 export type LinkedMatchSelection = {tracks: Track[]; partsOnly?: boolean; selectedParts?: Track[]}
 
-export async function linkedMatchTrackIds({tracks, partsOnly, selectedParts = []}: LinkedMatchSelection): Promise<string[]> {
-  if (partsOnly) return tracks.map(track => track.id)
+export async function linkedMatchPreflight({tracks, partsOnly, selectedParts = []}: LinkedMatchSelection, current: () => boolean) {
+  if (partsOnly) return batchMatchPreflight(tracks.map(track => track.id))
   const exactVideos = new Set(selectedParts.map(track => track.source.bvid))
   const wholeVideos = [...new Set(tracks.map(track => track.source.bvid))].filter(bvid => !exactVideos.has(bvid))
-  // Use locally known overrides for whole videos without resolving parts over the network.
+  const exactIds = selectedParts.map(track => track.id)
   const covers = wholeVideos.length ? await getLinkedMatchedCovers(wholeVideos) : []
-  return [...selectedParts.map(track => track.id), ...tracks.filter(track => track.source.cid > 0 && !exactVideos.has(track.source.bvid)).map(track => track.id), ...covers.map(cover => cover.trackId)]
+  if (!current()) return {total: 0, legacy: 0, protected: 0}
+  const knownPartIds = tracks.filter(track => track.source.cid > 0 && !exactVideos.has(track.source.bvid)).map(track => track.id)
+  const known = await batchMatchPreflight([...exactIds, ...knownPartIds, ...covers.map(cover => cover.trackId)])
+  if (!current() || !known.legacy || !wholeVideos.length) return known
+
+  // Resolve whole videos for the displayed total only when there are legacy choices.
+  const ids = [...exactIds]
+  for (const bvid of wholeVideos) {
+    if (!current()) return known
+    try {
+      const parts = await getVideoPages(bvid)
+      ids.push(...parts.filter(part => part.cid > 0).map(part => `bilibili:${bvid}:${part.cid}`))
+    } catch (error) {
+      if (!isUnavailableBiliVideo(error)) throw error
+    }
+  }
+  return current() ? batchMatchPreflight(ids) : known
 }
 
 export async function runLinkedMatch(folderId: number, callbacks: {onMatched: (track: Track) => void; onChanged: () => void}, selection?: LinkedMatchSelection, overwriteLegacy = false) {

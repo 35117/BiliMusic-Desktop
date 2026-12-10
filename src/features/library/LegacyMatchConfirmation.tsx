@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {countLegacyMatches} from '../../services/batchMatching'
+import type {BatchMatchPreflight} from '../../services/batchMatching'
 import {accountEpoch} from '../../services/accountScope'
 import {CollectionDialog} from '../../shared/CollectionDialog'
 
@@ -9,7 +9,7 @@ type Confirmation = {reply?: (choice: Choice) => void}
 export function useLegacyMatchConfirmation() {
   const active = useRef<Confirmation | null>(null)
   const [pending, setPending] = useState(false)
-  const [count, setCount] = useState(0)
+  const [summary, setSummary] = useState<BatchMatchPreflight | null>(null)
   useEffect(() => {
     const dispose = () => {
       const operation = active.current
@@ -18,7 +18,7 @@ export function useLegacyMatchConfirmation() {
     }
     const reset = () => {
       dispose()
-      setCount(0)
+      setSummary(null)
       setPending(false)
     }
     window.addEventListener('bilimusic-account-changing', reset)
@@ -28,7 +28,7 @@ export function useLegacyMatchConfirmation() {
     }
   }, [])
 
-  const confirm = async (getTrackIds: () => string[] | Promise<string[]>): Promise<Choice> => {
+  const confirm = async (loadSummary: (current: () => boolean) => Promise<BatchMatchPreflight>): Promise<Choice> => {
     if (active.current) return
     const operation: Confirmation = {}
     const epoch = accountEpoch()
@@ -36,21 +36,19 @@ export function useLegacyMatchConfirmation() {
     active.current = operation
     setPending(true)
     try {
-      const ids = await getTrackIds()
+      const summary = await loadSummary(current)
       if (!current()) return
-      const legacyCount = await countLegacyMatches(ids)
-      if (!current()) return
-      if (!legacyCount) return false
+      if (!summary.legacy) return false
       return await new Promise<Choice>(resolve => {
         operation.reply = resolve
-        setCount(legacyCount)
+        setSummary(summary)
       })
     } catch (error) {
       if (current()) throw error
     } finally {
       if (active.current === operation) {
         active.current = null
-        setCount(0)
+        setSummary(null)
         setPending(false)
       }
     }
@@ -59,12 +57,12 @@ export function useLegacyMatchConfirmation() {
     const operation = active.current
     active.current = null
     operation?.reply?.(undefined)
-    setCount(0)
+    setSummary(null)
     setPending(false)
   }
-  const dialog = count > 0 && (
-    <CollectionDialog title={`发现 ${count} 首旧版本已匹配曲目`} mobileSheet stacked onClose={cancel} className="confirm-removal-dialog legacy-match-dialog">
-      <p>这些曲目来自旧版本，无法区分是手动修改还是自动匹配。已手动选过歌词或调过时间偏移的曲目始终会保留。</p>
+  const dialog = summary && (
+    <CollectionDialog title="匹配前确认" mobileSheet stacked onClose={cancel} className="confirm-removal-dialog legacy-match-dialog">
+      <p>{summary.protected > 0 ? `本次共选 ${summary.total} 首曲目：${summary.legacy} 首来自旧版本（无法区分手动或自动匹配），另有 ${summary.protected} 首已手动修改信息或歌词，将自动保留并跳过。` : `本次共选 ${summary.total} 首曲目，其中 ${summary.legacy} 首来自旧版本，无法区分是手动修改还是自动匹配。`}</p>
       <footer>
         <button type="button" className="ui-btn ui-btn-ghost" data-focus="legacy-match-cancel" onClick={cancel}>
           取消

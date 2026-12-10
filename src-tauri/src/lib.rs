@@ -234,7 +234,7 @@ pub fn run() {
             interface::imported_entries::playlist_import_seed,
             interface::imported_entries::playlist_import_bind,
             interface::imported_entries::playlist_import_remove_missing,
-            interface::batch_matching::batch_match_legacy_count,
+            interface::batch_matching::batch_match_preflight,
             interface::batch_matching::batch_match_prepare,
             interface::batch_matching::batch_match_snapshot,
             interface::batch_matching::batch_match_commit_v2,

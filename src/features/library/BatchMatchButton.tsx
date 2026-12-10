@@ -3,7 +3,7 @@ import {FloatingListAction, FloatingListActionStatus} from '../../shared/Floatin
 import {LoaderCircle, Sparkles, Square} from '../../shared/icons'
 import {useQueryClient} from '@tanstack/react-query'
 import type {Track} from '../../domain/track'
-import {matchTracksAutomatically, type BatchMatchProgress} from '../../services/batchMatching'
+import {batchMatchPreflight, matchTracksAutomatically, type BatchMatchProgress} from '../../services/batchMatching'
 import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage} from '../../services/userErrors'
 import {accountQueryKey} from '../../services/queryKeys'
@@ -47,7 +47,7 @@ function useBatchMatch(tracks: Track[], onMatched: ((ids: ReadonlySet<string>) =
       if (!resolved || !current()) return
       if (resolved.failed) setMessage(`${resolved.failed} 个视频未能读取可用分 P`)
       if (resolved.tracks.length === 0) return
-      const overwriteLegacy = await legacy.confirm(() => resolved.tracks.map(track => track.id))
+      const overwriteLegacy = await legacy.confirm(() => batchMatchPreflight(resolved.tracks.map(track => track.id)))
       if (overwriteLegacy === undefined || !current()) return
       await matchTracksAutomatically(
         resolved.tracks,

@@ -15,6 +15,7 @@ globalThis.IntersectionObserver = class {
   observe() {}
   disconnect() {}
 }
+globalThis.ResizeObserver = globalThis.IntersectionObserver
 globalThis.isTauri = true
 
 const {createElement} = require('react')
@@ -27,6 +28,8 @@ const {
     contents: `
       export {CollectionDetail} from './src/features/collections/CollectionDetail'
       export {VideoPartsList} from './src/features/library/VideoPartsList'
+      export {TrackActionsHost} from './src/features/library/TrackActions'
+      export {useOfflinePlayback} from './src/features/player/offlinePlayback'
       export {LinkedFolderView} from './src/features/library/LinkedFolderView'
       export {LargeCollection} from './src/large-screen/Library'
       export {usePlayerStore} from './src/features/player/playerStore'
@@ -52,7 +55,7 @@ const {
 })
 const module = {exports: {}}
 new Function('exports', 'require', 'module', bundle.text)(module.exports, require, module)
-const {CollectionDetail, LinkedFolderView, VideoPartsList, LargeCollection, usePlayerStore, useTrackActions, useDownloadRequest, accountQueryKey, linkedFolderKey, loadCollectionCatalog, toTrack, rememberVideoPages, advanceAccountEpoch} = module.exports
+const {CollectionDetail, LinkedFolderView, VideoPartsList, TrackActionsHost, LargeCollection, usePlayerStore, useOfflinePlayback, useTrackActions, useDownloadRequest, accountQueryKey, linkedFolderKey, loadCollectionCatalog, toTrack, rememberVideoPages, advanceAccountEpoch} = module.exports
 
 const page = document.querySelector('.mobile-page')
 const client = new QueryClient({defaultOptions: {queries: {staleTime: Infinity, retry: false, gcTime: Infinity}}})
@@ -70,7 +73,7 @@ function mount(component, props) {
   return render(createElement(QueryClientProvider, {client}, createElement(component, props)), {container: page.appendChild(document.createElement('main'))})
 }
 
-function native({deferred = [], onRead, matchTracks = false, legacyIds = []} = {}) {
+function native({deferred = [], onRead, matchTracks = false, legacyIds = [], protectedIds = [], search, save = () => true} = {}) {
   const snapshots = [],
     commits = [],
     legacyChecks = [],
@@ -97,19 +100,33 @@ function native({deferred = [], onRead, matchTracks = false, legacyIds = []} = {
         case 'bili_video_parts':
           detailReads.push(args.bvid)
           return onRead ? onRead(args.bvid) : [first, second].find(video => video.bvid === args.bvid)
-        case 'batch_match_legacy_count':
+        case 'batch_match_preflight':
           legacyChecks.push(args.trackIds)
-          return args.trackIds.filter(id => legacyIds.includes(id)).length
+          return {
+            total: args.trackIds.length,
+            legacy: args.trackIds.filter(id => legacyIds.includes(id) && !protectedIds.includes(id)).length,
+            protected: args.trackIds.filter(id => protectedIds.includes(id)).length
+          }
         case 'batch_match_prepare':
           snapshots.push(args)
-          return {session: 'fixture-session', protected: !matchTracks || (legacyIds.includes(args.trackId) && !args.overwriteLegacy), trackExists: false, lyricToken: null, pairVersion: 'version'}
+          return {
+            session: 'fixture-session',
+            protected: !args.forceOverwrite && (!matchTracks || protectedIds.includes(args.trackId) || (legacyIds.includes(args.trackId) && !args.overwriteLegacy)),
+            trackExists: protectedIds.includes(args.trackId),
+            lyricToken: protectedIds.includes(args.trackId) ? 'manual-token' : null,
+            pairVersion: 'version'
+          }
         case 'lyrics_search':
-          return {candidates: [{id: 1, provider: 'lrclib', trackName: args.title, artistName: args.artist || '乐队', albumName: '现场', artworkUrl: 'https://example.test/matched.png', syncedLyrics: '[00:01.00]第一句', duration: 200}]}
+          return search ? search(args) : {candidates: [{id: 1, provider: 'lrclib', trackName: args.title, artistName: args.artist || '乐队', albumName: '现场', artworkUrl: 'https://example.test/matched.png', syncedLyrics: '[00:01.00]第一句', duration: 200}]}
         case 'batch_match_commit_v2':
           commits.push(args.request)
-          return true
+          return save()
+        case 'lyrics_get': {
+          const request = commits.find(request => request.trackId === args.trackId)
+          return request ? {trackId: args.trackId, ...request.lyrics, selectedManually: false, biasMs: 0} : null
+        }
         case 'bili_linked_matched_covers':
-          return [...legacyIds.map(trackId => ({trackId, bvid: trackId.split(':')[1], title: '旧标题', singlePart: false})), ...commits.map(({newTrack, metadata}) => ({trackId: newTrack.id, bvid: newTrack.bvid, singlePart: false, ...metadata, title: `${metadata.title}（已匹配）`}))].filter(row =>
+          return [...legacyIds.map(trackId => ({trackId, bvid: trackId.split(':')[1], title: '旧标题', singlePart: false})), ...commits.map(({trackId, metadata}) => ({trackId, bvid: trackId.split(':')[1], singlePart: false, ...metadata, title: `${metadata.title}（已匹配）`}))].filter(row =>
             args.bvids.includes(row.bvid)
           )
         case 'linked_batch_match_start':
@@ -146,7 +163,8 @@ test.afterEach(async () => {
   await new Promise(setImmediate)
   client.clear()
   advanceAccountEpoch()
-  useTrackActions.setState({adding: null})
+  useTrackActions.setState({menu: null, adding: null})
+  useOfflinePlayback.setState({offline: false, library: null})
   clearMocks()
 })
 
@@ -180,10 +198,11 @@ test('batch legacy confirmation can cancel, skip, or re-match old records with t
   const portal = within(document.body)
   const prompt = async () => {
     fireEvent.click(matchButton())
-    return within(await portal.findByRole('dialog', {name: '发现 1 首旧版本已匹配曲目'}))
+    return within(await portal.findByRole('dialog', {name: '匹配前确认'}))
   }
 
   let dialog = await prompt()
+  assert.ok(dialog.getByText('本次共选 3 首曲目，其中 1 首来自旧版本，无法区分是手动修改还是自动匹配。'))
   assert.equal(document.activeElement, dialog.getByRole('button', {name: '重新匹配旧记录'}))
   assert.deepEqual(
     fixture.legacyChecks[0],
@@ -212,15 +231,17 @@ test('batch legacy confirmation can cancel, skip, or re-match old records with t
   assert.ok(fixture.commits.slice(2).every(request => request.overwriteLegacy && request.expectedPairVersion === 'version'))
 })
 
-test('linked matching checks known legacy parts of a whole video before starting the job', async () => {
+test('linked matching counts every part of a whole video and excludes protected parts from the legacy choice', async () => {
   const legacyId = toTrack(first, first.parts[1]).id
-  const fixture = native({legacyIds: [legacyId]})
+  const protectedId = toTrack(first, first.parts[2]).id
+  const fixture = native({legacyIds: [legacyId, protectedId], protectedIds: [protectedId]})
   seedLinked(fixture.folder)
   const view = mount(LinkedFolderView, {playlist: associated, onUnlink() {}})
   enter(view)
   fireEvent.click(check(view, first.title))
   fireEvent.click(matchButton())
-  const dialog = within(await within(document.body).findByRole('dialog', {name: '发现 1 首旧版本已匹配曲目'}))
+  const dialog = within(await within(document.body).findByRole('dialog', {name: '匹配前确认'}))
+  assert.ok(dialog.getByText('本次共选 3 首曲目：1 首来自旧版本（无法区分手动或自动匹配），另有 1 首已手动修改信息或歌词，将自动保留并跳过。'))
   assert.ok(fixture.legacyChecks[0].includes(legacyId))
   assert.equal(fixture.starts.length, 0)
   assert.equal(fixture.detailReads.length, 0)
@@ -229,6 +250,120 @@ test('linked matching checks known legacy parts of a whole video before starting
   await waitFor(() => assert.equal(fixture.starts.length, 1))
   assert.equal(fixture.starts[0].overwriteLegacy, true)
   assert.equal(fixture.starts[0].tracks, undefined)
+})
+
+test('a protected legacy track does not trigger confirmation and is skipped', async () => {
+  const track = toTrack(first, first.parts[0])
+  const fixture = native({matchTracks: true, legacyIds: [track.id], protectedIds: [track.id]})
+  const view = mount(VideoPartsList, {tracks: [track]})
+  enter(view)
+  fireEvent.click(view.getByRole('button', {name: '全选'}))
+  fireEvent.click(matchButton())
+  await within(page).findByText('保留已有 1', {exact: false})
+  assert.equal(within(document.body).queryByRole('dialog'), null)
+  assert.equal(fixture.commits.length, 0)
+})
+
+const openAutoMatchMenu = (track, actions = {}) => {
+  act(() => useTrackActions.setState({menu: {track, x: 16, y: 16, editLyrics: true, ...actions}}))
+  return within(document.body).queryByRole('menuitem', {name: '自动匹配'})
+}
+
+test('single-track auto-match bypasses confirmation, blocks duplicate starts, and refreshes saved metadata and lyrics', async t => {
+  const track = toTrack(first, first.parts[0])
+  let finish
+  const fixture = native({protectedIds: [track.id], save: () => new Promise(resolve => (finish = resolve))})
+  const portal = within(document.body)
+  const changes = []
+  const lyrics = []
+  const changed = () => changes.push(true)
+  const lyricUpdated = event => lyrics.push(event.detail)
+  window.addEventListener('bilimusic-data-changed', changed)
+  window.addEventListener('bilimusic-lyrics-updated', lyricUpdated)
+  t.after(() => {
+    window.removeEventListener('bilimusic-data-changed', changed)
+    window.removeEventListener('bilimusic-lyrics-updated', lyricUpdated)
+    usePlayerStore.setState({current: null})
+  })
+  usePlayerStore.setState({current: track})
+  client.setQueryData(accountQueryKey('library'), [track])
+  mount(TrackActionsHost)
+
+  fireEvent.click(openAutoMatchMenu(track))
+  assert.equal(portal.queryByRole('menu'), null)
+  assert.equal(portal.queryByRole('dialog'), null)
+  assert.equal(portal.getByRole('status').textContent, `正在自动匹配「${track.title}」…`)
+  await waitFor(() => assert.ok(finish))
+  assert.equal(openAutoMatchMenu(track).disabled, true)
+  assert.equal(fixture.snapshots.length, 1)
+  assert.deepEqual(fixture.snapshots[0], {trackId: track.id, allowMissing: true, overwriteLegacy: true, forceOverwrite: true})
+  const [request] = fixture.commits
+  assert.equal(request.forceOverwrite, true)
+  assert.equal(request.overwriteLegacy, true)
+  assert.equal(request.expectedSession, 'fixture-session')
+  assert.equal(request.expectedPairVersion, 'version')
+  assert.equal(request.expectedLyricToken, 'manual-token')
+  assert.equal(fixture.legacyChecks.length, 0)
+  await act(async () => finish(true))
+
+  const toast = await portal.findByRole('button', {name: `已自动匹配：${track.title} - 乐队`})
+  assert.equal(usePlayerStore.getState().current.artist, '乐队')
+  assert.deepEqual(changes, [true])
+  assert.equal(lyrics[0].trackId, track.id)
+  assert.equal(lyrics[0].selectedManually, false)
+  assert.equal(client.getQueryState(accountQueryKey('library')).isInvalidated, true)
+  assert.equal(portal.getByRole('menuitem', {name: '自动匹配'}).disabled, false)
+  fireEvent.click(toast)
+  assert.equal(toast.isConnected, false)
+})
+
+test('single-track auto-match resolves linked single-part IDs and applies menu availability rules', async () => {
+  const single = video('BV0000000073', '独唱', [part(31, 1, '独唱')])
+  const track = {...toTrack(single, single.parts[0]), id: `linked:${single.bvid}`, source: {provider: 'bilibili', bvid: single.bvid, cid: 0, page: 1}}
+  const linkedVideo = {multipart: false, onRemove() {}}
+  const fixture = native({onRead: () => single})
+  mount(TrackActionsHost)
+  assert.equal(openAutoMatchMenu(track, {linkedVideo: {...linkedVideo, multipart: true}}), null)
+  assert.equal(openAutoMatchMenu({...track, sourceExpired: true}, {linkedVideo}).disabled, true)
+  act(() => useOfflinePlayback.setState({offline: true}))
+  assert.equal(openAutoMatchMenu(track, {linkedVideo}).disabled, true)
+  act(() => useOfflinePlayback.setState({offline: false}))
+  fireEvent.click(openAutoMatchMenu(track, {linkedVideo}))
+  await within(document.body).findByRole('button', {name: '已自动匹配：独唱 - 乐队'})
+  assert.deepEqual(fixture.detailReads, [single.bvid])
+  assert.equal(fixture.commits[0].newTrack.cid, 31)
+  assert.equal(fixture.commits[0].trackId, `bilibili:${single.bvid}:31`)
+})
+
+test('single-track auto-match reports unmatched, conflict and provider failure outcomes', async () => {
+  const track = toTrack(first, first.parts[0])
+  const portal = within(document.body)
+  mount(TrackActionsHost)
+  for (const [options, message] of [
+    [{search: () => ({candidates: []})}, `未找到「${track.title}」的匹配歌曲或歌词`],
+    [{save: () => false}, `「${track.title}」刚刚被修改，请重试自动匹配`],
+    [{search: () => ({candidates: [], warning: '连接超时'})}, '自动匹配失败：连接超时，请重试']
+  ]) {
+    clearMocks()
+    native(options)
+    fireEvent.click(openAutoMatchMenu(track))
+    assert.equal((await portal.findByRole('button', {name: message})).textContent, message)
+  }
+})
+
+test('an account switch during single-track matching prevents a late commit and clears the toast', async () => {
+  const track = toTrack(first, first.parts[0])
+  let finish
+  const fixture = native({search: () => new Promise(resolve => (finish = resolve))})
+  mount(TrackActionsHost)
+  fireEvent.click(openAutoMatchMenu(track))
+  await waitFor(() => assert.ok(finish))
+  await act(async () => {
+    advanceAccountEpoch()
+    finish({candidates: []})
+  })
+  assert.equal(fixture.commits.length, 0)
+  assert.equal(document.querySelector('.track-auto-match-toast'), null)
 })
 
 test('linked favorites keep parent and child checkboxes in sync and persist partial selection after collapse', async () => {
