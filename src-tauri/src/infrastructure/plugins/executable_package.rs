@@ -586,9 +586,11 @@ pub(super) fn verify_executable(
         || !manifest.entry.as_ref().is_none_or(|path| {
             path.starts_with("code/")
                 && path.ends_with(".js")
-                && resources
-                    .get(path)
-                    .is_some_and(|code| std::str::from_utf8(code).is_ok())
+                && resources.get(path).is_some_and(|code| {
+                    !code.is_empty()
+                        && code.len() <= limits_generated::ENTRY_SOURCE_BYTES
+                        && std::str::from_utf8(code).is_ok()
+                })
         })
         || !manifest.contributes.keys().all(|kind| {
             matches!(
@@ -956,6 +958,51 @@ mod tests {
         assert!(!valid_device_layout(
             &json!({"safeArea": {"title": "有效", "extra": true}})
         ));
+    }
+
+    #[test]
+    fn installation_rejects_empty_and_oversized_entry_sources() {
+        use std::io::{Cursor, Write};
+
+        let id = "fixture.entry-source";
+        let metadata = json!({
+            "format": "bmplugin/1", "hostApiVersion": 2, "version": "1.0.0",
+            "minAppVersion": "0.4.8", "platforms": ["windows"], "permissions": []
+        });
+        let mut manifest = metadata.clone();
+        manifest["id"] = json!(id);
+        manifest["entry"] = json!("code/main.js");
+        let archive = |code: &[u8]| {
+            let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            writer
+                .start_file("manifest.json", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer
+                .write_all(&serde_json::to_vec(&manifest).unwrap())
+                .unwrap();
+            writer
+                .start_file("code/main.js", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(code).unwrap();
+            writer.finish().unwrap().into_inner()
+        };
+        let release = |archive: &[u8]| {
+            let mut fields = metadata.clone();
+            fields["changelog"] = json!(["Test release"]);
+            fields["sha256"] = json!(schema::sha256(archive));
+            fields["size"] = json!(archive.len());
+            serde_json::from_value::<DesktopRelease>(fields).unwrap()
+        };
+
+        let code = b"export function activate() {}\n";
+        let valid = archive(code);
+        assert!(verify_executable(&valid, id, &release(&valid)).is_some());
+        let empty = archive(b"");
+        assert!(verify_executable(&empty, id, &release(&empty)).is_none());
+        let oversized = archive(&vec![b' '; super::limits_generated::ENTRY_SOURCE_BYTES + 1]);
+        assert!(verify_executable(&oversized, id, &release(&oversized)).is_none());
+        let limit = archive(&vec![b' '; super::limits_generated::ENTRY_SOURCE_BYTES]);
+        assert!(verify_executable(&limit, id, &release(&limit)).is_some());
     }
 
     #[test]

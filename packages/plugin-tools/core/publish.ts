@@ -73,6 +73,9 @@ export async function publishArtifact(input: PublishArtifactInput): Promise<Publ
   const {repo = defaultRegistryRepo, dryRun = false} = options
   const {cli = gh, fetchAsset, log = console.log} = dependencies
   assertOptions(repo, options)
+  // Validate the bytes that would be uploaded before any GitHub call, so a dry
+  // run and a real submission reject the same package/entry-limit violations.
+  readPluginArchive(bytes)
 
   const sourceRepo = await githubSlug(directory)
   const releaseUrl = await resolveReleaseUrl(options, dryRun, sourceRepo, manifest, cli)

@@ -3,8 +3,9 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {test} from 'node:test'
+import type {PluginManifest} from '@bilimusic/plugin-sdk'
 import {buildProject} from './dist/project.mjs'
-import {mergeRelease, publishProject} from './dist/publish.mjs'
+import {mergeRelease, publishArtifact, publishProject} from './dist/publish.mjs'
 import {downloadReleaseAsset} from './dist/release-asset.js'
 
 const id = 'community.release-test'
@@ -18,7 +19,7 @@ const missing = () => Object.assign(new Error('mock HTTP 404'), {missing: true})
 async function fixture(t) {
   const directory = await mkdtemp(join(tmpdir(), 'bilimusic-publish-'))
   t.after(() => rm(directory, {recursive: true, force: true}))
-  const manifest = {id, version, format: 'bmplugin/1', hostApiVersion: 2, minAppVersion: '0.5.0', platforms: ['macos'], entry: 'code/main.js', permissions: []}
+  const manifest: PluginManifest = {id, version, format: 'bmplugin/1', hostApiVersion: 2, minAppVersion: '0.5.0', platforms: ['macos'], entry: 'code/main.js', permissions: []}
   await mkdir(join(directory, 'code'))
   await writeFile(join(directory, 'code/main.js'), 'export function activate() {}\n')
   await writeFile(join(directory, 'self.test.mjs'), "import {test} from 'node:test'; test('author check', () => {})\n")
@@ -31,6 +32,18 @@ async function fixture(t) {
   const author = {id: 'community', name: 'Existing maintainer', description: 'Owns this namespace', maintainers: [{name: 'Maintainer', github: 'maintainer'}]}
   return {directory, older, author, built, oldRelease}
 }
+
+test('validates the local archive before any GitHub lookup, dry run or not', async t => {
+  const {directory} = await fixture(t)
+  const manifest: PluginManifest = {id, version, format: 'bmplugin/1', hostApiVersion: 2, minAppVersion: '0.5.0', platforms: ['macos'], entry: 'code/main.js', permissions: []}
+  const never = () => assert.fail('an invalid archive reached the GitHub CLI')
+  for (const dryRun of [true, false]) {
+    await assert.rejects(
+      publishArtifact({directory, manifest, bytes: Buffer.alloc(64), sha256: '0'.repeat(64), options: {dryRun, releaseUrl: url, repository: 'https://github.com/example/source'}, dependencies: {cli: never, fetchAsset: never, log: () => {}}}),
+      /Unsupported ZIP end metadata/
+    )
+  }
+})
 
 test('offline dry run merges local baseline and prints proposed files without GitHub or downloads', async t => {
   const {directory, older, author, built, oldRelease} = await fixture(t)

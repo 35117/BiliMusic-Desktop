@@ -86,12 +86,26 @@ function verifyIconTheme(files: ReadonlyMap<string, Uint8Array>, entry: string):
   validateIconThemeDocument(JSON.parse(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(source)), source.length)
 }
 
+function verifyEntrySource(files: ReadonlyMap<string, Uint8Array>, entry: string): void {
+  const source = files.get(entry)
+  check(source !== undefined, `Missing plugin entry source: ${entry}`)
+  check(source.length > 0, `Plugin entry source is empty: ${entry}`)
+  check(source.length <= LIMITS.entrySource, `Plugin entry source exceeds its limit: ${entry} (${source.length} bytes, limit ${LIMITS.entrySource} bytes); move data into assets/ or reduce dependencies`)
+  try {
+    textDecoder.decode(source)
+  } catch {
+    throw new Error(`Plugin entry source is not valid UTF-8: ${entry}`)
+  }
+}
+
 function verifyFiles(files: ReadonlyMap<string, Uint8Array>): PluginManifest {
   verifyPaths(files)
   const bytes = files.get('manifest.json')
   check(bytes !== undefined && bytes.length > 0 && bytes.length <= LIMITS.manifest, 'Plugin manifest is missing or exceeds its limit')
   const manifest = validateManifest(JSON.parse(textDecoder.decode(bytes)))
   for (const name of manifestResources(manifest)) check(files.has(name), `Missing plugin package resource: ${name}`)
+  // Theme-only plugins have no entry; executable ones must stay inside the runtime's source window.
+  if (manifest.entry) verifyEntrySource(files, manifest.entry)
   for (const contribution of manifest.contributes?.themes ?? []) verifyTheme(files, contribution.entry)
   for (const iconTheme of manifest.contributes?.iconThemes ?? []) verifyIconTheme(files, iconTheme.entry)
   return manifest
