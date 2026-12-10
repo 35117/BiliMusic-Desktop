@@ -6,6 +6,11 @@ import {accountEpoch} from './accountScope'
 type CachedLexicon = {payloadJson: string; manifest?: {version: string}}
 type LexiconCheck = Partial<CachedLexicon> & {status: 'updated' | 'up_to_date' | 'skipped' | 'failed'}
 type LexiconState = {status: MusicLexiconStatus; checking: boolean; lastMessage: string; checkForUpdate: (force: boolean) => Promise<void>}
+type ServerSongRecognition = {version: string; title: string; artist: string; confidence: 'high' | 'medium'; via: string}
+
+export function recognizeTitleOnServer(title: string) {
+  return invoke<ServerSongRecognition | null>('plugin:song-recognition|music_lexicon_recognize', {title})
+}
 
 let cachedLoad: Promise<void> | undefined
 let pendingCheck: Promise<void> | undefined

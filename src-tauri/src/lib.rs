@@ -49,7 +49,18 @@ fn show_main_window(app: &tauri::AppHandle) {
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(infrastructure::update_install::UpdateState::default())
-        .plugin(interface::song_recognition::plugin())
+        .plugin(
+            tauri::plugin::Builder::<_, ()>::new("song-recognition")
+                .invoke_handler(tauri::generate_handler![
+                    interface::song_recognition::recognition_cache_get,
+                    interface::song_recognition::recognition_cache_put,
+                    interface::song_recognition::recognition_user_artists,
+                    interface::song_recognition::recognition_uploader_affinities,
+                    interface::song_recognition::music_lexicon_artist_songs,
+                    interface::song_recognition::music_lexicon_recognize
+                ])
+                .build(),
+        )
         .manage(infrastructure::music_lexicon::MusicLexiconState::default());
     #[cfg(all(desktop, not(target_env = "ohos")))]
     let builder = builder.plugin(

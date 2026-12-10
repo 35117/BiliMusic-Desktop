@@ -2,7 +2,9 @@ use super::account::check_account_session;
 use super::error::CommandError;
 use crate::infrastructure::database::Database;
 use crate::infrastructure::diagnostics::now_ms;
-use crate::infrastructure::music_lexicon::{artist_catalog_key, fetch_artist_songs};
+use crate::infrastructure::music_lexicon::{
+    ServerSongRecognition, artist_catalog_key, fetch_artist_songs, recognize_title,
+};
 use crate::infrastructure::repositories::song_recognition::{
     ArtistSongs, CachedSongRecognition, SongRecognitionRepository, UploaderAffinity,
 };
@@ -43,6 +45,15 @@ pub fn recognition_cache_put(
     let c = database.0.lock().map_err(CommandError::database)?;
     check_account_session(&c, &expected_session)?;
     SongRecognitionRepository::put(&c, &entry).map_err(CommandError::database)
+}
+
+#[tauri::command]
+pub async fn music_lexicon_recognize(
+    title: String,
+) -> Result<Option<ServerSongRecognition>, CommandError> {
+    recognize_title(&title)
+        .await
+        .map_err(CommandError::provider)
 }
 
 #[tauri::command]
@@ -102,16 +113,4 @@ pub fn recognition_uploader_affinities(
     let c = database.0.lock().map_err(CommandError::database)?;
     check_account_session(&c, &expected_session)?;
     SongRecognitionRepository::uploader_affinities(&c).map_err(CommandError::database)
-}
-
-pub fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
-    tauri::plugin::Builder::new("song-recognition")
-        .invoke_handler(tauri::generate_handler![
-            recognition_cache_get,
-            recognition_cache_put,
-            recognition_user_artists,
-            recognition_uploader_affinities,
-            music_lexicon_artist_songs
-        ])
-        .build()
 }

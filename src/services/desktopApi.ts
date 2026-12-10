@@ -26,6 +26,7 @@ import {attachSupplementalLyrics, candidateLines} from '../domain/lrc'
 import {rankCatalogCandidates, rankLyricCandidates} from './musicMatchRanking'
 import {lookupSongs} from './songLookup'
 import {songTextIdentity} from '../domain/songIdentity'
+export {recognizeTitleOnServer} from './musicLexicon'
 
 export type DesktopCommandError = {code: string; message: string; retryable: boolean}
 export const FAVORITES_PLAYLIST_ID = 'system:favorites'

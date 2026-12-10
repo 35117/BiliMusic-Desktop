@@ -362,6 +362,7 @@ test('recognizes listening scenes, bracketed artist, source quotes, and nearby p
 
 const cacheGet = 'plugin:song-recognition|recognition_cache_get'
 const cachePut = 'plugin:song-recognition|recognition_cache_put'
+const serverRecognize = 'plugin:song-recognition|music_lexicon_recognize'
 const stageTwoInput = {title: '《偏远星系》', durationSeconds: 200}
 const stageTwoResult = {...catalog('偏远星系', '星空乐队'), durationSeconds: 220}
 
@@ -374,6 +375,40 @@ test('fast mode and high-confidence accurate queries skip all Stage 2 IPC', asyn
   assert.equal((await api.resolveSongQueries({title: '《晴天》《七里香》串烧'})).source, 'local')
 })
 
+test('accurate Stage 2 recognizes an artist-absent title on the server and persists it in SQLite', async () => {
+  const input = {title: '试听《遥远的轨道》', durationSeconds: 213}
+  const calls = []
+  let row
+  api.setRecognitionMode('accurate')
+  const {confidence, detectedArtists} = api.assessSongRecognition(input)
+  assert.notEqual(confidence, 'high')
+  assert.deepEqual(detectedArtists, [])
+  globalThis.songIpc = async (command, args) => {
+    calls.push(command)
+    if (command === 'account_session') return 'server-test-session'
+    if (command === cacheGet) return row
+    if (command === serverRecognize) {
+      assert.deepEqual(args, {title: input.title})
+      return {version: '2026.12.10.1', confidence: 'medium', via: 'pg-song-exact', title: '遥远的轨道', artist: '轨道乐团'}
+    }
+    assert.equal(command, cachePut)
+    assert.equal(args.expectedSession, 'server-test-session')
+    row = args.entry
+  }
+  const recognized = await api.resolveSongQueries(input)
+  assert.equal(recognized.source, 'server')
+  assert.deepEqual(recognized.queries[0], {title: '遥远的轨道', artist: '轨道乐团'})
+  assert.deepEqual(calls, ['account_session', cacheGet, serverRecognize, cachePut])
+  assert.equal(row.provider, 'bilimusic')
+  assert.equal(row.confidence, 'high')
+  assert.equal(row.sourceTitle, input.title)
+
+  calls.length = 0
+  api.advanceAccountEpoch()
+  assert.equal((await api.resolveSongQueries(input)).source, 'cache')
+  assert.deepEqual(calls, ['account_session', cacheGet])
+})
+
 test('accurate mode saves a verified top candidate, reuses memory and reads SQLite after a new session', async () => {
   const calls = []
   let row
@@ -381,6 +416,7 @@ test('accurate mode saves a verified top candidate, reuses memory and reads SQLi
     calls.push(command)
     if (command === 'account_session') return 'test-session'
     if (command === cacheGet) return row
+    if (command === serverRecognize) return null
     if (command === cachePut) {
       assert.equal(args.expectedSession, 'test-session')
       row = args.entry
@@ -397,7 +433,7 @@ test('accurate mode saves a verified top candidate, reuses memory and reads SQLi
     confidence: 'high',
     source: 'online'
   })
-  assert.deepEqual(calls, ['account_session', cacheGet, 'metadata_catalog_search', cachePut])
+  assert.deepEqual(calls, ['account_session', cacheGet, serverRecognize, 'metadata_catalog_search', cachePut])
   assert.equal(row.sourceTitle, stageTwoInput.title)
   calls.length = 0
   assert.equal((await api.resolveSongQueries(stageTwoInput)).source, 'cache')
@@ -417,7 +453,7 @@ test('verification rejects mismatched, edition-conflicting, or duration-incompat
     let searches = 0
     globalThis.songIpc = async command => {
       if (command === 'account_session') return 'test-session'
-      if (command === cacheGet) return null
+      if (command === cacheGet || command === serverRecognize) return null
       assert.equal(command, 'metadata_catalog_search')
       searches++
       return [candidate, stageTwoResult]
@@ -470,6 +506,7 @@ test('lyrics and catalog lookups rank the verified performer above same-title re
   globalThis.songIpc = async (command, args) => {
     if (command === 'account_session') return 'lookup-session'
     if (command === cacheGet) return row
+    if (command === serverRecognize) return null
     if (command === cachePut) {
       row = args.entry
       return
@@ -546,6 +583,7 @@ test('accurate Stage 2 uses artist catalog and stores the verified identity befo
     calls.push(name)
     if (name === 'account_session') return 'artist-session'
     if (name === cacheGet) return null
+    if (name === serverRecognize) throw new Error('server unavailable')
     if (name === command) {
       assert.deepEqual(args, {artist: '长尾艺人', lexiconVersion: '2026.12.10.1', expectedSession: 'artist-session', allowNetwork: true})
       return {artist: '长尾艺人', songs: ['喜欢', '远方', '奔向远方']}
@@ -561,7 +599,7 @@ test('accurate Stage 2 uses artist catalog and stores the verified identity befo
   const resolved = await api.resolveSongQueries(input)
   assert.deepEqual(resolved.queries[0], {title: '奔向远方', artist: '长尾艺人'})
   assert.equal(resolved.source, 'online')
-  assert.deepEqual(calls, ['account_session', cacheGet, command, cachePut])
+  assert.deepEqual(calls, ['account_session', cacheGet, serverRecognize, command, cachePut])
   assert.equal(api.matchTitleEntitiesByGraph(input.title).via, 'kg-pair')
   assert.equal(api.matchArtistCatalogInTitle('长尾艺人很喜欢你', '长尾艺人', ['喜欢']), undefined)
   assert.equal(api.matchArtistCatalogInTitle('长尾艺人《奔向远方》歌单', '长尾艺人', ['奔向远方']), undefined)
@@ -575,13 +613,13 @@ test('artist catalog miss falls back to provider verification and a cancelled re
   globalThis.songIpc = async name => {
     calls.push(name)
     if (name === 'account_session') return 'artist-session'
-    if (name === cacheGet) return null
+    if (name === cacheGet || name === serverRecognize) return null
     if (name === command) return {artist: '山海艺人', songs: []}
     assert.equal(name, 'metadata_catalog_search')
     return []
   }
   assert.equal((await api.resolveSongQueries({title})).source, 'local')
-  assert.deepEqual(calls, ['account_session', cacheGet, command, 'metadata_catalog_search'])
+  assert.deepEqual(calls, ['account_session', cacheGet, serverRecognize, command, 'metadata_catalog_search'])
 
   calls = []
   const abort = new AbortController()
@@ -590,7 +628,7 @@ test('artist catalog miss falls back to provider verification and a cancelled re
   globalThis.songIpc = async name => {
     calls.push(name)
     if (name === 'account_session') return 'artist-session'
-    if (name === cacheGet) return null
+    if (name === cacheGet || name === serverRecognize) return null
     assert.equal(name, command)
     requested.resolve()
     return reply.promise
@@ -600,6 +638,6 @@ test('artist catalog miss falls back to provider verification and a cancelled re
   abort.abort()
   reply.resolve({artist: '山海艺人', songs: ['青山多远']})
   assert.equal((await resolving).source, 'local')
-  assert.deepEqual(calls, ['account_session', cacheGet, command])
+  assert.deepEqual(calls, ['account_session', cacheGet, serverRecognize, command])
   assert.equal(api.matchTitleEntitiesByGraph(title).via, undefined)
 })

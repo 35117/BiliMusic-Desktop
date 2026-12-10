@@ -15,7 +15,7 @@ import {createContributorsService, isGitHubLogin} from './contributors.mjs'
 import {apkDownloadPath, apkDownloadPrefix, serveApk} from './apk-downloads.mjs'
 import {initializeDownloadStats, recordDownload, getDownloadStats} from './downloads.mjs'
 import {createPluginWriteLimiter, createPublishedPluginLookup, getPluginStats, initializePluginStats, readPluginStatsRequest, recordPluginDownloads, savePluginRating, validateDownloadReceipts, validateRating} from './plugin-stats.mjs'
-import {createArtistSongsHandler} from './music-lexicon-catalog.mjs'
+import {createLexiconBackend} from './music-lexicon-pg.mjs'
 
 const port = Number(process.env.PORT || 3180)
 const origin = new URL(process.env.PUBLIC_ORIGIN || `http://localhost:${port}`).origin
@@ -56,7 +56,7 @@ function clientAddressHash(req) {
   return createHmac('sha256', process.env.IP_HASH_SECRET).update(clientAddress(req)).digest('hex')
 }
 const handleFeedbackAdmin = createFeedbackAdmin({pool, origin, clientAddress})
-const handleArtistSongs = createArtistSongsHandler({clientAddress})
+const lexicon = createLexiconBackend({pool, clientAddress, onDatabaseError: error => console.error('Music lexicon database:', error.code || error.name)})
 let activeFeedbackUploads = 0
 async function housekeeping() {
   if (!pool) return
@@ -70,6 +70,7 @@ contributors.refresh().catch(() => {})
 const cleanup = setInterval(() => {
   housekeeping().catch(() => console.error('Feedback cleanup failed'))
   contributors.refresh().catch(() => {})
+  lexicon.startSync()
 }, 3600000)
 cleanup.unref()
 const mime = {
@@ -100,7 +101,8 @@ const server = http.createServer(async (req, res) => {
   }
   try {
     const rawPath = req.url.split('?', 1)[0]
-    if (rawPath === '/api/v1/lexicon/artist-songs') return await handleArtistSongs(req, res, new URL(req.url, 'http://localhost'))
+    if (rawPath === '/api/v1/lexicon/artist-songs') return await lexicon.handleArtistSongs(req, res, new URL(req.url, 'http://localhost'))
+    if (rawPath === '/api/v1/lexicon/recognize') return await lexicon.handleRecognize(req, res)
     const lexiconFile = musicLexiconFiles.get(rawPath)
     if (!lexiconFile && /^\/music-lexicon(?:[/\\]|$)/.test(rawPath)) throw new HttpError(404, '页面不存在。')
     // Versioned API leaves room for future account/sync services; retain original paths for existing clients.
@@ -368,7 +370,10 @@ const server = http.createServer(async (req, res) => {
 })
 server.requestTimeout = 60000
 server.headersTimeout = 10000
-server.listen(port, process.env.HOST || '127.0.0.1', () => console.log(`BiliMusic website: http://${process.env.HOST || '127.0.0.1'}:${port}`))
+server.listen(port, process.env.HOST || '127.0.0.1', () => {
+  console.log(`BiliMusic website: http://${process.env.HOST || '127.0.0.1'}:${port}`)
+  lexicon.startSync()
+})
 async function shutdown() {
   clearInterval(cleanup)
   server.close()

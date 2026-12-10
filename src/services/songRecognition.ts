@@ -4,6 +4,7 @@ import type {CatalogCandidate} from '../domain/library'
 import {assessSongRecognition, decodeSongText, primarySongTitle, readableSongText, songEditSimilarity, songTextIdentity, songTitleIdentity, songVersionConflict, versionSuffix, type SongQuery, type SongQueryInput, type SongRecognitionConfidence} from '../domain/songIdentity'
 import {getMusicLexiconStatus, matchArtistCatalogInTitle, registerCachedArtistSongs} from '../domain/musicLexicon'
 import {accountEpoch} from './accountScope'
+import {recognizeTitleOnServer} from './musicLexicon'
 
 export type RecognitionMode = 'fast' | 'accurate'
 const storageKey = 'bilimusic-song-recognition-mode'
@@ -26,7 +27,7 @@ export function setRecognitionMode(recognitionMode: RecognitionMode) {
 
 type CachedSongRecognition = SongQuery & {cacheKey: string; sourceTitle: string; provider: 'bilimusic' | 'netease'; confidence: 'high'; updatedAt: number}
 export type ResolveSongInput = SongQueryInput & {durationSeconds?: number; signal?: AbortSignal}
-type Resolution = {queries: SongQuery[]; confidence: SongRecognitionConfidence; source: 'local' | 'cache' | 'online'}
+type Resolution = {queries: SongQuery[]; confidence: SongRecognitionConfidence; source: 'local' | 'cache' | 'server' | 'online'}
 
 const memoryCache = new Map<string, CachedSongRecognition>()
 let memoryEpoch = -1
@@ -90,6 +91,27 @@ async function resolveFromProvider(queries: SongQuery[], duration: number, signa
   return verifiedQuery(items?.[0], queries, duration)
 }
 
+async function resolveFromServer(input: ResolveSongInput, query: SongQuery): Promise<SongQuery | undefined> {
+  const response = await bounded(recognizeTitleOnServer(input.title), input.signal, 5100)
+  if (!response?.title.trim() || !response.artist.trim() || (response.confidence !== 'high' && response.confidence !== 'medium')) return
+  if (input.artist && songTextIdentity(input.artist) !== songTextIdentity(response.artist)) return
+  return {title: response.title.trim() + versionSuffix(query.title, response.title), artist: response.artist.trim()}
+}
+
+async function verifyStageTwo(input: ResolveSongInput, queries: SongQuery[], artist: string, session: string, duration: number, valid: () => boolean) {
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false
+  const server = online ? await resolveFromServer(input, queries[0]) : undefined
+  if (!valid()) return
+  if (server) return {identity: server, provider: 'bilimusic', source: 'server'} as const
+
+  const catalog = await resolveFromArtistCatalog(input, queries[0], artist, session, online, valid)
+  if (!valid()) return
+  if (catalog) return {identity: catalog, provider: 'bilimusic', source: 'online'} as const
+
+  const provider = online ? await resolveFromProvider(queries, duration, input.signal) : undefined
+  if (provider) return {identity: provider, provider: 'netease', source: 'online'} as const
+}
+
 export async function resolveSongQueries(input: ResolveSongInput): Promise<Resolution> {
   const {queries, confidence, compilation, detectedArtists} = assessSongRecognition(input)
   const local: Resolution = {queries, confidence, source: 'local'}
@@ -106,7 +128,7 @@ export async function resolveSongQueries(input: ResolveSongInput): Promise<Resol
   const seconds = input.durationSeconds || 0
   const duration = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0
   const cacheKey = JSON.stringify([1, readableSongText(input.title).replace(/\s+/g, ' ').trim(), duration])
-  const resolved = (entry: SongQuery, source: 'cache' | 'online'): Resolution => ({
+  const resolved = (entry: SongQuery, source: 'cache' | 'server' | 'online'): Resolution => ({
     queries: [{title: entry.title, artist: entry.artist}, ...queries.filter(query => songTitleIdentity(query.title) !== songTitleIdentity(entry.title) || songTextIdentity(query.artist) !== songTextIdentity(entry.artist))],
     confidence: 'high',
     source
@@ -127,15 +149,12 @@ export async function resolveSongQueries(input: ResolveSongInput): Promise<Resol
     remember(cached)
     return resolved(cached, 'cache')
   }
-  const online = typeof navigator === 'undefined' || navigator.onLine !== false
-  const catalog = await resolveFromArtistCatalog(input, queries[0], detectedArtists[0], session, online, valid)
-  if (!valid()) return local
-  const verified = catalog ?? (online ? await resolveFromProvider(queries, duration, input.signal) : undefined)
+  const verified = await verifyStageTwo(input, queries, detectedArtists[0], session, duration, valid)
   if (!verified || !valid()) return local
-  const entry: CachedSongRecognition = {...verified, cacheKey, sourceTitle: input.title, provider: catalog ? 'bilimusic' : 'netease', confidence: 'high', updatedAt: Date.now()}
+  const entry: CachedSongRecognition = {...verified.identity, cacheKey, sourceTitle: input.title, provider: verified.provider, confidence: 'high', updatedAt: Date.now()}
   // The native write checks the session again while holding the database lock.
   await bounded(invoke('plugin:song-recognition|recognition_cache_put', {entry, expectedSession: session}), input.signal, 150)
   if (!valid()) return local
   remember(entry)
-  return resolved(entry, 'online')
+  return resolved(entry, verified.source)
 }

@@ -21,7 +21,9 @@ const MAX_MANIFEST_BYTES: usize = 16 * 1024;
 const MAX_LEXICON_GZ_BYTES: usize = 4 * 1024 * 1024;
 const MAX_LEXICON_RAW_BYTES: usize = 16 * 1024 * 1024;
 const MAX_ARTIST_SONGS_BYTES: usize = 128 * 1024;
+const MAX_RECOGNIZE_BYTES: usize = 8 * 1024;
 const ARTIST_CATALOG_ENDPOINT: &str = "https://bilimusic.cn/api/v1/lexicon/artist-songs";
+const RECOGNIZE_ENDPOINT: &str = "https://bilimusic.cn/api/v1/lexicon/recognize";
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(8);
 const MANIFEST_FILE: &str = "manifest.json";
@@ -63,6 +65,21 @@ struct Payload {
 pub struct LoadedLexicon {
     manifest: Manifest,
     payload_json: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ServerSongRecognition {
+    version: String,
+    via: String,
+    #[serde(flatten)]
+    identity: RecognitionIdentity,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct RecognitionIdentity {
+    title: String,
+    artist: String,
+    confidence: String,
 }
 
 struct CachedLexicon {
@@ -473,8 +490,12 @@ fn valid_songs(songs: &[String], max: usize) -> bool {
 pub async fn fetch_artist_songs(
     artist: &str,
 ) -> Result<Option<(String, ArtistSongs)>, &'static str> {
+    fetch_artist_catalog(lexicon_client()?, ARTIST_CATALOG_ENDPOINT, artist).await
+}
+
+fn lexicon_client() -> Result<&'static reqwest::Client, &'static str> {
     static CLIENT: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
-    let client = CLIENT
+    CLIENT
         .get_or_init(|| {
             reqwest::Client::builder()
                 .https_only(true)
@@ -484,8 +505,7 @@ pub async fn fetch_artist_songs(
                 .build()
         })
         .as_ref()
-        .map_err(|_| "无法初始化歌手曲目服务")?;
-    fetch_artist_catalog(client, ARTIST_CATALOG_ENDPOINT, artist).await
+        .map_err(|_| "无法初始化音乐词库服务")
 }
 
 async fn fetch_artist_catalog(
@@ -532,6 +552,57 @@ async fn fetch_artist_catalog(
     Ok(Some((catalog.version, catalog.result)))
 }
 
+fn parse_recognition(bytes: &[u8]) -> Result<Option<ServerSongRecognition>, &'static str> {
+    #[derive(Deserialize)]
+    struct Envelope {
+        version: String,
+        via: String,
+        #[serde(rename = "match", deserialize_with = "Deserialize::deserialize")]
+        identity: Option<RecognitionIdentity>,
+    }
+
+    if bytes.len() > MAX_RECOGNIZE_BYTES {
+        return Err("词库响应超过大小限制");
+    }
+    let invalid = "无效的歌曲识别响应";
+    let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| invalid)?;
+    if version(&envelope.version).is_none() {
+        return Err(invalid);
+    }
+    let Some(identity) = envelope.identity else {
+        return Ok(None);
+    };
+    if !valid_catalog_text(&identity.title, 120)
+        || artist_catalog_key(&identity.artist).is_none()
+        || !matches!(
+            (envelope.via.as_str(), identity.confidence.as_str()),
+            ("pg-artist-collapse" | "static-artist-collapse", "high")
+                | ("pg-song-exact" | "pg-trgm", "medium")
+        )
+    {
+        return Err(invalid);
+    }
+    Ok(Some(ServerSongRecognition {
+        version: envelope.version,
+        via: envelope.via,
+        identity,
+    }))
+}
+
+pub async fn recognize_title(title: &str) -> Result<Option<ServerSongRecognition>, &'static str> {
+    if !valid_catalog_text(title, 256) {
+        return Ok(None);
+    }
+    let response = lexicon_client()?
+        .post(RECOGNIZE_ENDPOINT)
+        .json(&serde_json::json!({"title": title}))
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|_| "歌曲识别服务暂不可用")?;
+    parse_recognition(&read_response(response, MAX_RECOGNIZE_BYTES).await?)
+}
+
 async fn fetch_manifest(
     client: &reqwest::Client,
     endpoint: &str,
@@ -558,6 +629,40 @@ mod tests {
     use super::*;
     use flate2::{Compression, write::GzEncoder};
 
+    #[test]
+    fn music_lexicon_recognition_parses_verified_identity_and_rejects_bad_fields() {
+        let expected = serde_json::json!({
+            "version": "2026.12.10.1", "title": "晴天", "artist": "周杰伦",
+            "confidence": "high", "via": "pg-artist-collapse"
+        });
+        let mut envelope = serde_json::json!({
+            "version": expected["version"], "via": expected["via"], "match": {
+                "title": expected["title"], "artist": expected["artist"], "confidence": expected["confidence"]
+            }
+        });
+        let parse = |body: &serde_json::Value| parse_recognition(body.to_string().as_bytes());
+        let result = parse(&envelope).unwrap().unwrap();
+        assert_eq!(serde_json::to_value(result).unwrap(), expected);
+        envelope["match"]["artist"] = serde_json::json!(" ");
+        assert!(parse(&envelope).is_err());
+        envelope["match"]["artist"] = expected["artist"].clone();
+        envelope["match"]["confidence"] = serde_json::json!("low");
+        assert!(parse(&envelope).is_err());
+    }
+
+    #[test]
+    fn music_lexicon_recognition_accepts_null_and_caps_response_bytes() {
+        let body = br#"{"version":"2026.12.10.1","via":"filtered","match":null}"#;
+        let mut padded = body.to_vec();
+        padded.resize(MAX_RECOGNIZE_BYTES, b' ');
+        assert!(parse_recognition(&padded).unwrap().is_none());
+        padded.push(b' ');
+        assert_eq!(
+            parse_recognition(&padded).unwrap_err(),
+            "词库响应超过大小限制"
+        );
+        assert!(parse_recognition(br#"{"version":"2026.12.10.1","via":"none"}"#).is_err());
+    }
     struct TestDirectory(PathBuf);
 
     impl TestDirectory {

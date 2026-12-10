@@ -23,7 +23,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 // JavaScript and must be a deliberate addition, not an accident.
 export const ALLOWED_PERMISSION_PREFIXES = ['core:', 'dialog:', 'notification:', 'store:', 'android-player:', 'ios-player:', 'ohos-player:']
 
-const ALLOWED_APP_PERMISSIONS = new Set(['song-recognition:allow-recognition-cache-get', 'song-recognition:allow-recognition-cache-put', 'song-recognition:allow-recognition-user-artists', 'song-recognition:allow-recognition-uploader-affinities', 'song-recognition:allow-music-lexicon-artist-songs'])
+const ALLOWED_APP_PERMISSIONS = new Set(['song-recognition:allow-recognition-cache-get', 'song-recognition:allow-recognition-cache-put', 'song-recognition:allow-recognition-user-artists', 'song-recognition:allow-recognition-uploader-affinities', 'song-recognition:allow-music-lexicon-artist-songs', 'song-recognition:allow-music-lexicon-recognize'])
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'ipc.localhost'])
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.mjs', '.jsx']
