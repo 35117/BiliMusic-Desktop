@@ -46,7 +46,9 @@ npm run build:updater
 
 正式发布仍使用 `uv run scripts/publish_release.py --bundle <发布目录> --ssh-host <发布主机>`。脚本在传包到发布主机前预检 Gitee 容量，拿到服务器发布锁后再核对一次，随后由两个工作线程分别创建发行版、上传和校验附件。中断后使用同一候选继续，已有附件通过校验后会复用。日志记录暂存、来源校验、双站上传、下载检查及激活阶段的耗时。
 
-只查容量时运行 `uv run scripts/publish_release.py --bundle <发布目录> --preflight-only`。预检统计 Gitee API 可枚举的所有发行版附件，按实际上传的压缩文档包和新增文件计算空间，续跑时扣除已有附件。按普通仓库单文件 100 MB、总附件 1 GB 检查。平台的总配额还包括其他仓库附件，预检结果应视为发行版附件用量，仓库的总用量以 Gitee 后台为准。空间不足时查看失效附件，保留当前下载、更新及回退所需文件。 [Gitee 发行版附件限制](https://help.gitee.com/repository/release/create)
+只查容量时运行 `uv run scripts/publish_release.py --bundle <发布目录> --preflight-only`。预检统计 Gitee API 可枚举的所有发行版附件，按实际上传的压缩文档包和新增文件计算空间，续跑时扣除已有附件。按普通仓库单文件 100 MB、总附件 1 GB 检查。平台的总配额还包括其他仓库附件，仓库总用量以 Gitee 后台为准。 [Gitee 发行版附件限制](https://help.gitee.com/repository/release/create)
+
+正式发布预计超出 Gitee 容量时，脚本在发布锁内从最旧的发行版开始清理无引用的附件，并重新核对容量。线上与候选下载清单和更新清单引用的文件，以及线上和候选版本的整个 Release 均受保护。Dry run 和 `--preflight-only` 只报告 `reclaimableBytes`、`wouldPruneReleases` 和清理后是否能容纳候选包。
 
 ## 云端一键发布（GitHub Actions）
 
@@ -148,4 +150,4 @@ npm run release:patch -- --targets mac,ios,ohos --build auto
 
 - [ ] 按各发布目标自上次正式发布以来的源码范围检查更新日志，包含其他工作区或协作者已合入的改动。核对本次目标的版本、构建号、下载链接与更新说明，并保留其他平台的当前条目。
 - [ ] 先上传并校验两处镜像的安装包与所需签名，再切换官网和镜像 `main` 的下载清单及适用的 `updater.json`。按 [官网发布说明](../website/README.md#发布安装包) 核对官网、GitHub 和 Gitee 的下载与更新地址，使用客户端实际读取的地址验证。完成后同步本地 `main`，保存发布报告和回退资料。
-- [ ] 三处复核通过后再清理失效资产。Gitee 保留最新正式 Release，仅清理当前下载或更新清单已无引用的旧 Release 和附件。保留 GitHub 发布历史、源码标签、最新安装包、签名材料、当前发布缓存和回退所需的文件。
+- [ ] 三处复核通过后执行常规清理。上传前遇到 Gitee 容量不足时，脚本可提前清理旧发行版中已无引用的附件。保留 GitHub 发布历史、源码标签、最新安装包、签名材料、当前发布缓存和回退所需的文件。
