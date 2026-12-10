@@ -1,3 +1,4 @@
+mod blob;
 mod desktop;
 mod desktop_trust;
 mod executable_package;
@@ -41,6 +42,7 @@ macro_rules! plugin_env {
     };
 }
 
+pub use blob::BlobStorage;
 pub use desktop::{InstallPlan, PlanConsent, RollbackPreview};
 pub use executable_package::{ExecutablePlugin, Grant};
 pub use icon_themes::IconThemeSelection;

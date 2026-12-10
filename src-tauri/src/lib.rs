@@ -157,6 +157,11 @@ pub fn run() {
                 app.package_info().version.clone(),
                 &app.config().identifier,
             ));
+            if let Err(error) = infrastructure::plugins::BlobStorage::initialize(
+                app.path().app_data_dir()?.join("plugin-blobs"),
+            ) {
+                eprintln!("plugin blob storage is unavailable: {error}");
+            }
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
             app.manage(interface::plugin_platform::PluginHost::default());
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
