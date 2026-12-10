@@ -111,23 +111,16 @@ function index(lexicon: MusicLexicon, source: LexiconSource, version: string) {
       if (!songs.has(norm)) songs.set(norm, title)
     }
   }
-  const addCatalog = (name: string, songs: readonly string[]) => {
-    const artist = artists.get(key(name)) || name
-    add(name, artist)
-    for (const title of songs) addEdge(artist, key(title), title)
-  }
   for (const [position, songs] of Object.entries(lexicon.artistSongs ?? {})) {
     const name = lexicon.artists[Number(position)]
     if (name) for (const song of songs) addEdge(artists.get(key(name)) || name, key(song), song)
   }
   for (const [song, artist] of hotSongs) addEdge(artist, song)
-  for (const [name, songs] of cachedArtistSongs) addCatalog(name, songs)
   const status: MusicLexiconStatus = {version, source, artistCount: lexicon.artists.length, aliasCount: Object.keys(lexicon.aliases).length, hotSongCount: Object.keys(lexicon.hotSongs).length}
-  return {root, songRoot, artists, hotSongs, songToArtists, artistToSongs, addCatalog, status}
+  return {root, songRoot, artists, hotSongs, songToArtists, artistToSongs, status}
 }
 
 const userArtists = new Map<string, string>()
-const cachedArtistSongs = new Map<string, readonly string[]>()
 let payload: MusicLexicon = seed
 let active: ReturnType<typeof index> | undefined
 
@@ -140,7 +133,6 @@ export function loadMusicLexiconPayload(json: string, source: LexiconSource = 'u
   const lexicon = JSON.parse(json) as MusicLexicon
   if (lexicon.schemaVersion !== 1) return
   const revision = version || lexicon.version || '未知'
-  if (revision !== active?.status.version) cachedArtistSongs.clear()
   active = index(lexicon, source, revision)
   payload = lexicon
 }
@@ -161,27 +153,6 @@ export function registerUserLexiconArtists(artists: string[], replace = false) {
   if (active) active = index(payload, active.status.source, active.status.version)
 }
 
-export function registerCachedArtistSongs(artist: string, songs: readonly string[]) {
-  if (!artist || !songs.length) return
-  const canonical = matchLexiconArtist(artist) || artist
-  const previous = cachedArtistSongs.get(canonical)
-  if (previous?.length === songs.length && previous.every((song, position) => song === songs[position])) return
-  cachedArtistSongs.delete(canonical)
-  const limited = songs.slice(0, 150)
-  cachedArtistSongs.set(canonical, limited)
-  const current = currentIndex()
-  if (!previous && cachedArtistSongs.size <= 64) {
-    current.addCatalog(canonical, limited)
-    return
-  }
-  if (cachedArtistSongs.size > 64) {
-    const oldest = cachedArtistSongs.keys().next()
-    if (!oldest.done) cachedArtistSongs.delete(oldest.value)
-  }
-  const {source, version} = current.status
-  active = index(payload, source, version)
-}
-
 export const matchLexiconArtist = (text: string) => currentIndex().artists.get(key(text)) || ''
 
 export const getMusicLexiconStatus = () => currentIndex().status
@@ -189,17 +160,6 @@ export const getMusicLexiconStatus = () => currentIndex().status
 export function lookupHotSongArtist(songTitle: string): string {
   const song = hotSongKey(songTitle)
   return [...song].length >= 3 ? currentIndex().hotSongs.get(song) || '' : ''
-}
-
-export function preferArtistBeforeSong(left: string, right: string) {
-  const {artists, hotSongs} = currentIndex()
-  const l = key(left)
-  const r = key(right)
-  const leftArtist = artists.get(l)
-  const rightArtist = artists.get(r)
-  const leftMatch = !!leftArtist && hotSongs.get(r) === leftArtist
-  const rightMatch = !!rightArtist && hotSongs.get(l) === rightArtist
-  return leftMatch && !rightMatch
 }
 
 // Convert normalized offsets to UTF-16 offsets in the input when a compatibility
@@ -472,32 +432,4 @@ export function matchTitleEntitiesByGraph(text: string): GraphMatch {
   const bestSong = bestUnambiguousSong(title, hits, songToArtists, quote)
   if (bestSong) return {...context, title: display(bestSong.song, bestSong.artist), artist: bestSong.artist, confidence: 'medium', via: 'kg-song'}
   return context
-}
-
-export function matchArtistCatalogInTitle(text: string, artist: string, songs: readonly string[]) {
-  const title = normalize(stripNestedWorkTitle(text.normalize('NFKC')))
-  const {
-    quotes,
-    songQuotes: [quote],
-    isCompilationTrap
-  } = analyzeTitleQuotes(title)
-  if (isCompilationTrap) return
-  const canonical = matchLexiconArtist(artist) || artist
-  const artists = findArtists(title).filter(hit => hit.artist === canonical && !quotes.some(span => !span.song && overlaps(span, hit)))
-  if (!artists.length) return
-  const root: TrieNode<SongTerminal> = {}
-  const names = new Map<string, string>()
-  for (const name of songs) {
-    const norm = key(name)
-    addSong(root, norm)
-    if (!names.has(norm)) names.set(norm, name)
-  }
-  let best: SongSpan | undefined
-  for (const hit of songScan(root, title)) {
-    if (artists.some(span => overlaps(span, hit)) || quotes.some(span => !span.song && overlaps(span, hit))) continue
-    if (!artists.some(span => supportsSongPair(hit, quote, title, span))) continue
-    if (!best || hit.norm.length > best.norm.length) best = hit
-  }
-  const song = best && names.get(best.norm)
-  if (song) return {title: song, artist: canonical}
 }

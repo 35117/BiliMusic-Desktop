@@ -495,9 +495,9 @@ test('offline and cancelled lookups fall back to local, without writing a late v
   await started
   abort.abort()
   assert.equal((await result).source, 'local')
-  complete([stageTwoResult])
+  complete({title: '偏远星系', artist: '星空乐队', confidence: 'high', via: 'pg-artist-collapse'})
   await Promise.resolve()
-  assert(!calls.includes(cachePut))
+  assert.deepEqual(calls, ['account_session', cacheGet, 'account_session', cacheGet, serverRecognize])
 })
 
 test('lyrics and catalog lookups rank the verified performer above same-title results', async () => {
@@ -575,69 +575,27 @@ test('work titles, spoken slogans and compilations cannot stand in for a song', 
   }
 })
 
-test('accurate Stage 2 uses artist catalog and stores the verified identity before a provider search', async () => {
-  const calls = []
+test('an unreachable recognition server falls back directly to the provider for a known artist', async () => {
   api.registerUserLexiconArtists(['长尾艺人'])
-  const command = 'plugin:song-recognition|music_lexicon_artist_songs'
-  globalThis.songIpc = async (name, args) => {
-    calls.push(name)
-    if (name === 'account_session') return 'artist-session'
-    if (name === cacheGet) return null
-    if (name === serverRecognize) throw new Error('server unavailable')
-    if (name === command) {
-      assert.deepEqual(args, {artist: '长尾艺人', lexiconVersion: '2026.12.10.1', expectedSession: 'artist-session', allowNetwork: true})
-      return {artist: '长尾艺人', songs: ['喜欢', '远方', '奔向远方']}
-    }
-    assert.equal(name, cachePut)
-    assert.equal(args.entry.provider, 'bilimusic')
-    assert.equal(args.expectedSession, 'artist-session')
-  }
-  api.setRecognitionMode('accurate')
   const input = {title: '长尾艺人奔向远方'}
-  assert.equal(api.assessSongRecognition(input).confidence, 'low')
-  assert.deepEqual(api.assessSongRecognition(input).detectedArtists, ['长尾艺人'])
-  const resolved = await api.resolveSongQueries(input)
-  assert.deepEqual(resolved.queries[0], {title: '奔向远方', artist: '长尾艺人'})
-  assert.equal(resolved.source, 'online')
-  assert.deepEqual(calls, ['account_session', cacheGet, serverRecognize, command, cachePut])
-  assert.equal(api.matchTitleEntitiesByGraph(input.title).via, 'kg-pair')
-  assert.equal(api.matchArtistCatalogInTitle('长尾艺人很喜欢你', '长尾艺人', ['喜欢']), undefined)
-  assert.equal(api.matchArtistCatalogInTitle('长尾艺人《奔向远方》歌单', '长尾艺人', ['奔向远方']), undefined)
-})
-
-test('artist catalog miss falls back to provider verification and a cancelled reply cannot register graph edges', async () => {
-  api.registerUserLexiconArtists(['山海艺人'])
-  const command = 'plugin:song-recognition|music_lexicon_artist_songs'
-  const title = '山海艺人演绎青山多远'
-  let calls = []
-  globalThis.songIpc = async name => {
-    calls.push(name)
-    if (name === 'account_session') return 'artist-session'
-    if (name === cacheGet || name === serverRecognize) return null
-    if (name === command) return {artist: '山海艺人', songs: []}
-    assert.equal(name, 'metadata_catalog_search')
-    return []
+  const local = api.assessSongRecognition(input)
+  assert.equal(local.confidence, 'low')
+  assert.deepEqual(local.detectedArtists, ['长尾艺人'])
+  const calls = []
+  let providerRequest
+  globalThis.songIpc = async (command, args) => {
+    calls.push(command)
+    if (command === 'account_session') return 'artist-session'
+    if (command === cacheGet) return null
+    if (command === serverRecognize) throw new Error('server unavailable')
+    if (command === 'metadata_catalog_search') {
+      providerRequest = args
+      return []
+    }
+    assert.fail(command)
   }
-  assert.equal((await api.resolveSongQueries({title})).source, 'local')
-  assert.deepEqual(calls, ['account_session', cacheGet, serverRecognize, command, 'metadata_catalog_search'])
-
-  calls = []
-  const abort = new AbortController()
-  const requested = Promise.withResolvers()
-  const reply = Promise.withResolvers()
-  globalThis.songIpc = async name => {
-    calls.push(name)
-    if (name === 'account_session') return 'artist-session'
-    if (name === cacheGet || name === serverRecognize) return null
-    assert.equal(name, command)
-    requested.resolve()
-    return reply.promise
-  }
-  const resolving = api.resolveSongQueries({title, signal: abort.signal})
-  await requested.promise
-  abort.abort()
-  reply.resolve({artist: '山海艺人', songs: ['青山多远']})
-  assert.equal((await resolving).source, 'local')
-  assert.deepEqual(calls, ['account_session', cacheGet, serverRecognize, command])
-  assert.equal(api.matchTitleEntitiesByGraph(title).via, undefined)
+  assert.equal((await api.resolveSongQueries(input)).source, 'local')
+  assert.deepEqual(calls, ['account_session', cacheGet, serverRecognize, 'metadata_catalog_search'])
+  assert.deepEqual(providerRequest, {...local.queries[0], source: 'netease', verification: true})
+  assert.equal(api.matchTitleEntitiesByGraph(input.title).via, undefined)
 })

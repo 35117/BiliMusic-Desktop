@@ -52,10 +52,8 @@ async function fixture(t) {
 
 async function routes(t, backend) {
   const server = createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost')
     try {
-      if (url.pathname.endsWith('/recognize')) await backend.handleRecognize(req, res)
-      else await backend.handleArtistSongs(req, res, url)
+      await backend.handleRecognize(req, res)
     } catch (error) {
       res.writeHead(500)
       res.end(error.message)
@@ -70,8 +68,7 @@ async function routes(t, backend) {
     assert.equal(response.status, 200)
     return response.json()
   }
-  const songs = (artist, headers) => fetch(base + 'artist-songs?artist=' + encodeURIComponent(artist), {headers})
-  return {url: base + 'recognize', json, recognize, songs}
+  return {url: base + 'recognize', json, recognize}
 }
 
 const match = (title, artist, confidence, via, catalogVersion = version) => ({version: catalogVersion, match: {title, artist, confidence}, via})
@@ -92,10 +89,6 @@ test('static recognition collapses aliased artist songs and excludes traps and w
     const result = await api.recognize(title)
     assert.deepEqual(result, miss('filtered'), title)
   }
-  const response = await api.songs('周杰倫', {'Accept-Encoding': 'gzip'})
-  assert.equal(response.status, 200)
-  assert.equal(response.headers.get('content-encoding'), 'gzip')
-  assert.deepEqual((await response.json()).songs, artists.周杰伦)
 })
 
 test('recognition validates HTTP method, Unicode title and body size and limits each IP', async t => {
@@ -142,12 +135,9 @@ test('requests fall back during sync and PG errors; cached hits and traps bypass
       if (sql.includes('pg_catalog.pg_extension')) return {rows: [{schema: 'public'}]}
       queries++
       if (unavailable) throw Object.assign(new Error('offline'), {code: '08006'})
-      if (sql.includes('WITH credits')) {
-        assert.ok(args[0].length <= 250)
-        return {rows: [{artist: '周杰伦', credits: ['周董'], title: '晴天', norm: '晴天', popularity: 10, version}]}
-      }
-      assert.match(sql, /array_agg\(s.title ORDER BY s.popularity DESC, s.id ASC\)/)
-      return {rows: [{version, norm: '周杰伦', artist: '周杰伦', songs: ['晴天']}]}
+      assert.match(sql, /WITH credits/)
+      assert.ok(args[0].length <= 250)
+      return {rows: [{artist: '周杰伦', credits: ['周董'], title: '晴天', norm: '晴天', popularity: 10, version}]}
     }
   }
   const errors = []
@@ -155,7 +145,6 @@ test('requests fall back during sync and PG errors; cached hits and traps bypass
   const syncing = backend.startSync()
   const api = await routes(t, backend)
   assert.deepEqual(await api.recognize('周董《晴天》'), match('晴天', '周杰伦', 'high', 'static-artist-collapse'))
-  assert.equal((await (await api.songs('周董')).json()).songs.length, artists.周杰伦.length)
   gate.resolve({rows: [{value: version}]})
   await syncing
   assert.equal(queries, 0)
@@ -164,18 +153,10 @@ test('requests fall back during sync and PG errors; cached hits and traps bypass
   assert.deepEqual(await api.recognize('周董《晴天》'), match('晴天', '周杰伦', 'high', 'pg-artist-collapse'))
   assert.deepEqual(await api.recognize('周董《晴天》'), match('晴天', '周杰伦', 'high', 'pg-artist-collapse'))
   assert.equal(queries, 1)
-  const response = await api.songs('周董', {'Accept-Encoding': 'gzip'})
-  assert.equal(response.status, 200)
-  assert.equal(response.headers.get('content-encoding'), 'gzip')
-  assert.deepEqual(await response.json(), {version, artist: '周杰伦', songs: ['晴天']})
-  const unchanged = await api.songs('周董', {'If-None-Match': 'W/' + response.headers.get('etag')})
-  assert.equal(unchanged.status, 304)
-  assert.equal(queries, 2)
-
   unavailable = true
   assert.deepEqual(await api.recognize('周董《說好不哭》'), match('说好不哭', '周杰伦', 'high', 'static-artist-collapse'))
-  assert.deepEqual((await (await api.songs('周杰倫')).json()).songs, artists.周杰伦)
-  assert.deepEqual(errors, ['08006', '08006'])
+  assert.equal(queries, 2)
+  assert.deepEqual(errors, ['08006'])
 })
 
 test('PostgreSQL imports transactionally and recognizes with B-tree and pg_trgm', {skip: !process.env.DATABASE_URL, timeout: 30_000}, async t => {
@@ -220,9 +201,7 @@ test('PostgreSQL imports transactionally and recognizes with B-tree and pg_trgm'
   assert.deepEqual(await api.recognize('周董很喜欢你'), miss())
   assert.deepEqual(await api.recognize('周董《星际航行日志》'), miss())
   assert.deepEqual(await api.recognize('电影《海边剧场》主题曲'), miss())
-  assert.equal((await api.songs('不明艺人')).status, 404)
-  const artist = await api.songs('ＪＡＹ ＣＨＯＵ')
-  assert.deepEqual(await artist.json(), {version, artist: '周杰伦', songs: artists.周杰伦})
+  assert.deepEqual(await api.recognize('ＪＡＹ ＣＨＯＵ《晴天》'), match('晴天', '周杰伦', 'high', 'pg-artist-collapse'))
   assert.deepEqual(errors, [])
 
   await writeCatalog(directory, nextVersion, {...artists, 周杰伦: ['同一首歌', '同一首歌']})

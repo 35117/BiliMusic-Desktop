@@ -1,6 +1,6 @@
 import {open} from 'node:fs/promises'
 import {join} from 'node:path'
-import {catalogDirectory, createArtistSongsHandler, createLexiconRateLimiter, createStaticCatalog, decompressCatalogRecord, foldLexiconText, lexiconJson, lexiconKey, readCatalogRange, resolveCatalogArtist} from './music-lexicon-catalog.mjs'
+import {catalogDirectory, createLexiconRateLimiter, createStaticCatalog, decompressCatalogRecord, foldLexiconText, lexiconJson, lexiconKey, readCatalogRange, resolveCatalogArtist} from './music-lexicon-catalog.mjs'
 
 const BATCH_SIZE = 1500
 const HOT_ENTRIES = 4000
@@ -495,30 +495,6 @@ export function createLexiconBackend({pool, directory = catalogDirectory, client
     return syncing
   }
 
-  async function lookup(norm) {
-    if (!ready) return
-    const key = `artist:${norm}`
-    const cached = getHot(key)
-    if (cached) return cached
-    try {
-      const {rows} = await pool.query(
-        `
-        SELECT m.value AS version, a.norm, a.canonical AS artist,
-          array_agg(s.title ORDER BY s.popularity DESC, s.id ASC) AS songs
-        FROM lexicon_artists a JOIN lexicon_songs s ON s.artist_id = a.id
-        CROSS JOIN (${catalogVersionSql}) m
-        WHERE a.id = COALESCE((SELECT id FROM lexicon_artists WHERE norm = $1),
-          (SELECT artist_id FROM lexicon_artist_aliases WHERE alias_norm = $1))
-        GROUP BY m.value, a.id
-      `,
-        [norm]
-      )
-      if (rows[0]) return putHot(key, rows[0])
-    } catch (error) {
-      onDatabaseError(error)
-    }
-  }
-
   async function recognize(title) {
     const folded = foldLexiconText(title)
     const key = `recognize:${folded}`
@@ -558,5 +534,5 @@ export function createLexiconBackend({pool, directory = catalogDirectory, client
     return lexiconJson(res, 200, await recognize(title))
   }
 
-  return {startSync, handleRecognize, handleArtistSongs: createArtistSongsHandler({catalog, clientAddress, lookup})}
+  return {startSync, handleRecognize}
 }

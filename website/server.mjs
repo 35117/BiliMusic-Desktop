@@ -101,7 +101,6 @@ const server = http.createServer(async (req, res) => {
   }
   try {
     const rawPath = req.url.split('?', 1)[0]
-    if (rawPath === '/api/v1/lexicon/artist-songs') return await lexicon.handleArtistSongs(req, res, new URL(req.url, 'http://localhost'))
     if (rawPath === '/api/v1/lexicon/recognize') return await lexicon.handleRecognize(req, res)
     const lexiconFile = musicLexiconFiles.get(rawPath)
     if (!lexiconFile && /^\/music-lexicon(?:[/\\]|$)/.test(rawPath)) throw new HttpError(404, '页面不存在。')

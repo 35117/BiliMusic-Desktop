@@ -31,7 +31,6 @@ fn main() {
         "recognition_cache_put",
         "recognition_user_artists",
         "recognition_uploader_affinities",
-        "music_lexicon_artist_songs",
         "music_lexicon_recognize",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().plugin("song-recognition", recognition))

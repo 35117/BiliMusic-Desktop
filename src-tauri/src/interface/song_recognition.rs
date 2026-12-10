@@ -1,12 +1,9 @@
 use super::account::check_account_session;
 use super::error::CommandError;
 use crate::infrastructure::database::Database;
-use crate::infrastructure::diagnostics::now_ms;
-use crate::infrastructure::music_lexicon::{
-    ServerSongRecognition, artist_catalog_key, fetch_artist_songs, recognize_title,
-};
+use crate::infrastructure::music_lexicon::{ServerSongRecognition, recognize_title};
 use crate::infrastructure::repositories::song_recognition::{
-    ArtistSongs, CachedSongRecognition, SongRecognitionRepository, UploaderAffinity,
+    CachedSongRecognition, SongRecognitionRepository, UploaderAffinity,
 };
 use tauri::State;
 
@@ -54,47 +51,6 @@ pub async fn music_lexicon_recognize(
     recognize_title(&title)
         .await
         .map_err(CommandError::provider)
-}
-
-#[tauri::command]
-pub async fn music_lexicon_artist_songs(
-    database: State<'_, Database>,
-    artist: String,
-    lexicon_version: String,
-    expected_session: String,
-    allow_network: bool,
-) -> Result<Option<ArtistSongs>, CommandError> {
-    let artist_key =
-        artist_catalog_key(&artist).ok_or_else(|| CommandError::validation("无效的歌手名称"))?;
-    if lexicon_version.len() > 64 {
-        return Err(CommandError::validation("无效的词库版本"));
-    }
-    let started_at = now_ms() as i64;
-    {
-        let c = database.0.lock().map_err(CommandError::database)?;
-        check_account_session(&c, &expected_session)?;
-        let cached =
-            SongRecognitionRepository::artist_songs(&c, &artist_key, &lexicon_version, started_at)
-                .map_err(CommandError::database)?;
-        if cached.is_some() || !allow_network {
-            return Ok(cached);
-        }
-    }
-    let response = fetch_artist_songs(artist.trim())
-        .await
-        .map_err(CommandError::provider)?;
-    let (version, result) = response.unwrap_or((
-        lexicon_version,
-        ArtistSongs {
-            artist,
-            songs: vec![],
-        },
-    ));
-    let c = database.0.lock().map_err(CommandError::database)?;
-    check_account_session(&c, &expected_session)?;
-    SongRecognitionRepository::put_artist_songs(&c, &artist_key, &version, &result, started_at)
-        .map_err(CommandError::database)?;
-    Ok(Some(result))
 }
 
 #[tauri::command]

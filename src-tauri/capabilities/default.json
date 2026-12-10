@@ -12,7 +12,6 @@
     "song-recognition:allow-recognition-cache-put",
     "song-recognition:allow-recognition-user-artists",
     "song-recognition:allow-recognition-uploader-affinities",
-    "song-recognition:allow-music-lexicon-artist-songs",
     "song-recognition:allow-music-lexicon-recognize"
   ]
 }

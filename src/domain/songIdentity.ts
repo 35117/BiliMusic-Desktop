@@ -1,5 +1,5 @@
 import {Converter} from 'opencc-js/t2cn'
-import {analyzeTitleQuotes, findLexiconArtists, lookupHotSongArtist, matchLexiconArtist, matchTitleEntitiesByGraph, preferArtistBeforeSong, stripNestedWorkTitle} from './musicLexicon'
+import {analyzeTitleQuotes, findLexiconArtists, lookupHotSongArtist, matchLexiconArtist, matchTitleEntitiesByGraph, stripNestedWorkTitle} from './musicLexicon'
 const simplified = Converter({from: 't', to: 'cn'})
 export type ExternalSong = {title: string; artists: string[]; aliases?: string[]; durationSeconds?: number}
 
@@ -342,22 +342,16 @@ function songWithExplicitArtist(left: string, right: string, cleaned: string, ar
   return cleaned
 }
 
-function hotSongOrientation(first: string, second: string) {
-  if (preferArtistBeforeSong(first, second)) return true
-  if (preferArtistBeforeSong(second, first)) return false
-}
-
 function recognizePairWithoutArtist(left: string, right: string, cleaned: string): RecognitionAssessment {
   const leftHit = artistSide(left)
   const rightHit = artistSide(right)
-  const hotOrientation = hotSongOrientation(left, right)
   const multipleSegments = /\s[-–—]\s/.test(right)
-  const disambiguated = hotOrientation !== undefined || !!leftHit !== !!rightHit || !!leftHit?.exact !== !!rightHit?.exact
+  const disambiguated = !!leftHit !== !!rightHit || !!leftHit?.exact !== !!rightHit?.exact
   const confidence = !multipleSegments && disambiguated ? 'high' : 'low'
   const creditList = (side: string) => side.split(artistCreditJoin).length > 1 && !!artistNearSong(side)
   const defaultArtistFirst = creditList(left) !== creditList(right) ? creditList(left) : !/\s[-–—]\s/.test(cleaned)
   const exactSide = !!leftHit?.exact !== !!rightHit?.exact ? !!leftHit?.exact : undefined
-  const artistFirst = hotOrientation ?? exactSide ?? (!!leftHit === !!rightHit ? defaultArtistFirst : !!leftHit)
+  const artistFirst = exactSide ?? (!!leftHit === !!rightHit ? defaultArtistFirst : !!leftHit)
   const candidate = artistFirst ? right : left
   const credit = artistFirst ? left : right
   const hit = artistFirst ? leftHit : rightHit
