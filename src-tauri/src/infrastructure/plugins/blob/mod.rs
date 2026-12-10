@@ -44,14 +44,17 @@ impl BlobStorage {
     /// files left by a crash or a previous launch can never be finished and
     /// only occupy quota until the TTL task would expire them.
     ///
-    /// Startup treats a failure as "Blob unavailable" and keeps the rest of the
-    /// app running; no plugin content is touched.
+    /// Startup stays free of Blob I/O: nothing calls this until a plugin first
+    /// uses Blob storage (BLOB-02), so installations without such plugins never
+    /// create the directory or open SQLite. Callers treat a failure as "Blob
+    /// unavailable" and keep the rest of the app running; no plugin content is
+    /// touched.
     pub fn initialize(root: impl Into<PathBuf>) -> Result<Self, BlobError> {
         let storage = Self { root: root.into() };
         fs::create_dir_all(storage.data_root()).map_err(BlobError::Io)?;
         fs::create_dir_all(storage.upload_root()).map_err(BlobError::Io)?;
-        let connection = storage.open()?;
-        schema::migrate(&connection).map_err(BlobError::Database)?;
+        let mut connection = storage.open()?;
+        schema::migrate(&mut connection).map_err(BlobError::Database)?;
         storage.clean_uploads(&connection)?;
         Ok(storage)
     }

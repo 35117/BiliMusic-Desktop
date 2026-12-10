@@ -1,3 +1,6 @@
+// BLOB-02 wires this into `lib.rs` through `app.manage`. Until a plugin path
+// constructs it, the staged API is only exercised by its own tests.
+#[cfg_attr(not(test), expect(dead_code))]
 mod blob;
 mod desktop;
 mod desktop_trust;
@@ -42,7 +45,6 @@ macro_rules! plugin_env {
     };
 }
 
-pub use blob::BlobStorage;
 pub use desktop::{InstallPlan, PlanConsent, RollbackPreview};
 pub use executable_package::{ExecutablePlugin, Grant};
 pub use icon_themes::IconThemeSelection;

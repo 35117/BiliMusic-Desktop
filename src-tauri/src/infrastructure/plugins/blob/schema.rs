@@ -7,22 +7,27 @@
 //! truth for values that must also match `docs/PLUGIN_BLOB_STORAGE.md`.
 
 use super::params::{DEFAULT_QUOTA_BYTES, MAX_CHUNK_BYTES, MAX_KEY_BYTES, MAX_NAMESPACE_BYTES};
-use rusqlite::{Connection, Transaction, TransactionBehavior};
+use rusqlite::{Connection, TransactionBehavior};
 use std::time::Duration;
 
 pub const VERSION: i64 = 1;
 
-pub(super) fn migrate(connection: &Connection) -> rusqlite::Result<()> {
+pub(super) fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
     connection.busy_timeout(Duration::from_secs(5))?;
-    connection.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;")?;
+    // WAL keeps readers off the writer's path; NORMAL then costs one fsync per
+    // transaction instead of per commit. Integrity stays with the WAL, and the
+    // upload path groups its chunk rows in one IMMEDIATE transaction.
+    connection.execute_batch(
+        "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+    )?;
     let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version > VERSION {
         return Err(rusqlite::Error::InvalidQuery);
     }
     if version < 1 {
-        let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
-        connection.execute_batch(&schema_v1())?;
-        connection.execute_batch("PRAGMA user_version=1;")?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        transaction.execute_batch(&schema_v1())?;
+        transaction.execute_batch("PRAGMA user_version=1;")?;
         transaction.commit()?;
     }
     Ok(())
