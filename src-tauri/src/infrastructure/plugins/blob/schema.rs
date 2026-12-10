@@ -47,11 +47,16 @@ CREATE TABLE IF NOT EXISTS blob_object (
   PRIMARY KEY (plugin_id, namespace, key)
 ) WITHOUT ROWID;
 
+-- Chunks are content-addressed inside one plugin only: every plugin has its
+-- own data/<pluginId>/chunks tree and its own refcount, so identical bytes
+-- stored by two plugins stay two rows and two files.
 CREATE TABLE IF NOT EXISTS blob_chunk (
-  hash TEXT PRIMARY KEY CHECK(length(hash) = 64),
+  plugin_id TEXT NOT NULL,
+  hash TEXT NOT NULL CHECK(length(hash) = 64),
   length INTEGER NOT NULL CHECK(length BETWEEN 1 AND {chunk_limit}),
   refs INTEGER NOT NULL DEFAULT 0 CHECK(refs >= 0),
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (plugin_id, hash)
 ) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS blob_object_chunk (
@@ -59,13 +64,14 @@ CREATE TABLE IF NOT EXISTS blob_object_chunk (
   namespace TEXT NOT NULL,
   key TEXT NOT NULL,
   position INTEGER NOT NULL CHECK(position >= 0),
-  hash TEXT NOT NULL REFERENCES blob_chunk(hash),
+  hash TEXT NOT NULL,
   PRIMARY KEY (plugin_id, namespace, key, position),
   FOREIGN KEY (plugin_id, namespace, key)
-    REFERENCES blob_object (plugin_id, namespace, key) ON DELETE CASCADE
+    REFERENCES blob_object (plugin_id, namespace, key) ON DELETE CASCADE,
+  FOREIGN KEY (plugin_id, hash) REFERENCES blob_chunk (plugin_id, hash)
 ) WITHOUT ROWID;
 
-CREATE INDEX IF NOT EXISTS blob_object_chunk_hash ON blob_object_chunk(hash);
+CREATE INDEX IF NOT EXISTS blob_object_chunk_hash ON blob_object_chunk(plugin_id, hash);
 
 CREATE TABLE IF NOT EXISTS blob_upload (
   id TEXT PRIMARY KEY,
@@ -89,8 +95,11 @@ CREATE TABLE IF NOT EXISTS blob_quota (
 ) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS blob_gc (
-  hash TEXT PRIMARY KEY REFERENCES blob_chunk(hash) ON DELETE CASCADE,
-  orphaned_at INTEGER NOT NULL
+  plugin_id TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  orphaned_at INTEGER NOT NULL,
+  PRIMARY KEY (plugin_id, hash),
+  FOREIGN KEY (plugin_id, hash) REFERENCES blob_chunk (plugin_id, hash) ON DELETE CASCADE
 ) WITHOUT ROWID;
 "#,
         namespace_limit = MAX_NAMESPACE_BYTES,

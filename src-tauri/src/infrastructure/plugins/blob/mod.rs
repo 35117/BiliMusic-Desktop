@@ -222,15 +222,33 @@ mod tests {
         let root = TemporaryRoot::new();
         root.storage();
         let connection = root.connection();
-        let insert = |length: u64| {
+        let insert = |plugin: &str, length: u64| {
             connection.execute(
-                "INSERT INTO blob_chunk (hash, length, created_at) VALUES (?1, ?2, 0)",
-                params![format!("{length:064x}"), length],
+                "INSERT INTO blob_chunk (plugin_id, hash, length, created_at)
+                 VALUES (?1, ?2, ?3, 0)",
+                params![plugin, format!("{length:064x}"), length],
             )
         };
-        assert!(insert(1).is_ok());
-        assert!(insert(MAX_CHUNK_BYTES).is_ok());
-        assert!(insert(MAX_CHUNK_BYTES + 1).is_err());
+        assert!(insert("demo.plugin", 1).is_ok());
+        assert!(insert("demo.plugin", MAX_CHUNK_BYTES).is_ok());
+        assert!(insert("demo.plugin", MAX_CHUNK_BYTES + 1).is_err());
+    }
+
+    #[test]
+    fn chunks_are_content_addressed_per_plugin() {
+        let root = TemporaryRoot::new();
+        root.storage();
+        let connection = root.connection();
+        let insert = |plugin: &str| {
+            connection.execute(
+                "INSERT INTO blob_chunk (plugin_id, hash, length, created_at)
+                 VALUES (?1, ?2, 4, 0)",
+                params![plugin, "a".repeat(64)],
+            )
+        };
+        assert!(insert("demo.plugin").is_ok());
+        assert!(insert("demo.plugin").is_err());
+        assert!(insert("another.plugin").is_ok());
     }
 
     #[test]
