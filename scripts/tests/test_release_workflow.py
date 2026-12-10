@@ -19,6 +19,18 @@ from prepare_release import prepare
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
+    def test_harmony_toolchain_step_receives_private_release_credentials(self):
+        workflow = Path(__file__).resolve().parents[2] / '.github/workflows/release-publish.yml'
+        definition = workflow.read_text()
+        ohos_job = definition.split('\n  build-ohos:\n', 1)[1].split('\n  publish:', 1)[0]
+        fetch_step = ohos_job.split('      - name: Fetch or restore and verify private DevEco CLI\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertIn('environment: release-production', ohos_job)
+        self.assertIn('OHOS_TOOLCHAIN_GITHUB_TOKEN: ${{ secrets.OHOS_TOOLCHAIN_GITHUB_TOKEN }}', fetch_step)
+        self.assertIn('OHOS_TOOLCHAIN_REPO: ${{ vars.OHOS_TOOLCHAIN_REPO }}', fetch_step)
+        self.assertIn('RELEASE_SSH_PRIVATE_KEY: ${{ secrets.RELEASE_SSH_PRIVATE_KEY }}', fetch_step)
+        self.assertIn('--install-ohos-toolchain "$RUNNER_TEMP/bilimusic-deveco.tar.gz.enc" "$DEVECO_HOME"', fetch_step)
+        self.assertEqual(definition.count('secrets.OHOS_TOOLCHAIN_GITHUB_TOKEN'), 1)
+
     def test_universal_car_patch_keeps_both_existing_update_ids_on_one_asset(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

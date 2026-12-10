@@ -80,7 +80,9 @@ gh workflow run release-publish.yml --ref main -f targets=ohos -f build_number=a
 
 鸿蒙在 Apple Silicon `macos-15` 上构建 API 26 ARM64 未签名 HAP。官方 DevEco CLI 归档包含 ARM64 原生编译工具和 sysroot、ArkTS 与资源打包组件、Hvigor、ohpm 和 DevEco 自带的 Node。Previewer 只保留组件元数据和资源编译依赖的动态库。云端使用 Temurin 17 和完整的 Node/npm 安装，供 Hvigor 首次安装 pnpm。
 
-归档只存放在发布服务器的 `/opt/bilimusic-ci-toolchains/ohos/`，两级工具链目录权限为 `0700`，归档权限为 `0600`。runner 使用发布 SSH 凭据经并发 SFTP 分段取包，按 `platforms/ohos/cli-toolchain-pin.json` 校验整包字节数和 SHA-256。Actions 缓存存放用发布 SSH 私钥派生密钥加密的归档，每次恢复都验证并解压到 runner 的临时目录。更换 SDK 时先在隔离环境验包，再上传新文件并提交对应 pin。
+Actions 优先恢复用 `RELEASE_SSH_PRIVATE_KEY` 派生密钥加密的归档。缓存未命中时，runner 使用 `release-production` 中的 `OHOS_TOOLCHAIN_GITHUB_TOKEN` 从私有仓库 `licpp/bilimusic-ci-toolchains` 的 `ohos-<sdkVersion>` Release 下载。令牌需有该仓库的 Contents 读取权限，可用变量 `OHOS_TOOLCHAIN_REPO` 指定其他私有仓库。
+
+令牌未配置或 GitHub 请求出现网络或 HTTP 错误时，runner 使用发布 SSH 凭据，经并发 SFTP 从阿里云发布服务器的 `/opt/bilimusic-ci-toolchains/ohos/` 分段取包。两级工具链目录权限为 `0700`，归档权限为 `0600`。下载和缓存恢复都按 `platforms/ohos/cli-toolchain-pin.json` 校验整包字节数和 SHA-256，再解压到 runner 的临时目录。未配置 SSH 私钥时跳过缓存的恢复与写入。更换 SDK 时先在隔离环境验包，再将新归档上传到私有 Release 和 SFTP 目录，并提交对应 pin。
 
 如需使用预构建 HAP，可在干净的候选源码提交上执行以下命令，构建号与工作流计划一致。
 
