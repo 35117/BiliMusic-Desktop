@@ -107,6 +107,7 @@ export function LinkedSelectionActions({
         disabled={busy}
         onClick={() => {
           setMessage('')
+          matching.cancel()
           selection.exit()
         }}
       >
@@ -114,7 +115,7 @@ export function LinkedSelectionActions({
       </button>
     </div>
   )
-  const feedback = busy ? '正在处理…' : message
+  const feedback = busy ? '正在处理…' : matching.error || message
   return (
     <>
       {renderToolbar ? renderToolbar(controls) : selection.selecting && controls}
@@ -144,6 +145,7 @@ export function LinkedSelectionActions({
           {feedback}
         </p>
       )}
+      {matching.dialog}
       {confirmed && (
         <ConfirmRemovalDialog title="从 B 站收藏夹移除" confirmLabel="移除视频" onClose={() => setConfirmed(undefined)} onConfirm={current => remove(confirmed, current)}>
           从 B 站收藏夹移除 {confirmed.length} 个完整视频及其全部分 P？即使只勾选了其中几个分 P，也会移除整个视频。

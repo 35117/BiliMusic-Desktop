@@ -171,7 +171,8 @@ mod tests {
         let c = Connection::open_in_memory().unwrap();
         migrate(&c).unwrap();
         c.execute_batch(
-            "DROP TABLE song_recognition_cache; DELETE FROM schema_migrations WHERE version=18;
+            "DROP TABLE song_recognition_cache; ALTER TABLE metadata_overrides DROP COLUMN source;
+             DELETE FROM schema_migrations WHERE version>=18;
              PRAGMA user_version=17;
              INSERT INTO source_items(id,provider,bvid,cid) VALUES('track','bilibili','BVtest',1);
              INSERT INTO tracks(id,source_item_id,title) VALUES('track','track','原始标题');
@@ -180,10 +181,13 @@ mod tests {
         .unwrap();
         migrate(&c).unwrap();
         migrate(&c).unwrap();
-        assert_eq!(
-            c.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
-                .unwrap(),
-            18
+        assert!(
+            c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=18)",
+                [],
+                |row| row.get::<_, bool>(0),
+            )
+            .unwrap()
         );
         assert_eq!(SongRecognitionRepository::get(&c, "missing").unwrap(), None);
         assert_eq!(

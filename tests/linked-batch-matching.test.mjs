@@ -38,7 +38,8 @@ const callbacks = () => ({onMatched() {}, onChanged() {}})
 function setup() {
   const events = new EventTarget(),
     requests = [],
-    matches = []
+    matches = [],
+    legacyChoices = []
   let job,
     list = [],
     exactByVideo = new Map(),
@@ -55,10 +56,12 @@ function setup() {
       if (bvid === selected[19].source.bvid && fixture.limited) throw expired
       return {bvid, parts: [{cid: 1}]}
     },
-    match: async (track, check, _allowNew, lease) => {
+    match: async (track, check, {allowNewTracks, overwriteLegacy, job: lease}) => {
       check()
       assert.equal(lease.session, fixture.session)
+      assert.equal(allowNewTracks, true)
       matches.push(track.id)
+      legacyChoices.push(overwriteLegacy)
       job.matched++
       advance()
       return {outcome: 'matched', track}
@@ -73,7 +76,7 @@ function setup() {
           list = args.bvids
           exactByVideo = new Map(list.map(bvid => [bvid, args.tracks?.filter(track => track.bvid === bvid)]))
           parts = exactByVideo.get(list[0])?.length ? exactByVideo.get(list[0]) : undefined
-          job = {done: 0, total: list.length, matched: 0, skipped: 0, failed: 0, protected: 0, unmatched: 0, conflicts: 0}
+          job = {overwriteLegacy: args.overwriteLegacy, done: 0, total: list.length, matched: 0, skipped: 0, failed: 0, protected: 0, unmatched: 0, conflicts: 0}
         }
         job = {...job, runId: `run-${++counter}`, state: 'running', reason: undefined, retryAt: undefined}
         return snapshot()
@@ -124,13 +127,13 @@ function setup() {
     new Function('require', 'module', 'exports', 'window', 'fixture', bundle.text)(createRequire(import.meta.url), module, module.exports, events, fixture)
     return module.exports
   }
-  return {fixture, reopen, requests, matches, events, snapshot, changes: () => changes}
+  return {fixture, reopen, requests, matches, legacyChoices, events, snapshot, changes: () => changes}
 }
 
 test('a hold at item 20 preserves 19 results and reopening continues at item 20', async () => {
   const h = setup(),
     first = h.reopen()
-  await first.runLinkedMatch(folderId, callbacks(), {tracks: selected})
+  await first.runLinkedMatch(folderId, callbacks(), {tracks: selected}, true)
   const stopped = first.useLinkedMatchJobs.getState()[folderId].job
   assert.deepEqual([stopped.state, stopped.reason, stopped.done, stopped.matched, stopped.retryAt], ['paused', 'rateLimited', 19, 19, 200_000])
   assert.equal(h.requests.length, 20)
@@ -146,6 +149,7 @@ test('a hold at item 20 preserves 19 results and reopening continues at item 20'
   assert.deepEqual(h.requests[20], {bvid: selected[19].source.bvid, options: {background: true, resume: true}})
   assert.equal(reopened.useLinkedMatchJobs.getState()[folderId].job.state, 'completed')
   assert.equal(h.matches.length, 100)
+  assert.deepEqual(h.legacyChoices, Array(100).fill(true))
   assert.equal(new Set(h.matches).size, 100)
   assert.deepEqual(
     h.requests.slice(21).map(r => r.bvid),

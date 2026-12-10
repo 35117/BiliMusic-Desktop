@@ -517,7 +517,6 @@ pub fn apply_with_inferred_tracks(
             if inferred.contains(key) {
                 continue;
             }
-            tx.execute("DELETE FROM metadata_overrides WHERE track_id=?1", [id])?;
             if [
                 "overrideTitle",
                 "overrideArtist",
@@ -527,7 +526,19 @@ pub fn apply_with_inferred_tracks(
             .iter()
             .any(|k| optional(r, k).is_some())
             {
-                tx.execute("INSERT INTO metadata_overrides(track_id,title,artist,album,cover_url) VALUES(?1,?2,?3,?4,?5)",params![id,optional(r,"overrideTitle"),optional(r,"overrideArtist"),optional(r,"overrideAlbum"),optional(r,"overrideCover")])?;
+                // Sync carries values only. Keep local provenance when the incoming
+                // override is identical; changed values have unknown provenance.
+                tx.execute(
+                    "INSERT INTO metadata_overrides(track_id,title,artist,album,cover_url,source)
+                     VALUES(?1,?2,?3,?4,?5,'legacy')
+                     ON CONFLICT(track_id) DO UPDATE SET title=excluded.title,artist=excluded.artist,
+                       album=excluded.album,cover_url=excluded.cover_url,source=excluded.source,updated_at=CURRENT_TIMESTAMP
+                     WHERE title IS NOT excluded.title OR artist IS NOT excluded.artist
+                       OR album IS NOT excluded.album OR cover_url IS NOT excluded.cover_url",
+                    params![id, optional(r,"overrideTitle"), optional(r,"overrideArtist"), optional(r,"overrideAlbum"), optional(r,"overrideCover")],
+                )?;
+            } else {
+                tx.execute("DELETE FROM metadata_overrides WHERE track_id=?1", [id])?;
             }
         }
         for r in s.records.values().filter(|r| r.kind == "playlist") {
@@ -641,6 +652,42 @@ pub fn apply_with_inferred_tracks(
 mod tests {
     use super::*;
     use crate::infrastructure::repositories::library::{LibraryRepository, PlaybackCheckpoint};
+
+    #[test]
+    fn sync_preserves_local_override_source_for_unchanged_values() {
+        let c = linked_db();
+        let id = "bilibili:BV1:1";
+        c.execute_batch(
+            "INSERT INTO source_items(id,provider,bvid,cid) VALUES('bilibili:BV1:1','bilibili','BV1',1);
+             INSERT INTO tracks(id,source_item_id,title) VALUES('bilibili:BV1:1','bilibili:BV1:1','Song');
+             INSERT INTO favorites(track_id) VALUES('bilibili:BV1:1');",
+        ).unwrap();
+        for source in ["manual", "auto"] {
+            c.execute(
+                "INSERT OR REPLACE INTO metadata_overrides(track_id,title,source) VALUES(?1,'Edit',?2)",
+                params![id, source],
+            ).unwrap();
+            let read = || {
+                c.query_row(
+                    "SELECT title,source FROM metadata_overrides WHERE track_id=?1",
+                    [id],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                )
+                .unwrap()
+            };
+            let mut snapshot = export(&c, "42", false).unwrap();
+            apply(&c, &snapshot, false).unwrap();
+            assert_eq!(read(), ("Edit".into(), source.into()));
+            snapshot
+                .records
+                .get_mut(&format!("track:{id}"))
+                .unwrap()
+                .fields
+                .insert("overrideTitle".into(), json!("Remote edit"));
+            apply(&c, &snapshot, false).unwrap();
+            assert_eq!(read(), ("Remote edit".into(), "legacy".into()));
+        }
+    }
 
     #[test]
     fn retained_track_checkpoints_use_exact_refs_and_keep_history_hidden() {

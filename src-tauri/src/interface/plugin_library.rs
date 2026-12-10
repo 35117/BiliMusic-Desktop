@@ -9,7 +9,7 @@ use crate::{
         plugins::PluginRegistry,
         repositories::{
             collections::{self, Collection},
-            library::{LibraryRepository, TrackInput},
+            library::{LibraryRepository, MetadataOverrideSource, TrackInput},
             lyrics::{LyricsRepository, SaveLyricsInput, StoredLyrics},
             playlists::{FAVORITES_PLAYLIST_ID, PlaylistRepository},
             track_cleanup::collect_unreferenced,
@@ -291,6 +291,7 @@ fn update_metadata(
         .ok_or_else(missing)?;
     let mut values = LibraryRepository::metadata_overrides(c, id)
         .map_err(database_error)?
+        .map(|row| row.values)
         .unwrap_or_default();
     for (field, value) in patch {
         if value.as_ref().is_some_and(|text| match field {
@@ -311,8 +312,13 @@ fn update_metadata(
         c.execute("DELETE FROM metadata_overrides WHERE track_id=?1", [id])
             .map_err(database_error)?;
     } else {
-        LibraryRepository::save_metadata_overrides(c, id, values.each_ref().map(Option::as_deref))
-            .map_err(database_error)?;
+        LibraryRepository::save_metadata_overrides(
+            c,
+            id,
+            values.each_ref().map(Option::as_deref),
+            MetadataOverrideSource::Manual,
+        )
+        .map_err(database_error)?;
     }
     Ok(())
 }

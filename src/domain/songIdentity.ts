@@ -125,11 +125,17 @@ export function songTitleIdentity(text: string) {
 
 /** Catalog-provided aliases and featured credits may improve recall. Edition
  * tags remain in the identity and are never silently converted to aliases. */
+const recordingLabel = /版本?|循环|\b(?:loop|demo|edit|mix|part|chapter|take|vol|version)\b/iu
+
 export function primarySongTitle(title: string) {
-  return replaceTitleLabels(decodeSongText(title), '（(', '）)', (whole, label) => {
+  const decoded = decodeSongText(title)
+  return replaceTitleLabels(decoded, '(', ')', (whole, label) => {
+    const main = decoded.replace(whole, '')
     // eslint-disable-next-line no-control-regex -- ASCII includes the control range and normalized whitespace stays neutral.
-    const bilingual = /^[\x00-\x7f]+$/.test(label.replace(/\s/g, ' ')) && /[^\x00-\x7f]/.test(title.replace(whole, ''))
-    return /^\s*(?:feat\.?|ft\.?|featuring)\s/iu.test(label) || (bilingual && !songEditions(label).size) ? ' ' : whole
+    const translated = /^[\x00-\x7f]+$/.test(label.replace(/\s/g, ' ')) && /[^\x00-\x7f]/.test(main)
+    const chineseSubtitle = /\p{Script=Han}/u.test(label) && /^[\p{Script=Han}\p{P}\s]+$/u.test(label) && /^[a-z\d\p{P}\s]+$/iu.test(main)
+    const featured = /^\s*(?:feat\.?|ft\.?|featuring)\s/iu.test(label)
+    return !songEditions(label).size && (featured || (!recordingLabel.test(label) && (translated || chineseSubtitle))) ? ' ' : whole
   })
     .replace(/\s(?:feat\.?|ft\.?|featuring)\s.+$/iu, '')
     .replace(/\s+/g, ' ')
@@ -211,7 +217,7 @@ function artistNearSong(text: string): string {
   return /^[\p{L}\p{N}\s·・.&/＋+_-]+$/u.test(value) ? value : ''
 }
 
-function metadataArtist(track: SongQueryInput) {
+export function metadataArtist(track: SongQueryInput) {
   const artist = track.artist?.trim() || ''
   const uploader = track.source?.uploaderName?.trim()
   return artist && !/^(?:未知|歌手未知|未知歌手|unknown(?: artist)?)$/i.test(artist) && (!uploader || songTextIdentity(artist) !== songTextIdentity(uploader)) ? artist : ''
@@ -374,7 +380,7 @@ function recognizePlain(cleaned: string, artist: string): RecognitionAssessment 
 }
 
 function hasCustomEdition(title: string) {
-  return [...title.matchAll(/\(([^()]+版)\)/gu)].some(([, label]) => !songEditions(label).size)
+  return [...title.matchAll(/\(([^()]+)\)/gu)].some(([, label]) => recordingLabel.test(label) && !songEditions(label).size)
 }
 
 function addPairAlternative(result: RecognitionAssessment, caption: string, title: string, artist: string) {
@@ -428,18 +434,21 @@ export type RecognizedSong = {
   editions: Set<SongEdition>
   queries: SongQuery[]
 }
+
+export function stripPerformerEdition(title: string, performers: string[]) {
+  return decodeSongText(title).replace(/\(([^()]*)\)/gu, (whole, label: string) => {
+    if (songEditions(label).size || !/版$/u.test(label)) return whole
+    const performer = songTextIdentity(label.replace(/(?:版本|版)$/u, ''))
+    return performers.some(name => songTextIdentity(name) === performer) ? '' : whole
+  })
+}
+
 /** Parse both catalog identities and noisy video captions. A performer suffix is
  * removable only when it names an artist supplied by the catalog; arbitrary
  * “XX版” labels and all edition requirements remain part of the identity. */
 export function recognizeSong(input: {title: string; artists?: string[]; artist?: string; aliases?: string[]; uploaderName?: string; artistHints?: string[]}): RecognizedSong {
   const artists = (input.artists || (input.artist ? [input.artist] : [])).map(a => a.trim()).filter(Boolean)
-  const performerHints = [...artists, ...(input.artistHints || [])]
-  const title = decodeSongText(input.title)
-    .replace(/\(([^()]*)\)/gu, (whole, label: string) => {
-      if (songEditions(label).size) return whole
-      const performer = label.replace(/(?:版本|版)$/u, '').trim()
-      return /版$/u.test(label) && performerHints.some(a => songTextIdentity(a) === songTextIdentity(performer)) ? '' : whole
-    })
+  const title = stripPerformerEdition(input.title, [...artists, ...(input.artistHints || [])])
     .replace(/\s+/g, ' ')
     .trim()
   const queries = songQueries({title, artist: artists[0] || '', source: {uploaderName: input.uploaderName}})

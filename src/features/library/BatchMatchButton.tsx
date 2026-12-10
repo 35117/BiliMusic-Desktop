@@ -8,6 +8,7 @@ import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage} from '../../services/userErrors'
 import {accountQueryKey} from '../../services/queryKeys'
 import type {ResolveSelectedTracks} from './linkedSelection'
+import {useLegacyMatchConfirmation} from './LegacyMatchConfirmation'
 import {usePlayerStore} from '../player/playerStore'
 
 function useBatchMatch(tracks: Track[], onMatched: ((ids: ReadonlySet<string>) => void) | undefined, allowNewTracks: boolean, resolveTracks?: ResolveSelectedTracks) {
@@ -16,6 +17,7 @@ function useBatchMatch(tracks: Track[], onMatched: ((ids: ReadonlySet<string>) =
   const [busy, setBusy] = useState(false)
   const [state, setState] = useState<BatchMatchProgress>()
   const [message, setMessage] = useState('')
+  const legacy = useLegacyMatchConfirmation()
   useEffect(() => {
     const reset = () => {
       abort.current?.abort()
@@ -45,6 +47,8 @@ function useBatchMatch(tracks: Track[], onMatched: ((ids: ReadonlySet<string>) =
       if (!resolved || !current()) return
       if (resolved.failed) setMessage(`${resolved.failed} 个视频未能读取可用分 P`)
       if (resolved.tracks.length === 0) return
+      const overwriteLegacy = await legacy.confirm(() => resolved.tracks.map(track => track.id))
+      if (overwriteLegacy === undefined || !current()) return
       await matchTracksAutomatically(
         resolved.tracks,
         controller.signal,
@@ -55,7 +59,7 @@ function useBatchMatch(tracks: Track[], onMatched: ((ids: ReadonlySet<string>) =
             usePlayerStore.getState().updateTrack(track)
           }
         },
-        allowNewTracks
+        {allowNewTracks, overwriteLegacy}
       )
     } catch (cause) {
       if (current()) setMessage(commandErrorMessage(cause))
@@ -72,10 +76,17 @@ function useBatchMatch(tracks: Track[], onMatched: ((ids: ReadonlySet<string>) =
     }
   }
   const progress = state ? `匹配中 ${state.done}/${state.total}` : '正在读取所选歌曲…'
-  const feedback = busy
-    ? progress
-    : [state && `已匹配 ${state.matched}`, state?.protected && `保留已有 ${state.protected}`, state?.unmatched && `未找到 ${state.unmatched}`, state?.conflicts && `期间已更新 ${state.conflicts}`, state?.failed && `请求失败 ${state.failed}`, message].filter(Boolean).join(' · ')
-  return {busy, feedback, run, stop: () => abort.current?.abort()}
+  const feedback = busy ? progress : [state && `已匹配 ${state.matched}`, state?.protected && `保留已有 ${state.protected}`, state?.unmatched && `未找到 ${state.unmatched}`, state?.conflicts && `期间已更新 ${state.conflicts}`, state?.failed && `请求失败 ${state.failed}`, message].filter(Boolean).join(' · ')
+  return {
+    busy,
+    feedback,
+    run,
+    dialog: legacy.dialog,
+    stop: () => {
+      abort.current?.abort()
+      legacy.cancel()
+    }
+  }
 }
 
 export function BatchMatchButton({
@@ -109,6 +120,7 @@ export function BatchMatchButton({
       <>
         <FloatingListAction label={label} short={matching.busy ? '停止' : '匹配'} icon={icon} disabled={disabled} onClick={onClick} title="同时匹配歌曲信息与歌词" />
         <FloatingListActionStatus>{feedback}</FloatingListActionStatus>
+        {matching.dialog}
       </>
     )
   }
@@ -119,6 +131,7 @@ export function BatchMatchButton({
         <span>{label}</span>
       </button>
       {feedback}
+      {matching.dialog}
     </span>
   )
 }

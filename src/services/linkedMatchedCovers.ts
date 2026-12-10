@@ -17,6 +17,11 @@ export function applyLinkedTrackOverrides(track: Track, overrides?: LinkedTrackO
   return {...track, title: title || track.title, displayTitle: title || track.displayTitle, titleOverridden: Boolean(title) || track.titleOverridden, artist: artist ?? track.artist, album: album ?? track.album, coverUrl: coverUrl || track.coverUrl}
 }
 
+export async function getLinkedMatchedCovers(bvids: readonly string[], expectedAccountSession?: string) {
+  const session = expectedAccountSession ?? (await invoke<string>('account_session'))
+  return invoke<LinkedMatchedCover[]>('bili_linked_matched_covers', {bvids, expectedAccountSession: session})
+}
+
 export function useLinkedMatchedCovers(bvids: readonly string[]): LinkedMatchedCovers {
   const ids = useMemo(() => [...new Set(bvids)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), [bvids])
   const epoch = accountEpoch()
@@ -27,7 +32,7 @@ export function useLinkedMatchedCovers(bvids: readonly string[]): LinkedMatchedC
       queryFn: async ({signal}) => {
         const expectedAccountSession = await invoke<string>('account_session')
         if (signal.aborted || epoch !== accountEpoch()) return emptyCovers
-        const covers = await invoke<LinkedMatchedCover[]>('bili_linked_matched_covers', {bvids: ids, expectedAccountSession})
+        const covers = await getLinkedMatchedCovers(ids, expectedAccountSession)
         if (signal.aborted || epoch !== accountEpoch()) return emptyCovers
         const byVideo = new Map<string, LinkedTrackOverrides>(),
           byPart = new Map<string, LinkedTrackOverrides>()

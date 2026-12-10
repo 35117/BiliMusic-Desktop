@@ -70,9 +70,10 @@ function mount(component, props) {
   return render(createElement(QueryClientProvider, {client}, createElement(component, props)), {container: page.appendChild(document.createElement('main'))})
 }
 
-function native({deferred = [], onRead, matchTracks = false} = {}) {
+function native({deferred = [], onRead, matchTracks = false, legacyIds = []} = {}) {
   const snapshots = [],
     commits = [],
+    legacyChecks = [],
     starts = [],
     removals = [],
     detailReads = []
@@ -96,16 +97,21 @@ function native({deferred = [], onRead, matchTracks = false} = {}) {
         case 'bili_video_parts':
           detailReads.push(args.bvid)
           return onRead ? onRead(args.bvid) : [first, second].find(video => video.bvid === args.bvid)
-        case 'batch_match_snapshot':
+        case 'batch_match_legacy_count':
+          legacyChecks.push(args.trackIds)
+          return args.trackIds.filter(id => legacyIds.includes(id)).length
+        case 'batch_match_prepare':
           snapshots.push(args)
-          return {session: 'fixture-session', protected: !matchTracks, trackExists: false, lyricToken: null}
+          return {session: 'fixture-session', protected: !matchTracks || (legacyIds.includes(args.trackId) && !args.overwriteLegacy), trackExists: false, lyricToken: null, pairVersion: 'version'}
         case 'lyrics_search':
           return {candidates: [{id: 1, provider: 'lrclib', trackName: args.title, artistName: args.artist || '乐队', albumName: '现场', artworkUrl: 'https://example.test/matched.png', syncedLyrics: '[00:01.00]第一句', duration: 200}]}
         case 'batch_match_commit_v2':
           commits.push(args.request)
           return true
         case 'bili_linked_matched_covers':
-          return commits.map(({newTrack, metadata}) => ({trackId: newTrack.id, bvid: newTrack.bvid, singlePart: false, ...metadata, title: `${metadata.title}（已匹配）`}))
+          return [...legacyIds.map(trackId => ({trackId, bvid: trackId.split(':')[1], title: '旧标题', singlePart: false})), ...commits.map(({newTrack, metadata}) => ({trackId: newTrack.id, bvid: newTrack.bvid, singlePart: false, ...metadata, title: `${metadata.title}（已匹配）`}))].filter(row =>
+            args.bvids.includes(row.bvid)
+          )
         case 'linked_batch_match_start':
           starts.push(args)
           return {runId: 'test', state: 'completed', done: 0, total: args.bvids.length, matched: 0, skipped: 0, failed: 0, protected: 0, unmatched: 0, conflicts: 0}
@@ -118,7 +124,7 @@ function native({deferred = [], onRead, matchTracks = false} = {}) {
     },
     {shouldMockEvents: true}
   )
-  return {folder, snapshots, commits, starts, removals, detailReads}
+  return {folder, snapshots, commits, starts, removals, detailReads, legacyChecks}
 }
 
 const bulk = name => fireEvent.click(within(page).getByRole('button', {name}))
@@ -155,6 +161,7 @@ test('the standalone parts list matches every selected part, saves new tracks, a
   assert.equal(matchButton().textContent.includes('匹配'), true)
   fireEvent.click(matchButton())
   await within(page).findByText('已匹配 3')
+  assert.equal(within(document.body).queryByRole('dialog'), null)
   assert.deepEqual(matchIds(fixture), [11, 12, 13])
   assert.ok(fixture.snapshots.every(snapshot => snapshot.allowMissing))
   assert.deepEqual(
@@ -162,6 +169,66 @@ test('the standalone parts list matches every selected part, saves new tracks, a
     [11, 12, 13]
   )
   await view.findByRole('checkbox', {name: '选择 城市漫游（已匹配）'})
+})
+
+test('batch legacy confirmation can cancel, skip, or re-match old records with the primary action focused', async () => {
+  const tracks = first.parts.map(part => toTrack(first, part))
+  const fixture = native({matchTracks: true, legacyIds: [tracks[0].id]})
+  const view = mount(VideoPartsList, {tracks})
+  enter(view)
+  fireEvent.click(view.getByRole('button', {name: '全选'}))
+  const portal = within(document.body)
+  const prompt = async () => {
+    fireEvent.click(matchButton())
+    return within(await portal.findByRole('dialog', {name: '发现 1 首旧版本已匹配曲目'}))
+  }
+
+  let dialog = await prompt()
+  assert.equal(document.activeElement, dialog.getByRole('button', {name: '重新匹配旧记录'}))
+  assert.deepEqual(
+    fixture.legacyChecks[0],
+    tracks.map(track => track.id)
+  )
+  fireEvent.click(dialog.getByRole('button', {name: '取消'}))
+  await waitFor(() => assert.ok(matchButton()))
+  assert.equal(fixture.snapshots.length, 0)
+
+  dialog = await prompt()
+  fireEvent.click(dialog.getByRole('button', {name: '跳过旧记录'}))
+  await within(page).findByText('保留已有 1', {exact: false})
+  assert.deepEqual(
+    fixture.commits.map(request => request.trackId),
+    tracks.slice(1).map(track => track.id)
+  )
+  assert.ok(fixture.snapshots.every(request => request.overwriteLegacy === false))
+
+  dialog = await prompt()
+  fireEvent.click(dialog.getByRole('button', {name: '重新匹配旧记录'}))
+  await within(page).findByText('已匹配 3')
+  assert.deepEqual(
+    fixture.commits.slice(2).map(request => request.trackId),
+    tracks.map(track => track.id)
+  )
+  assert.ok(fixture.commits.slice(2).every(request => request.overwriteLegacy && request.expectedPairVersion === 'version'))
+})
+
+test('linked matching checks known legacy parts of a whole video before starting the job', async () => {
+  const legacyId = toTrack(first, first.parts[1]).id
+  const fixture = native({legacyIds: [legacyId]})
+  seedLinked(fixture.folder)
+  const view = mount(LinkedFolderView, {playlist: associated, onUnlink() {}})
+  enter(view)
+  fireEvent.click(check(view, first.title))
+  fireEvent.click(matchButton())
+  const dialog = within(await within(document.body).findByRole('dialog', {name: '发现 1 首旧版本已匹配曲目'}))
+  assert.ok(fixture.legacyChecks[0].includes(legacyId))
+  assert.equal(fixture.starts.length, 0)
+  assert.equal(fixture.detailReads.length, 0)
+
+  fireEvent.click(dialog.getByRole('button', {name: '重新匹配旧记录'}))
+  await waitFor(() => assert.equal(fixture.starts.length, 1))
+  assert.equal(fixture.starts[0].overwriteLegacy, true)
+  assert.equal(fixture.starts[0].tracks, undefined)
 })
 
 test('linked favorites keep parent and child checkboxes in sync and persist partial selection after collapse', async () => {
@@ -199,6 +266,7 @@ test('linked favorites keep parent and child checkboxes in sync and persist part
   )
   fireEvent.click(matchButton())
   await waitFor(() => assert.equal(fixture.starts.length, 1))
+  assert.equal(within(document.body).queryByRole('dialog'), null)
   assert.deepEqual(fixture.starts[0].bvids, [first.bvid])
   assert.deepEqual(
     fixture.starts[0].tracks.map(track => track.cid),
