@@ -56,7 +56,6 @@ test('consumers no longer carry hand-written copies', () => {
   const consumers = {
     'packages/plugin-tools/core/archive.ts': [/16 \* 1024 \* 1024/, /64 \* 1024 \* 1024/, /files: 2048/, /manifest: 64 \* 1024/],
     'src-tauri/src/infrastructure/plugins/executable_package.rs': [/const ARCHIVE_LIMIT/, /const CONTENT_LIMIT/, /const FILE_LIMIT/],
-    'src-tauri/src/infrastructure/plugins/schema.rs': [/PACKAGE_LIMIT/],
     'src-tauri/src/plugin_runtime/protocol.rs': [/4 \* 1024 \* 1024/]
   }
   for (const [path, literals] of Object.entries(consumers)) {

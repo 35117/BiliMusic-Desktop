@@ -303,7 +303,7 @@ impl DesktopRelease {
                 }
                 (DECLARATION, 1) => {
                     self.min_web_view.is_none()
-                        && self.size <= limits_generated::MANIFEST_BYTES
+                        && self.size <= schema::PACKAGE_LIMIT
                         && self.permissions.is_array()
                 }
                 _ => true,

@@ -15,7 +15,7 @@ mod webview;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 #[cfg(test)]
-use limits_generated::MANIFEST_BYTES;
+use schema::PACKAGE_LIMIT;
 use schema::{Catalog, Contribution, Entry, Package, Release, verify_package};
 use semver::Version;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -378,7 +378,7 @@ impl PluginRegistry {
         let mut downloaded = None;
         for origin in &self.origins {
             if let Some(bytes) = self
-                .fetch(origin, &path, release.size.min(MANIFEST_BYTES))
+                .fetch(origin, &path, release.size.min(PACKAGE_LIMIT))
                 .await
                 && let Some(package) = verify_package(&bytes, entry, release)
             {

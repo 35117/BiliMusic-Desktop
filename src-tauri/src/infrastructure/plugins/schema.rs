@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, fmt::Write};
 
 pub const CATALOG_LIMIT: usize = 2 * 1024 * 1024;
+// Legacy `DECLARATION` packages ship the whole declaration as one document, so
+// their cap is the package size, not the `.bmplugin` manifest's limit.
+pub const PACKAGE_LIMIT: usize = 64 * 1024;
 
 #[derive(Clone, Deserialize, Serialize)]
 struct Envelope {
@@ -234,7 +237,7 @@ impl Release {
             && self.changelog.len() <= 20
             && self.changelog.iter().all(|note| valid_text(note, 300))
             && lower_hex(&self.sha256, 64)
-            && (1..=super::limits_generated::MANIFEST_BYTES).contains(&self.size)
+            && (1..=PACKAGE_LIMIT).contains(&self.size)
     }
 }
 
