@@ -1,13 +1,19 @@
 import {inflateRawSync} from 'node:zlib'
 import type {PluginManifest} from '@bilimusic/plugin-sdk'
 import type {ThemeAssetKind} from '@bilimusic/plugin-sdk/theme'
-import {contract, theme} from '../sdk-source.mjs'
+import {contract, limits, theme} from '../sdk-source.mjs'
 
 const {isPackagePath, manifestResources, validateManifest} = contract
 const {ICON_THEME_LIMIT, THEME_ASSET_SLOTS, THEME_LIMITS, validateIconThemeDocument, validateThemeDocument, validThemeAsset} = theme
 
-/** Hard limits applied to plugin archives. */
-export const LIMITS = Object.freeze({archive: 16 * 1024 * 1024, expanded: 64 * 1024 * 1024, files: 2048, manifest: 64 * 1024})
+/** Hard limits applied to plugin archives, generated from packages/plugin-sdk/limits.json. */
+export const LIMITS = Object.freeze({
+  archive: limits.PACKAGE_LIMITS.archiveBytes,
+  expanded: limits.PACKAGE_LIMITS.expandedBytes,
+  files: limits.PACKAGE_LIMITS.fileCount,
+  manifest: limits.PACKAGE_LIMITS.manifestBytes,
+  entrySource: limits.RUNTIME_LIMITS.entrySourceBytes
+})
 const localSignature = 0x04034b50
 const centralSignature = 0x02014b50
 const endSignature = 0x06054b50

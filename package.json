@@ -30,6 +30,7 @@
     "test:sync": "node scripts/test-sync.mjs",
     "test:sync:stress": "node scripts/test-sync.mjs --stress",
     "plugins:permissions": "npm run build:plugin-sdk && node scripts/plugins/generate-permissions.mjs",
+    "plugins:limits": "node scripts/plugins/generate-limits.mjs",
     "plugins:renew": "npm run build:plugin-tools && node scripts/plugins/renew-mirrors.mjs --local-signing --extend-lifetime",
     "plugins:revoke": "npm run build:plugin-tools && node scripts/plugins/renew-mirrors.mjs --local-signing --revoke",
     "preview": "vite preview",
