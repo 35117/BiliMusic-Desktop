@@ -117,10 +117,53 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 WEBSITE_OPENER = urllib.request.build_opener(NoRedirect)
 
 
+API_CREDENTIAL = re.compile(r'''
+    \b(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|private-token)["']?\s*[:=][^\r\n]*
+    | \b(?:bearer|basic)\s+[a-z0-9._~+/-]+=*
+    | \b(?:[\w-]*token|api[_-]?key|client[_-]?secret|password)["']?\s*[:=]\s*["']?[^"'\s,;&]+
+    | \b(?:github_pat_|gh[pousr]_)[a-z0-9_]+
+    | \beyJ[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+
+    | \b[a-f0-9]{32,}\b
+    | \b(?=[a-z0-9_~+/-]*[0-9])[a-z0-9_~+/-]{24,}\b=*
+''', re.IGNORECASE | re.VERBOSE)
+
+
+def api_error_detail(error, tokens):
+    try:
+        with error:
+            body = json.loads(error.read(4096))
+    except (OSError, http.client.HTTPException, ValueError, RecursionError):
+        return ''
+    if not isinstance(body, dict):
+        return ''
+    messages = [body.get('message')]
+    errors = body.get('errors')
+    if isinstance(errors, list) and errors and isinstance(errors[0], dict):
+        for field in ('message', 'code'):
+            detail = errors[0].get(field)
+            if isinstance(detail, str) and detail.strip():
+                messages.append(detail)
+                break
+
+    sanitized = []
+    for message in messages:
+        if not isinstance(message, str):
+            continue
+        for token in tokens:
+            if token:
+                message = message.replace(token, '[redacted]')
+        message = API_CREDENTIAL.sub('[redacted]', message)
+        message = ' '.join(''.join(char if char.isprintable() else ' ' for char in message).split())
+        if message:
+            sanitized.append(message)
+    return ' | '.join(sanitized)[:200].rstrip()
+
+
 class ApiError(RuntimeError):
-    def __init__(self, channel, method, path, status):
+    def __init__(self, channel, method, path, status, detail=''):
         self.status = status
-        super().__init__(f'{channel} {method} {path}: HTTP {status}')
+        message = f'{channel} {method} {path}: HTTP {status}'
+        super().__init__(f'{message} ({detail})' if detail else message)
 
 
 class GiteeUploadRejected(RuntimeError):
@@ -544,7 +587,8 @@ class Publisher:
                 raw = response.read()
                 return json.loads(raw) if raw else None
         except urllib.error.HTTPError as error:
-            raise ApiError(channel, method, urllib.parse.urlparse(url).path, error.code) from None
+            detail = api_error_detail(error, self.secrets.values())
+            raise ApiError(channel, method, urllib.parse.urlparse(url).path, error.code, detail) from None
 
     def release(self, channel):
         try:

@@ -67,7 +67,9 @@ gh workflow run release-publish.yml --ref main -f targets=car -f build_number=au
 
 正式运行上传安装包并校验公开下载，更新官网及两处镜像 `main` 的下载与更新清单。三处复核通过后，清理当前 Gitee Release 中已经失去下载清单和 updater 引用的旧安装包。GitHub 保留安装包历史。填入可追踪的 `feedback_id` 时，发布核验通过后从服务器本机读取数据库配置，追加中文回复并标记已解决。dry run 只检查连接和反馈可回复状态，并显示回复预览。
 
-发布工作流仅允许手动从 `main` 运行，签名和部署凭据放在限定为 `main` 的 `release-production` 环境。Android 使用 `BILIMUSIC_ANDROID_RELEASE_KEY_DER`（Base64 编码 PKCS#8 DER）与 `BILIMUSIC_ANDROID_RELEASE_CERT_PEM`，macOS／Windows 使用 `TAURI_SIGNING_PRIVATE_KEY`（仅密钥有密码时配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）。发布使用 `GITEE_TOKEN` 和 `RELEASE_SSH_PRIVATE_KEY`、`RELEASE_SSH_HOST`、`RELEASE_SSH_USER`、`RELEASE_SSH_KNOWN_HOSTS`、`RELEASE_SITE_ROOT`。镜像 `main` 由发布任务的内置 GitHub token 写入，需要 `contents: write` 和允许此写入的分支规则。
+发布工作流仅允许手动从 `main` 运行，签名和部署凭据放在限定为 `main` 的 `release-production` 环境。Android 使用 `BILIMUSIC_ANDROID_RELEASE_KEY_DER`（Base64 编码 PKCS#8 DER）与 `BILIMUSIC_ANDROID_RELEASE_CERT_PEM`，macOS／Windows 使用 `TAURI_SIGNING_PRIVATE_KEY`（仅密钥有密码时配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）。发布使用 `GITEE_TOKEN` 和 `RELEASE_SSH_PRIVATE_KEY`、`RELEASE_SSH_HOST`、`RELEASE_SSH_USER`、`RELEASE_SSH_KNOWN_HOSTS`、`RELEASE_SITE_ROOT`。
+
+正式发布可在 `release-production` 中配置 `RELEASE_GH_TOKEN`，使用对发布仓库具有 `Contents: Read and write` 权限的细粒度个人访问令牌。未配置时使用工作流内置的 `github.token`。GitHub 镜像 `main` 的分支规则需允许所用令牌写入。
 
 ### 全端发布新基础版本
 

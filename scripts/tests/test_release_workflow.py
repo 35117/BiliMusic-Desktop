@@ -21,6 +21,12 @@ from prepare_release import prepare
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
+    def test_publish_step_prefers_optional_release_github_token(self):
+        workflow = Path(__file__).resolve().parents[2] / '.github/workflows/release-publish.yml'
+        publish_job = workflow.read_text().split('\n  publish:\n', 1)[1]
+        publish_step = publish_job.split('      - name: Prepare and verify release candidate\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertIn("GH_TOKEN: ${{ !inputs.dry_run && (secrets.RELEASE_GH_TOKEN || github.token) || '' }}", publish_step)
+
     def test_harmony_toolchain_step_receives_private_release_credentials(self):
         workflow = Path(__file__).resolve().parents[2] / '.github/workflows/release-publish.yml'
         definition = workflow.read_text()
@@ -198,6 +204,41 @@ class ReleaseWorkflowTests(unittest.TestCase):
             p.opener=Mock();response=MagicMock();response.__enter__.return_value.read.return_value=b'{}';p.opener.open.return_value=response
             p.api('github','https://uploads.github.com/repos/owner/repo/releases/1/assets?name=large.AppImage','POST',binary=b'x'*(24*1024*1024))
             self.assertGreater(p.opener.open.call_args.kwargs['timeout'],180)
+
+    def test_api_error_surfaces_only_sanitized_json_details(self):
+        path = '/repos/owner/repo/releases'
+        prefix = f'github POST {path}: HTTP 403'
+        token = 'local-test-secret'
+        cases = (
+            (json.dumps({'message': 'Resource\r\nnot accessible\x00 by integration'}).encode(),
+             'Resource not accessible by integration'),
+            (json.dumps({
+                'message': f'Access denied for {token}\nAuthorization: Bearer other-secret',
+                'errors': [{'message': 'Invalid ghp_exampleSecret', 'code': 'ignored'}, {'message': 'ignored'}],
+            }).encode(), 'Access denied for [redacted] [redacted] | Invalid [redacted]'),
+            (b'{"message":"Validation Failed","errors":[{"code":"already_exists"}]}',
+             'Validation Failed | already_exists'),
+            (json.dumps({'message': 'x' * 250}).encode(), 'x' * 200),
+            (json.dumps({'message': 'x' * 4096}).encode(), ''),
+            (b'<html>Proxy error</html>', ''),
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            publisher = Publisher(dict(version='0.5.4', source='a' * 40, revision='stable',
+                                       repos={'github': 'owner/repo'}), {'github': token}, folder)
+            publisher.opener = Mock()
+            for body, detail in cases:
+                with self.subTest(detail=detail):
+                    stream = io.BytesIO(body)
+                    http_error = urllib.error.HTTPError('https://api.github.com' + path, 403, 'Forbidden',
+                                                        {'X-Test-Header': 'header-value'}, stream)
+                    with patch.object(http_error, 'read', wraps=stream.read) as read:
+                        publisher.opener.open.side_effect = http_error
+                        with self.assertRaises(ApiError) as caught:
+                            publisher.api('github', '/releases', 'POST', {})
+                        read.assert_called_once_with(4096)
+                    self.assertEqual(caught.exception.status, 403)
+                    self.assertEqual(str(caught.exception), f'{prefix} ({detail})' if detail else prefix)
+                    self.assertTrue(stream.closed)
 
     def test_documentation_archive_is_reproducible_and_keeps_each_verified_original(self):
         with tempfile.TemporaryDirectory() as folder:
