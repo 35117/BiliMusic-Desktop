@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from scripts import build_music_lexicon as lexicon
 
@@ -130,7 +131,7 @@ class LexiconTests(unittest.TestCase):
         catalog = lexicon.build_catalog(payload, charts, {'Jay Chou': ['晴天', '七里香']},
                                         {'周杰伦': ['搁浅', '晴天 (Live)']}, {'周杰伦': ['稻香']})
         self.assertEqual(catalog, {'周杰伦': ['七里香', '联名曲', '晴天', '搁浅', '稻香'], '王菲': ['联名曲']})
-        lexicon.add_client_songs(payload, catalog)
+        catalog['周杰伦'].extend(f'补充曲目 {number}' for number in range(35))
         with tempfile.TemporaryDirectory() as directory:
             public = Path(directory) / 'public'
             server = Path(directory) / 'server'
@@ -180,3 +181,105 @@ class LexiconTests(unittest.TestCase):
         self.assertEqual(lexicon.netease_artist({'id': 12085562, 'name': '冯沁苑(买辣椒也用券)',
                                                  'alias': ['LaJiao'], 'trans': ''}),
                          ('冯沁苑', ('LaJiao', '', '买辣椒也用券'), 12085562))
+
+    def test_collection_reserves_regional_and_indie_catalogs_after_a_full_general_feed(self):
+        qq_heads = {200: 'QQ Mainland', 2: 'QQ Taiwan', 4: 'QQ Japan', 5: 'QQ Western', 3: 'QQ Korea'}
+        ne_heads = {7: 'NE Chinese', 8: 'NE Japan', 96: 'NE Western', 16: 'NE Korea'}
+        genres = {'另类/独立': 'Indie Artist', '民谣': 'Folk Artist', '说唱': 'Rap Artist',
+                  '古风': 'Guofeng Artist', 'ACG': 'ACG Artist'}
+        playlist_ids = {genre: 600 + i for i, genre in enumerate(genres)}
+        chart_artists = {
+            2884035: 'Original Artist', 2821115454: 'Weekly Original Artist',
+            7198109674: 'Hard Ground Artist', 5059661515: 'Folk Chart Artist',
+            991319590: 'Rap Chart Artist', 5059642708: 'Guofeng Chart Artist', 71385702: 'ACG Chart Artist',
+            **{playlist_ids[genre]: name for genre, name in genres.items()},
+        }
+        previous = ({f'Mainstream Artist {i}': ['Archived Song'] for i in range(1000)}
+                    | {name: ['Cached Song'] for name in [*ne_heads.values(), *qq_heads.values()]})
+        songs = [f'Catalog Track {number}' for number in range(120)]
+        with (
+            patch.object(lexicon, 'HEAD_ARTISTS_PER_REGION', 1),
+            patch.object(lexicon, 'qq_artists', side_effect=lambda area, page: [
+                (qq_heads.get(area, 'QQ Global'), (), str(area))]),
+            patch.object(lexicon, 'netease_artists', side_effect=lambda offset: [
+                (f'Mainstream Artist {i}', (), 1000 + i) for i in range(offset, offset + 100)]),
+            patch.object(lexicon, 'netease_region_artists', side_effect=lambda area, offset: [
+                (ne_heads[area], (), area)]),
+            patch.object(lexicon, 'netease_category_artists', return_value=[('Signed Artist', (), 5001)]) as signed,
+            patch.object(lexicon, 'netease_genre_playlists', side_effect=lambda genre: [playlist_ids[genre]]) as genre_feeds,
+            patch.object(lexicon, 'netease_chart_list', return_value={1: False}),
+            patch.object(lexicon, 'netease_chart', side_effect=lambda chart_id: [
+                ('Chart Single', [(chart_artists[chart_id], (), chart_id)])] if chart_id in chart_artists
+                else [('General Chart Song', [])]),
+            patch.object(lexicon, 'netease_songs', return_value=songs) as ne_songs,
+            patch.object(lexicon, 'netease_hot_songs', return_value=['Tail Song']),
+            patch.object(lexicon, 'qq_songs_batch', side_effect=lambda ids: {mid: songs for mid in ids}) as qq_songs,
+            patch.object(lexicon, 'qq_chart', return_value=[('QQ Chart Song', [])]),
+            patch.object(lexicon, 'apple_chart', return_value=[('Apple Chart Song', [])]),
+        ):
+            _, _, catalog = lexicon.collect({}, previous, qq_limit=4)
+        signed.assert_called_once_with(5001)
+        self.assertEqual({call.args[0] for call in genre_feeds.call_args_list}, set(genres))
+        self.assertEqual({call.args[0] for call in ne_songs.call_args_list},
+                         {12085562, 5001, *ne_heads, *chart_artists})
+        qq_songs.assert_called_once_with(['200', '4', '5', '3'])
+        for name in [*ne_heads.values(), 'QQ Mainland', 'QQ Japan', 'QQ Western', 'QQ Korea']:
+            self.assertEqual(catalog[name], [*songs, 'Cached Song'])
+        for name in chart_artists.values():
+            self.assertEqual(catalog[name], ['Chart Single', *songs])
+
+    def test_netease_live_feed_queries_and_late_discovery_charts(self):
+        artists = [{'id': 42, 'name': 'Regional Artist'}]
+        rows = [{'id': i, 'name': 'General'} for i in range(60)]
+        rows.extend([{'id': 60, 'name': '独立音乐榜'}, {'id': 61, 'name': '网易云ACG动画榜'},
+                     {'id': 62, 'name': '日本Oricon榜'}])
+        with patch.object(lexicon, 'get_json', side_effect=[
+            {'artists': artists}, {'playlists': [{'id': 600}]}, {'list': rows},
+        ]) as fetch:
+            self.assertEqual(lexicon.netease_region_artists(7, 80), [('Regional Artist', ('',), 42)])
+            self.assertEqual(lexicon.netease_genre_playlists('另类/独立'), [600])
+            self.assertEqual(list(lexicon.netease_chart_list().items())[7:10],
+                             [(60, True), (61, True), (62, False)])
+        region, category, _ = (parse_qs(urlsplit(call.args[0]).query) for call in fetch.call_args_list)
+        self.assertEqual(region, {'area': ['7'], 'type': ['-1'], 'initial': ['-1'],
+                                  'offset': ['80'], 'limit': ['80']})
+        self.assertEqual(category['cat'], ['另类/独立'])
+
+    def test_netease_playlist_fills_missing_tracks_in_chart_order(self):
+        artist = {'id': 42, 'name': 'Indie Artist'}
+        songs = [{'id': i, 'name': f'Song {i}', 'ar': [artist]} for i in range(1, 4)]
+        with patch.object(lexicon, 'get_json', side_effect=[
+            {'playlist': {'trackIds': [{'id': i} for i in (1, 2, 3)], 'tracks': [songs[0]]}},
+            {'songs': [songs[2], songs[1]]},
+        ]) as fetch:
+            chart = lexicon.netease_chart(2884035)
+        self.assertEqual([title for title, _ in chart], ['Song 1', 'Song 2', 'Song 3'])
+        self.assertEqual(chart[-1][1], [('Indie Artist', ('',), 42)])
+        query = parse_qs(urlsplit(fetch.call_args_list[1].args[0]).query)
+        self.assertEqual(json.loads(query['c'][0]), [{'id': 2}, {'id': 3}])
+
+    def test_deep_netease_songs_filter_credits_deduplicate_and_cap_depth(self):
+        def track(title, artist=42):
+            return {'name': title, 'artists': [{'id': artist}]}
+
+        with patch.object(lexicon, 'get_json', side_effect=[
+            {'songs': [track(f'Song {i}') for i in range(100)], 'more': True},
+            {'songs': [track('Unrelated Song', 9), track('Song 1 (Live)'),
+                       *(track(f'Song {i}') for i in range(100, 195))], 'more': True},
+        ]) as fetch:
+            self.assertEqual(lexicon.netease_songs(42), [f'Song {i}' for i in range(150)])
+        self.assertEqual([parse_qs(urlsplit(call.args[0]).query)['offset'][0]
+                          for call in fetch.call_args_list], ['0', '100'])
+
+    def test_size_budget_keeps_priority_catalog_and_uses_the_same_client_prefix(self):
+        payload, heat = lexicon.build_lexicon([[('Regional Artist', ()), ('Tail Artist', ())]], [], {})
+        catalog = {'Regional Artist': ['Regional Track'], 'Tail Artist': ['Tail Track']}
+        with tempfile.TemporaryDirectory() as directory:
+            public = Path(directory) / 'public'
+            server = Path(directory) / 'server'
+            with patch.object(lexicon, 'MIN_ARTISTS', 1), patch.object(lexicon, 'MAX_CATALOG_DATA', 125):
+                manifest = lexicon.write_outputs(public, payload, heat, None, server, catalog)
+            index = lexicon.verify_catalog(public, server, manifest)
+            self.assertEqual(list(index['entries']), ['regionalartist'])
+            self.assertEqual(manifest['artistSongArtistCount'], 1)
+            self.assertLessEqual((server / lexicon.CATALOG_DATA).stat().st_size, 125)

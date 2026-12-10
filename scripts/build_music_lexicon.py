@@ -11,7 +11,7 @@ from hashlib import sha256
 from html import unescape
 from http.client import HTTPException
 from io import BytesIO
-from itertools import zip_longest
+from itertools import chain, islice, zip_longest
 import json
 import logging
 from pathlib import Path
@@ -39,8 +39,11 @@ MAX_CLIENT_GZIP = 550 * 1024
 MAX_SEED = 120 * 1024
 MAX_ARTIST_SONGS = 150
 MAX_ARTIST_BYTES = 128 * 1024
+MAX_CATALOG_DATA = 5 * 1024 * 1024
 CLIENT_ARTISTS = 1200
 QQ_BATCH_SIZE = 8
+HEAD_ARTISTS_PER_REGION = 120
+NETEASE_DISCOVERY_ARTISTS = 160
 CATALOG_INDEX = 'artist-songs.idx.json'
 CATALOG_DATA = 'artist-songs.dat'
 TRADITIONAL, SIMPLIFIED = json.loads((ROOT / 'website/music-lexicon-characters.json').read_bytes())
@@ -49,11 +52,21 @@ PACING = {'music.163.com': .020, 'u.y.qq.com': .045}
 REQUEST_LOCK = Lock()
 NEXT_REQUEST = {}
 QQ_AREAS = {-100: 40, 200: 25, 2: 20, 4: 20, 5: 20, 3: 15}
+# Chinese (mainland and HK/TW), Japanese, Western, Korean.
+QQ_HEAD_AREAS = ((200, 2), (4,), (5,), (3,))
 QQ_TOP_IDS = (26, 27, 62, 4, 28, 5, 59, 61, 3, 16, 17, 72, 60, 67)
 APPLE_STOREFRONTS = ('cn', 'tw', 'hk', 'jp', 'kr', 'us')
 NETEASE = 'https://music.163.com'
+NETEASE_HEAD_AREAS = (7, 8, 96, 16)
 NETEASE_CATEGORIES = tuple(region + kind for region in (1000, 2000, 6000, 7000, 4000)
                            for kind in (1, 2, 3))
+NETEASE_SIGNED_ARTISTS = 5001
+NETEASE_DISCOVERY_GENRES = ('另类/独立', '民谣', '说唱', '古风', 'ACG')
+NETEASE_DISCOVERY_CHARTS = (
+    2884035, 2821115454, 7198109674,  # Original Chart, Weekly Original Discovery, Hard Ground
+    5059661515, 991319590, 5059642708, 71385702,  # Folk, Chinese Rap, Guofeng, ACG
+)
+NETEASE_DISCOVERY_LABELS = re.compile(r'原创|独立|Indie|星云|民谣|说唱|国风|古风|ACG', re.IGNORECASE)
 
 CURATED = {
     '王菲': ('Faye Wong', '王靖雯'),
@@ -285,9 +298,25 @@ def netease_artist(row):
     return name, aliases, row.get('id')
 
 
-def netease_songs(artist_id):
+def netease_hot_songs(artist_id):
     data = get_json(f'{NETEASE}/api/artist/{artist_id}', NETEASE)
     return [row['name'] for row in data['hotSongs']]
+
+
+def netease_songs(artist_id):
+    songs = {}
+    for offset in (0, 100):
+        query = urlencode({'id': artist_id, 'work': 'true', 'order': 'hot',
+                           'offset': offset, 'limit': 100})
+        data = safe_fetch(f'NetEase artist {artist_id}, song offset {offset}', get_json,
+                          f'{NETEASE}/api/v1/artist/songs?{query}', NETEASE) or {}
+        for row in data.get('songs', []):
+            if any(credit.get('id') == artist_id for credit in (row.get('ar') or row.get('artists', []))):
+                if title := catalog_song(row['name']):
+                    songs.setdefault(catalog_key(title), title)
+        if not data.get('more'):
+            break
+    return list(songs.values())[:MAX_ARTIST_SONGS] or netease_hot_songs(artist_id)
 
 
 def qq_songs_batch(artists):
@@ -318,7 +347,8 @@ def qq_songs_batch(artists):
     result = {mid: titles(first, mid, 'songList', lambda row: row['songInfo']) for mid in artists}
     more = [mid for mid in artists if first.get(mid, {}).get('data', {}).get('totalNum', 0) > 100
             and result[mid]]
-    second = request(more, module, method, song_list(100, 50))
+    # Overfetch so duplicates and edition suffixes need not consume the full allowance.
+    second = request(more, module, method, song_list(100, 100))
     for mid in more:
         result[mid].extend(titles(second, mid, 'songList', lambda row: row['songInfo']))
     missing = [mid for mid in artists if not result[mid]]
@@ -339,19 +369,40 @@ def netease_category_artists(category):
     return [netease_artist(row) for row in get_json(url, NETEASE)['artists']]
 
 
+def netease_region_artists(area, offset):
+    query = urlencode({'area': area, 'type': -1, 'initial': -1, 'offset': offset, 'limit': 80})
+    return [netease_artist(row) for row in get_json(f'{NETEASE}/api/v1/artist/list?{query}', NETEASE)['artists']]
+
+
+def netease_genre_playlists(genre):
+    query = urlencode({'cat': genre, 'order': 'hot', 'limit': 2, 'offset': 0})
+    return [row['id'] for row in get_json(f'{NETEASE}/api/playlist/list?{query}', NETEASE)['playlists']]
+
+
 def netease_chart_list():
     rows = get_json(f'{NETEASE}/api/toplist', NETEASE)['list']
     # Keep the leading charts and make room for music categories further down the feed.
     primary = rows[:7]
-    categories = re.compile(r'ACG|日语|欧美|韩语|说唱|粤语|古风|国风|电音|摇滚|民谣|抖音')
-    ordered = primary + [row for row in rows[7:] if categories.search(row['name'])] + rows[7:]
-    return list(dict.fromkeys(row['id'] for row in ordered))[:45]
+    regional = re.compile(r'日语|欧美|韩语|Oricon|Billboard|粤语|电音|摇滚|抖音')
+    ordered = (primary + [row for row in rows[7:] if NETEASE_DISCOVERY_LABELS.search(row['name'])]
+               + [row for row in rows[7:] if regional.search(row['name'])] + rows[7:])
+    return dict(islice({row['id']: bool(NETEASE_DISCOVERY_LABELS.search(row['name']))
+                        for row in ordered}.items(), 45))
 
 
 def netease_chart(chart_id):
-    data = get_json(f'{NETEASE}/api/playlist/detail?id={chart_id}', NETEASE)
-    return [(row['name'], [netease_artist(artist) for artist in row['artists']])
-            for row in data['result']['tracks']]
+    playlist = get_json(f'{NETEASE}/api/v6/playlist/detail?id={chart_id}', NETEASE)['playlist']
+    # Many playlists expose only the first ten full tracks in the detail response.
+    songs = {row['id']: row for row in playlist['tracks']}
+    track_ids = [row['id'] for row in playlist['trackIds'][:100]]
+    missing = [{'id': track_id} for track_id in track_ids if track_id not in songs]
+    if missing:
+        query = urlencode({'c': compact_json(missing)})
+        detail = safe_fetch(f'NetEase playlist {chart_id} tracks', get_json,
+                            f'{NETEASE}/api/v3/song/detail?{query}', NETEASE)
+        songs.update((row['id'], row) for row in (detail or {}).get('songs', []))
+    return [(songs[track_id]['name'], [netease_artist(artist) for artist in songs[track_id]['ar']])
+            for track_id in track_ids if track_id in songs]
 
 
 def qq_chart(chart_id):
@@ -376,6 +427,37 @@ def fetch_all(pool, jobs):
     return [future.result() for future in futures]
 
 
+def interleave(groups):
+    return (entry for row in zip_longest(*groups) for entry in row if entry is not None)
+
+
+def chart_credits(chart):
+    return [credit for _, credits in chart for credit in credits]
+
+
+def artist_directory(credits, names, limit=None, excluded=()):
+    seen = set(excluded)
+    artists = {}
+    for name, _, artist_id in credits:
+        if limit is not None and len(artists) >= limit:
+            break
+        canonical = names.get(catalog_key(name))
+        if artist_id and artist_id not in artists and canonical and canonical not in seen:
+            artists[artist_id] = canonical
+            seen.add(canonical)
+    return artists
+
+
+def regional_artist_directory(regions, names, limit=None):
+    selected = []
+    seen = set()
+    for credits in regions:
+        region = artist_directory(credits, names, HEAD_ARTISTS_PER_REGION, seen)
+        selected.append(region.items())
+        seen.update(region.values())
+    return dict(islice(interleave(selected), limit))
+
+
 def collect(existing, prior_catalog, qq_limit):
     with ThreadPoolExecutor(max_workers=24) as pool, ThreadPoolExecutor(max_workers=12) as qq_pool:
         chart_list = pool.submit(safe_fetch, 'NetEase toplist', netease_chart_list)
@@ -385,14 +467,26 @@ def collect(existing, prior_catalog, qq_limit):
                    for area, pages in QQ_AREAS.items() if page <= pages]
         ne_jobs = [(f'NetEase artists offset {offset}', netease_artists, offset)
                    for offset in range(0, 1000, 100)]
+        region_jobs = [(f'NetEase artists area {area}, offset {offset}', netease_region_artists, area, offset)
+                       for area in NETEASE_HEAD_AREAS for offset in (0, 80)]
+        regional_pages = fetch_all(pool, region_jobs)
+        ne_regions = [list(chain.from_iterable(regional_pages[start:start + 2]))
+                      for start in range(0, len(regional_pages), 2)]
+        genre_playlists = fetch_all(pool, [(f'NetEase playlists for {genre}', netease_genre_playlists, genre)
+                                           for genre in NETEASE_DISCOVERY_GENRES])
+        ne_chart_ids = (dict.fromkeys(NETEASE_DISCOVERY_CHARTS, True) | (chart_list.result() or {})
+                        | dict.fromkeys(interleave(genre_playlists), True))
+        # The fixed feeds have priority and still run if the toplist catalog is unavailable.
+        ne_chart_ids.update(dict.fromkeys(NETEASE_DISCOVERY_CHARTS, True))
         artist_pages = fetch_all(pool, ne_jobs + qq_jobs)
         chart_jobs = [
-            *((f'NetEase chart {chart_id}', netease_chart, chart_id) for chart_id in chart_list.result()),
+            *((f'NetEase playlist {chart_id}', netease_chart, chart_id) for chart_id in ne_chart_ids),
             *((f'QQ chart {chart_id}', qq_chart, chart_id) for chart_id in QQ_TOP_IDS),
             *((f'Apple Music {store}', apple_chart, store) for store in APPLE_STOREFRONTS),
         ]
         charts = fetch_all(pool, chart_jobs)
         netease_pages = artist_pages[:len(ne_jobs)]
+        signed_artists = safe_fetch('NetEase signed artists', netease_category_artists, NETEASE_SIGNED_ARTISTS)
         if sum(map(len, netease_pages)) < 1000:
             category_jobs = [(f'NetEase artist category {category}', netease_category_artists, category)
                              for category in NETEASE_CATEGORIES]
@@ -400,14 +494,23 @@ def collect(existing, prior_catalog, qq_limit):
             logging.info('NetEase category fallback: %d/%d feeds, %d rows',
                          sum(map(bool, category_pages)), len(category_pages), sum(map(len, category_pages)))
             netease_pages.extend(category_pages)
+        ne_charts = charts[:len(ne_chart_ids)]
+        discovery = list(interleave([*(chart_credits(chart) for chart, discover in zip(ne_charts, ne_chart_ids.values())
+                                       if discover), signed_artists]))
         qq_pages = artist_pages[len(ne_jobs):]
+        qq_areas = defaultdict(list)
+        for (_, _, area, _), page in zip(qq_jobs, qq_pages):
+            qq_areas[area].extend(page)
+        qq_regions = [list(interleave(qq_areas[area] for area in areas)) for areas in QQ_HEAD_AREAS]
+        client_head_artists = list(interleave(region[:HEAD_ARTISTS_PER_REGION] for region in
+                                              [*interleave((ne_regions, qq_regions)), discovery]))
         for label, pages in (('NetEase artists', netease_pages),
                              ('QQ artists', qq_pages),
                              ('Charts', charts)):
             logging.info('%s: %d/%d feeds, %d rows', label, sum(map(bool, pages)),
                          len(pages), sum(map(len, pages)))
         def ranked_pages():
-            return [page for pair in zip_longest(netease_pages, qq_pages, fillvalue=[]) for page in pair]
+            return [client_head_artists, *interleave((netease_pages, qq_pages)), discovery]
 
         payload, hot_order = build_lexicon(ranked_pages(), charts, existing)
         if len(payload['artists']) < 10000:
@@ -423,29 +526,23 @@ def collect(existing, prior_catalog, qq_limit):
 
         names = catalog_names(payload)
 
-        def directory(pages, chart_rows, limit=None):
-            singers = {}
-            seen = set()
-            for credit in [*(credit for page in pages for credit in page), *chart_rows]:
-                if len(credit) < 3 or not credit[2]:
-                    continue
-                canonical = names.get(catalog_key(credit[0]))
-                if canonical and canonical not in seen:
-                    seen.add(canonical)
-                    if not prior_catalog.get(canonical):
-                        singers[credit[2]] = canonical
-                    if len(seen) == limit:
-                        break
-            return singers
-
-        ne_chart_credits = [credit for chart in charts[:len(chart_list.result())]
-                            for _, credits in chart for credit in credits]
-        qq_chart_credits = [credit for chart in charts[len(chart_list.result()):]
-                            for _, credits in chart for credit in credits]
-        netease = directory([NETEASE_CURATED_ARTISTS, *netease_pages], ne_chart_credits)
-        qq = directory(qq_pages, qq_chart_credits, qq_limit) if qq_limit else {}
-        logging.info('Artist song requests: %d NetEase artists, %d QQ artists', len(netease), len(qq))
-        ne_results = [pool.submit(safe_fetch, f'NetEase artist {artist_id}', netease_songs, artist_id)
+        netease_head = regional_artist_directory(ne_regions, names)
+        netease_discovery = artist_directory(chain(NETEASE_CURATED_ARTISTS, discovery), names,
+                                             NETEASE_DISCOVERY_ARTISTS, netease_head.values())
+        netease_deep = netease_head | netease_discovery
+        ne_tail = artist_directory(chain.from_iterable([*netease_pages, *ne_regions, signed_artists,
+                                                       *(chart_credits(chart) for chart in ne_charts)]),
+                                   names, excluded=chain(prior_catalog, netease_deep.values()))
+        netease = netease_deep | ne_tail
+        qq_head = regional_artist_directory(qq_regions, names, qq_limit)
+        qq_charts = charts[len(ne_charts):len(ne_charts) + len(QQ_TOP_IDS)]
+        qq_tail = artist_directory(chain.from_iterable([*qq_pages, *(chart_credits(chart) for chart in qq_charts)]),
+                                   names, qq_limit - len(qq_head), qq_head.values())
+        qq = qq_head | {mid: name for mid, name in qq_tail.items() if name not in prior_catalog}
+        logging.info('Artist song requests: %d NetEase (%d regional, %d discovery), %d QQ (%d regional)',
+                     len(netease), len(netease_head), len(netease_discovery), len(qq), len(qq_head))
+        ne_results = [pool.submit(safe_fetch, f'NetEase artist {artist_id}',
+                                  netease_songs if artist_id in netease_deep else netease_hot_songs, artist_id)
                       for artist_id in netease]
         mids = list(qq)
         qq_results = [qq_pool.submit(safe_fetch, 'QQ artist batch', qq_songs_batch, mids[start:start + QQ_BATCH_SIZE])
@@ -456,7 +553,9 @@ def collect(existing, prior_catalog, qq_limit):
         logging.info('Artist song feeds succeeded: %d/%d NetEase, %d/%d QQ',
                      sum(map(bool, netease_rows.values())), len(netease),
                      sum(map(bool, qq_rows.values())), len(qq))
-        return payload, hot_order, build_catalog(payload, charts, prior_catalog, netease_rows, qq_rows)
+        priority = dict.fromkeys(chain(interleave((netease_head.values(), qq_head.values())),
+                                       netease_discovery.values()))
+        return payload, hot_order, build_catalog(payload, charts, prior_catalog, netease_rows, qq_rows, priority)
 
 
 def build_lexicon(artist_pages, charts, existing):
@@ -567,7 +666,7 @@ def catalog_names(payload):
     return names
 
 
-def build_catalog(payload, charts, previous, netease, qq):
+def build_catalog(payload, charts, previous, netease, qq, priority=()):
     names = catalog_names(payload)
     tracks = defaultdict(dict)
 
@@ -579,18 +678,24 @@ def build_catalog(payload, charts, previous, netease, qq):
             if title := catalog_song(raw):
                 target.setdefault(catalog_key(title), title)
 
+    def add_artist_sources(artist):
+        add(artist, interleave((netease.get(artist, []), qq.get(artist, []))))
+
     for chart in charts:
         for title, credits in chart:
             for name, *_ in credits:
                 if artist := names.get(catalog_key(name)):
                     add(artist, [title])
+    for artist in priority:
+        add_artist_sources(artist)
     for artist, songs in previous.items():
         if canonical := names.get(catalog_key(artist)):
             add(canonical, songs)
     for artist in dict.fromkeys([*netease, *qq]):
-        for pair in zip_longest(netease.get(artist, []), qq.get(artist, [])):
-            add(artist, pair)
-    return {artist: list(songs.values()) for artist, songs in tracks.items() if songs}
+        if artist not in priority:
+            add_artist_sources(artist)
+    return {artist: list(tracks[artist].values()) for artist in dict.fromkeys(chain(priority, tracks))
+            if tracks[artist]}
 
 
 def merge_musicbrainz(path, payload, catalog):
@@ -742,12 +847,16 @@ def version_tuple(value):
     return (*parts, 0) if len(parts) == 3 else parts
 
 
-def manifest_for(payload, data, previous, now):
+def next_version(previous, now):
     day = (now.year, now.month, now.day, 0)
     previous_version = version_tuple(previous['version']) if previous else day
     year, month, date, build = max(day, previous_version)
+    return f'{year:04}.{month:02}.{date:02}.{build + 1}'
+
+
+def manifest_for(payload, data, previous, now):
     return {
-        'schemaVersion': SCHEMA, 'version': f'{year:04}.{month:02}.{date:02}.{build + 1}',
+        'schemaVersion': SCHEMA, 'version': next_version(previous, now),
         'generatedAt': now.isoformat(timespec='seconds').replace('+00:00', 'Z'),
         **counts(payload), 'sha256': sha256(data).hexdigest(), 'size': len(data), 'file': FILE,
     }
@@ -794,6 +903,26 @@ def catalog_aliases(payload, catalog):
             if alias not in entries and catalog_key(name) in entries}
 
 
+def catalog_blob(name, songs, version):
+    return compressed_payload({'version': version, 'artist': name, 'songs': songs})
+
+
+def fit_catalog(catalog, version):
+    # Catalog order reserves space for the regional and discovery catalogs first.
+    fitted = {}
+    remaining = MAX_CATALOG_DATA
+    for name, songs in catalog.items():
+        size = len(catalog_blob(name, songs, version))
+        if size <= remaining:
+            fitted[name] = songs
+            remaining -= size
+    if len(fitted) < len(catalog):
+        logging.info('Server catalog budget retained %d/%d artists', len(fitted), len(catalog))
+    if not fitted:
+        raise ValueError('no artist song catalogs within server size budget')
+    return fitted
+
+
 def write_catalog(directory, catalog, aliases, version):
     data = bytearray()
     entries = {}
@@ -802,7 +931,7 @@ def write_catalog(directory, catalog, aliases, version):
         body = {'version': version, 'artist': name, 'songs': songs}
         if not valid_catalog_songs(songs) or len(compact_json(body)) > MAX_ARTIST_BYTES:
             raise ValueError(f'invalid catalog songs for {name!r}')
-        blob = compressed_payload(body)
+        blob = catalog_blob(name, songs, version)
         entries[catalog_key(name)] = [len(data), len(blob)]
         data.extend(blob)
         song_count += len(songs)
@@ -859,13 +988,17 @@ def verify_catalog(output, directory, manifest):
 
 
 def write_outputs(output, payload, hot_order, seed_path, catalog_dir=None, catalog=None):
+    previous = verify(output) if (output / 'manifest.json').exists() else None
+    now = datetime.now(timezone.utc)
+    if catalog_dir is not None:
+        catalog = fit_catalog(catalog, next_version(previous, now))
+        add_client_songs(payload, catalog)
+    validate_payload(payload)
     data = compressed_payload(payload)
     if len(data) > MAX_GZIP or len(compact_json(payload)) > MAX_RAW:
         raise ValueError('generated lexicon exceeds client size limits')
-    previous = None
     unchanged = False
-    if (output / 'manifest.json').exists():
-        previous = verify(output)
+    if previous is not None:
         # The chart data can be unchanged even if a different zlib version
         # produces different compressed bytes.
         unchanged = decode_payload((output / FILE).read_bytes()) == payload
@@ -878,7 +1011,7 @@ def write_outputs(output, payload, hot_order, seed_path, catalog_dir=None, catal
         else:
             unchanged = False
     if not unchanged:
-        manifest = manifest_for(payload, data, previous, datetime.now(timezone.utc))
+        manifest = manifest_for(payload, data, previous, now)
         if catalog_dir is not None:
             write_catalog(catalog_dir, catalog, aliases, manifest['version'])
         write_atomic(output / FILE, data)
@@ -917,10 +1050,6 @@ def main():
             payload, heat, catalog = collect(existing, prior_catalog, args.qq_artists)
             if args.musicbrainz_canonical:
                 merge_musicbrainz(args.musicbrainz_canonical, payload, catalog)
-            if not catalog:
-                raise ValueError('no artist song catalogs collected')
-            add_client_songs(payload, catalog)
-            validate_payload(payload)
             if len(payload['artists']) < MIN_ARTISTS:
                 raise ValueError(f"only {len(payload['artists'])} artists after filtering, require {MIN_ARTISTS}")
             manifest = write_outputs(OUTPUT, payload, heat, None if args.no_seed else SEED, CATALOG, catalog)
