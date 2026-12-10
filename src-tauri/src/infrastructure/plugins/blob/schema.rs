@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS blob_object (
   -- Ordered list of (hash, length) chunks; offsets are the running sum.
   manifest_json TEXT NOT NULL,
   size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
+  content_type TEXT,
   revision TEXT NOT NULL,
   publisher TEXT,
   key_id TEXT,
@@ -78,6 +79,7 @@ CREATE TABLE IF NOT EXISTS blob_upload (
   plugin_id TEXT NOT NULL,
   namespace TEXT NOT NULL CHECK(length(CAST(namespace AS BLOB)) BETWEEN 1 AND {namespace_limit}),
   key TEXT NOT NULL CHECK(length(CAST(key AS BLOB)) BETWEEN 1 AND {key_limit}),
+  content_type TEXT,
   expected_revision TEXT,
   cache INTEGER NOT NULL DEFAULT 0 CHECK(cache IN (0, 1)),
   written_bytes INTEGER NOT NULL DEFAULT 0 CHECK(written_bytes >= 0),
