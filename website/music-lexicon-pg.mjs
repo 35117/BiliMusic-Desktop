@@ -2,7 +2,8 @@ import {open} from 'node:fs/promises'
 import {join} from 'node:path'
 import {catalogDirectory, createLexiconRateLimiter, createStaticCatalog, decompressCatalogRecord, foldLexiconText, lexiconJson, lexiconKey, readCatalogRange, resolveCatalogArtist} from './music-lexicon-catalog.mjs'
 
-const BATCH_SIZE = 1500
+const BATCH_SIZE = 5000
+const ARTIST_BATCH_SIZE = 100
 const HOT_ENTRIES = 4000
 // Expire results from an older version after an out-of-process CLI import.
 const HOT_TTL = 5 * 60_000
@@ -52,57 +53,88 @@ function currentOrNewer(current, incoming) {
   return true
 }
 
+export async function upsertLexiconArtists(db, artists) {
+  const {rows} = await db.query(
+    `
+      INSERT INTO lexicon_artists (norm, canonical)
+      SELECT * FROM unnest($1::text[], $2::text[])
+      ON CONFLICT (norm) DO UPDATE SET canonical = EXCLUDED.canonical
+      RETURNING norm, id
+    `,
+    [artists.map(artist => artist.norm), artists.map(artist => artist.name)]
+  )
+  return new Map(rows.map(({norm, id}) => [norm, id]))
+}
+
+export async function upsertLexiconSongs(db, songs) {
+  await db.query(
+    `
+      INSERT INTO lexicon_songs (artist_id, norm, title, popularity)
+      SELECT * FROM unnest($1::int[], $2::text[], $3::text[], $4::int[])
+      ON CONFLICT (artist_id, norm) DO UPDATE SET
+        popularity = GREATEST(lexicon_songs.popularity, EXCLUDED.popularity),
+        title = EXCLUDED.title
+      WHERE lexicon_songs.title IS DISTINCT FROM EXCLUDED.title
+        OR lexicon_songs.popularity < EXCLUDED.popularity
+    `,
+    [songs.map(song => song.artistId), songs.map(song => song.norm), songs.map(song => song.title), songs.map(song => song.popularity)]
+  )
+}
+
+export async function withLexiconWrite(db, write) {
+  await db.query('BEGIN')
+  try {
+    await db.query("SET LOCAL statement_timeout = '30s'")
+    await db.query('SELECT pg_advisory_xact_lock(1835102837, 1)')
+    const result = await write()
+    await db.query('COMMIT')
+    return result
+  } catch (error) {
+    await db.query('ROLLBACK').catch(() => {})
+    throw error
+  }
+}
+
+async function readSeedArtist(file, index, norm, range) {
+  const bytes = await readCatalogRange(file, range, index.dataSize)
+  const {version, artist: name, songs: titles} = JSON.parse(await decompressCatalogRecord(bytes))
+  if (version !== index.version || typeof name !== 'string' || !norm || lexiconKey(name) !== norm || !Array.isArray(titles) || !titles.length || titles.length > 500) {
+    throw new Error('Invalid artist song catalog record')
+  }
+  const seen = new Set()
+  const songs = titles.map((title, rank) => {
+    const songNorm = typeof title === 'string' && !/\p{Cc}/u.test(title) && lexiconKey(title)
+    if (!songNorm || seen.has(songNorm)) throw new Error('Invalid or duplicate artist song catalog title')
+    seen.add(songNorm)
+    // The published data contains a ranked list per artist, with no play counts.
+    return {title, norm: songNorm, popularity: Math.floor(150 / (rank + 1))}
+  })
+  return {norm, name, songs}
+}
+
 async function importRecords(db, file, index) {
   const artistIds = new Map()
-  let artists = []
   let songs = []
   let songCount = 0
 
-  async function insertSongs() {
-    if (!songs.length) return
-    await db.query(
-      `
-      INSERT INTO lexicon_songs (artist_id, title, norm, popularity)
-      SELECT * FROM unnest($1::int[], $2::text[], $3::text[], $4::int[])
-    `,
-      [songs.map(song => artistIds.get(song.artist)), songs.map(song => song.title), songs.map(song => song.norm), songs.map(song => song.popularity)]
-    )
-    songs = []
-  }
-
-  async function insertArtists() {
-    if (!artists.length) return
-    const {rows} = await db.query(
-      `
-      INSERT INTO lexicon_artists (norm, canonical)
-      SELECT * FROM unnest($1::text[], $2::text[]) RETURNING norm, id
-    `,
-      [artists.map(artist => artist.norm), artists.map(artist => artist.name)]
-    )
-    for (const {norm, id} of rows) artistIds.set(norm, id)
+  const entries = Object.entries(index.entries)
+  for (let start = 0; start < entries.length; start += ARTIST_BATCH_SIZE) {
+    const artists = await Promise.all(entries.slice(start, start + ARTIST_BATCH_SIZE).map(([norm, range]) => readSeedArtist(file, index, norm, range)))
+    const ids = await upsertLexiconArtists(db, artists)
     for (const artist of artists) {
-      for (const [rank, title] of artist.songs.entries()) {
-        // The published data contains a ranked list per artist, with no play counts.
-        songs.push({artist: artist.norm, title, norm: lexiconKey(title), popularity: Math.floor(150 / (rank + 1))})
-        if (songs.length === BATCH_SIZE) await insertSongs()
+      const artistId = ids.get(artist.norm)
+      artistIds.set(artist.norm, artistId)
+      songCount += artist.songs.length
+      for (const song of artist.songs) {
+        songs.push({...song, artistId})
+        if (songs.length === BATCH_SIZE) {
+          await upsertLexiconSongs(db, songs)
+          songs = []
+        }
       }
     }
-    artists = []
   }
-
-  for (const [norm, range] of Object.entries(index.entries)) {
-    const bytes = await readCatalogRange(file, range, index.dataSize)
-    const {version, artist: name, songs: titles} = JSON.parse(await decompressCatalogRecord(bytes))
-    if (version !== index.version || typeof name !== 'string' || !norm || lexiconKey(name) !== norm || !Array.isArray(titles) || !titles.length || titles.length > 150 || titles.some(title => typeof title !== 'string' || !lexiconKey(title) || /\p{Cc}/u.test(title))) {
-      throw new Error('Invalid artist song catalog record')
-    }
-    artists.push({norm, name, songs: titles})
-    songCount += titles.length
-    // Each artist can carry up to 150 songs. Flush their payloads frequently.
-    if (artists.length === 100) await insertArtists()
-  }
-  await insertArtists()
-  await insertSongs()
+  if (songs.length) await upsertLexiconSongs(db, songs)
   if (artistIds.size !== index.artistCount || songCount !== index.songCount) throw new Error('Artist song catalog count mismatch')
 
   const aliases = Object.entries(index.aliases)
@@ -115,6 +147,8 @@ async function importRecords(db, file, index) {
       `
       INSERT INTO lexicon_artist_aliases (alias_norm, artist_id)
       SELECT * FROM unnest($1::text[], $2::int[])
+      ON CONFLICT (alias_norm) DO UPDATE SET artist_id = EXCLUDED.artist_id
+      WHERE lexicon_artist_aliases.artist_id <> EXCLUDED.artist_id
     `,
       [batch.map(([alias]) => alias), batch.map(([, norm]) => artistIds.get(norm))]
     )
@@ -130,38 +164,28 @@ export async function syncLexiconCatalogToPg(pool, dataDir = catalogDirectory) {
 
   const db = await pool.connect()
   try {
-    await db.query('BEGIN')
-    await db.query("SET LOCAL statement_timeout = '30s'")
-    await db.query('SELECT pg_advisory_xact_lock(1835102837, 1)')
-    await ensureLexiconSchema(db)
-    const current = await catalogVersion(db)
-    if (currentOrNewer(current, index.version)) {
-      await db.query('COMMIT')
-      return {version: current, imported: false}
-    }
+    return await withLexiconWrite(db, async () => {
+      await ensureLexiconSchema(db)
+      const current = await catalogVersion(db)
+      if (currentOrNewer(current, index.version)) return {version: current, imported: false}
 
-    // MVCC keeps the previous catalog readable during a replacement or rollback.
-    await db.query('DELETE FROM lexicon_artist_aliases; DELETE FROM lexicon_songs; DELETE FROM lexicon_artists')
-    const file = await open(join(dataDir, 'artist-songs.dat'), 'r')
-    try {
-      if ((await file.stat()).size !== index.dataSize) throw new Error('Artist song catalog size mismatch')
-      await importRecords(db, file, index)
-    } finally {
-      await file.close()
-    }
-    await db.query(
-      `
+      const file = await open(join(dataDir, 'artist-songs.dat'), 'r')
+      try {
+        if ((await file.stat()).size !== index.dataSize) throw new Error('Artist song catalog size mismatch')
+        await importRecords(db, file, index)
+      } finally {
+        await file.close()
+      }
+      await db.query(
+        `
       INSERT INTO lexicon_meta (key, value) VALUES ('catalog_version', $1)
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
-    `,
-      [index.version]
-    )
-    await db.query('ANALYZE lexicon_artists; ANALYZE lexicon_artist_aliases; ANALYZE lexicon_songs')
-    await db.query('COMMIT')
-    return {version: index.version, imported: true}
-  } catch (error) {
-    await db.query('ROLLBACK').catch(() => {})
-    throw error
+      `,
+        [index.version]
+      )
+      await db.query('ANALYZE lexicon_artists; ANALYZE lexicon_artist_aliases; ANALYZE lexicon_songs')
+      return {version: index.version, imported: true}
+    })
   } finally {
     db.release()
   }
@@ -169,6 +193,8 @@ export async function syncLexiconCatalogToPg(pool, dataDir = catalogDirectory) {
 
 const word = /[\p{L}\p{N}]/u
 const latinWord = /[\p{Script=Latin}\p{N}]/u
+const asciiLetterOrDigit = /^[a-z0-9]$/u
+const shortCjk = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]{2}$/u
 const stopwords = new Set('我们 真的 喜欢 音乐 世界 故事 回忆 时间 经典 神曲 现场 完整 原版 新歌 翻唱 歌单 合集 一首 一起 今天 青春 快乐 未来 梦想 热爱 原声 演唱 试听 听见 永远'.split(' '))
 // The catalog's name translation does not include every character used in these labels.
 const trapWords = '歌单 歌單 合集 合辑 合輯 串烧 串燒 联唱 聯唱 连唱 組曲 组曲 盘点 盤點 排行 连播 猜歌 新专辑 新专輯 預告 预告 采访 採訪 採访 花絮 幕后'.split(' ')
@@ -302,8 +328,11 @@ function pairScore(context, norm, song, artist) {
   const gap = song.end <= artist.start ? text.slice(song.end, artist.start) : text.slice(artist.end, song.start)
   if (quotes.some(quote => quote.norm === norm && overlaps(quote, song))) return 1000 + length - gap.trim().length
   if (quotes.length) return
-  const left = song.start === artist.end || !word.test(before(text, song.start))
-  const right = song.end === artist.start || !word.test(after(text, song.end))
+  const previous = before(text, song.start)
+  const next = after(text, song.end)
+  const allowScriptBoundary = length === 2 && !stopwords.has(norm) && shortCjk.test(norm)
+  const left = song.start === artist.end || !word.test(previous) || (allowScriptBoundary && asciiLetterOrDigit.test(previous))
+  const right = song.end === artist.start || !word.test(next) || (allowScriptBoundary && asciiLetterOrDigit.test(next))
   if (!(left || right) || (length <= 2 && !(left && right))) return
   if (stopwords.has(norm) && !/^[\s:|/·,–—-]+$/u.test(gap)) return
   return length * 4 - Math.min(gap.trim().length, 30)
@@ -354,10 +383,10 @@ async function findArtistSongs(pool, context, candidates) {
       )
       SELECT a.canonical AS artist, c.credits, s.title, s.norm, s.popularity, m.value AS version
       FROM selected c JOIN lexicon_artists a ON a.id = c.id
-      LEFT JOIN lexicon_songs s ON s.artist_id = c.id
+      LEFT JOIN lexicon_songs s ON s.artist_id = c.id AND strpos($2, s.norm) > 0
       CROSS JOIN (${catalogVersionSql}) m
   `,
-    [[...candidates.keys()]]
+    [[...candidates.keys()], context.segments.map(segment => segment.norm).join(' ')]
   )
   if (!rows.length) return
   const best = collapseArtists(

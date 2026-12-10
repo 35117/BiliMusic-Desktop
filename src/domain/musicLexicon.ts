@@ -25,6 +25,8 @@ const compact = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '')
 const key = (text: string) => compact(normalize(text))
 const asciiWord = /[a-z0-9_]/i
 const ascii = /^[\u0020-\u007e]+$/
+const asciiLetterOrDigit = /^[a-z0-9]$/u
+const shortCjk = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]{2}$/u
 const songStopwords = new Set('我们 真的 喜欢 音乐 世界 故事 回忆 时间 经典 神曲 现场 完整 原版 新歌 翻唱 歌单 合集 一首 一起 今天 青春 快乐 未来 梦想 热爱 原声 演唱 试听 听见 永远 片尾曲 主题曲 片头曲 live cover music world love time life'.split(' '))
 
 function trimSongPunctuation(normalized: string) {
@@ -320,9 +322,14 @@ function songQuote(song: SongSpan, quote: TitleQuote | undefined, title: string,
   return !after.replace(/\([^()]+\)/gu, '').trim() || !!(localCredit && artist.start >= song.end && /^\s*[/／-]\s*$/u.test(title.slice(song.end, artist.start)))
 }
 
-function boundedSong(hit: SongSpan, title: string, artist?: Span) {
-  const before = artist?.end === hit.start || !word.test(title[hit.start - 1] || '')
-  const after = artist?.start === hit.end || !word.test(title[hit.end] || '')
+function boundedSong(hit: SongSpan, title: string, artist: Span) {
+  const previousUnit = title.charCodeAt(hit.start - 1)
+  const previous = title.slice(hit.start - (previousUnit >= 0xdc00 && previousUnit <= 0xdfff ? 2 : 1), hit.start)
+  const nextPoint = title.codePointAt(hit.end)
+  const next = nextPoint === undefined ? '' : String.fromCodePoint(nextPoint)
+  const allowScriptBoundary = hit.short && !hit.generic && shortCjk.test(hit.norm)
+  const before = artist.end === hit.start || !word.test(previous) || (allowScriptBoundary && asciiLetterOrDigit.test(previous))
+  const after = artist.start === hit.end || !word.test(next) || (allowScriptBoundary && asciiLetterOrDigit.test(next))
   if (hit.short) return before && after
   return before || after
 }

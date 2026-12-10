@@ -551,11 +551,15 @@ test('dual tries jointly resolve artist aliases, same-title artists and entries 
     isCompilationTrap: false
   })
   assert.equal(api.matchTitleEntitiesByGraph('《晴天》').via, undefined)
+  for (const text of ['周杰伦晴天4K无损音质', '4K晴天周杰伦']) {
+    const {title, artist, confidence} = api.matchTitleEntitiesByGraph(text)
+    assert.deepEqual({title, artist, confidence}, {title: '晴天', artist: '周杰伦', confidence: 'high'})
+  }
   assert.equal(api.matchTitleEntitiesByGraph('《晴天》周深').artist, '周深')
   assert.equal(api.matchTitleEntitiesByGraph('《说好不哭》').via, 'kg-song')
   assert.equal(api.matchTitleEntitiesByGraph('周杰倫 - 喜歡').title, '喜欢')
   assert.equal(api.matchTitleEntitiesByGraph('周深《我们》').title, '我们')
-  for (const text of ['周深说我们的故事', '周杰伦很喜欢音乐', '周杰伦《光》', '周杰伦《Go》', '周杰伦 - Starlight', '周杰伦 - Megastar']) {
+  for (const text of ['周深说我们的故事', '周杰伦很喜欢音乐', '周杰伦喜欢4K', '周杰伦晴天真的很好听', '周杰伦《光》', '周杰伦《Go》', '周杰伦 - Starlight', '周杰伦 - Megastar']) {
     assert.equal(api.matchTitleEntitiesByGraph(text).via, undefined, text)
   }
   assert.deepEqual(api.firstSongQuery({title: '起风了-买辣椒也用券'}), {title: '起风了', artist: '买辣椒也用券'})
@@ -563,6 +567,11 @@ test('dual tries jointly resolve artist aliases, same-title artists and entries 
 })
 
 test('work titles, spoken slogans and compilations cannot stand in for a song', () => {
+  for (const text of ['【周杰伦歌单】“中国风有两种...”', '陶喆新專輯❗️這次是真的']) {
+    const result = api.matchTitleEntitiesByGraph(text)
+    assert.equal(result.isCompilationTrap, true)
+    assert.equal(result.via, undefined)
+  }
   assert.equal(api.matchTitleEntitiesByGraph('动画《说好不哭》周杰伦幕后花絮').via, undefined)
   assert.equal(api.matchTitleEntitiesByGraph('周杰伦《说好不哭》片尾曲').via, undefined)
   assert.equal(api.matchTitleEntitiesByGraph('动画《说好不哭》片尾曲「晴天」周深').title, '晴天')
