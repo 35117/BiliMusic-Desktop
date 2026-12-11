@@ -202,9 +202,9 @@ test('openSubmission removes the unused branch after a non-transient failure', a
   )
   await assert.rejects(publish, (error: Error) => {
     assert.match(error.message, /HTTP 422/)
-    assert.match(error.message, /Branch: host\/registry plugins\/a\.b\/1\.0\.0-[0-9a-f]{8}/u)
-    assert.match(error.message, /Commit: c0ffee/u)
-    assert.match(error.message, /Retry: gh api repos\/host\/registry\/pulls --input - \(head=host:plugins\/a\.b\//u)
+    assert.match(error.message, /Branch was removed; rerun the publish command\./u)
+    assert.doesNotMatch(error.message, /Retry:/u)
+    assert.doesNotMatch(error.message, /Branch: /u)
     return true
   })
   assert.ok(!calls.some(call => call.args[1] === 'repos/host/registry/pulls'))
@@ -224,10 +224,28 @@ test('openSubmission keeps the branch when the duplicate lookup fails', async ()
   await assert.rejects(publish, (error: Error) => {
     assert.match(error.message, /Pull request lookup failed; branch left in place for manual recovery\./u)
     assert.match(error.message, /Branch: host\/registry plugins\/a\.b\//u)
+    assert.match(error.message, /Retry: gh api repos\/host\/registry\/pulls -f head=host:plugins\/a\.b\//u)
     return true
   })
   assert.ok(!calls.some(call => call.args.includes('DELETE')))
   assert.ok(!calls.some(call => call.args[1] === 'repos/host/registry/pulls'))
+})
+
+test('openSubmission keeps the branch when the duplicate lookup throws', async () => {
+  const {calls, publish} = await runSubmission(
+    baseResponder(args => {
+      if (args[0] === 'pr') throw new Error('GitHub CLI failed: a pull request for branch "plugins/a.b/1.0.0-abcd1234" into branch "main" already exists')
+      if (args[1].startsWith('repos/host/registry/pulls?head=')) throw new Error('GitHub CLI failed: HTTP 502: Bad Gateway')
+      throw new Error(`Unexpected ${args.join(' ')}`)
+    })
+  )
+  await assert.rejects(publish, (error: Error) => {
+    assert.match(error.message, /already exists/u)
+    assert.match(error.message, /Pull request lookup failed; branch left in place for manual recovery\./u)
+    assert.match(error.message, /Retry: gh api repos\/host\/registry\/pulls -f head=host:plugins\/a\.b\//u)
+    return true
+  })
+  assert.ok(!calls.some(call => call.args.includes('DELETE')))
 })
 
 test('openSubmission reports a failed cleanup without hiding the submit failure', async () => {
@@ -244,6 +262,7 @@ test('openSubmission reports a failed cleanup without hiding the submit failure'
     assert.match(error.message, /HTTP 500: Internal Server Error/u)
     assert.match(error.message, /REST fallback failed: GitHub CLI failed: HTTP 500/u)
     assert.match(error.message, /Branch cleanup failed: GitHub CLI failed: HTTP 403/u)
+    assert.match(error.message, /Retry: gh api repos\/host\/registry\/pulls -f head=/u)
     return true
   })
 })

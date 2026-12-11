@@ -221,6 +221,7 @@ interface PullRequestSubmission {
 interface SubmissionReconciliation {
   existing?: string
   cleanupError?: string
+  deleted?: boolean
   checked: boolean
 }
 
@@ -268,20 +269,23 @@ async function reconcileSubmission(cli: CommandRunner, submission: PullRequestSu
   }
   if (existing) return {existing, checked: true}
   const cleanupError = await deleteSubmissionBranch(cli, submission)
-  return {checked: true, cleanupError}
+  return {checked: true, cleanupError, deleted: cleanupError === undefined}
 }
 
 function reconcileDetail(reconciled: SubmissionReconciliation): string | undefined {
   if (!reconciled.checked) return 'Pull request lookup failed; branch left in place for manual recovery.'
+  if (reconciled.deleted) return 'Branch was removed; rerun the publish command.'
   return (reconciled.cleanupError && `Branch cleanup failed: ${reconciled.cleanupError}`) || undefined
 }
 
-function submissionFailure(error: Error, submission: PullRequestSubmission, detail?: string): Error {
+function submissionFailure(error: Error, submission: PullRequestSubmission, detail?: string, retryable = true): Error {
   const lines = [error.message]
   if (detail) lines.push(detail)
-  lines.push(`Branch: ${submission.target} ${submission.branch}`)
-  if (submission.commit) lines.push(`Commit: ${submission.commit}`)
-  lines.push(`Retry: gh api repos/${submission.repo}/pulls --input - (head=${submission.head}, base=${submission.base}, title=${JSON.stringify(submission.title)})`)
+  if (retryable) {
+    lines.push(`Branch: ${submission.target} ${submission.branch}`)
+    if (submission.commit) lines.push(`Commit: ${submission.commit}`)
+    lines.push(`Retry: gh api repos/${submission.repo}/pulls -f head=${submission.head} -f base=${submission.base} -f title=${JSON.stringify(submission.title)}`)
+  }
   return new Error(lines.join('\n'))
 }
 
@@ -300,7 +304,12 @@ async function recoverSubmission(cli: CommandRunner, submission: PullRequestSubm
 }
 
 async function recoverDuplicate(cli: CommandRunner, submission: PullRequestSubmission, failure: CliFailure): Promise<string> {
-  const existing = await findPullRequest(cli, submission.repo, submission.head)
+  let existing: string | undefined
+  try {
+    existing = await findPullRequest(cli, submission.repo, submission.head)
+  } catch {
+    throw submissionFailure(failure, submission, reconcileDetail({checked: false}))
+  }
   if (!existing) throw submissionFailure(failure, submission)
   return existing
 }
@@ -308,7 +317,7 @@ async function recoverDuplicate(cli: CommandRunner, submission: PullRequestSubmi
 async function reconcileOrFail(cli: CommandRunner, submission: PullRequestSubmission, failure: CliFailure): Promise<string> {
   const reconciled = await reconcileSubmission(cli, submission)
   if (reconciled.existing) return reconciled.existing
-  throw submissionFailure(failure, submission, reconcileDetail(reconciled))
+  throw submissionFailure(failure, submission, reconcileDetail(reconciled), !reconciled.deleted)
 }
 
 async function retryWithRest(cli: CommandRunner, submission: PullRequestSubmission, failure: CliFailure): Promise<string> {
@@ -331,7 +340,7 @@ async function retryWithRest(cli: CommandRunner, submission: PullRequestSubmissi
 async function failAfterRest(cli: CommandRunner, submission: PullRequestSubmission, failure: CliFailure, restError: Error): Promise<string> {
   const reconciled = await reconcileSubmission(cli, submission)
   if (reconciled.existing) return reconciled.existing
-  throw submissionFailure(failure, submission, [`REST fallback failed: ${restError.message}`, reconcileDetail(reconciled)].filter(Boolean).join('\n'))
+  throw submissionFailure(failure, submission, [`REST fallback failed: ${restError.message}`, reconcileDetail(reconciled)].filter(Boolean).join('\n'), !reconciled.deleted)
 }
 
 // JSON files are pretty-printed; binary values (marketplace images) are sent as-is.
