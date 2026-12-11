@@ -20,54 +20,59 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
   const counts = Object.fromEntries((details.data || []).map(video => [video.bvid, video.parts.length]))
   const capabilities = playlistCapabilities(selection, counts)
   const resolving = Boolean(lookups.length && details.isPending)
-  const eligible = (playlists.data || []).filter(playlist => (playlist.biliFolderId ? capabilities.linked : capabilities.local))
   const [added, setAdded] = useState<string | null>(null)
   const [addedName, setAddedName] = useState('')
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   const [syncLinked, setSyncLinked] = useState(false)
+  const [createdPlaylist, setCreatedPlaylist] = useState<Playlist | null>(null)
+  const eligible = (playlists.data || []).filter(playlist => playlist.id !== createdPlaylist?.id && (playlist.biliFolderId ? capabilities.linked : capabilities.local))
   // 整部多 P 视频只能进与 B 站同步的收藏夹，这时勾选框直接锁在勾选状态。
   const linkedOnly = !capabilities.local
   const willSync = linkedOnly || syncLinked
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [completed, setCompleted] = useState<Record<string, Set<string>>>({})
+  const addToLocalPlaylist = async (playlistId: string) => {
+    const tracks = selection.items.flatMap(item => {
+      if (item.kind === 'track') return [item.track]
+      const video = details.data?.find(video => video.bvid === item.bvid)
+      return video?.parts.length === 1 ? [toTrack(video, video.parts[0])] : []
+    })
+    const saved: Track[] = []
+    for (const track of tracks) {
+      if (epoch !== accountEpoch()) return
+      saved.push(await saveLibraryTrack(track))
+    }
+    if (epoch !== accountEpoch()) return
+    await addTracksToPlaylist(
+      playlistId,
+      saved.map(track => track.id)
+    )
+    if (epoch !== accountEpoch()) return
+    if (playlistId === FAVORITES_PLAYLIST_ID) for (const track of saved) usePlayerStore.getState().updateTrack({...track, liked: true})
+  }
+  const addToLinkedPlaylist = async (playlistId: string, folderId: number) => {
+    const videos = [...new Set(selection.items.map(item => (item.kind === 'video' ? item.bvid : item.track.source.bvid)))]
+    for (const bvid of videos) {
+      if (epoch !== accountEpoch()) return
+      if (completed[playlistId]?.has(bvid)) continue
+      const updated = await changeLinkedVideo(folderId, bvid, true)
+      if (epoch !== accountEpoch()) return
+      client.setQueryData(linkedFolderKey(folderId), updated)
+      setCompleted(value => ({...value, [playlistId]: new Set(value[playlistId]).add(bvid)}))
+    }
+  }
   const performAdd = async (playlist: Playlist) => {
+    if (epoch !== accountEpoch()) return
     setError('')
     try {
-      if (playlist.biliFolderId) {
-        const videos = [...new Set(selection.items.map(item => (item.kind === 'video' ? item.bvid : item.track.source.bvid)))]
-        for (const bvid of videos) {
-          if (epoch !== accountEpoch()) return
-          if (completed[playlist.id]?.has(bvid)) continue
-          const updated = await changeLinkedVideo(playlist.biliFolderId, bvid, true)
-          if (epoch !== accountEpoch()) return
-          client.setQueryData(linkedFolderKey(playlist.biliFolderId), updated)
-          setCompleted(value => ({...value, [playlist.id]: new Set(value[playlist.id]).add(bvid)}))
-        }
-      } else {
-        const tracks = selection.items.flatMap(item => {
-          if (item.kind === 'track') return [item.track]
-          const video = details.data?.find(video => video.bvid === item.bvid)
-          return video?.parts.length === 1 ? [toTrack(video, video.parts[0])] : []
-        })
-        const saved: Track[] = []
-        for (const track of tracks) {
-          if (epoch !== accountEpoch()) return
-          saved.push(await saveLibraryTrack(track))
-        }
-        if (epoch !== accountEpoch()) return
-        await addTracksToPlaylist(
-          playlist.id,
-          saved.map(track => track.id)
-        )
-        if (epoch !== accountEpoch()) return
-        if (playlist.id === FAVORITES_PLAYLIST_ID) for (const track of saved) usePlayerStore.getState().updateTrack({...track, liked: true})
-      }
+      await (playlist.biliFolderId ? addToLinkedPlaylist(playlist.id, playlist.biliFolderId) : addToLocalPlaylist(playlist.id))
+      if (epoch !== accountEpoch()) return
       setAdded(playlist.id)
       setAddedName(playlist.name)
       await Promise.all(['playlists', 'library', 'home-recent'].map(key => client.invalidateQueries({queryKey: [key]})))
-      return true
+      return epoch === accountEpoch()
     } catch (cause) {
       if (epoch === accountEpoch()) setError(commandErrorMessage(cause))
       return false
@@ -82,23 +87,26 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
       setPending(false)
     }
   }
-  // 收藏时直接新建歌单，不再退出弹窗去歌单页建完再回来找歌。
-  // 勾选同步时走 B 站账号下的私密收藏夹，否则只建本地歌单。
+  const resetCreateForm = () => {
+    setCreating(false)
+    setNewName('')
+    setSyncLinked(false)
+    setCreatedPlaylist(null)
+  }
   const createAndAdd = async () => {
     const name = newName.trim()
-    if (!name || pending || epoch !== accountEpoch()) return
+    if (pending || epoch !== accountEpoch() || (!createdPlaylist && !name)) return
     setPending(true)
     setError('')
     try {
-      const playlist = await (willSync ? createLinkedPlaylist(name) : createPlaylist(name))
-      if (epoch !== accountEpoch()) return
-      await client.invalidateQueries({queryKey: accountQueryKey('playlists')})
-      // 收藏成功才收起表单：失败时保留输入，用户可以改个名字直接重试。
-      if (await performAdd(playlist)) {
-        setCreating(false)
-        setNewName('')
-        setSyncLinked(false)
+      let playlist = createdPlaylist
+      if (!playlist) {
+        playlist = await (willSync ? createLinkedPlaylist(name) : createPlaylist(name))
+        if (epoch !== accountEpoch()) return
+        setCreatedPlaylist(playlist)
+        await client.invalidateQueries({queryKey: accountKeyAt(epoch, 'playlists')})
       }
+      if (await performAdd(playlist)) resetCreateForm()
     } catch (cause) {
       if (epoch === accountEpoch()) setError(commandErrorMessage(cause))
     } finally {
@@ -109,6 +117,8 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
   const close = () => {
     if (!pending) onClose()
   }
+  const submitLabel = createdPlaylist ? '重试收藏' : '创建并收藏'
+  const pendingLabel = createdPlaylist ? '收藏中…' : '创建中…'
   const body = (
     <>
       <p>{label}</p>
@@ -140,9 +150,17 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
                   void createAndAdd()
                 }}
               >
-                {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the inline create row focuses its name field when it opens */}
-                <input autoFocus aria-label="歌单名称" maxLength={willSync ? 40 : 80} placeholder="歌单名称" value={newName} disabled={pending} onChange={event => setNewName(event.target.value)} />
-                {capabilities.linked && (
+                <input
+                  autoFocus // eslint-disable-line jsx-a11y/no-autofocus -- focus the name field when the inline form opens
+                  aria-label="歌单名称"
+                  maxLength={willSync ? 40 : 80}
+                  placeholder="歌单名称"
+                  value={createdPlaylist?.name ?? newName}
+                  readOnly={Boolean(createdPlaylist)}
+                  disabled={pending}
+                  onChange={event => setNewName(event.target.value)}
+                />
+                {capabilities.linked && !createdPlaylist && (
                   <label className="create-linked-option">
                     <input type="checkbox" checked={willSync} disabled={linkedOnly || pending} onChange={event => setSyncLinked(event.target.checked)} />
                     <span>
@@ -151,20 +169,11 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
                     </span>
                   </label>
                 )}
-                <button
-                  type="button"
-                  className="ui-btn ui-btn-ghost"
-                  disabled={pending}
-                  onClick={() => {
-                    setCreating(false)
-                    setNewName('')
-                    setSyncLinked(false)
-                  }}
-                >
+                <button type="button" className="ui-btn ui-btn-ghost" disabled={pending} onClick={resetCreateForm}>
                   取消
                 </button>
-                <button type="submit" className="ui-btn ui-btn-primary" disabled={pending || !newName.trim()}>
-                  {pending ? '创建中…' : '创建并收藏'}
+                <button type="submit" className="ui-btn ui-btn-primary large-primary" data-focus="playlist-create-submit" disabled={pending || (!createdPlaylist && !newName.trim())}>
+                  {pending ? pendingLabel : submitLabel}
                 </button>
               </form>
             ) : (
