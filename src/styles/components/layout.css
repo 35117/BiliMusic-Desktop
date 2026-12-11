@@ -81,6 +81,8 @@
 .playlist-create-inline > .ui-btn { white-space:nowrap; }
 .playlist-create-inline > .ui-btn-ghost { grid-column:2; }
 .playlist-create-inline > .ui-btn-primary { grid-column:3; }
+/* 同步勾选框独占一行，复用歌单页 .create-linked-option 的样式。 */
+.playlist-create-inline > .create-linked-option { grid-column:1/-1;margin:2px 0 4px;font-size:var(--text-13); }
 .playlist-added { display:flex;gap:8px;align-items:center;color:var(--cyan);font-size:var(--text-13); }
 .create-linked-option { display:flex;align-items:center;gap:10px;margin:16px 0;color:var(--ink);font-size:var(--text-14); }
 .create-linked-option input[type=checkbox] { width:17px;height:17px;accent-color:var(--cyan);margin:0; }
