@@ -38,10 +38,7 @@ test('validates the local archive before any GitHub lookup, dry run or not', asy
   const manifest: PluginManifest = {id, version, format: 'bmplugin/1', hostApiVersion: 2, minAppVersion: '0.5.0', platforms: ['macos'], entry: 'code/main.js', permissions: []}
   const never = () => assert.fail('an invalid archive reached the GitHub CLI')
   for (const dryRun of [true, false]) {
-    await assert.rejects(
-      publishArtifact({directory, manifest, bytes: Buffer.alloc(64), sha256: '0'.repeat(64), options: {dryRun, releaseUrl: url, repository: 'https://github.com/example/source'}, dependencies: {cli: never, fetchAsset: never, log: () => {}}}),
-      /Unsupported ZIP end metadata/
-    )
+    await assert.rejects(publishArtifact({directory, manifest, bytes: Buffer.alloc(64), sha256: '0'.repeat(64), options: {dryRun, releaseUrl: url, repository: 'https://github.com/example/source'}, dependencies: {cli: never, fetchAsset: never, log: () => {}}}), /Unsupported ZIP end metadata/)
   }
 })
 

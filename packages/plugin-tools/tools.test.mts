@@ -66,7 +66,11 @@ test('normalizes package metadata and rejects corrupt and unsafe ZIP layouts', a
 
 test('enforces the entry source window only when a manifest declares code', () => {
   const manifest = {id: 'test.entry-source', version: '1.0.0', format: 'bmplugin/1', hostApiVersion: 2, minAppVersion: '0.5.0', platforms: ['macos'], entry: 'code/main.js', permissions: []}
-  const packageFiles = source => new Map([['manifest.json', Buffer.from(JSON.stringify(manifest))], ['code/main.js', source]])
+  const packageFiles = source =>
+    new Map([
+      ['manifest.json', Buffer.from(JSON.stringify(manifest))],
+      ['code/main.js', source]
+    ])
   doesNotThrow(() => buildPluginArchive(packageFiles(Buffer.alloc(LIMITS.entrySource, 0x20))))
   throws(() => buildPluginArchive(packageFiles(Buffer.concat([Buffer.alloc(LIMITS.entrySource, 0x20), Buffer.from(' ')]))), /entry source exceeds its limit: code\/main\.js \(\d+ bytes, limit \d+ bytes\)/)
   throws(() => buildPluginArchive(packageFiles(Buffer.alloc(0))), /entry source is empty/)
