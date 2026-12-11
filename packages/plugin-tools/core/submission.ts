@@ -260,7 +260,7 @@ async function deleteSubmissionBranch(cli: CommandRunner, submission: PullReques
   }
 }
 
-async function reconcileSubmission(cli: CommandRunner, submission: PullRequestSubmission): Promise<SubmissionReconciliation> {
+async function reconcileSubmission(cli: CommandRunner, submission: PullRequestSubmission, allowCleanup = true): Promise<SubmissionReconciliation> {
   let existing: string | undefined
   try {
     existing = await findPullRequest(cli, submission.repo, submission.head)
@@ -268,6 +268,7 @@ async function reconcileSubmission(cli: CommandRunner, submission: PullRequestSu
     return {checked: false}
   }
   if (existing) return {existing, checked: true}
+  if (!allowCleanup) return {checked: true}
   const cleanupError = await deleteSubmissionBranch(cli, submission)
   return {checked: true, cleanupError, deleted: cleanupError === undefined}
 }
@@ -333,12 +334,13 @@ async function retryWithRest(cli: CommandRunner, submission: PullRequestSubmissi
   } catch (restError) {
     const message = (restError as Error).message
     if (/already exists/iu.test(message)) throw submissionFailure(failure, submission, `A pull request for this branch already exists but could not be located; branch left in place.\n${message}`)
-    return failAfterRest(cli, submission, failure, restError as Error)
+    return failAfterRest(cli, submission, failure, restError as CliFailure)
   }
 }
 
-async function failAfterRest(cli: CommandRunner, submission: PullRequestSubmission, failure: CliFailure, restError: Error): Promise<string> {
-  const reconciled = await reconcileSubmission(cli, submission)
+async function failAfterRest(cli: CommandRunner, submission: PullRequestSubmission, failure: CliFailure, restError: CliFailure): Promise<string> {
+  const allowCleanup = !isTransientSubmissionFailure(restError)
+  const reconciled = await reconcileSubmission(cli, submission, allowCleanup)
   if (reconciled.existing) return reconciled.existing
   throw submissionFailure(failure, submission, [`REST fallback failed: ${restError.message}`, reconcileDetail(reconciled)].filter(Boolean).join('\n'), !reconciled.deleted)
 }

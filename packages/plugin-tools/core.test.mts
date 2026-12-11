@@ -253,33 +253,38 @@ test('openSubmission reports a failed cleanup without hiding the submit failure'
     baseResponder(args => {
       if (args[0] === 'pr') throw new Error('GitHub CLI failed: HTTP 500: Internal Server Error')
       if (args[1].startsWith('repos/host/registry/pulls?head=')) return ''
-      if (args[1] === 'repos/host/registry/pulls') throw new Error('GitHub CLI failed: HTTP 500: Internal Server Error')
+      if (args[1] === 'repos/host/registry/pulls') throw new Error('GitHub CLI failed: HTTP 422: Validation Failed')
       if (args[1].startsWith('repos/host/registry/git/refs/heads/')) throw new Error('GitHub CLI failed: HTTP 403: Resource not accessible')
       throw new Error(`Unexpected ${args.join(' ')}`)
     })
   )
   await assert.rejects(publish, (error: Error) => {
     assert.match(error.message, /HTTP 500: Internal Server Error/u)
-    assert.match(error.message, /REST fallback failed: GitHub CLI failed: HTTP 500/u)
+    assert.match(error.message, /REST fallback failed: GitHub CLI failed: HTTP 422/u)
     assert.match(error.message, /Branch cleanup failed: GitHub CLI failed: HTTP 403/u)
     assert.match(error.message, /Retry: gh api repos\/host\/registry\/pulls -f head=/u)
     return true
   })
 })
 
-test('openSubmission deletes the unused branch when both attempts fail', async () => {
+test('openSubmission keeps the branch when both attempts fail transiently', async () => {
   const {calls, publish} = await runSubmission(
     baseResponder(args => {
       if (args[0] === 'pr') throw new Error('GitHub CLI failed: HTTP 500: Internal Server Error')
       if (args[1].startsWith('repos/host/registry/pulls?head=')) return ''
       if (args[1] === 'repos/host/registry/pulls') throw new Error('GitHub CLI failed: HTTP 502: Bad Gateway')
-      if (args[1].startsWith('repos/host/registry/git/refs/heads/') && args.includes('DELETE')) return ''
       throw new Error(`Unexpected ${args.join(' ')}`)
     })
   )
-  await assert.rejects(publish, /REST fallback failed: GitHub CLI failed: HTTP 502/u)
-  const deletions = calls.filter(call => call.args.includes('DELETE'))
-  assert.equal(deletions.length, 1)
+  await assert.rejects(publish, (error: Error) => {
+    assert.match(error.message, /REST fallback failed: GitHub CLI failed: HTTP 502/u)
+    assert.match(error.message, /Branch: host\/registry plugins\/a\.b\//u)
+    assert.match(error.message, /Commit: c0ffee/u)
+    assert.match(error.message, /Retry: gh api repos\/host\/registry\/pulls/u)
+    return true
+  })
+  assert.equal(calls.filter(call => call.args[1].startsWith('repos/host/registry/pulls?head=')).length, 2)
+  assert.ok(!calls.some(call => call.args.includes('DELETE')))
 })
 
 test('openSubmission prefixes the head branch with the fork owner', async () => {
