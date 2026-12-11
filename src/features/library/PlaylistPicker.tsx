@@ -137,9 +137,6 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
               >
                 {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the inline create row focuses its name field when it opens */}
                 <input autoFocus aria-label="歌单名称" maxLength={80} placeholder="歌单名称" value={newName} disabled={pending} onChange={event => setNewName(event.target.value)} />
-                <button type="submit" className="ui-btn ui-btn-primary" disabled={pending || !newName.trim()}>
-                  {pending ? '创建中…' : '创建并收藏'}
-                </button>
                 <button
                   type="button"
                   className="ui-btn ui-btn-ghost"
@@ -150,6 +147,9 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
                   }}
                 >
                   取消
+                </button>
+                <button type="submit" className="ui-btn ui-btn-primary" disabled={pending || !newName.trim()}>
+                  {pending ? '创建中…' : '创建并收藏'}
                 </button>
               </form>
             ) : (
