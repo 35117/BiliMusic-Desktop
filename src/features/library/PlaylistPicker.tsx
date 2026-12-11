@@ -1,11 +1,11 @@
 import {accountQueryKey, accountKeyAt} from '../../services/queryKeys'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {Check, Library, Link2, ListPlus, LoaderCircle} from '../../shared/icons'
+import {Check, Library, Link2, ListPlus, LoaderCircle, Plus} from '../../shared/icons'
 import {useRef, useState, type ReactNode} from 'react'
 import type {Track} from '../../domain/track'
 import {accountEpoch} from '../../services/accountScope'
 import {toTrack} from '../../services/collectionTrack'
-import {addTracksToPlaylist, changeLinkedVideo, commandErrorMessage, FAVORITES_PLAYLIST_ID, getVideoParts, listPlaylists, saveLibraryTrack} from '../../services/desktopApi'
+import {addTracksToPlaylist, changeLinkedVideo, commandErrorMessage, createPlaylist, FAVORITES_PLAYLIST_ID, getVideoParts, listPlaylists, saveLibraryTrack} from '../../services/desktopApi'
 import type {Playlist} from '../../domain/library'
 import {linkedFolderKey} from '../../services/linkedFolders'
 import {CollectionDialog} from '../../shared/CollectionDialog'
@@ -22,12 +22,13 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
   const resolving = Boolean(lookups.length && details.isPending)
   const eligible = (playlists.data || []).filter(playlist => (playlist.biliFolderId ? capabilities.linked : capabilities.local))
   const [added, setAdded] = useState<string | null>(null)
+  const [addedName, setAddedName] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [newName, setNewName] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [completed, setCompleted] = useState<Record<string, Set<string>>>({})
-  const add = async (playlist: Playlist) => {
-    if (pending || epoch !== accountEpoch()) return
-    setPending(true)
+  const performAdd = async (playlist: Playlist) => {
     setError('')
     try {
       if (playlist.biliFolderId) {
@@ -60,7 +61,39 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
         if (playlist.id === FAVORITES_PLAYLIST_ID) for (const track of saved) usePlayerStore.getState().updateTrack({...track, liked: true})
       }
       setAdded(playlist.id)
+      setAddedName(playlist.name)
       await Promise.all(['playlists', 'library', 'home-recent'].map(key => client.invalidateQueries({queryKey: [key]})))
+      return true
+    } catch (cause) {
+      if (epoch === accountEpoch()) setError(commandErrorMessage(cause))
+      return false
+    }
+  }
+  const add = async (playlist: Playlist) => {
+    if (pending || epoch !== accountEpoch()) return
+    setPending(true)
+    try {
+      await performAdd(playlist)
+    } finally {
+      setPending(false)
+    }
+  }
+  // 收藏时直接新建歌单，不再退出弹窗去歌单页建完再回来找歌。
+  // 只建本地歌单：与 B 站同步的收藏夹需要在 B 站账号下新建，属于歌单页的流程。
+  const createAndAdd = async () => {
+    const name = newName.trim()
+    if (!name || pending || epoch !== accountEpoch()) return
+    setPending(true)
+    setError('')
+    try {
+      const playlist = await createPlaylist(name)
+      if (epoch !== accountEpoch()) return
+      await client.invalidateQueries({queryKey: accountQueryKey('playlists')})
+      // 收藏成功才收起表单：失败时保留输入，用户可以改个名字直接重试。
+      if (await performAdd(playlist)) {
+        setCreating(false)
+        setNewName('')
+      }
     } catch (cause) {
       if (epoch === accountEpoch()) setError(commandErrorMessage(cause))
     } finally {
@@ -93,9 +126,47 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
               {added === playlist.id ? <Check size={18} /> : <ListPlus size={18} />}
             </button>
           ))}
+          {capabilities.local &&
+            (creating ? (
+              <form
+                className="playlist-create-inline"
+                onSubmit={event => {
+                  event.preventDefault()
+                  void createAndAdd()
+                }}
+              >
+                {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the inline create row focuses its name field when it opens */}
+                <input autoFocus aria-label="歌单名称" maxLength={80} placeholder="歌单名称" value={newName} disabled={pending} onChange={event => setNewName(event.target.value)} />
+                <button type="submit" className="ui-btn ui-btn-primary" disabled={pending || !newName.trim()}>
+                  {pending ? '创建中…' : '创建并收藏'}
+                </button>
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-ghost"
+                  disabled={pending}
+                  onClick={() => {
+                    setCreating(false)
+                    setNewName('')
+                  }}
+                >
+                  取消
+                </button>
+              </form>
+            ) : (
+              <button type="button" className="playlist-destination-create" disabled={pending} onClick={() => setCreating(true)}>
+                <span className="playlist-destination-art">
+                  <Plus size={20} />
+                </span>
+                <span>
+                  <strong>新建歌单</strong>
+                  <small>创建本地歌单并收藏</small>
+                </span>
+                <Plus size={18} />
+              </button>
+            ))}
         </div>
       )}
-      {!resolving && !playlists.isPending && !eligible.length && <p className="collection-empty">{capabilities.linked ? '还没有关联歌单，请先导入 B 站收藏夹。' : capabilities.local ? '还没有歌单，请先创建一个。' : '当前选择同时包含整部多 P 视频和单独分 P，请分开收藏。'}</p>}
+      {!resolving && !playlists.isPending && !eligible.length && !capabilities.local && <p className="collection-empty">{capabilities.linked ? '还没有关联歌单，请先导入 B 站收藏夹。' : '当前选择同时包含整部多 P 视频和单独分 P，请分开收藏。'}</p>}
       {selection.items.some(item => item.kind === 'video' && counts[item.bvid] > 1) && <small className="playlist-capability-note">整部多 P 视频可收藏到与 B 站同步的歌单；单独分 P 可收藏到本地歌单。</small>}
       {(error || playlists.error || details.error) && (
         <p role="alert" className="inline-error">
@@ -110,7 +181,7 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
       {added && (
         <p role="status" className="playlist-added">
           <Check size={16} />
-          已收藏到{playlists.data?.find(item => item.id === added)?.name}
+          已收藏到{addedName || playlists.data?.find(item => item.id === added)?.name}
         </p>
       )}
     </>
