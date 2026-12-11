@@ -1,6 +1,9 @@
 {
   "kind": "internal",
-  "platforms": ["all"],
+  "platforms": [
+    "all"
+  ],
   "summary": "插件投稿在 GitHub GraphQL 短暂故障时改用 REST 接口重试一次，并清理未使用的分支。",
-  "detail": "投稿命令创建 PR 失败时按错误类型处理：5xx 或 GraphQL 瞬时错误只重试一次 REST v3；4xx 先按 head 查找是否已有 PR，确认没有后才删除未使用的分支。分支清理失败只附带提示，不覆盖原始错误；失败信息包含分支、提交和手动重试命令。"
+  "detail": "投稿命令创建 PR 失败时按错误类型处理：5xx 或 GraphQL 瞬时错误只重试一次 REST v3；4xx 先按 head 查找是否已有 PR，确认没有后才删除未使用的分支。分支清理失败只附带提示，不覆盖原始错误；失败信息包含分支、提交和手动重试命令。",
+  "pr": 141
 }
