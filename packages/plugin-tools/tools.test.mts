@@ -1,4 +1,4 @@
-import {deepStrictEqual, equal, match, notEqual, rejects, throws} from 'node:assert/strict'
+import {deepStrictEqual, doesNotThrow, equal, match, notEqual, rejects, throws} from 'node:assert/strict'
 import {createPublicKey, verify} from 'node:crypto'
 import {cp, mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -8,7 +8,7 @@ import test from 'node:test'
 import {createSdk, encodeSdkValue} from '../plugin-sdk/sdk.mjs'
 import {PLUGIN_PLATFORMS, validateManifest} from '../plugin-sdk/contract.mjs'
 import {PLUGIN_VIEW_TARGETS} from '../plugin-sdk/webview.mjs'
-import {buildPluginArchive, readPluginArchive} from './dist/archive.js'
+import {buildPluginArchive, LIMITS, readPluginArchive} from './dist/archive.js'
 import {desktopDevelopmentCommands, initializeProject, runCli} from './dist/cli.mjs'
 import {startDevelopment} from './dist/dev.mjs'
 import type {DevelopmentUpdate} from './dist/dev.mjs'
@@ -62,6 +62,24 @@ test('normalizes package metadata and rejects corrupt and unsafe ZIP layouts', a
   throws(() => readPluginArchive(corrupt))
   files.set('views/editor/../../proxy.js', Buffer.from(''))
   throws(() => buildPluginArchive(files), /package path/)
+})
+
+test('enforces the entry source window only when a manifest declares code', () => {
+  const manifest = {id: 'test.entry-source', version: '1.0.0', format: 'bmplugin/1', hostApiVersion: 2, minAppVersion: '0.5.0', platforms: ['macos'], entry: 'code/main.js', permissions: []}
+  const packageFiles = source =>
+    new Map([
+      ['manifest.json', Buffer.from(JSON.stringify(manifest))],
+      ['code/main.js', source]
+    ])
+  doesNotThrow(() => buildPluginArchive(packageFiles(Buffer.alloc(LIMITS.entrySource, 0x20))))
+  throws(() => buildPluginArchive(packageFiles(Buffer.concat([Buffer.alloc(LIMITS.entrySource, 0x20), Buffer.from(' ')]))), /entry source exceeds its limit: code\/main\.js \(\d+ bytes, limit \d+ bytes\)/)
+  throws(() => buildPluginArchive(packageFiles(Buffer.alloc(0))), /entry source is empty/)
+  throws(() => buildPluginArchive(packageFiles(Buffer.from([0xff, 0xfe]))), /not valid UTF-8/)
+  const withAsset = packageFiles(Buffer.from('export function activate() {}\n'))
+  withAsset.set('assets/data.bin', Buffer.alloc(LIMITS.entrySource + 1))
+  doesNotThrow(() => buildPluginArchive(withAsset))
+  const themeOnly = new Map([['manifest.json', Buffer.from(JSON.stringify({...manifest, entry: null}))]])
+  doesNotThrow(() => buildPluginArchive(themeOnly))
 })
 
 test('compiles the same plugin page down to the declared Android and car browser baselines', async t => {
